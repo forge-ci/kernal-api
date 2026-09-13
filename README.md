@@ -5,9 +5,11 @@ target architecture builds on `running-process`, the trusted low-level
 native/process substrate, and adds stable application contracts for async
 execution, hashing, diagnostics, profiling, symbolization, allocation,
 networking, storage, and other common capabilities. The private
-`running-process` phase-1 adapter has landed: this crate depends on the exact
-published `running-process` 4.10.10 registry release unconditionally, and does
-not expose backend types.
+`running-process` phase-1 adapter has landed. During the coordinated
+independent-spawn integration it uses a release-blocked local 4.10.12 sub-git;
+that path must be replaced by the exact published registry version before a
+release. Backend types remain private except for the deliberately narrow
+canonical independent-spawn aliases.
 
 In the target architecture, applications use `kernal-api`; they do not use
 `running-process` or Tokio directly. The permanent dependency direction and
@@ -44,9 +46,11 @@ direct use of implementation crates owned by this package.
 ## Rust features
 
 The base crate contains the async process/host facade. Its bounded process
-adapter privately uses `running-process` 4.10.10 without exposing backend
-types; that dependency is mandatory, not feature-gated. Optional features keep
-consumers from linking tooling they do not use:
+adapter uses `running-process` without exposing backend types; the documented
+exception is `independent_spawn`, whose direct aliases retain canonical Rust
+type identity for explicitly requested resource placement. The dependency is
+mandatory, not feature-gated. Optional features keep consumers from linking
+tooling they do not use:
 
 - `sqlite` for synchronous, bounded SQLite connection/transaction/query and
   backup mechanics; applications retain schema and SQL. See [SQLite facade](docs/sqlite.md).

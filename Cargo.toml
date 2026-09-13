@@ -34,6 +34,8 @@ required-features = ["tauri-webview-test-support"]
 
 [features]
 default = []
+file-fingerprint = ["dep:serde"]
+tar-stream = ["dep:tar"]
 # Bounded OS entropy, independent of crash/profiling facilities.
 secure-random = ["dep:getrandom"]
 # Synchronous, bounded SQLite mechanics.  Applications retain schema, SQL,
@@ -76,6 +78,12 @@ daemon-registration = ["running-process/daemon-registration"]
 # separate from v1 records and pulls no broker client, identity, IPC, or
 # runtime policy into applications that dual-write during the v1-to-v2 rollout.
 daemon-registration-v2 = ["running-process/daemon-registration-v2"]
+# Canonical broker client/identity/frame aliases. This is deliberately opt-in:
+# it selects the substrate's client graph, never the default process HAL.
+broker = ["running-process/client"]
+# Tokio-compatible async child construction is an opt-in migration surface;
+# the public aliases themselves name no Tokio types.
+async-process-client = ["running-process/client-async"]
 pty = ["dep:portable-pty", "terminal-input"]
 event-stream = ["dep:futures-core", "dep:tokio-stream", "tokio-stream/sync"]
 http-server = ["dep:hyper", "hyper/server", "hyper/http1", "dep:hyper-util", "dep:http-body-util", "dep:bytes", "dep:futures-core"]
@@ -232,9 +240,10 @@ jwalk = { version = "=0.8.1", optional = true }
 memmap2 = "=0.9.11"
 mimalloc-pprof = { version = "=0.9.4", optional = true }
 portable-pty = { version = "=0.9.0", optional = true }
-# Exact first-party pre-1.0 pin. The substrate remains private behind facade
-# owned semantic types, with only the lightweight async process HAL enabled.
-running-process = { version = "=4.10.10", default-features = false, features = ["kernel-substrate"] }
+# Temporary sub-git integration for the canonical independent-spawn API. This
+# remains release-blocked until the producer publishes its full compatibility
+# surface under a newer exact registry version.
+running-process = { version = "=4.10.12", path = "_vender/running-process/crates/running-process", default-features = false, features = ["kernel-substrate"] }
 prost = { version = "=0.14.4", optional = true }
 prost-types = { version = "=0.14.4", optional = true }
 # Exact-pinned per the issue tracking this facade: reflink semantics are
@@ -358,8 +367,10 @@ windows-sys = { version = "=0.61.2", features = [
   "Win32_Storage_FileSystem",
   "Win32_System_Console",
   "Win32_System_Diagnostics_Debug",
+  "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_Environment",
   "Win32_System_IO",
+  "Win32_System_Ioctl",
   "Win32_System_JobObjects",
   "Win32_System_Kernel",
   "Win32_System_LibraryLoader",
@@ -367,10 +378,12 @@ windows-sys = { version = "=0.61.2", features = [
   "Win32_System_Pipes",
   "Win32_System_Registry",
   "Win32_System_SystemInformation",
+  "Win32_System_ProcessStatus",
   "Win32_System_Threading",
 ] }
 
 [dev-dependencies]
+serde_json = "=1.0.151"
 native-tls = "=0.2.18"
 tempfile = "=3.27.0"
 tokio = { version = "=1.53.1", features = ["macros", "rt-multi-thread", "test-util", "time"] }
@@ -402,7 +415,10 @@ targets = [
 ]
 
 [workspace]
-exclude = ["src/wasm/generated/v1/guest"]
+# A nested producer checkout keeps its own workspace metadata (including
+# workspace lints). Excluding it is required so Cargo resolves the temporary
+# path dependency against that producer workspace rather than this facade.
+exclude = ["src/wasm/generated/v1/guest", "_vender/running-process"]
 
 [workspace.metadata.dylint]
 libraries = [{ path = "dylints/*" }]
