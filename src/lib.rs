@@ -31,7 +31,9 @@ pub use running_process::independent_spawn;
 /// remain subject to their existing cgroup or Job limits.
 pub use running_process::foreground;
 
-pub use independent_spawn::{spawn as spawn_independent, IndependentChild, LaunchSpec, Readiness};
+pub use independent_spawn::{IndependentChild, LaunchSpec, Readiness};
+/// Canonical options-based independent spawn entry point.
+pub use running_process::spawn_with_options as spawn_independent;
 pub use running_process::IndependentBackend;
 pub use running_process::SpawnLifetime;
 pub use running_process::SpawnMode;

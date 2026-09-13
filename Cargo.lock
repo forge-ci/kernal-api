@@ -4273,8 +4273,6 @@ dependencies = [
 [[package]]
 name = "running-process"
 version = "4.10.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "492c9f25a9a886d7e4281eae987e2d90732ee07f01a35860899618b3b3484cc3"
 dependencies = [
  "anyhow",
  "blake3",
@@ -4304,14 +4302,18 @@ dependencies = [
 [[package]]
 name = "running-process-platform-internal"
 version = "4.10.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce466bd3d8c281e4f3f409bf0931011306172fbd74032787958eaf5272505391"
 dependencies = [
  "blake3",
  "dirs 6.0.0",
+ "getrandom 0.4.3",
  "interprocess",
  "libc",
+ "prost",
+ "running-process-protocol",
+ "serde",
+ "serde_json",
  "sysinfo",
+ "tempfile",
  "thiserror 2.0.20",
  "tokio",
  "widestring",
@@ -4322,8 +4324,6 @@ dependencies = [
 [[package]]
 name = "running-process-protocol"
 version = "4.10.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "24283b500a0f98fec340534d7d72a5885a9d0d55aa09555fa144ff3250d16bf5"
 dependencies = [
  "prost",
  "prost-build",
