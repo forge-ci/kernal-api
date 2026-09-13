@@ -35,6 +35,8 @@ pub use independent_spawn::{IndependentChild, LaunchSpec, Readiness};
 /// Canonical options-based independent spawn entry point.
 pub use running_process::spawn_with_options as spawn_independent;
 pub use running_process::IndependentBackend;
+pub use running_process::SpawnExit;
+pub use running_process::SpawnHandle;
 pub use running_process::SpawnLifetime;
 pub use running_process::SpawnMode;
 pub use running_process::SpawnOptions;
