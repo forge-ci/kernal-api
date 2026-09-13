@@ -243,7 +243,7 @@ portable-pty = { version = "=0.9.0", optional = true }
 # Temporary sub-git integration for the canonical independent-spawn API. This
 # remains release-blocked until the producer publishes its full compatibility
 # surface under a newer exact registry version.
-running-process = { version = "=4.10.12", path = "_vender/running-process/crates/running-process", default-features = false, features = ["kernel-substrate", "independent-spawn"] }
+running-process = { version = "=4.10.13", path = "_vender/running-process/crates/running-process", default-features = false, features = ["kernel-substrate", "independent-spawn"] }
 prost = { version = "=0.14.4", optional = true }
 prost-types = { version = "=0.14.4", optional = true }
 # Exact-pinned per the issue tracking this facade: reflink semantics are

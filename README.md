@@ -6,7 +6,7 @@ native/process substrate, and adds stable application contracts for async
 execution, hashing, diagnostics, profiling, symbolization, allocation,
 networking, storage, and other common capabilities. The private
 `running-process` phase-1 adapter has landed. During the coordinated
-independent-spawn integration it uses a release-blocked local 4.10.12 sub-git;
+independent-spawn integration it uses a release-blocked local 4.10.13 sub-git;
 that path must be replaced by the exact published registry version before a
 release. Backend types remain private except for the deliberately narrow
 canonical independent-spawn aliases.

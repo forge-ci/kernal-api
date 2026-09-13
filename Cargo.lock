@@ -4272,7 +4272,7 @@ dependencies = [
 
 [[package]]
 name = "running-process"
-version = "4.10.12"
+version = "4.10.13"
 dependencies = [
  "anyhow",
  "blake3",
@@ -4301,7 +4301,7 @@ dependencies = [
 
 [[package]]
 name = "running-process-platform-internal"
-version = "4.10.12"
+version = "4.10.13"
 dependencies = [
  "blake3",
  "dirs 6.0.0",
@@ -4323,7 +4323,7 @@ dependencies = [
 
 [[package]]
 name = "running-process-protocol"
-version = "4.10.12"
+version = "4.10.13"
 dependencies = [
  "prost",
  "prost-build",
