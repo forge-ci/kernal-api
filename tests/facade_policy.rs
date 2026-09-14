@@ -235,15 +235,11 @@ fn process_substrate_selects_independent_spawn_without_widening_kernel_substrate
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read manifest");
     assert!(
         manifest.contains(
-            "running-process = { version = \"=4.10.13\", path = \"_vender/running-process/crates/running-process\", default-features = false, features = [\"kernel-substrate\", \"independent-spawn\"] }"
+            "running-process = { version = \"=4.10.13\", default-features = false, features = [\"kernel-substrate\", \"independent-spawn\"] }"
         ),
-        "the integration must retain the exact temporary canonical-spawn sub-git and opt into independent spawning explicitly"
+        "the integration must select the exact published substrate and opt into independent spawning explicitly"
     );
-    assert!(
-        manifest
-            .contains("# Temporary sub-git integration for the canonical independent-spawn API."),
-        "the temporary process-substrate source must have an explicit migration rationale"
-    );
+    assert!(!manifest.contains("_vender/running-process"));
 
     let release_workflow = std::fs::read_to_string(root.join(".github/workflows/release.yml"))
         .expect("read release workflow");

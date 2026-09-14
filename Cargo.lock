@@ -4273,6 +4273,8 @@ dependencies = [
 [[package]]
 name = "running-process"
 version = "4.10.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6eee98b1f2f29a7852b77328f097b0a4a7350e93b84f63ba9de6ab942f04bad4"
 dependencies = [
  "anyhow",
  "blake3",
@@ -4302,6 +4304,8 @@ dependencies = [
 [[package]]
 name = "running-process-platform-internal"
 version = "4.10.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a8a3a322c2972ff33785e73a04c68a1dd4590887a46d4e57b595d8703c14546d"
 dependencies = [
  "blake3",
  "dirs 6.0.0",
@@ -4324,6 +4328,8 @@ dependencies = [
 [[package]]
 name = "running-process-protocol"
 version = "4.10.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "857a9c98297410fe2b7e085e9e179337c355a2a3f0a2a0a53992e8f7c60e6a52"
 dependencies = [
  "prost",
  "prost-build",

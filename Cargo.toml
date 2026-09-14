@@ -240,10 +240,9 @@ jwalk = { version = "=0.8.1", optional = true }
 memmap2 = "=0.9.11"
 mimalloc-pprof = { version = "=0.9.4", optional = true }
 portable-pty = { version = "=0.9.0", optional = true }
-# Temporary sub-git integration for the canonical independent-spawn API. This
-# remains release-blocked until the producer publishes its full compatibility
-# surface under a newer exact registry version.
-running-process = { version = "=4.10.13", path = "_vender/running-process/crates/running-process", default-features = false, features = ["kernel-substrate", "independent-spawn"] }
+# Canonical native process substrate. Independent scheduler placement remains
+# explicit so the lightweight kernel substrate graph is not widened by default.
+running-process = { version = "=4.10.13", default-features = false, features = ["kernel-substrate", "independent-spawn"] }
 prost = { version = "=0.14.4", optional = true }
 prost-types = { version = "=0.14.4", optional = true }
 # Exact-pinned per the issue tracking this facade: reflink semantics are
@@ -415,10 +414,7 @@ targets = [
 ]
 
 [workspace]
-# A nested producer checkout keeps its own workspace metadata (including
-# workspace lints). Excluding it is required so Cargo resolves the temporary
-# path dependency against that producer workspace rather than this facade.
-exclude = ["src/wasm/generated/v1/guest", "_vender/running-process"]
+exclude = ["src/wasm/generated/v1/guest"]
 
 [workspace.metadata.dylint]
 libraries = [{ path = "dylints/*" }]

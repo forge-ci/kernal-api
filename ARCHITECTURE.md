@@ -30,10 +30,8 @@ contracts. The bounded process adapter has landed against the exact
 published `running-process` 4.10.10 release. The mandatory dependency retains
 `default-features = false` and `kernel-substrate`; optional facade features
 explicitly forward additional substrate capabilities. During this coordinated
-migration, Cargo.toml selects the temporary `_vender/running-process` checkout.
-That source is release-blocked until the publication/registry handoff described
-below is complete. First-party applications eventually depend on `kernal-api`
-only.
+migration, Cargo.toml selects the exact published `running-process` release.
+First-party applications eventually depend on `kernal-api` only.
 
 This one-way graph resolves the async/process cycle without creating a smaller
 "base" facade that would merely move the same boundary elsewhere.
