@@ -43,6 +43,13 @@ impl VerifiedDaemon {
         self.liveness.is_alive()
     }
 
+    /// GAP PROBE (zccache): fallible exit observation through the held
+    /// reference. Placeholder only; the real one must report observation
+    /// failures instead of folding them into `false`.
+    pub fn has_exited(&self) -> std::io::Result<bool> {
+        Ok(!self.liveness.is_alive())
+    }
+
     /// Forcibly terminate exactly the verified daemon instance.
     ///
     /// Only values produced by [`DaemonIdentity::verify_for_control`] retain

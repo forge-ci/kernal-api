@@ -37,13 +37,14 @@
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex as StdMutex};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
 use tokio::sync::Notify as BackendNotify;
 
 mod broadcast;
+mod mutex;
 mod race;
 mod rw_lock;
 mod signals;
@@ -56,6 +57,7 @@ pub use broadcast::{
 pub use broadcast::{BroadcastLagged, BroadcastStream};
 #[doc(hidden)]
 pub use race::fair_start as __fair_race_start;
+pub use mutex::{Mutex, MutexGuard, MutexTryLockError, OwnedMutexGuard};
 pub use race::{BiasedRace2, BiasedRace3, BiasedRace4, FairRace2, FairRace3, FairRace4, FairRace5};
 pub use rw_lock::{
     OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock, RwLockReadGuard, RwLockTryLockError,
@@ -127,6 +129,13 @@ impl<T> Task<T> {
     /// the default itself.
     pub fn detach(mut self) {
         self.detached = true;
+    }
+
+    /// Keep the task running if this handle is dropped, while retaining the
+    /// ability to await its result or explicitly call [`Task::cancel`].
+    pub fn detach_on_drop(mut self) -> Self {
+        self.detached = true;
+        self
     }
 }
 
@@ -261,6 +270,12 @@ impl RuntimeBuilder {
     /// Set the number of async worker threads.
     pub fn worker_threads(mut self, count: usize) -> Self {
         self.inner.worker_threads(count);
+        self
+    }
+
+    /// Limit additional threads used for blocking work, excluding async workers.
+    pub fn max_blocking_threads(mut self, count: usize) -> Self {
+        self.inner.max_blocking_threads(count);
         self
     }
 
@@ -793,14 +808,14 @@ pub struct Cancelled;
 /// notification counting.
 #[derive(Debug)]
 pub struct Notify {
-    inner: BackendNotify,
+    inner: Arc<BackendNotify>,
 }
 
 impl Notify {
     /// Create a new notification signal with no permit outstanding.
     pub fn new() -> Self {
         Self {
-            inner: BackendNotify::new(),
+            inner: Arc::new(BackendNotify::new()),
         }
     }
 
@@ -816,9 +831,58 @@ impl Notify {
         self.inner.notify_waiters();
     }
 
-    /// Wait for the next notification.
-    pub async fn notified(&self) {
-        self.inner.notified().await;
+    /// Create a notification future immediately, before its first poll.
+    pub fn notified(&self) -> Notified<'_> {
+        Notified {
+            inner: self.inner.notified(),
+        }
+    }
+
+    /// Create an owned notification future suitable for retaining with an Arc.
+    pub fn owned_notified(self: Arc<Self>) -> OwnedNotified {
+        OwnedNotified {
+            inner: Arc::clone(&self.inner).notified_owned(),
+        }
+    }
+}
+
+/// Borrowed notification future created at [`Notify::notified`] time.
+pub struct Notified<'a> {
+    inner: tokio::sync::futures::Notified<'a>,
+}
+impl Notified<'_> {
+    /// Register this future before releasing the state lock that a notifier uses.
+    /// Returns true if the notification has already been received.
+    pub fn enable(self: Pin<&mut Self>) -> bool {
+        // SAFETY: inner is structurally pinned.
+        unsafe { self.map_unchecked_mut(|value| &mut value.inner) }.enable()
+    }
+}
+impl Future for Notified<'_> {
+    type Output = ();
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        // SAFETY: the private inner future remains pinned with its wrapper.
+        unsafe { self.map_unchecked_mut(|value| &mut value.inner) }.poll(cx)
+    }
+}
+
+/// Owned notification future created at [`Notify::owned_notified`] time.
+pub struct OwnedNotified {
+    inner: tokio::sync::futures::OwnedNotified,
+}
+impl OwnedNotified {
+    /// Register this future before releasing the state lock that a notifier uses.
+    /// Returns true if the notification has already been received.
+    pub fn enable(self: Pin<&mut Self>) -> bool {
+        // SAFETY: inner is structurally pinned.
+        unsafe { self.map_unchecked_mut(|value| &mut value.inner) }.enable()
+    }
+}
+impl Future for OwnedNotified {
+    type Output = ();
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        // SAFETY: the private inner future remains pinned with its wrapper.
+        unsafe { self.map_unchecked_mut(|value| &mut value.inner) }.poll(cx)
     }
 }
 
@@ -874,7 +938,7 @@ pub struct ProgressReporter {
 
 #[derive(Debug)]
 struct ProgressState {
-    last_progress: Mutex<tokio::time::Instant>,
+    last_progress: StdMutex<tokio::time::Instant>,
     notify: BackendNotify,
 }
 
@@ -892,7 +956,7 @@ impl ProgressReporter {
     pub fn new() -> Self {
         Self {
             state: Arc::new(ProgressState {
-                last_progress: Mutex::new(tokio::time::Instant::now()),
+                last_progress: StdMutex::new(tokio::time::Instant::now()),
                 notify: BackendNotify::new(),
             }),
         }
@@ -1075,9 +1139,14 @@ pub struct SemaphorePermit {
 ///
 /// Cloning a `Sender` adds another producer; the channel closes for
 /// receiving once every clone (and the original) has been dropped.
-#[derive(Debug)]
 pub struct Sender<T> {
     inner: tokio::sync::mpsc::Sender<T>,
+}
+
+impl<T> std::fmt::Debug for Sender<T> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Sender").finish_non_exhaustive()
+    }
 }
 
 impl<T> Clone for Sender<T> {
