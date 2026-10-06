@@ -46,8 +46,12 @@ use windows_sys::Win32::Security::{
 /// delete, and rename alone.
 const SEAL_RIGHTS: u32 = 0x2 | 0x4;
 
-/// `ACCESS_DENIED_ACE_TYPE`.
-const DENY_ACE_TYPE: u8 = 0;
+/// `ACCESS_DENIED_ACE_TYPE` = 0x01. (`ACCESS_ALLOWED_ACE_TYPE` is 0x00 —
+/// getting this backwards made the matcher accept allow ACEs and reject
+/// every real seal: `AddAccessDeniedAce` writes type 1, the read-back
+/// found it in the DACL, and `is_seal_ace` still said no. Caught by the
+/// exact-SHA full Windows CI with the observed-DACL diagnostic.)
+const DENY_ACE_TYPE: u8 = 1;
 
 /// `ACCESS_ALLOWED_ACE_TYPE`. Test-only: it is what a non-seal ACE looks
 /// like in the structural matcher's negative cases.
