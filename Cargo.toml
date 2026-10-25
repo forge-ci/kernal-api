@@ -1,6 +1,6 @@
 [package]
 name = "kernal-api"
-version = "0.1.28"
+version = "0.1.26"
 build = "build.rs"
 edition = "2021"
 rust-version = "1.95.0"
@@ -192,8 +192,6 @@ tauri-webview = [
 ]
 # Private acceptance-only observation for the process-main-thread smoke
 # executable. It exposes semantic counts only, never a Tauri/Wry/native type.
-system-tray = ["dep:ksni"]
-
 tauri-webview-test-support = ["tauri-webview", "dep:png"]
 hash-sha256 = ["dep:sha2"]
 archive = ["dep:zip", "dep:tar", "dep:zstd", "dep:flate2"]
@@ -396,7 +394,6 @@ tauri-utils = { version = "=2.9.3", optional = true }
 wry = { version = "=0.57.0", default-features = false, features = ["os-webview"], optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-ksni = { version = "=0.3.6", optional = true }
 gio = { version = "=0.18.4", optional = true }
 cairo-rs = { version = "=0.18.5", features = ["png"], optional = true }
 addr2line = { version = "=0.24.2", default-features = false, features = ["std", "loader"], optional = true }
@@ -527,10 +524,6 @@ exclude = [
 # registry are unaffected; Cargo caps lints for registry dependencies.
 [workspace.lints.rust]
 warnings = "deny"
-
-[workspace.lints.clippy]
-cognitive_complexity = "warn"
-too_many_lines = "warn"
 
 # The six supported targets, identical to ci.toml's [platforms] (ci-lint
 # CT-006). Soldr reads this only for `soldr lint`'s cross-target Clippy.

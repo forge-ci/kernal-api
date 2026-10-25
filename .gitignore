@@ -33,3 +33,6 @@ target.soldr-*
 
 # ci-lint checkout used by the ci.toml validation step
 /.ci-lint/
+
+# Local agent tooling state, never project content.
+/.clud/

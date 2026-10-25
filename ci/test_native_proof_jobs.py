@@ -28,7 +28,6 @@ TARGETS = {target for _, target in HOSTS}
 # `linux` rather than in the per-target matrices.
 GATE_TARGET = "x86_64-unknown-linux-gnu"
 EXPECTED_JOBS = {
-    "verify",
     "linux",
     "build",
     "test",
@@ -75,10 +74,6 @@ class NativeProofJobsTests(unittest.TestCase):
         """
         jobs = set(re.findall(r"(?m)^  ([\w-]+):\n", self.text().split("\njobs:\n", 1)[1]))
         self.assertEqual(jobs, EXPECTED_JOBS)
-        verifier = self.job("verify")
-        self.assertIn("local-gate verify", verifier)
-        self.assertNotRegex(verifier.split("steps:", 1)[0], r"(?m)^    if:")
-        self.assertNotRegex(verifier, COMPILES)
 
     def test_cache_retention_is_an_after_producer_maintenance_job(self):
         """Cache deletion must wait for all producer post-steps and run only on main."""
@@ -110,10 +105,10 @@ class NativeProofJobsTests(unittest.TestCase):
 
     def test_every_other_platform_waits_for_linux(self):
         """A red Linux run must not cost an Apple or Windows runner."""
-        self.assertIn("needs: verify", self.job("linux").split("steps:", 1)[0])
+        self.assertNotIn("needs:", self.job("linux").split("steps:", 1)[0])
         self.assertIn("needs: linux", self.job("build"))
-        # Dylint starts beside Linux after the non-compiling verifier.
-        self.assertIn("needs: verify", self.job("dylints").split("steps:", 1)[0])
+        # Dylint is one Linux runner, so it starts beside the gate.
+        self.assertNotIn("needs:", self.job("dylints").split("steps:", 1)[0])
         self.assertIn("needs: [linux, build]", self.job("test"))
 
     def test_routine_failure_cancels_but_full_mode_reports_every_leg(self):
@@ -314,9 +309,6 @@ class NativeProofJobsTests(unittest.TestCase):
                 if command.startswith("soldr cargo test --locked --lib --"):
                     # The routine gate intentionally exercises the default graph.
                     continue
-                if command.startswith("soldr cargo test --locked --no-default-features --features system-tray "):
-                    # The routine desktop facade graph deliberately excludes GTK.
-                    continue
                 if "--manifest-path" in command or any(feature in command for feature in unification):
                     continue
                 self.assertIn("--all-features", command)
@@ -324,17 +316,6 @@ class NativeProofJobsTests(unittest.TestCase):
         # against prebuilt binaries; the script stays a local entry point.
         self.assertNotIn("build-threaded-smoke", linux)
         self.assertNotIn("build-threaded-smoke", self.job("test"))
-
-    def test_desktop_status_preserves_minimal_and_full_feature_graphs(self):
-        minimal = self.step("linux", "Test the Linux desktop status facade")
-        full = self.step("linux", "Test the full Linux desktop status facade")
-        self.assertIn("if: steps.mode.outputs.mode != 'full'", minimal)
-        self.assertIn("if: steps.mode.outputs.mode == 'full'", full)
-        for selector in ("--lib system_tray", "--test terminal system_tray"):
-            self.assertIn(f"--features system-tray {selector}", minimal)
-            self.assertIn(f"--all-features {selector}", full)
-        self.assertIn("--no-default-features", minimal)
-        self.assertNotIn("--all-features", minimal)
 
     def test_feature_isolation_checks_share_one_runner(self):
         """36 isolated `cargo check`s are one step, not 36 runners."""

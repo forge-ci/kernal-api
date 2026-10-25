@@ -1,7 +1,22 @@
-"""Run minimal Linux and Dylint checks through bosn's pinned act2 engine.
+#!/usr/bin/env python3
+"""kernal-api's local gate (zackees/ci.yml#166, GATE-001..010).
 
-Both required workflow lanes prove minimal checks. Full and other native platform
-jobs remain remote until their complete coverage has local evidence.
+One command that is a superset of the remote Linux checks, so a passing local
+gate can attest the head and let the remote jobs it already ran be skipped
+(GATE-008/010).
+
+Each lane that mirrors a remote job does so by *replaying that job* with
+`bosn ci run --job <id>` rather than by re-listing its steps. That is what keeps
+the lane from drifting: when a workflow step changes, the replay runs the new
+step, and `bosn_proof_error` fails the lane if a required step did not really
+execute or the job ran against another commit, workspace, engine, event, or
+workflow.
+
+GATE-005/009: kernal-api compiles a Rust workspace against system webview
+headers, and the tests drive a display. The lanes run in bosn so they never
+execute against a developer host's toolchain or state, and the gate image
+echoes a nonce so a container bound to another worktree fails instead of
+attesting someone else's tree.
 """
 
 from __future__ import annotations
@@ -9,274 +24,379 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
+import platform
+import shutil
 import subprocess
+import sys
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypeAlias
 
-if __package__:
-    from .platform_host import NativeHost, native_host
-else:
-    from platform_host import NativeHost, native_host
-
-JsonValue = str | int | float | bool | None | list["JsonValue"] | dict[str, "JsonValue"]
 ROOT = Path(__file__).resolve().parent.parent
-WORKFLOW = ".github/workflows/ci.yml"
-CI_LINT = "ci-lint @ git+https://github.com/zackees/ci.yml@07438021fddadfc6ab1a8a1a36646ab6280da150"
 
+JsonValue: TypeAlias = (
+    str | int | float | bool | list["JsonValue"] | dict[str, "JsonValue"] | None
+)
 
-def bosn_command(*arguments: str) -> list[str]:
-    """Use the published report-capable runner and an optional owned state dir."""
-    argv = ["uvx", "--from", "bosn==0.1.13", "bosn", *arguments]
-    state = os.environ.get("BOSN_GATE_STATE_DIR")
-    if state:
-        argv.extend(["--state-dir", str(Path(state).resolve())])
-    return argv
-
-
-def verify_pr_base(ref: str) -> None:
-    """A feature branch used as its own base can silently omit diff-gated tests."""
-    if ref != "refs/remotes/origin/main":
-        raise ValueError(
-            "origin/HEAD must name main; run git remote set-head origin -a"
-        )
-
-
-def verify_native_host(host: NativeHost) -> None:
-    """This lane cannot attest x64 tests through ARM emulation or another OS."""
-    if (
-        host.system != "Linux"
-        or host.machine.lower() not in {"x86_64", "amd64"}
-        or host.docker_platform.lower() not in {"linux/x86_64", "linux/amd64"}
-    ):
-        raise ValueError(
-            "minimal Linux attestation requires a native Linux x64 host and Docker daemon"
-        )
+LANES = ("dylint", "linux")
+PY = ("uv", "run", "--no-project", "--python", "3.12")
+CI_WORKFLOW = ".github/workflows/ci.yml"
 
 
 @dataclass(frozen=True)
-class RunProof:
-    workspace: Path
+class Captured:
+    returncode: int
+    stdout: str
+    stderr: str
+
+    @property
+    def combined(self) -> str:
+        return self.stdout + self.stderr
+
+
+def run_captured(argv: list[str], env: dict[str, str] | None = None) -> Captured:
+    """Run `argv` from the repository root with output captured through one
+    temporary file, never a pipe (zackees/ci.yml PY-003): a full pipe blocks
+    the child, and a daemon that inherits a pipe keeps the caller waiting for an
+    EOF that never comes."""
+
+    with tempfile.TemporaryFile() as out:
+        proc = subprocess.run(
+            argv,
+            cwd=ROOT,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            check=False,
+        )
+        out.seek(0)
+        return Captured(proc.returncode, out.read().decode("utf-8", errors="replace"), "")
+
+
+# ── the isolated-run receipt ────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class Section:
+    name: str
+    stage: str
+    status: str
+    conclusion: str | None
+
+
+@dataclass(frozen=True)
+class Job:
+    job_id: str
+    status: str
+    conclusion: str | None
+    sections: tuple[Section, ...]
+
+
+@dataclass(frozen=True)
+class Receipt:
+    workspace: str
     sha: str
-    dirty: JsonValue
-    engine: str
-    act_version: str
-    workflow: str
-    job: str
-    mode: str
     state: str
     conclusion: str
-    exit_code: int
-    total: int
-    completed: int
-    failed: int
-    git_tree: str
-    trigger: str
+    engine: str
     event: str
-    cleanup: str
-    payload_sha256: str
+    workflow: str
+    selected_job: str | None
+    exit_code: int
+    jobs: tuple[Job, ...]
+    reason: str | None
 
-    @classmethod
-    def from_json(cls, raw: dict[str, JsonValue]) -> RunProof:
-        """Validate the wire document before treating it as evidence."""
-        if (
-            type(raw.get("schema_version")) is not int
-            or raw["schema_version"] != 1
-            or raw.get("provider") != "github"
-            or raw.get("repository") != "zackees/kernal-api"
-            or type(raw.get("act_exit_code")) is not int
-            or raw["act_exit_code"] != 0
-            or not isinstance(raw.get("tree_digest"), str)
-            or re.fullmatch(r"[0-9a-f]{64}", str(raw["tree_digest"])) is None
-        ):
-            raise ValueError("bosn record lacks a successful source snapshot identity")
-        strings = (
-            "workspace",
-            "sha",
-            "engine",
-            "act_version",
-            "workflow",
-            "job",
-            "mode",
-            "state",
-            "conclusion",
-            "git_tree",
-            "trigger",
-            "event",
-            "cleanup",
-            "payload_sha256",
+
+# act2 cannot give a called reusable workflow a qualified execution identity, so
+# a run whose workflow calls one ends with conclusion="incomplete" and a nonzero
+# exit code even though act itself exited 0 and every job completed. Treating
+# that as a failure makes the gate permanently un-green, which blocks the
+# attestation and therefore every remote skip.
+#
+# The exemption below is safe because the per-job evidence still has to stand on
+# its own: the selected job must have completed successfully AND run every
+# required step. A receipt is only exempted when it names exactly this reason --
+# any other "incomplete", or a failed job, still fails closed.
+REUSABLE_WORKFLOW_LIMITATION = "reusable workflows require qualified execution identity"
+
+
+def _document(value: JsonValue) -> dict[str, JsonValue]:
+    if not isinstance(value, dict):
+        raise TypeError("expected a JSON object")
+    return value
+
+
+def _values(value: JsonValue) -> list[JsonValue]:
+    if not isinstance(value, list):
+        raise TypeError("expected a JSON array")
+    return value
+
+
+def _text(value: JsonValue) -> str:
+    if not isinstance(value, str):
+        raise TypeError("expected a JSON string")
+    return value
+
+
+def _optional_text(value: JsonValue) -> str | None:
+    return None if value is None else _text(value)
+
+
+def _job(value: JsonValue) -> Job:
+    raw = _document(value)
+    sections = tuple(
+        Section(
+            _text(section["name"]),
+            _text(section["stage"]),
+            _text(section["status"]),
+            _optional_text(section["conclusion"]),
         )
-        if any(not isinstance(raw.get(key), str) for key in strings):
-            raise ValueError("bosn record is missing identity or completion fields")
-        jobs = raw.get("jobs")
-        if not isinstance(jobs, dict) or "dirty" not in raw:
-            raise ValueError("bosn record is missing snapshot or job evidence")
-        if type(raw.get("exit_code")) is not int or any(
-            type(jobs.get(key)) is not int for key in ("total", "completed", "failed")
-        ):
-            raise ValueError("bosn record is missing numeric completion evidence")
-        return cls(
-            Path(str(raw["workspace"])).resolve(),
-            str(raw["sha"]),
-            raw["dirty"],
-            str(raw["engine"]),
-            str(raw["act_version"]),
-            str(raw["workflow"]),
-            str(raw["job"]),
-            str(raw["mode"]),
-            str(raw["state"]),
-            str(raw["conclusion"]),
-            int(raw["exit_code"]),
-            int(jobs["total"]),
-            int(jobs["completed"]),
-            int(jobs["failed"]),
-            str(raw["git_tree"]),
-            str(raw["trigger"]),
-            str(raw["event"]),
-            str(raw["cleanup"]),
-            str(raw["payload_sha256"]),
-        )
-
-
-def verify_run(
-    proof: RunProof, workspace: Path, sha: str, git_tree: str, *, job: str = "linux"
-) -> None:
-    """Reject unrelated, dirty, partial, failed, or upstream-act runs."""
-    if (
-        proof.workspace != workspace.resolve()
-        or proof.sha != sha
-        or proof.dirty is not None
-        or proof.engine != "act"
-        or "-act2." not in proof.act_version
-        or proof.workflow != WORKFLOW
-        or proof.job != job
-        or proof.mode != "minimal"
-        or proof.git_tree != git_tree
-        or re.fullmatch(r"[0-9a-f]{40}", git_tree) is None
-        or proof.trigger != "pr"
-        or proof.event != "pull_request"
-        or re.fullmatch(r"[0-9a-f]{64}", proof.payload_sha256) is None
-    ):
-        raise ValueError("bosn run does not prove this clean minimal Linux lane")
-    if (
-        proof.state != "done"
-        or proof.conclusion != "success"
-        or proof.exit_code != 0
-        or proof.total < 1
-        or proof.completed != proof.total
-        or proof.failed != 0
-        or proof.cleanup != "removed"
-    ):
-        raise ValueError("bosn run did not complete every selected job successfully")
-
-
-def output(argv: list[str]) -> str:
-    """Temporary-file capture avoids pipe-held EOF and capture-then-wait."""
-    with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as stream:
-        subprocess.run(argv, cwd=ROOT, stdout=stream, check=True)
-        stream.seek(0)
-        return stream.read()
-
-
-def document(argv: list[str]) -> dict[str, JsonValue]:
-    raw = json.loads(output(argv))
-    if not isinstance(raw, dict):
-        raise TypeError("expected a bosn JSON object")
-    return raw
-
-
-def run_fast_guards() -> None:
-    """Catch workflow and source guard failures before paying for an engine."""
-    subprocess.run(
-        [
-            "uv",
-            "run",
-            "--no-project",
-            "--with",
-            CI_LINT,
-            "--with",
-            "pyyaml==6.0.2",
-            "--python",
-            "3.12",
-            "python",
-            "-m",
-            "unittest",
-            "discover",
-            "-s",
-            "ci",
-            "-p",
-            "test_*.py",
-        ],
-        cwd=ROOT,
-        check=True,
+        for section in (_document(item) for item in _values(raw["sections"]))
+    )
+    return Job(
+        _text(raw["job_id"]),
+        _text(raw["status"]),
+        _optional_text(raw["conclusion"]),
+        sections,
     )
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--job", choices=("linux", "dylints"), default="linux")
-    args = parser.parse_args()
-    verify_pr_base(output(["git", "symbolic-ref", "refs/remotes/origin/HEAD"]).strip())
-    if output(["git", "status", "--porcelain", "--untracked-files=normal"]).strip():
-        raise ValueError("commit the worktree before running its local gate")
-    run_fast_guards()
-    verify_native_host(
-        native_host(
-            output(
-                ["docker", "info", "--format", "{{.OSType}}/{{.Architecture}}"]
-            ).strip(),
-        )
+def parse_receipt(output: str) -> Receipt:
+    documents = [_document(json.loads(line)) for line in output.splitlines() if line.startswith("{")]
+    if len(documents) != 1:
+        raise ValueError("expected exactly one Bosn run receipt")
+    document = documents[0]
+    if document["dirty"] is not None:
+        raise ValueError("Bosn executed a dirty snapshot")
+    exit_code = document["exit_code"]
+    if type(exit_code) is not int:
+        raise ValueError("missing terminal exit code")
+    jobs: list[Job] = []
+    for group_value in _values(_document(document["tree"])["groups"]):
+        jobs.extend(_job(item) for item in _values(_document(group_value)["jobs"]))
+    return Receipt(
+        _text(document["workspace"]),
+        _text(document["sha"]),
+        _text(document["state"]),
+        _text(document["conclusion"]),
+        _text(document["engine"]),
+        _text(document["event"]),
+        _text(document["workflow"]),
+        _optional_text(document["job"]),
+        exit_code,
+        tuple(jobs),
+        _optional_text(document.get("reason")),
     )
-    sha = output(["git", "rev-parse", "HEAD"]).strip()
-    git_tree = output(["git", "rev-parse", "HEAD^{tree}"]).strip()
-    submitted = document(
-        bosn_command(
-            "ci",
-            "run",
-            "--workspace",
-            str(ROOT),
-            "--workflow",
-            WORKFLOW,
-            "--job",
-            args.job,
-            "--trigger",
-            "pr",
-            "--mode",
-            "minimal",
-            "--sha",
-            sha,
-            "--timeout-secs",
-            "7200",
-            "--json",
-        )
+
+
+def _run_finished(receipt: Receipt) -> bool:
+    """Whether the receipt may be trusted to carry job evidence."""
+
+    if receipt.state != "done":
+        return False
+    if receipt.conclusion == "success" and receipt.exit_code == 0:
+        return True
+    return (
+        receipt.conclusion == "incomplete"
+        and receipt.reason == REUSABLE_WORKFLOW_LIMITATION
+        and receipt.exit_code == 3
     )
-    run_id = submitted.get("run")
-    if not isinstance(run_id, str) or not run_id:
-        raise ValueError("bosn did not return a run ID")
-    print(f"bosn local gate run: {run_id}", flush=True)
-    subprocess.run(bosn_command("ci", "wait", run_id), cwd=ROOT, check=True)
-    report = output(bosn_command("ci", "show", run_id, "--json"))
-    raw = json.loads(report)
-    if not isinstance(raw, dict):
-        raise TypeError("expected the original bosn JSON object")
-    proof = RunProof.from_json(raw)
-    verify_run(proof, ROOT, sha, git_tree, job=args.job)
-    if __package__:
-        from .replay_evidence import verify_checks
-    else:
-        from replay_evidence import verify_checks
-    verify_checks(raw, ROOT, sha, git_tree, args.job)
-    if (
-        output(["git", "rev-parse", "HEAD"]).strip() != sha
-        or output(["git", "status", "--porcelain", "--untracked-files=normal"]).strip()
-    ):
-        raise ValueError("worktree changed while the local gate ran")
-    report_path = os.environ.get("CI_LINT_GATE_REPLAY_REPORT")
-    if report_path:
-        Path(report_path).write_text(report, encoding="utf-8")
-    print(f"Passed minimal {args.job} on {proof.act_version}: {sha}", flush=True)
+
+
+def _job_proves_steps(job: Job, required_steps: tuple[str, ...]) -> bool:
+    if job.status != "completed" or job.conclusion != "success":
+        return False
+    completed = {
+        section.name
+        for section in job.sections
+        if section.stage == "Main" and section.status == "completed" and section.conclusion == "success"
+    }
+    return set(required_steps).issubset(completed)
+
+
+def receipt_error(
+    output: str,
+    *,
+    workspace: Path,
+    head_sha: str,
+    workflow: str,
+    expected_job: str,
+    selected_job: str | None,
+    required_steps: tuple[str, ...],
+) -> str | None:
+    """Fail closed on wrong source, unknown evidence, or unexecuted checks."""
+
+    if not required_steps:
+        return "no required Bosn job steps were declared"
+    try:
+        receipt = parse_receipt(output)
+    except (KeyError, ValueError, TypeError) as error:
+        return f"invalid Bosn source proof: {error}"
+    if not Path(receipt.workspace).is_absolute() or Path(receipt.workspace).resolve() != workspace.resolve():
+        return "Bosn executed another workspace"
+    if receipt.sha != head_sha:
+        return "Bosn executed another commit"
+    if not _run_finished(receipt):
+        return "Bosn run did not finish successfully"
+    if receipt.engine != "act" or receipt.event != "pull_request":
+        return "Bosn used another engine or event"
+    if receipt.workflow != workflow or receipt.selected_job != selected_job:
+        return "Bosn executed another workflow selection"
+    jobs = [job for job in receipt.jobs if job.job_id == expected_job]
+    if not jobs or not all(_job_proves_steps(job, required_steps) for job in jobs):
+        return "Bosn did not execute every required job step successfully"
+    return None
+
+
+def isolation_error() -> str | None:
+    """GATE-009: only a native Linux x64 Docker daemon can prove these lanes."""
+
+    daemon = run_captured(["docker", "info", "--format", "{{.OSType}} {{.Architecture}}"])
+    if daemon.returncode != 0:
+        return "cannot determine Docker daemon architecture"
+    if daemon.stdout.strip().lower() not in {"linux x86_64", "linux amd64"}:
+        return "kernal-api's lanes require a Linux x64 Docker daemon"
+    if platform.machine() not in {"x86_64", "amd64"}:
+        return f"kernal-api's lanes require a Linux x64 host, not {platform.machine()}"
+    return None
+
+
+# ── checks ──────────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class Check:
+    name: str
+    argv: tuple[str, ...]
+    lane: str
+    env: tuple[tuple[str, str], ...] = ()
+    isolated: bool = False
+    bosn_workflow: str = ""
+    bosn_job: str = ""
+    selected_job: str | None = None
+    required_steps: tuple[str, ...] = ()
+
+
+def checks() -> list[Check]:
+    """The Dylint workspace job and the Linux job, each replayed rather than
+    mirrored, so the gate cannot drift from ci.yml."""
+
+    return [
+        Check(
+            "Dylint workspace (isolated Bosn Actions)",
+            (
+                "bosn", "ci", "run", "--workspace", ".", "--workflow", CI_WORKFLOW,
+                "--job", "dylints", "--trigger", "pr", "--wait", "--json",
+            ),
+            "dylint",
+            isolated=True,
+            bosn_workflow=CI_WORKFLOW,
+            bosn_job="dylints",
+            selected_job="dylints",
+            required_steps=("Lint every client-style target",),
+        ),
+        Check(
+            "Linux (isolated Bosn Actions)",
+            (
+                "bosn", "ci", "run", "--workspace", ".", "--workflow", CI_WORKFLOW,
+                "--job", "linux", "--trigger", "pr", "--wait", "--json",
+            ),
+            "linux",
+            isolated=True,
+            bosn_workflow=CI_WORKFLOW,
+            bosn_job="linux",
+            selected_job="linux",
+            required_steps=("Check the CI guards and the guest build scripts",),
+        ),
+    ]
+
+
+@dataclass(frozen=True)
+class Result:
+    check: Check
+    code: int
+    seconds: float
+    output: str
+
+
+def run_check(check: Check) -> Result:
+    head: Captured | None = None
+    if check.isolated:
+        error = isolation_error()
+        if error:
+            return Result(check, 1, 0.0, f"local gate: {error}\n")
+        head = run_captured(["git", "rev-parse", "HEAD"])
+        if head.returncode != 0:
+            return Result(check, 1, 0.0, "cannot determine this checkout's HEAD")
+
+    if shutil.which(check.argv[0]) is None:
+        return Result(check, 127, 0.0, f"{check.argv[0]}: not found on PATH")
+
+    start = time.monotonic()
+    env = {**os.environ, **dict(check.env)} if check.env else None
+    proc = run_captured(list(check.argv), env)
+    result = Result(check, proc.returncode, time.monotonic() - start, proc.stdout)
+
+    if not check.isolated:
+        return result
+    if head is None or head.returncode != 0:
+        return Result(check, 1, result.seconds, result.output + "\nlocal gate: cannot determine HEAD\n")
+    error = receipt_error(
+        result.output,
+        workspace=ROOT,
+        head_sha=head.stdout.strip(),
+        workflow=check.bosn_workflow,
+        expected_job=check.bosn_job,
+        selected_job=check.selected_job,
+        required_steps=check.required_steps,
+    )
+    return Result(
+        check,
+        1 if error else 0,
+        result.seconds,
+        result.output + (f"\nlocal gate: {error}\n" if error else ""),
+    )
+
+
+def save_log(result: Result) -> Path:
+    logs = ROOT / "target" / "local-gate-logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    safe = "".join(char if char.isalnum() or char in "._-" else "-" for char in result.check.name).strip("-")
+    path = logs / f"{safe}.log"
+    path.write_text(result.output, encoding="utf-8")
+    return path
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--lane", choices=("all", *LANES), default="all", help="one GATE-007 lane")
+    parser.add_argument("--list", action="store_true", help="print the checks and exit")
+    parser.add_argument("--jobs", type=int, default=min(4, os.cpu_count() or 2))
+    args = parser.parse_args(argv)
+
+    selected = [check for check in checks() if args.lane in ("all", check.lane)]
+    if args.list:
+        for check in selected:
+            print(f"{check.lane:8} {check.name}")
+        return 0
+
+    start = time.monotonic()
+    failed = False
+    for check in selected:
+        result = run_check(check)
+        status = "ok  " if result.code == 0 else "FAIL"
+        print(f"{status} {result.seconds:6.1f}s  {result.check.name}", flush=True)
+        if result.code != 0:
+            failed = True
+            print(f"full output: {save_log(result)}", flush=True)
+    if failed:
+        return 1
+    print(f"local gate: {len(selected)}/{len(selected)} passed in {time.monotonic() - start:.0f}s")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

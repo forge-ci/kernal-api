@@ -208,39 +208,13 @@ fn a_session_whose_ring_is_full_stops_instead_of_sampling_into_it() {
     );
 }
 
-/// Real thread sampling fills the small ring with far fewer threads than the
-/// default capacity assumes.
+/// The failure the sizing arithmetic predicts, at four threads instead of the
+/// thirty-two it takes to hit the default capacity.
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 #[test]
-fn a_handful_of_threads_fills_a_small_ring() {
+fn a_handful_of_threads_fills_a_small_ring_long_before_the_window_ends() {
     use std::sync::atomic::{AtomicBool, AtomicUsize};
     use std::sync::Arc;
-
-    const CHILD: &str = "KERNAL_SMALL_RING_TEST_PARENT";
-    if let Some(parent) = std::env::var_os(CHILD) {
-        assert_ne!(parent, std::ffi::OsString::from(std::process::id().to_string()));
-    } else {
-        // A profile samples every sibling in its process. Parallel libtest
-        // cases add unrelated threads and mapping changes, so their unwind
-        // cost can consume this fixture's entire five-second window (#408).
-        // Isolate this one real four-worker proof; the suite stays parallel.
-        let output = crate::run_bounded_command(
-            crate::SpawnSpec::new(std::env::current_exe().expect("test executable"))
-                .args([
-                    "--exact",
-                    "profile::tests::a_handful_of_threads_fills_a_small_ring",
-                ])
-                .env(CHILD, std::process::id().to_string()),
-            Duration::from_secs(10),
-            65536,
-        )
-        .expect("isolated four-worker fixture must finish");
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(output.exit.is_success(), "{stdout}\n{stderr}");
-        assert!(stdout.contains("1 passed; 0 failed"), "{stdout}");
-        return;
-    }
 
     const WORKERS: usize = 4;
 
@@ -280,9 +254,16 @@ fn a_handful_of_threads_fills_a_small_ring() {
 
     assert!(
         metrics.buffer_full,
-        "four threads must fill a ring of eight: {metrics:?}"
+        "four threads must fill a ring of eight"
     );
     assert_eq!(metrics.samples_captured, 8);
+    // Five seconds were asked for. Ending well inside them is the whole
+    // point: after the ring filled there was nowhere left to put a sample.
+    assert!(
+        metrics.duration_nanos < Duration::from_secs(4).as_nanos() as u64,
+        "the session kept suspending threads for {} ns with a full ring",
+        metrics.duration_nanos,
+    );
 }
 
 // --- folding --------------------------------------------------------------

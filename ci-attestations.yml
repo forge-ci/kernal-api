@@ -1,15 +1,14 @@
-# The minimal Linux and Dylint workflow lanes prove these checks. Extended/full
-# mode and other native platforms still need their own successful local lanes.
-# Jobs are mapped only for minimal mode: the base's trust policy forces remote
-# execution for ci-test/ci-full, changed gate surfaces and the audit sample.
-# Pushes always execute; only eligible attested minimal PRs reuse these gates.
+# kernal-api's gate definition (zackees/ci.yml#198, GATE-010).
+#
+# Which local gate lane proves which check, and which remote job that lane may
+# let an attested PR head skip. A remote job is skippable only when every gate
+# it runs is attested, so listing a job here claims the local lane really runs
+# it.
+#
+# The lanes replay the real jobs with `bosn ci run --job <id>`, so these
+# mappings cannot drift from .github/workflows/ci.yml.
 version: 1
 gates:
-  general/all/ci-guards: {lane: linux-minimal, fidelity: native}
-  rust/x86_64-unknown-linux-gnu/default-facade-clippy: {lane: linux-minimal, fidelity: native}
-  rust/x86_64-unknown-linux-gnu/default-facade-test: {lane: linux-minimal, fidelity: native}
-  rust/x86_64-unknown-linux-gnu/desktop-status-test: {lane: linux-minimal, fidelity: native}
-  rust/x86_64-unknown-linux-gnu/dylint-all-features-all-targets: {lane: dylint-minimal, fidelity: native}
+  rust/all/dylint: {lane: dylint}    # Dylint workspace job, replayed in bosn
 jobs:
-  ci.yml:linux: [general/all/ci-guards, rust/x86_64-unknown-linux-gnu/default-facade-clippy, rust/x86_64-unknown-linux-gnu/default-facade-test, rust/x86_64-unknown-linux-gnu/desktop-status-test]
-  ci.yml:dylints: [rust/x86_64-unknown-linux-gnu/dylint-all-features-all-targets]
+  ci.yml:dylints: [rust/all/dylint]

@@ -32,16 +32,16 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github/workflows"
 WRAPPER = ROOT / ".github/actions/soldr/action.yml"
 DIRECT_SETUP_SOLDR = re.compile(
-    r"^(?P<indent> *)(?P<marker>- )?uses: zackees/setup-soldr@(?P<ref>\S+)(?P<comment>.*)$"
+    r"^(?P<indent> *)- uses: zackees/setup-soldr@(?P<ref>\S+)(?P<comment>.*)$"
 )
 SETUP_SOLDR = re.compile(
-    r"^(?P<indent> *)(?P<marker>- )?uses: \./\.github/actions/soldr(?P<comment>.*)$"
+    r"^(?P<indent> *)- uses: \./\.github/actions/soldr(?P<comment>.*)$"
 )
 
 # Pin the runtime independently of the action SHA. A floating `latest` Soldr
 # release creates another cache generation and makes concurrent producers
 # disagree about which exact-only cook base they can restore.
-SOLDR_RUNTIME_VERSION = "0.9.29"
+SOLDR_RUNTIME_VERSION = "0.9.23"
 
 # Every setup-soldr step, keyed by (workflow, job): the target it cooks for
 # and the profile it compiles. A new step must be classified here, so its
@@ -115,11 +115,6 @@ def step_inputs(lines, index, step_indent):
     return inputs
 
 
-def action_step_indent(match):
-    """Named steps put uses two spaces deeper than the list item."""
-    return len(match.group("indent")) - (0 if match.group("marker") else 2)
-
-
 def wrapper_call():
     """The wrapper's one setup-soldr step: its ref, pin comment and fixed inputs."""
     lines = WRAPPER.read_text(encoding="utf-8").splitlines()
@@ -132,7 +127,7 @@ def wrapper_call():
     index, match = calls[0]
     fixed = {
         name: value
-        for name, value in step_inputs(lines, index, action_step_indent(match)).items()
+        for name, value in step_inputs(lines, index, len(match.group("indent"))).items()
         if "inputs." not in value and name != "id"
     }
     return match.group("ref"), match.group("comment"), fixed
@@ -156,7 +151,7 @@ def setup_soldr_steps():
             match = SETUP_SOLDR.match(line)
             if not match:
                 continue
-            inputs = step_inputs(lines, index, action_step_indent(match))
+            inputs = step_inputs(lines, index, len(match.group("indent")))
             inputs.pop("id", None)
             overlap = set(inputs) & set(fixed)
             assert not overlap, f"the wrapper fixes {sorted(overlap)}"
@@ -195,35 +190,13 @@ def saves_on_pull_request(step):
     if version is None or version < SAVE_POLICY_MIN_VERSION:
         return True
     save_policy = inputs.get("save-cache", "auto")
-    if save_policy == "false":
-        return False
-    remote_policy = inputs.get("save-cache-remote", "auto")
-    if remote_policy in PUSH_ONLY_SAVE_POLICIES or remote_policy == "false":
+    if save_policy in PUSH_ONLY_SAVE_POLICIES:
         # Its expression evaluates to the string "false" on pull_request.
         return False
-    if remote_policy == "true":
-        return True
     return save_policy not in {"auto", "false"}
 
 
 class CachePolicyTests(unittest.TestCase):
-    def test_remote_plan_does_not_globally_disable_local_ci_saves(self):
-        steps = [step for step in self.steps() if step["workflow"] == "ci.yml"]
-        self.assertEqual(len(steps), 3)
-        for step in steps:
-            with self.subTest(job=step["job"]):
-                self.assertNotIn("save-cache", step["inputs"])
-                self.assertIn(
-                    step["inputs"].get("save-cache-remote"), PUSH_ONLY_SAVE_POLICIES
-                )
-        wrapper = WRAPPER.read_text(encoding="utf-8")
-        self.assertIn("save-cache: ${{ inputs.save-cache }}", wrapper)
-        self.assertIn("save-cache-remote: ${{ inputs.save-cache-remote }}", wrapper)
-        global_input = wrapper.split("  save-cache:\n", 1)[1].split(
-            "  save-cache-remote:\n", 1
-        )[0]
-        self.assertIn('default: "auto"', global_input)
-
     def steps(self):
         steps = list(setup_soldr_steps())
         self.assertTrue(steps, "found no setup-soldr steps")
@@ -337,16 +310,13 @@ class CachePolicyTests(unittest.TestCase):
                 )
 
     def test_every_step_states_its_save_policy(self):
-        """Every step names a planned remote policy or explicit global disable."""
+        """Every step names `save-cache`, so the policy is visible in review."""
         for step in self.steps():
             with self.subTest(workflow=step["workflow"], job=step["job"]):
-                global_policy = step["inputs"].get("save-cache", "auto")
-                self.assertIn(global_policy, {"auto", "false"})
-                if global_policy != "false":
-                    self.assertIn(
-                        step["inputs"].get("save-cache-remote"),
-                        PUSH_ONLY_SAVE_POLICIES,
-                    )
+                self.assertIn(
+                    step["inputs"].get("save-cache"),
+                    {"false"} | PUSH_ONLY_SAVE_POLICIES,
+                )
 
     def test_release_validation_restores_without_racing_main_retention(self):
         """Separate release runs may restore, but cannot save stale lock keys."""
@@ -367,7 +337,7 @@ class CachePolicyTests(unittest.TestCase):
         for step in steps:
             with self.subTest(job=step["job"]):
                 self.assertIn(
-                    step["inputs"].get("save-cache-remote"),
+                    step["inputs"].get("save-cache"),
                     PUSH_ONLY_SAVE_POLICIES,
                 )
 

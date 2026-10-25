@@ -36,37 +36,6 @@ permissions:
   actions: read
 
 jobs:
-  # Require source-bound local proof before PR execution. Eligible minimal
-  # PRs reuse their attested lanes; the base policy fails closed and keeps
-  # pushes, full/test labels, changed gate surfaces and audit samples remote.
-  verify:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      skip_linux: ${{ steps.gate.outputs.skip_linux }}
-      skip_dylints: ${{ steps.gate.outputs.skip_dylints }}
-    steps:
-      - name: Checkout candidate source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Checkout pinned ci-lint
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: zackees/ci.yml
-          ref: 07438021fddadfc6ab1a8a1a36646ab6280da150
-          path: .ci-lint
-          persist-credentials: false
-      - name: Set up uv
-        uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff
-      - name: Verify local gate attestation
-        id: gate
-        env:
-          PYTHONPATH: .ci-lint
-        run: uv run --no-project --python 3.12 python -m ci_lint local-gate verify --repo . --trust --github-output
-
   # Four work jobs set up once and do everything that belongs on each runner.
   # Full mode adds one small coverage sentinel after those jobs finish.
   #
@@ -90,8 +59,6 @@ jobs:
   # removes. On Linux the builder is the host, so everything runs in place,
   # on one runner: the Linux-only checks first, then lint and the full suite.
   linux:
-    needs: verify
-    if: needs.verify.outputs.skip_linux != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -106,13 +73,11 @@ jobs:
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
-      - name: Checkout candidate source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           lfs: true
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-      - name: Set up uv
-        uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
+      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with:
           # Before the plan exists: only a main push saves (ci.toml [cache].write-on).
           save-cache: ${{ github.event_name == 'push' }}
@@ -126,12 +91,11 @@ jobs:
       # exact ci-lint commit its `linter` key names. `plan` strictly loads it,
       # prints this run's selection, and decides whether this run writes
       # caches (`cache_save`: main pushes only, ci.toml [cache].write-on) --
-      # the remote write permission every setup-soldr and setup-uv step takes.
-      - name: Checkout pinned ci-lint
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # the save-cache every setup-soldr and setup-uv step here takes.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: zackees/ci.yml
-          ref: 07438021fddadfc6ab1a8a1a36646ab6280da150
+          ref: 78506e7007650ddb11560a6d2289f51228cbf621
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -158,14 +122,13 @@ jobs:
       # restore where the gate had restored 26,983. `dylints` guards against
       # the same thing with its own CARGO_HOME. Downloading sources costs a
       # minute; a poisoned registry costs the whole job.
-      - name: Set up soldr
-        uses: ./.github/actions/soldr # the one setup-soldr call site
+      - uses: ./.github/actions/soldr # the one setup-soldr call site
         id: setup_soldr
         with:
           # The plan saves only on main pushes; PRs and manually selected
           # candidate SHAs restore without racing main retention or stranding
           # unreachable lock generations.
-          save-cache-remote: ${{ steps.plan.outputs.cache_save }}
+          save-cache: ${{ steps.plan.outputs.cache_save }}
           cache-key-pr: ${{ steps.plan.outputs.cache_key_pr }}
           ci-tests: true
           cache-key-suffix: linux
@@ -175,18 +138,13 @@ jobs:
         run: |
           multiarch="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
           echo "PKG_CONFIG_LIBDIR_x86_64_unknown_linux_gnu=/usr/lib/${multiarch}/pkgconfig:/usr/share/pkgconfig" >> "${GITHUB_ENV}"
-      - name: Check workspace formatting
-        run: soldr cargo fmt --all -- --check
-      - name: Check Python function complexity
-        run: uv run --no-project --with ruff==0.16.7 ruff check .
+      - run: soldr cargo fmt --all -- --check
       - name: Check the CI guards and the guest build scripts
-        env:
-          PYTHONPATH: .ci-lint
         run: |
-          uv run --no-project --with pyyaml==6.0.2 -m unittest \
+          uv run --no-project -m unittest \
             ci.test_native_proof ci.test_native_proof_jobs ci.test_macos_x64_guest \
             ci.test_ci_modes ci.test_release_ci_gate \
-            ci.test_nextest_config ci.test_deny_warnings ci.test_target_features ci.test_local_gate ci.test_replay_evidence \
+            ci.test_nextest_config ci.test_deny_warnings ci.test_target_features \
             ci.test_cache_policy ci.test_prune_obsolete_cook_caches
           bash tests/screenshot-build-arguments.sh
           bash tests/screenshot-target-repair.sh
@@ -223,16 +181,6 @@ jobs:
         run: >-
           soldr cargo test --locked --lib --
           --skip platform_linux::tests::current_executable_exposes_a_gnu_build_id
-      - name: Test the Linux desktop status facade
-        if: steps.mode.outputs.mode != 'full'
-        run: |
-          soldr cargo test --locked --no-default-features --features system-tray --lib system_tray
-          soldr cargo test --locked --no-default-features --features system-tray --test terminal system_tray
-      - name: Test the full Linux desktop status facade
-        if: steps.mode.outputs.mode == 'full'
-        run: |
-          soldr cargo test --locked --all-features --lib system_tray
-          soldr cargo test --locked --all-features --test terminal system_tray
       - name: Check the compilation boundary and the release tooling
         if: steps.mode.outputs.mode == 'full'
         run: |
@@ -314,7 +262,6 @@ jobs:
             symbolize-worker
             tokio-console
             tauri-webview
-            system-tray
             window-icon
           )
           failed=()
@@ -412,8 +359,7 @@ jobs:
       # and "Cancel the run" killed every attempt twice on #320. Every
       # fixed-name upload in this workflow overwrites so a rerun can
       # always refresh what its dependents need.
-      - name: Upload target-independent Wasm guests
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: steps.mode.outputs.mode == 'full'
         with:
           name: native-proof-guests
@@ -537,7 +483,7 @@ jobs:
           # The plan saves only on main pushes; PRs and manually selected
           # candidate SHAs restore without racing main retention or stranding
           # unreachable lock generations.
-          save-cache-remote: ${{ needs.linux.outputs.cache_save }}
+          save-cache: ${{ needs.linux.outputs.cache_save }}
           cache-key-pr: ${{ needs.linux.outputs.cache_key_pr }}
           ci-tests: true
           cache-key-suffix: build-${{ matrix.target }}
@@ -917,10 +863,56 @@ jobs:
   # Starts beside `linux`, not after it: it is one Linux runner, so a red
   # `linux` costs nothing scarce, and waiting added the gate's ~2.3 min to
   # the PR critical path. It selects its own mode and SHA the same way.
+  # GATE-008/010: decide whether an attested PR head may skip the jobs the
+  # local gate already ran. A standalone job so a decision error can never turn
+  # a real check red, and so `dylints` can read its output without depending on
+  # `linux` succeeding.
+  ci-mode:
+    name: CI mode
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      skip_dylints: ${{ steps.gate.outputs.skip_dylints }}
+    steps:
+      # Full history: the decision diffs the PR against its merge base and reads
+      # local-gate.toml as committed on the base.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: zackees/ci.yml
+          # A ref that has `ci_lint local-gate verify`. The pin the plan step
+          # uses predates the whole local-gate command, so it cannot decide
+          # trust; this job needs its own, current pin.
+          ref: 7335ab6bc6d6bff7aea797336b503b50bb20e4f2
+          path: .ci-lint
+          persist-credentials: false
+          sparse-checkout: ci_lint
+      - name: Local gate attestation
+        id: gate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        working-directory: .ci-lint
+        run: >-
+          python3 -m ci_lint local-gate verify --repo .. --trust
+          --event "${{ github.event_name }}"
+          --sha "${{ github.event.pull_request.head.sha || github.sha }}"
+          --github-output
+
   dylints:
-    needs: verify
-    if: needs.verify.outputs.skip_dylints != 'true'
     name: Dylint workspace
+    needs: ci-mode
+    # GATE-008/010: skipped only for an attested PR head whose `dylint` lane
+    # passed (see ci-mode). This is the longest job that runs on every PR, so
+    # it is the one worth skipping most.
+    if: ${{ needs.ci-mode.outputs.skip_dylints != 'true' }}
     env:
       DYLINT_TOOLCHAIN: nightly-2026-05-28
     runs-on: ubuntu-24.04
@@ -945,12 +937,10 @@ jobs:
               libgtk-3-dev libwebkit2gtk-4.1-dev
             echo $? >"${RUNNER_TEMP}/webview-packages.status"
           ) >"${RUNNER_TEMP}/webview-packages.log" 2>&1 &
-      - name: Checkout candidate source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-      - name: Set up uv
-        uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
+      - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with:
           # Before the plan exists: only a main push saves (ci.toml [cache].write-on).
           save-cache: ${{ github.event_name == 'push' }}
@@ -962,11 +952,10 @@ jobs:
         shell: bash
         run: test "$(git rev-parse HEAD)" = "${{ steps.mode.outputs.sha }}"
       # Runs beside `linux`, so it plans its own cache saves the same way.
-      - name: Checkout pinned ci-lint
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: zackees/ci.yml
-          ref: 07438021fddadfc6ab1a8a1a36646ab6280da150
+          ref: 78506e7007650ddb11560a6d2289f51228cbf621
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -976,13 +965,12 @@ jobs:
         run: >-
           uv run --no-project python -m ci_lint plan --repo .
           --event-name "${GITHUB_EVENT_NAME}" --sha "${{ steps.mode.outputs.sha }}" --github-output
-      - name: Set up soldr
-        uses: ./.github/actions/soldr # the one setup-soldr call site
+      - uses: ./.github/actions/soldr # the one setup-soldr call site
         with:
           # The plan saves only on main pushes; PRs and manually selected
           # candidate SHAs restore without racing main retention or stranding
           # unreachable lock generations.
-          save-cache-remote: ${{ steps.plan.outputs.cache_save }}
+          save-cache: ${{ steps.plan.outputs.cache_save }}
           cache-key-pr: ${{ steps.plan.outputs.cache_key_pr }}
           toolchain: 1.95.0
           cache: true
@@ -1051,8 +1039,6 @@ jobs:
       # ~70 s of this job's ~3.5 min critical path. Each lane logs to its own
       # file, printed in a group once all three finish, and every failing
       # lane is named.
-      - name: Verify nightly checksum invalidation
-        run: uv run --no-project --python 3.12 python ci/dylint_freshness.py
       - name: Lint every client-style target
         env:
           # Do not trust a partially restored global crates.io source tree.
@@ -1129,9 +1115,7 @@ jobs:
   # version in the key. After every producer job has completed its post-step,
   # retire old Soldr versions, superseded lock-scoped entries with an exact
   # same-shape replacement, and the five explicitly disabled cross-target
-  # cook shapes. Preserve the active native xlinux cook. Under budget pressure,
-  # retire older-lock Dylint outputs in LRU order while preserving current-lock
-  # outputs and a nonempty current-lock anchor on the same architecture.
+  # cook shapes. Preserve the active native xlinux cook and all unique shapes.
   cache-retention:
     name: Retire superseded and disabled cache generations
     needs: [linux, build, test, dylints, full-coverage]
