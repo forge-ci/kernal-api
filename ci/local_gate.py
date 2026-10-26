@@ -255,7 +255,8 @@ def main() -> None:
             "--json",
         )
     )
-    run_id = submitted.get("run")
+    # Newer bosn releases name the submitted run `id`; older ones used `run`.
+    run_id = submitted.get("run") or submitted.get("id")
     if not isinstance(run_id, str) or not run_id:
         raise ValueError("bosn did not return a run ID")
     print(f"bosn local gate run: {run_id}", flush=True)
