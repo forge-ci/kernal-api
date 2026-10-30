@@ -44,6 +44,7 @@ use std::time::Duration;
 use tokio::sync::Notify as BackendNotify;
 
 mod broadcast;
+mod hold_watchdog;
 mod mutex;
 mod race;
 mod rw_lock;
@@ -55,6 +56,7 @@ pub use broadcast::{
 };
 #[cfg(feature = "event-stream")]
 pub use broadcast::{BroadcastLagged, BroadcastStream};
+pub use hold_watchdog::HoldBudgetExceeded;
 pub use mutex::{LockHolder, Mutex, MutexGuard, MutexTryLockError, OwnedMutexGuard};
 #[doc(hidden)]
 pub use race::fair_start as __fair_race_start;

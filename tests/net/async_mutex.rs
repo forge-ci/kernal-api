@@ -214,3 +214,35 @@ async fn an_expired_wait_can_name_the_holder_and_its_hold_time() {
     );
     drop(reacquired);
 }
+
+#[tokio::test]
+async fn the_hold_watchdog_reports_an_over_budget_hold_once() {
+    let mutex = Arc::new(Mutex::new(0_u8));
+    let (sender, mut reports) = async_engine::unbounded_channel();
+    let mut watchdog = mutex
+        .watch_holds(
+            std::time::Duration::from_millis(20),
+            std::time::Duration::from_millis(5),
+            move |exceeded| {
+                let _ = sender.send(exceeded);
+            },
+        )
+        .unwrap();
+    let line = line!() + 1;
+    let guard = Arc::clone(&mutex).try_lock_owned().unwrap();
+    let report = reports
+        .recv_within(std::time::Duration::from_secs(1))
+        .await
+        .expect("the over-budget hold is reported");
+    assert_eq!(report.holder().location().line(), line);
+    assert_eq!(report.budget(), std::time::Duration::from_millis(20));
+    async_engine::sleep(std::time::Duration::from_millis(50)).await;
+    drop(guard);
+    drop(mutex);
+    watchdog
+        .join_within(std::time::Duration::from_secs(1))
+        .await
+        .expect("the watchdog ends with its lock")
+        .unwrap();
+    assert!(reports.try_recv().is_err(), "one report per hold");
+}
