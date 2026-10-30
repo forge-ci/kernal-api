@@ -39,6 +39,13 @@ pub struct LockHolder {
 }
 
 impl LockHolder {
+    pub(super) fn starting_now(location: &'static Location<'static>) -> Self {
+        Self {
+            location,
+            since: Instant::now(),
+        }
+    }
+
     /// The source location of the call that acquired the lock.
     pub fn location(&self) -> &'static Location<'static> {
         self.location

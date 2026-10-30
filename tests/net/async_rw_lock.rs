@@ -219,3 +219,39 @@ fn bounded_blocking_rw_guards_time_out_then_acquire_after_release() {
         1
     );
 }
+
+#[tokio::test]
+async fn an_expired_write_can_name_every_reader_holding_the_lock() {
+    let lock = Arc::new(RwLock::new(0_u8));
+    let first_line = line!() + 1;
+    let first = Arc::clone(&lock).try_read_owned().unwrap();
+    let second_line = line!() + 1;
+    let second = Arc::clone(&lock).try_read_owned().unwrap();
+    tokio::time::sleep(Duration::from_millis(20)).await;
+
+    let expired = lock.write_within(Duration::from_millis(10)).await.err();
+    assert_eq!(expired, Some(async_engine::LockTimedOut));
+    let holders = lock.holders();
+    let lines: Vec<u32> = holders
+        .iter()
+        .map(|holder| holder.location().line())
+        .collect();
+    assert_eq!(lines, [first_line, second_line], "oldest first");
+    assert!(holders
+        .iter()
+        .all(|holder| holder.location().file() == file!()));
+    assert!(holders[0].held_for() >= Duration::from_millis(20));
+
+    drop(first);
+    assert_eq!(
+        lock.holders().len(),
+        1,
+        "a release removes only its own entry"
+    );
+    drop(second);
+    assert!(lock.holders().is_empty());
+    let writer = lock.write_within(Duration::from_secs(1)).await.unwrap();
+    assert_eq!(lock.holders().len(), 1);
+    drop(writer);
+    assert!(lock.holders().is_empty());
+}
