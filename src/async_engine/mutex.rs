@@ -186,6 +186,28 @@ impl<T> Mutex<T> {
         }
     }
 
+    /// Run `access` on the protected value under the lock, waiting at most
+    /// `timeout` to acquire it, and return what it returns. The closure is
+    /// synchronous, so the lock cannot be held across an `.await`, and the
+    /// guard never escapes: prefer this to [`Self::lock_within`] whenever
+    /// the critical section does not itself wait.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::lock_within`].
+    #[track_caller]
+    pub fn with_within<'a, R>(
+        &'a self,
+        timeout: Duration,
+        access: impl FnOnce(&mut T) -> R + 'a,
+    ) -> impl Future<Output = Result<R, super::LockTimedOut>> + 'a {
+        let acquire = self.lock_within(timeout);
+        async move {
+            let mut guard = acquire.await?;
+            Ok(access(&mut guard))
+        }
+    }
+
     /// Acquire a borrowed guard without waiting.
     ///
     /// This never bypasses an already queued waiter.

@@ -246,3 +246,17 @@ async fn the_hold_watchdog_reports_an_over_budget_hold_once() {
         .unwrap();
     assert!(reports.try_recv().is_err(), "one report per hold");
 }
+
+#[tokio::test]
+async fn callback_access_runs_under_the_lock_and_returns_its_value() {
+    let mutex = Mutex::new(1_u8);
+    let doubled = mutex
+        .with_within(std::time::Duration::from_secs(1), |value| {
+            *value *= 2;
+            *value
+        })
+        .await
+        .unwrap();
+    assert_eq!(doubled, 2);
+    assert_eq!(mutex.holder(), None, "the guard never escapes");
+}

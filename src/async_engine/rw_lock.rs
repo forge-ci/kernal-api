@@ -200,6 +200,39 @@ impl<T> RwLock<T> {
     /// # Errors
     ///
     /// As [`Self::read_within`].
+    /// Run `access` on a shared view of the value, waiting at most `timeout`
+    /// for read access. As [`super::Mutex::with_within`], the closure is
+    /// synchronous and the guard never escapes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::read_within`].
+    #[track_caller]
+    pub fn read_with_within<'a, R>(
+        &'a self,
+        timeout: Duration,
+        access: impl FnOnce(&T) -> R + 'a,
+    ) -> impl Future<Output = Result<R, super::LockTimedOut>> + 'a {
+        let acquire = self.read_within(timeout);
+        async move { Ok(access(&*acquire.await?)) }
+    }
+
+    /// Run `access` on an exclusive view of the value, waiting at most
+    /// `timeout` for write access. As [`Self::read_with_within`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::write_within`].
+    #[track_caller]
+    pub fn write_with_within<'a, R>(
+        &'a self,
+        timeout: Duration,
+        access: impl FnOnce(&mut T) -> R + 'a,
+    ) -> impl Future<Output = Result<R, super::LockTimedOut>> + 'a {
+        let acquire = self.write_within(timeout);
+        async move { Ok(access(&mut *acquire.await?)) }
+    }
+
     #[track_caller]
     pub fn read_owned_within(
         self: Arc<Self>,

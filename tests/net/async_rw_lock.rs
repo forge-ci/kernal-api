@@ -255,3 +255,29 @@ async fn an_expired_write_can_name_every_reader_holding_the_lock() {
     drop(writer);
     assert!(lock.holders().is_empty());
 }
+
+#[tokio::test]
+async fn callback_access_runs_under_the_lock_and_returns_its_value() {
+    let lock = Arc::new(RwLock::new(vec![1_u8]));
+    let len = lock
+        .write_with_within(Duration::from_secs(1), |values| {
+            values.push(2);
+            values.len()
+        })
+        .await
+        .unwrap();
+    assert_eq!(len, 2);
+    let sum: u8 = lock
+        .read_with_within(Duration::from_secs(1), |values| values.iter().sum())
+        .await
+        .unwrap();
+    assert_eq!(sum, 3);
+    assert!(lock.holders().is_empty(), "the guard never escapes");
+
+    let reader = Arc::clone(&lock).try_read_owned().unwrap();
+    let expired = lock
+        .write_with_within(Duration::from_millis(10), |values| values.clear())
+        .await;
+    assert_eq!(expired, Err(async_engine::LockTimedOut));
+    drop(reader);
+}
