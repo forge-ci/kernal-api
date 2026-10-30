@@ -726,7 +726,7 @@ jobs:
     if: needs.verify.outputs.skip_dylints != 'true' && github.event_name != 'push'
     name: Dylint workspace
     env:
-      DYLINT_TOOLCHAIN: nightly-2026-05-28
+      DYLINT_TOOLCHAIN: nightly-2026-08-15
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -919,7 +919,7 @@ jobs:
     needs: verify
     if: github.event_name == 'push'
     env:
-      DYLINT_TOOLCHAIN: nightly-2026-05-28
+      DYLINT_TOOLCHAIN: nightly-2026-08-15
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
