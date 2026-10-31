@@ -43,6 +43,9 @@ pub mod arguments;
 pub mod global_hotkey;
 #[cfg(feature = "global-hotkey")]
 use platform_imp::global_hotkey as native_global_hotkey;
+/// Microphone capture as mono 16 kHz chunks.
+#[cfg(feature = "audio-capture")]
+pub mod audio_capture;
 /// Optional desktop status area, with explicit unsupported-host fallback.
 #[cfg(feature = "system-tray")]
 pub mod system_tray;
