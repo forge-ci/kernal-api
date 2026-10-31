@@ -39,6 +39,44 @@ fn crash_handler_is_locked_at_exactly_one_version() {
     assert_eq!(versions, ["\"0.7.0\""]);
 }
 
+/// Windows `ipc::Stream::connect_within` adopts its connected client pipe
+/// through `TryFrom<OwnedHandle>`. Before 2.4.7, interprocess's conversion
+/// called `ReOpenFile` on that handle; on a named pipe that opens a second
+/// client connection to the next free server instance and closes the first,
+/// so the server's accepted stream read EOF before any request (#494). The
+/// pin must not fall back below the release that removed the reopen.
+#[test]
+fn interprocess_handle_adoption_does_not_reopen_the_pipe() {
+    let lock = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.lock"))
+        .expect("read Cargo.lock");
+    let versions: Vec<Vec<u32>> = lock
+        .split("[[package]]")
+        .filter(|package| {
+            package
+                .lines()
+                .any(|line| line.trim_end() == "name = \"interprocess\"")
+        })
+        .filter_map(|package| {
+            package
+                .lines()
+                .find_map(|line| line.trim_end().strip_prefix("version = "))
+        })
+        .map(|version| {
+            version
+                .trim_matches('"')
+                .split('.')
+                .map(|part| part.parse().expect("numeric interprocess version"))
+                .collect()
+        })
+        .collect();
+    assert_eq!(versions.len(), 1, "exactly one interprocess is locked");
+    assert!(
+        versions[0] >= vec![2, 4, 7],
+        "interprocess {:?} reopens adopted named-pipe handles (#494)",
+        versions[0]
+    );
+}
+
 /// Build-script resource embedding is a feature of this one package, not a
 /// separately published companion: the optional resource compiler stays out
 /// of every graph that does not ask, out of `full`, and the fixture consumer
