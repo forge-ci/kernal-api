@@ -3,6 +3,9 @@
 #[cfg(feature = "global-hotkey")]
 #[path = "platform_macos/global_hotkey.rs"]
 pub(crate) mod global_hotkey;
+#[cfg(feature = "desktop-input")]
+#[path = "platform_macos/desktop_input.rs"]
+pub(crate) mod desktop_input;
 
 #[cfg(feature = "system-tray")]
 #[path = "platform_macos/system_tray.rs"]
