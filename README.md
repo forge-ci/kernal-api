@@ -24,7 +24,7 @@ package and repository identity on crates.io, PyPI, and GitHub.
 - Python 3.10 or newer for the PyPI companion package
 - Linux, macOS, and Windows
 - x86-64 and ARM64
-- `kernal_api::async_engine`, backed by exactly Tokio 1.53.1 in this release
+- `kernal_api::async_engine`, backed by exactly Tokio 1.53.3 in this release
 - `kernal_api::hash`, with kernel-owned BLAKE3 byte, reader, and file digest
   operations
 - `kernal_api::ape`, which runs Cosmopolitan Actually Portable Executables on

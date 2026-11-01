@@ -86,6 +86,7 @@ impl ProcessExitWatch {
 
         // Registered here rather than in `open` so the watch itself costs no
         // reactor slot, and so acquisition stays usable outside a runtime.
+        #[allow(deprecated, reason = "interprocess 2.4.7 / Tokio 1.53.3 deprecations, adopted unchanged for #494; migrate separately")]
         let readable = tokio::io::unix::AsyncFd::with_interest(
             self.kqueue_fd.as_fd(),
             tokio::io::Interest::READABLE,

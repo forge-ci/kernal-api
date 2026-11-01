@@ -30,6 +30,7 @@ enum FailureInjection {
 }
 
 impl Direction {
+    #[allow(deprecated, reason = "interprocess 2.4.7 / Tokio 1.53.3 deprecations, adopted unchanged for #494; migrate separately")]
     fn prepare(
         source: RawFd,
         destination: RawFd,
@@ -197,6 +198,7 @@ where
 /// moves a byte. Preparation failure and a first splice error therefore retain
 /// a safe buffered fallback; errors after bytes move or EOF shutdown begins are
 /// returned without replaying data.
+#[allow(deprecated, reason = "interprocess 2.4.7 / Tokio 1.53.3 deprecations, adopted unchanged for #494; migrate separately")]
 pub async fn relay_local_socket_session(
     client: AsyncStream,
     daemon: AsyncStream,

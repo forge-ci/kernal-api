@@ -69,7 +69,7 @@ pub use task_local::{TaskLocal, TaskLocalAccessError, TaskLocalScope};
 /// Current engine implementation, retained for diagnostics and bug reports.
 pub const BACKEND_NAME: &str = "tokio";
 /// Exact backend version selected by this `kernal-api` release.
-pub const BACKEND_VERSION: &str = "1.53.1";
+pub const BACKEND_VERSION: &str = "1.53.3";
 
 /// Handle to a task launched on the shared async engine.
 ///
