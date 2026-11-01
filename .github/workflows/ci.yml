@@ -219,10 +219,10 @@ jobs:
         uses: ./.github/actions/soldr # the one setup-soldr call site
         id: setup_soldr
         with:
-          # The plan saves only on main pushes; PRs and manually selected
-          # candidate SHAs restore without racing main retention or stranding
-          # unreachable lock generations.
-          save-cache-remote: ${{ steps.plan.outputs.cache_save }}
+          # Restore only. A main push runs this job in full mode beside
+          # `linux-cache-writer`, which owns the `linux` key; two savers of one
+          # immutable key race and silently drop one save (ci-lint CACHE-038).
+          save-cache: "false"
           cache-key-pr: ${{ steps.plan.outputs.cache_key_pr }}
           ci-tests: true
           cache-key-suffix: linux

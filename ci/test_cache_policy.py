@@ -74,6 +74,9 @@ PUSH_ONLY_SAVE_POLICIES = {
     "${{ steps.plan.outputs.cache_save }}",
     "${{ needs.linux.outputs.cache_save }}",
 }
+# `linux` restores only: on a main push it runs full mode beside
+# `linux-cache-writer`, the single writer of the `linux` key (CACHE-038).
+RESTORE_ONLY_JOBS = {("ci.yml", "linux")}
 
 # The first setup-soldr release whose main action honors `cook-delta`
 # (zackees/setup-soldr#528). Older pins always write the delta layer.
@@ -199,6 +202,9 @@ class CachePolicyTests(unittest.TestCase):
         self.assertEqual(len(steps), 5)
         for step in steps:
             with self.subTest(job=step["job"]):
+                if (step["workflow"], step["job"]) in RESTORE_ONLY_JOBS:
+                    self.assertEqual(step["inputs"].get("save-cache"), "false")
+                    continue
                 self.assertNotIn("save-cache", step["inputs"])
                 self.assertIn(step["inputs"].get("save-cache-remote"), PUSH_ONLY_SAVE_POLICIES)
         wrapper = WRAPPER.read_text(encoding="utf-8")
@@ -335,6 +341,9 @@ class CachePolicyTests(unittest.TestCase):
         self.assertEqual(len(steps), 5)
         for step in steps:
             with self.subTest(job=step["job"]):
+                if (step["workflow"], step["job"]) in RESTORE_ONLY_JOBS:
+                    self.assertEqual(step["inputs"].get("save-cache"), "false")
+                    continue
                 self.assertIn(
                     step["inputs"].get("save-cache-remote"),
                     PUSH_ONLY_SAVE_POLICIES,
