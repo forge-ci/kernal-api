@@ -20,7 +20,7 @@ class ModeTests(unittest.TestCase):
         self.assertEqual(ci_mode.select("pull_request", pr, "b" * 40), ("full", sha))
         pr["pull_request"]["labels"] = []
         self.assertEqual(ci_mode.select("pull_request", pr, "b" * 40), ("minimal", sha))
-        self.assertEqual(ci_mode.select("push", {}, sha), ("minimal", sha))
+        self.assertEqual(ci_mode.select("push", {}, sha), ("full", sha))
         self.assertEqual(ci_mode.select("merge_group", {}, sha), ("minimal", sha))
         self.assertEqual(
             ci_mode.select("workflow_dispatch", {"inputs": {"candidate_sha": sha}}, "b" * 40),
@@ -103,6 +103,17 @@ class ModeTests(unittest.TestCase):
 
 
 class FullCoverageTests(unittest.TestCase):
+    def test_push_dylint_writer_satisfies_the_dylint_lane(self):
+        sha = "a" * 40
+        jobs = [{"name": n, "conclusion": "success", "steps": []} for n in full_coverage.REQUIRED_JOBS]
+        jobs = [j | {"conclusion": "skipped"} if j["name"] == "Dylint workspace" else j for j in jobs]
+        needs = {n: {"result": "success"} for n in full_coverage.REQUIRED_NEEDS} | {"dylints": {"result": "skipped"}}
+        missing = full_coverage.failures(sha, sha, needs, jobs)
+        self.assertTrue(any(e.startswith("dylints") for e in missing))
+        needs["dylint-cache-writer"] = {"result": "success"}
+        jobs.append({"name": "Cache writer (Dylint)", "conclusion": "success", "steps": []})
+        self.assertFalse([e for e in full_coverage.failures(sha, sha, needs, jobs) if "ylint" in e])
+
     def test_skipped_macos_execution_fails_closed(self):
         sha = "a" * 40
         jobs = [{"name": name, "conclusion": "success", "steps": []} for name in full_coverage.REQUIRED_JOBS]

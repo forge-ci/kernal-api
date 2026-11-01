@@ -21,12 +21,19 @@ REQUIRED_JOBS = (
     "Dylint workspace",
 )
 REQUIRED_NEEDS = ("linux", "build", "test", "dylints")
+# On a main push `dylint-cache-writer` runs the same Dylint lanes in place of
+# `dylints`, so either one satisfies the Dylint requirement.
+ALTERNATIVES = {"dylints": "dylint-cache-writer", "Dylint workspace": "Cache writer (Dylint)"}
 REQUIRED_TEST_STEPS = (
     "Run this host's prebuilt tests",
     "Prove this host ran its own code",
     "Run actual Core and Component compiler-policy guest proofs",
     "Run offline native Wasm screenshot, admission, and worker containment proofs",
 )
+
+
+def _result(dependency):
+    return dependency.get("result", "missing") if isinstance(dependency, dict) else "missing"
 
 
 def failures(expected_sha, checked_out, needs, jobs):  # noqa: C901 -- Existing full-coverage aggregation; ratchet complexity 13.
@@ -37,6 +44,8 @@ def failures(expected_sha, checked_out, needs, jobs):  # noqa: C901 -- Existing 
         errors.append(f"source SHA mismatch: checked out {checked_out}, expected {expected_sha}")
     for name in REQUIRED_NEEDS:
         dependency = needs.get(name)
+        if name in ALTERNATIVES and _result(dependency) == "skipped":
+            dependency = needs.get(ALTERNATIVES[name])
         result = dependency.get("result", "missing") if isinstance(dependency, dict) else "missing"
         if result != "success":
             errors.append(f"{name}: {result}")
@@ -45,6 +54,8 @@ def failures(expected_sha, checked_out, needs, jobs):  # noqa: C901 -- Existing 
         by_name.setdefault(job.get("name"), []).append(job)
     for name in REQUIRED_JOBS:
         results = by_name.get(name, [])
+        if name in ALTERNATIVES and all(job.get("conclusion") == "skipped" for job in results):
+            results = by_name.get(ALTERNATIVES[name], results)
         if not results:
             errors.append(f"{name}: missing")
         elif len(results) != 1:

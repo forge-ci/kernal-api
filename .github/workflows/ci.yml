@@ -138,9 +138,9 @@ jobs:
   # on one runner: the Linux-only checks first, then lint and the full suite.
   linux:
     needs: verify
-    # GEN-022 step 6 (forge-ci/ci.yml#432): a main push skips validation; the
-    # merge queue proved the tree, and `linux-cache-writer` owns main's saves.
-    if: needs.verify.outputs.skip_linux != 'true' && github.event_name != 'push'
+    # A main push runs this job in full mode (ci/ci_mode.py): the queue lane
+    # ran only the minimal tier, so push carries the full matrix and Full coverage.
+    if: needs.verify.outputs.skip_linux != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -150,7 +150,9 @@ jobs:
       mode: ${{ steps.mode.outputs.mode }}
       sha: ${{ steps.mode.outputs.sha }}
       soldr_version: ${{ steps.setup_soldr.outputs.soldr-version }}
-      cache_save: ${{ steps.plan.outputs.cache_save }}
+      # Never true for the jobs that read it: a main push runs full mode, and
+      # the non-x64 build/test hosts must not write (one writer shape, ci.toml).
+      cache_save: 'false'
       cache_key_pr: ${{ steps.plan.outputs.cache_key_pr }}
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
@@ -985,7 +987,7 @@ jobs:
 
   full-coverage:
     name: Full coverage
-    needs: [linux, build, test, dylints]
+    needs: [linux, build, test, dylints, dylint-cache-writer]
     if: ${{ always() && needs.linux.outputs.mode == 'full' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
