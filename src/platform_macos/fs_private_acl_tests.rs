@@ -56,10 +56,27 @@ fn open_file_acl_rejects_inherited_grants() {
     let child = directory.path().join("child");
     std::fs::create_dir(&child).expect("create child");
     let held = File::open(&child).expect("open child");
-    assert_eq!(
-        super::ensure_no_extended_acl(&held)
-            .expect_err("inherited ACL must be rejected")
-            .kind(),
-        std::io::ErrorKind::PermissionDenied
-    );
+    let Err(error) = super::ensure_no_extended_acl(&held) else {
+        // Passes on hosted Intel and Apple Silicon runners; when it does not,
+        // say what the filesystem actually recorded so the host can be judged.
+        panic!(
+            "inherited ACL must be rejected; {}",
+            acl_listing(directory.path(), &child)
+        );
+    };
+    assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+}
+
+/// `ls -lde` of the parent and child plus the effective uid, for failures.
+fn acl_listing(parent: &Path, child: &Path) -> String {
+    let spec = crate::SpawnSpec::new("/bin/ls")
+        .arg("-lde")
+        .arg(parent.as_os_str())
+        .arg(child.as_os_str());
+    let listing = crate::run_bounded_command(spec, Duration::from_secs(5), 8192)
+        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+        .unwrap_or_else(|error| format!("ls failed: {error}"));
+    // SAFETY: geteuid has no preconditions and only reads process credentials.
+    let euid = unsafe { libc::geteuid() };
+    format!("euid {euid}; filesystem reports:\n{listing}")
 }

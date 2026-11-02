@@ -26,6 +26,8 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+APE_FIXTURE = "tests/fixtures/ape-hello/hello.com"
+APE_FIXTURE_SHARE_NAME = "ape-hello.com"
 RELEASE_BASE = "https://github.com/nextest-rs/nextest/releases/download"
 # Fat (universal) and thin Mach-O magics, in either byte order.
 MACHO_MAGICS = frozenset({"cafebabe", "bebafeca", "cffaedfe", "cefaedfe", "feedfacf", "feedface"})
@@ -125,6 +127,15 @@ def stage(archive: Path, share: Path, release: Release, nextest_filter: str) -> 
         print(f"  verified Mach-O payload (magic {magic})")
         shutil.copyfile(binary, share / "cargo-nextest")
         (share / "cargo-nextest").chmod(0o755)
+    # Tests that read a checked-in fixture at run time resolve it through the
+    # remapped CARGO_MANIFEST_DIR, i.e. the guest's stub workspace. The real
+    # APE image is the only such fixture; without it the ape_launch tests see
+    # ENOENT, not anything about Intel macOS.
+    fixture = Path(__file__).resolve().parents[2] / APE_FIXTURE
+    if not fixture.is_file():
+        raise StageError(f"missing fixture {fixture}")
+    shutil.copyfile(fixture, share / APE_FIXTURE_SHARE_NAME)
+    (share / APE_FIXTURE_SHARE_NAME).chmod(0o644)
     # Optional operator filter from the workflow_dispatch input. Always
     # written, so the guest script can fetch it unconditionally.
     (share / "filter.txt").write_text(f"{nextest_filter}\n", encoding="utf-8")

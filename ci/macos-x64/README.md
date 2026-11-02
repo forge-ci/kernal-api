@@ -45,15 +45,21 @@ a 128 GB volume published by hand. Every run since the workflow landed failed at
 that approach have been removed rather than left to rot.
 
 A Recovery guest has no toolchain of its own, so the archive must be
-self-contained. It is: every fixture these tests read is `include_str!`/
-`include_bytes!` and therefore already inside the test binaries.
+self-contained. Almost every fixture is `include_str!`/`include_bytes!` and
+therefore already inside the test binaries. The exception is the real APE
+image `tests/fixtures/ape-hello/hello.com`, which `tests/process/ape_launch.rs`
+executes from the remapped `CARGO_MANIFEST_DIR`; `stage_guest_share.py` serves
+it and `recovery-guest.sh` places it at the same relative path in the stub
+workspace. Until it was staged, `the_real_fixture_is_an_ape_image` and
+`command_routes_a_real_image_through_its_loader` failed every night with
+ENOENT.
 
 ## Why the guest writes a stub `Cargo.toml`
 
 Replaying an archive makes nextest require a workspace root that contains a
 `Cargo.toml` (`ReuseWithWorkspaceRemap`), and it exits **96** without one —
 before running a single test. The guest has no source tree and does not need
-one, because nothing that runs reads it, so `recovery-guest.sh` writes a
+one beyond the staged APE fixture, so `recovery-guest.sh` writes a
 minimal empty-workspace manifest and points `--workspace-remap` at it. The stub
 satisfies nextest's root check and leaves config discovery empty, which is what
 the archive's own `cargo-metadata.json` already implies.

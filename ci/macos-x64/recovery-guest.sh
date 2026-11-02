@@ -110,15 +110,25 @@ chmod +x "$WORK/$NEXTEST_BIN"
 
 # Replaying an archive makes nextest require a workspace root containing a
 # Cargo.toml (`ReuseWithWorkspaceRemap`), and it exits 96 without one. The guest
-# has no source tree and does not need one: every fixture these tests read is
-# compiled into the binaries, and the four tests that do read the tree are
-# excluded above. The stub satisfies the root check and leaves config discovery
-# empty, which is what the archive's own cargo-metadata.json already implies.
+# has no source tree. Fixtures are compiled into the binaries, except the real
+# APE image (tests/fixtures/ape-hello/hello.com), which the ape_launch tests
+# read through the remapped CARGO_MANIFEST_DIR at run time; it is staged into
+# the stub at the same relative path. The source-policy tests that read the
+# whole tree are excluded above. The stub satisfies the root check and leaves
+# config discovery empty, as the archive's own cargo-metadata.json implies.
 # Written with printf rather than a heredoc because this script arrives as
 # typed input, not as a file with a real shebang.
 WORKSPACE="$WORK/workspace"
 mkdir -p "$WORKSPACE"
 printf '%s\n' '[workspace]' 'members = []' > "$WORKSPACE/Cargo.toml"
+mkdir -p "$WORKSPACE/tests/fixtures/ape-hello"
+fetch ape-hello.com || fail "could not fetch ape-hello.com from $SHARE"
+mv "$WORK/ape-hello.com" "$WORKSPACE/tests/fixtures/ape-hello/hello.com"
+chmod 755 "$WORKSPACE/tests/fixtures/ape-hello/hello.com"
+
+# Record the identity the tests run under: this guest runs them as root, which
+# bypasses mode-bit write checks (see tests/fs/write_seal_facade.rs).
+id > "$COLLECT/guest-id.txt" 2>&1 || true
 
 FILTER="$POLICY_FILTER and not ($GUEST_EXCLUDE)"
 EXTRA_FILTER="$(cat "$WORK/filter.txt" 2>/dev/null || true)"

@@ -17,6 +17,27 @@ fn owner_write_refused(path: &std::path::Path) -> bool {
     }
 }
 
+/// Unix root bypasses file-mode write checks on every Unix kernel, so no
+/// mode-bit seal can refuse its writes; the seal's contract is with an
+/// unprivileged owner. (Windows LocalSystem still honours the READONLY
+/// attribute, so it is held to the full contract.) The macOS Recovery guest
+/// in the Intel nightly runs its tests as root.
+fn dac_is_bypassed() -> bool {
+    use kernal_api::platform::host::{current_process_privilege, PrivilegedIdentity};
+    current_process_privilege().expect("privilege lookup") == Some(PrivilegedIdentity::UnixRoot)
+}
+
+/// The owner's in-place write is refused: enforced for an unprivileged owner,
+/// and for root the seal must still be recorded on the file (the state an
+/// unprivileged process would be refused by).
+fn assert_owner_write_refused(path: &std::path::Path, denied: impl Fn() -> bool, why: &str) {
+    if dac_is_bypassed() {
+        assert!(denied(), "{why} (as root: the seal must still be recorded)");
+    } else {
+        assert!(owner_write_refused(path), "{why}");
+    }
+}
+
 fn sealed_fixture(content: &[u8]) -> (tempfile::TempDir, std::path::PathBuf) {
     let dir = tempfile::tempdir().expect("temporary directory");
     let path = dir.path().join("blob.rmeta");
@@ -41,8 +62,9 @@ fn a_sealed_file_refuses_owner_writes_but_readonly_stays_false() {
         in_place_writes_denied(&path).expect("probe"),
         "the seal must be observable",
     );
-    assert!(
-        owner_write_refused(&path),
+    assert_owner_write_refused(
+        &path,
+        || in_place_writes_denied(&path).expect("probe"),
         "the owner must not be able to write the sealed file in place",
     );
 }
@@ -96,7 +118,16 @@ fn a_legacy_readonly_file_upgrades_to_the_seal() {
     // attribute set. This is exactly the state that made rustc's pre-check
     // fail (zccache#1791).
     set_readonly(&path, true).expect("legacy seal");
-    assert!(owner_write_refused(&path));
+    assert_owner_write_refused(
+        &path,
+        || {
+            std::fs::metadata(&path)
+                .expect("metadata")
+                .permissions()
+                .readonly()
+        },
+        "the legacy seal refuses the owner's in-place write",
+    );
 
     deny_in_place_writes(&path).expect("upgrade");
 
@@ -108,8 +139,9 @@ fn a_legacy_readonly_file_upgrades_to_the_seal() {
         "the upgrade must clear the legacy mechanism so pre-checks pass",
     );
     assert!(in_place_writes_denied(&path).expect("probe"));
-    assert!(
-        owner_write_refused(&path),
+    assert_owner_write_refused(
+        &path,
+        || in_place_writes_denied(&path).expect("probe"),
         "the upgraded seal must still refuse the owner's in-place write",
     );
 }
@@ -122,8 +154,9 @@ fn the_seal_rides_the_file_record_across_hardlinks() {
 
     deny_in_place_writes(&path).expect("seal through one name");
 
-    assert!(
-        owner_write_refused(&sibling),
+    assert_owner_write_refused(
+        &sibling,
+        || in_place_writes_denied(&sibling).expect("probe"),
         "a hardlink shares the file record, so the seal must apply through it",
     );
     assert!(
