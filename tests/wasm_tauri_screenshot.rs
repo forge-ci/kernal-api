@@ -208,6 +208,11 @@ fn run_contained_screenshot(scenario: ContainedScenario) {
     let stopping = Arc::clone(&stop);
     let requested = Arc::new(AtomicBool::new(false));
     let observed_request = Arc::clone(&requested);
+    // Readiness signal for the cancel task. `notify_one` retains a permit when
+    // no waiter is registered yet, so a request observed before the cancel
+    // task starts waiting is never lost.
+    let request_seen = Arc::new(kernal_api::async_engine::Notify::new());
+    let server_request_seen = Arc::clone(&request_seen);
     let original_directory = directory.clone();
     let moved_directory = proof.join("moved-output");
     let server_moved_directory = moved_directory.clone();
@@ -229,6 +234,7 @@ fn run_contained_screenshot(scenario: ContainedScenario) {
                             std::fs::rename(&original_directory, &server_moved_directory).unwrap();
                         }
                         observed_request.store(true, Ordering::Release);
+                        server_request_seen.notify_one();
                         if scenario == ContainedScenario::CancelLoad {
                             while !stopping.load(Ordering::Acquire) {
                                 std::thread::sleep(Duration::from_millis(5));
@@ -293,18 +299,23 @@ fn run_contained_screenshot(scenario: ContainedScenario) {
     let cancel_task = if scenario == ContainedScenario::CancelLoad {
         let source = cancellation.clone();
         Some(runtime.handle().launch(async move {
-            for _ in 0..1_000 {
-                if requested.load(Ordering::Acquire) {
-                    // The response stays unfinished. The returned trace below
-                    // must prove the guest actually submitted its load wait.
-                    kernal_api::async_engine::sleep(Duration::from_millis(500)).await;
-                    source.cancel();
-                    return true;
-                }
-                kernal_api::async_engine::sleep(Duration::from_millis(10)).await;
+            // Wait for the fixture server's explicit signal instead of polling
+            // against a hidden ceiling: slow webview startup must not race the
+            // test into cancelling before the guest's native request exists.
+            // The deadline is a failure bound well inside the 60s run budget.
+            let observed = requested.load(Ordering::Acquire)
+                || request_seen
+                    .notified()
+                    .wait_within(Duration::from_secs(30))
+                    .await
+                    .is_ok();
+            if observed {
+                // The response stays unfinished. The returned trace below
+                // must prove the guest actually submitted its load wait.
+                kernal_api::async_engine::sleep(Duration::from_millis(500)).await;
             }
             source.cancel();
-            false
+            observed
         }))
     } else {
         None
