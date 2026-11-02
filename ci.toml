@@ -70,6 +70,13 @@ dylint    = "all-platforms"
 extends = "pr"
 cache   = "write"
 
+[flow.nightly]
+extends   = "pr"
+platforms = "all"
+suites    = ["unit", "python", "native"]
+cache     = "read"
+schedule  = "23 8 * * *"
+
 [tags]
 ci-full = { add = { platforms = "all", suites = ["native"] } }
 ci-test = { add = { suites = ["native"] } }

@@ -16,10 +16,12 @@ def _sha(value):
 def select(event_name, event, github_sha):
     if event_name == "workflow_dispatch":
         return "full", _sha(event.get("inputs", {}).get("candidate_sha"))
-    if event_name in ("push", "merge_group"):
-        # The expensive tier: a queue run proves the exact merge commit and a
-        # main push re-proves main, both with the full matrix and Full coverage.
+    if event_name == "schedule":
         return "full", _sha(github_sha)
+    if event_name in ("push", "merge_group"):
+        # Prove the exact queued merge with the routine tier. Expensive native
+        # coverage belongs to nightly and exact-candidate release validation.
+        return "minimal", _sha(github_sha)
     if event_name == "pull_request":
         pr = event["pull_request"]
         labels = {label["name"] for label in pr.get("labels", [])}

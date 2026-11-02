@@ -13,6 +13,9 @@ on:
         description: Exact 40-character commit SHA to validate with the complete matrix
         required: true
         type: string
+  # Full native coverage runs nightly; PRs and queued merges use the routine tier.
+  schedule:
+    - cron: "23 8 * * *"
   push:
     branches: [main]
   # GEN-022 (forge-ci/ci.yml#405): main merges through a merge queue, which
@@ -1088,7 +1091,7 @@ jobs:
   cache-janitor:
     name: Cache janitor
     needs: [verify, fast, linux, build, test, dylints, linux-cache-writer, dylint-cache-writer, full-coverage, cache-retention, ci-summary]
-    if: always() && github.event_name != 'pull_request' && github.event_name != 'workflow_dispatch'
+    if: always() && github.event_name != 'pull_request' && github.event_name != 'workflow_dispatch' && github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     concurrency:
