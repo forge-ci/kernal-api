@@ -13,10 +13,13 @@ on:
         description: Exact 40-character commit SHA to validate with the complete matrix
         required: true
         type: string
+  # Full native coverage runs nightly; PRs and queued merges use the routine tier.
+  schedule:
+    - cron: "23 8 * * *"
   push:
     branches: [main]
   # GEN-022 (forge-ci/ci.yml#405): main merges through a merge queue, which
-  # validates the exact merge commit on the Linux-only `test` tier (no hosted macOS).
+  # validates the exact merge commit with minimal CI; full coverage runs nightly.
   merge_group:
     types: [checks_requested]
 
@@ -136,8 +139,8 @@ jobs:
   # on one runner: the Linux-only checks first, then lint and the full suite.
   linux:
     needs: verify
-    # A main push, a dispatch or a `ci-full` PR selects full mode (ci/ci_mode.py):
-    # the full matrix (hosted macOS) and Full coverage. The queue runs `test`.
+    # Nightly, dispatch and `ci-full` select the full matrix and Full coverage.
+    # Ordinary PRs, queued merges and main pushes use the default facade.
     if: needs.verify.outputs.skip_linux != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -148,7 +151,7 @@ jobs:
       mode: ${{ steps.mode.outputs.mode }}
       sha: ${{ steps.mode.outputs.sha }}
       soldr_version: ${{ steps.setup_soldr.outputs.soldr-version }}
-      # Never true for the jobs that read it: a main push runs full mode, and
+      # Never true for the jobs that read it: full mode restores only, and
       # the non-x64 build/test hosts must not write (one writer shape, ci.toml).
       cache_save: 'false'
       cache_key_pr: ${{ steps.plan.outputs.cache_key_pr }}
@@ -217,7 +220,7 @@ jobs:
         uses: ./.github/actions/soldr # the one setup-soldr call site
         id: setup_soldr
         with:
-          # Restore only. A main push runs this job in full mode beside
+          # Restore only. A main push runs this job in minimal mode beside
           # `linux-cache-writer`, which owns the `linux` key; two savers of one
           # immutable key race and silently drop one save (ci-lint CACHE-038).
           save-cache: "false"
@@ -1088,7 +1091,7 @@ jobs:
   cache-janitor:
     name: Cache janitor
     needs: [verify, fast, linux, build, test, dylints, linux-cache-writer, dylint-cache-writer, full-coverage, cache-retention, ci-summary]
-    if: always() && github.event_name != 'pull_request' && github.event_name != 'workflow_dispatch'
+    if: always() && github.event_name != 'pull_request' && github.event_name != 'workflow_dispatch' && github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     concurrency:
