@@ -38,6 +38,31 @@ pub use independent_spawn::{
 
 #[cfg(feature = "command-arguments")]
 pub mod arguments;
+/// Desktop-wide key chords, with explicit unsupported-host fallback.
+#[cfg(feature = "global-hotkey")]
+pub mod global_hotkey;
+#[cfg(feature = "global-hotkey")]
+use platform_imp::global_hotkey as native_global_hotkey;
+/// Installed applications, launching them, and opening URIs.
+#[cfg(feature = "app-catalog")]
+pub mod app_catalog;
+#[cfg(feature = "app-catalog")]
+use platform_imp::app_catalog as native_app_catalog;
+/// Synthesized keyboard and pointer input (Linux through the `kernal-inputd` daemon).
+#[cfg(feature = "desktop-input")]
+pub mod desktop_input;
+#[cfg(feature = "desktop-input")]
+use platform_imp::desktop_input as native_desktop_input;
+#[cfg(feature = "desktop-input-daemon")]
+use platform_imp::input_daemon as native_input_daemon;
+/// Microphone capture as mono 16 kHz chunks.
+#[cfg(feature = "audio-capture")]
+pub mod audio_capture;
+/// Daemon control signals: SIGUSR1/SIGUSR2/SIGTERM and their Windows equivalents.
+#[cfg(feature = "control-signal")]
+pub mod control_signal;
+#[cfg(feature = "control-signal")]
+use platform_imp::control_signal as native_control_signal;
 /// Optional desktop status area, with explicit unsupported-host fallback.
 #[cfg(feature = "system-tray")]
 pub mod system_tray;
@@ -319,6 +344,8 @@ pub use platform_imp::{process_same_executable_path, ProcessLiveness};
 pub(crate) use platform_imp::process_inspect::process_executable_path;
 
 pub use platform_imp::NativeJobserver;
+
+pub(crate) use platform_imp::dylib as native_dylib;
 pub(crate) use platform_imp::{
     process_configure_session_leader_command, process_cpu_ticks_for_pid,
     process_detach_standard_streams, process_force_terminate_child_process_group,
