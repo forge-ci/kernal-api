@@ -31,7 +31,9 @@ class ModeTests(unittest.TestCase):
     def test_nightly_validates_exact_default_branch_sha(self):
         sha = "c" * 40
         self.assertEqual(ci_mode.select("schedule", {}, sha), ("full", sha))
-        self.assertIn("schedule:\n    - cron:", WORKFLOW.read_text(encoding="utf-8"))
+        text = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("schedule:\n    - cron:", text)
+        self.assertIn("github.event_name == 'schedule' && 'nightly'", text)
 
     def test_dispatch_requires_exact_sha(self):
         with self.assertRaisesRegex(ValueError, "40 hexadecimal"):

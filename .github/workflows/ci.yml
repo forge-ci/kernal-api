@@ -37,7 +37,7 @@ on:
 # The merge queue (GEN-022) lands one PR at a time, so main pushes rarely
 # overlap; a later one waits, and GitHub drops an older *pending* run itself.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' || github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Read-only by default (ci-lint SEC-002). Each job whose last step cancels
