@@ -149,11 +149,74 @@ class BuildStepTests(unittest.TestCase):
             build_steps.archive_config("aarch64-pc-windows-msvc")
 
     def test_native_lanes_never_name_the_triple(self):
-        with patch.object(build_steps.gha, "run") as run, patch.dict(os.environ, {"KERNAL_TARGET_FEATURES": "a,b"}):
+        with (
+            patch.object(build_steps.gha, "run") as run,
+            patch.object(build_steps.gha, "stdout_of", return_value=f"release: {build_steps.NEXTEST_VERSION}"),
+            patch.dict(os.environ, {"KERNAL_TARGET_FEATURES": "a,b"}),
+        ):
             build_steps.archive("aarch64-unknown-linux-gnu", "")
         (command,), _ = run.call_args
         self.assertNotIn("--target", command)
         self.assertEqual(command[:4], ["soldr", "cargo", "nextest", "archive"])
+
+    def test_archive_reclaims_space_before_nextest_version(self):
+        # PR #583: the producer probe failed with 2.71 GiB free (< 5 GiB).
+        free = 2.71
+
+        def run(command, **_kwargs):
+            nonlocal free
+            if command[:3] == ["sudo", "apt-get", "purge"]:
+                free = 16
+            return 0
+
+        def stdout(command, **_kwargs):
+            if command[0] == "dpkg-query":
+                return "dotnet-sdk-8.0\nazure-cli\npowershell\nclang-18\n"
+            if free < 5:
+                raise gha.StepError("build volume has only 2.71 GiB free, below the 5 GiB block threshold")
+            return f"release: {build_steps.NEXTEST_VERSION}"
+
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "GITHUB_ACTIONS": "true",
+                    "RUNNER_ENVIRONMENT": "github-hosted",
+                    "RUNNER_OS": "Linux",
+                    "KERNAL_TARGET_FEATURES": "a,b",
+                },
+            ),
+            patch.object(build_steps.gha, "run", side_effect=run) as calls,
+            patch.object(build_steps.gha, "stdout_of", side_effect=stdout),
+            patch.object(build_steps.shutil, "disk_usage", side_effect=lambda _path: (0, 0, int(free * 2**30))),
+            patch.object(build_steps, "archive_config", return_value=Path("archive.toml")),
+        ):
+            self.assertEqual(build_steps.archive("x86_64-pc-windows-msvc", "x86_64-pc-windows-msvc"), 0)
+        purge = calls.call_args_list[0].args[0]
+        self.assertEqual(purge, ["sudo", "apt-get", "purge", "--yes", "dotnet-sdk-8.0", "azure-cli", "powershell"])
+        self.assertEqual(calls.call_args_list[-1].args[0][2:4], ["nextest", "archive"])
+
+    def test_archive_capacity_failure_precedes_soldr(self):
+        with (
+            patch.dict(os.environ, {"RUNNER_ENVIRONMENT": "github-hosted", "RUNNER_OS": "Linux"}),
+            patch.object(build_steps.shutil, "disk_usage", return_value=(0, 0, 2 * 2**30)),
+            patch.object(build_steps.gha, "stdout_of", return_value="clang-18") as probe,
+            patch.object(build_steps.gha, "run") as run,
+        ):
+            with self.assertRaisesRegex(gha.StepError, "archive-disk-capacity"):
+                build_steps.archive("x86_64-pc-windows-msvc", "x86_64-pc-windows-msvc")
+        self.assertEqual(probe.call_args.args[0][0], "dpkg-query")
+        run.assert_not_called()
+
+    def test_archive_space_leaves_self_hosted_machines_alone(self):
+        with (
+            patch.dict(os.environ, {"RUNNER_ENVIRONMENT": "self-hosted", "RUNNER_OS": "Linux"}),
+            patch.object(build_steps.shutil, "disk_usage") as usage,
+            patch.object(build_steps.gha, "run") as run,
+        ):
+            build_steps.archive_space()
+        usage.assert_not_called()
+        run.assert_not_called()
 
     def test_newest_llvm_rc_wins(self):
         paths = ["/usr/lib/llvm-9/bin/llvm-rc", "/usr/lib/llvm-18/bin/llvm-rc", "/usr/lib/llvm-14/bin/llvm-rc"]

@@ -61,7 +61,32 @@ def archive_config(target: str) -> Path:
     return config
 
 
+def archive_space() -> None:
+    """Reclaim unrelated hosted-runner SDKs before linking the full test graph."""
+    if (os.environ.get("RUNNER_ENVIRONMENT"), os.environ.get("RUNNER_OS")) != ("github-hosted", "Linux"):
+        return
+    # Match the Soldr admission threshold reported by the failed Windows job.
+    minimum = 5 * 2**30
+    if shutil.disk_usage(".")[2] >= minimum:
+        return
+    installed = gha.stdout_of(["dpkg-query", "--show", "--showformat=${binary:Package}\\n"])
+    packages = [
+        name
+        for name in installed.splitlines()
+        if name.startswith(("dotnet-", "aspnetcore-", "netstandard-")) or name in {"azure-cli", "powershell"}
+    ]
+    if packages:
+        gha.run(["sudo", "apt-get", "purge", "--yes", *packages])
+    free = shutil.disk_usage(".")[2]
+    print(f"archive build volume: {free / 2**30:.2f} GiB free after hosted SDK reclamation")
+    if free < minimum:
+        raise gha.StepError(
+            f"archive-disk-capacity: {free / 2**30:.2f} GiB free; need 5 GiB before linking test binaries"
+        )
+
+
 def archive(target: str, cross: str) -> int:
+    archive_space()
     # Test runners install this exact release to read the archive format.
     nextest_env = dict(os.environ)
     nextest_env["SOLDR_FORCE_MANAGED_CARGO_SUBCOMMANDS"] = "1"
