@@ -514,10 +514,13 @@ def _alive(pid: int) -> bool:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
-    # A reaped-but-unwaited zombie still answers signal 0; it is not running.
+    # An exited, unreaped zombie still answers signal 0; it is not running.
     try:
         with open(f"/proc/{pid}/stat", encoding="utf-8") as handle:
             return handle.read().split(") ", 1)[1][0] != "Z"
+    except FileNotFoundError:
+        # The process exited between signal 0 and opening its status.
+        return False
     except OSError:
         return True
 
@@ -545,10 +548,19 @@ class ProofDeadlineTests(unittest.TestCase):
             if proof.PROCESS_GROUPS:
                 grandchild = int(pid_file.read_text(encoding="utf-8"))
                 for _ in range(100):
-                    if not _alive(grandchild):
+                    alive = _alive(grandchild)
+                    if not alive:
                         break
                     __import__("time").sleep(0.05)
-                self.assertFalse(_alive(grandchild), "the wedged process group survived the deadline")
+                self.assertFalse(alive, "the wedged process group survived the deadline")
+
+    def test_a_process_disappearing_during_the_liveness_probe_is_dead(self):
+        with (
+            patch.object(proof, "PROCESS_GROUPS", True),
+            patch.object(os, "kill"),
+            patch("builtins.open", side_effect=FileNotFoundError),
+        ):
+            self.assertFalse(_alive(123))
 
     def test_a_healthy_proof_inside_its_deadline_still_returns_and_fails_on_its_own_status(self):
         output = proof.stream(
