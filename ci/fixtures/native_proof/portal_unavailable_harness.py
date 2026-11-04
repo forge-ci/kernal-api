@@ -7,7 +7,6 @@ fixture-driven test asserts the proof driver ends it quickly, names the test
 and the portal, and leaves no grandchild behind.
 """
 
-import os
 import subprocess
 import sys
 import time
@@ -22,7 +21,7 @@ sys.stderr.write(
     "org.freedesktop.impl.portal.desktop.gtk exited with status 1\n"
 )
 sys.stderr.flush()
-child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
-with open(pid_file, "w", encoding="utf-8") as handle:
-    handle.write(str(child.pid))
-time.sleep(600)
+with subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"]) as child:
+    with open(pid_file, "w", encoding="utf-8") as handle:
+        handle.write(str(child.pid))
+    time.sleep(600)
