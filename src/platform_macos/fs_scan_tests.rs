@@ -70,7 +70,11 @@ fn real_tree_parallel_accounting() -> Result<(), Box<dyn std::error::Error>> {
     let expected = ground_truth(&root)?;
     let sparse = fs::metadata(root.join("sparse"))?;
     use std::os::unix::fs::MetadataExt;
-    assert!(sparse.blocks() * 512 < sparse.len());
+    // APFS supports holes; Recovery's scratch volume need not. Accounting must
+    // match stat on either volume, including one that allocates the whole file.
+    if native_macos::filesystem(&root)? == b"apfs" {
+        assert!(sparse.blocks() * 512 < sparse.len());
+    }
     for threads in [1, 2, 8] {
         let summary = scan_stream(
             &root,
@@ -124,12 +128,15 @@ fn arbitrary_filename_bytes_survive() -> Result<(), Box<dyn std::error::Error>> 
     let root = scratch("bytes")?;
     let filesystem = native_macos::filesystem(&root)?;
     let invalid = root.join(std::ffi::OsStr::from_bytes(b"bad-\xff\n\""));
+    // Recovery scratch filesystems can reject invalid UTF-8 too. Probe the
+    // actual filename contract, preserving every error other than EILSEQ.
+    let arbitrary_bytes = match fs::write(&invalid, b"bytes") {
+        Ok(()) => true,
+        Err(error) if error.raw_os_error() == Some(libc::EILSEQ) => false,
+        Err(error) => return Err(error.into()),
+    };
     if matches!(filesystem.as_slice(), b"apfs" | b"hfs") {
-        let error = fs::write(&invalid, b"bytes").expect_err("UTF-8 filesystem accepted 0xff");
-        assert_eq!(error.raw_os_error(), Some(libc::EILSEQ));
-    } else {
-        // Filesystems that support arbitrary bytes retain the original assertion.
-        fs::write(&invalid, b"bytes")?;
+        assert!(!arbitrary_bytes, "UTF-8 filesystem accepted 0xff");
     }
     for name in ["composed-\u{e9}\n\"", "decomposed-e\u{301}\n\""] {
         fs::write(root.join(name), b"bytes")?;
@@ -141,7 +148,8 @@ fn arbitrary_filename_bytes_survive() -> Result<(), Box<dyn std::error::Error>> 
     if filesystem == b"hfs" {
         // HFS+ stores its decomposed form; APFS must preserve the supplied bytes.
         expected[0] = root.join("composed-e\u{301}\n\"");
-    } else if filesystem != b"apfs" {
+    }
+    if arbitrary_bytes {
         expected.push(invalid);
     }
     expected.sort();
