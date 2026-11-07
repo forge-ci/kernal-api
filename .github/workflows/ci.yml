@@ -2,8 +2,11 @@ name: CI
 
 on:
   pull_request:
+    # Labels at creation are read by opened. Label-only events would duplicate
+    # that run and leave conflicting CI summary results on the same head SHA.
+    # For labels added later, re-run all jobs to refresh scope (README.md).
     # `edited`: a title-only tag edit re-selects the run (ci-lint TAG-003).
-    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled, edited]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
   # Retain a deterministic recovery path when GitHub drops or delays a
   # pull-request synchronize event for a draft branch. Manual dispatch runs
   # the exact same matrix at the explicitly selected ref.
@@ -41,12 +44,15 @@ jobs:
   # PRs reuse their attested lanes; the base policy fails closed and keeps
   # pushes, full/test labels, changed gate surfaces and audit samples remote.
   verify:
+    permissions:
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       # A source-bound attestation on a PR (GATE-008/010) skips a whole job.
-      skip_linux: ${{ steps.gate.outputs.skip_linux }}
-      skip_dylints: ${{ steps.gate.outputs.skip_dylints }}
+      skip_linux: ${{ steps.mode.outputs.mode == 'minimal' && steps.gate.outputs.skip_linux || 'false' }}
+      skip_dylints: ${{ steps.mode.outputs.mode == 'minimal' && steps.gate.outputs.skip_dylints || 'false' }}
     steps:
       - name: Checkout candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -68,6 +74,19 @@ jobs:
           # (CACHE-003) and tag PR keys pr-<N> for the janitor (CACHE-013).
           save-cache: ${{ github.event_name == 'push' }}
           cache-suffix: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || '' }}
+      - name: Checkout trusted CI selector
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: .ci-selector
+          sparse-checkout: ci/ci_mode.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Select current PR scope
+        id: mode
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uv run --no-project --python 3.12 .ci-selector/ci/ci_mode.py
       - name: Verify local gate attestation
         id: gate
         env:
@@ -137,6 +156,7 @@ jobs:
     permissions:
       contents: read
       actions: write
+      pull-requests: read
     outputs:
       mode: ${{ steps.mode.outputs.mode }}
       sha: ${{ steps.mode.outputs.sha }}
@@ -159,9 +179,19 @@ jobs:
           # Before the plan exists: only a main push saves (ci.toml [cache].write-on).
           save-cache: ${{ github.event_name == 'push' }}
           cache-suffix: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || '' }}
+      - name: Checkout trusted CI selector
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: .ci-selector
+          sparse-checkout: ci/ci_mode.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Select CI mode and verify the checked-out commit
         id: mode
-        run: uv run --no-project --python 3.12 ci/ci_mode.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uv run --no-project --python 3.12 .ci-selector/ci/ci_mode.py
       - name: Verify selected source SHA
         run: python3 ci/verify_source_sha.py "${{ steps.mode.outputs.sha }}"
       # ci.toml is the fleet CI contract (zackees/ci.yml#37), pinned to the
@@ -744,6 +774,7 @@ jobs:
     permissions:
       contents: read
       actions: write
+      pull-requests: read
     steps:
       - name: Checkout candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -763,9 +794,19 @@ jobs:
           # Before the plan exists: only a main push saves (ci.toml [cache].write-on).
           save-cache: ${{ github.event_name == 'push' }}
           cache-suffix: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || '' }}
+      - name: Checkout trusted CI selector
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: .ci-selector
+          sparse-checkout: ci/ci_mode.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - name: Select CI mode and verify the checked-out commit
         id: mode
-        run: uv run --no-project --python 3.12 ci/ci_mode.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: uv run --no-project --python 3.12 .ci-selector/ci/ci_mode.py
       - name: Verify selected source SHA
         run: python3 ci/verify_source_sha.py "${{ steps.mode.outputs.sha }}"
       # Runs beside `linux`, so it plans its own cache saves the same way.
@@ -886,6 +927,8 @@ jobs:
           cache-suffix: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || '' }}
       - name: Select CI mode and verify the checked-out commit
         id: mode
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: uv run --no-project --python 3.12 ci/ci_mode.py
       - name: Checkout pinned ci-lint
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -948,6 +991,8 @@ jobs:
           cache-suffix: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || '' }}
       - name: Select CI mode and verify the checked-out commit
         id: mode
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: uv run --no-project --python 3.12 ci/ci_mode.py
       - name: Checkout pinned ci-lint
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

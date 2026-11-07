@@ -291,6 +291,8 @@ def main() -> None:
             "pr",
             "--mode",
             "minimal",
+            "--env",
+            "CI_MODE_EVENT_SOURCE=bosn",
             "--sha",
             sha,
             "--timeout-secs",

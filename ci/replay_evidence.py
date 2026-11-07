@@ -17,6 +17,8 @@ VERIFY = ReplayJob(
         "Checkout candidate source",
         "Checkout pinned ci-lint",
         "Set up uv",
+        "Checkout trusted CI selector",
+        "Select current PR scope",
         "Verify local gate attestation",
     ),
 )
@@ -26,6 +28,7 @@ LINUX = ReplayJob(
     steps=(
         "Checkout candidate source",
         "Set up uv",
+        "Checkout trusted CI selector",
         "Select CI mode and verify the checked-out commit",
         "Verify selected source SHA",
         "Checkout pinned ci-lint",
@@ -50,6 +53,7 @@ DYLINT = ReplayJob(
         "Checkout candidate source",
         "Start installing native webview development packages",
         "Set up uv",
+        "Checkout trusted CI selector",
         "Select CI mode and verify the checked-out commit",
         "Verify selected source SHA",
         "Checkout pinned ci-lint",

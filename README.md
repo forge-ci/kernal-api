@@ -216,3 +216,33 @@ Keep a visible fallback whenever `is_online()` becomes false; a returning deskto
 host reclaims the same item. Activation/menu events use a bounded queue, and
 dropping the handle unregisters the item. The icon remains `Active` while idle so
 the desktop can keep it visible; user tray visibility preferences still apply.
+
+## Selecting CI coverage
+
+The selector runs from a sparse trusted-base checkout, so branches whose head
+predates this change still use current coverage policy. Candidate checkouts
+remain bound to the PR head. The selector reads current PR labels from the API: `ci-test` selects extended
+Linux tests, and `ci-full` selects the complete platform matrix. Apply coverage
+labels when creating the PR. Label-only events do not trigger CI: creation with
+labels could launch duplicate `opened`/`labeled` runs on one SHA, leaving
+conflicting `CI summary` results before queue admission. `edited` remains
+enabled for title tags (ci-lint TAG-003).
+
+For a label added mid-flight, wait for the current run to finish, then use
+Actions → CI run → Re-run all jobs, or
+`gh run rerun <run-id> --repo forge-ci/kernal-api`. The selector fetches current
+labels and verifies the PR still has the original head SHA. Re-running the
+complete original run replaces its check results. A separate dispatch may
+leave an old failing summary on the same SHA. Do not use "Re-run failed jobs":
+previously skipped jobs need to be scheduled again. Extended/full modes cannot
+reuse minimal local-gate skips. An unavailable PR API fails selection loudly;
+a changed head requires validating the new run. Removing a label does not
+cancel or reduce an existing run. Exact-SHA full dispatch remains available
+for release validation through `candidate_sha`.
+
+The local gate passes `--env CI_MODE_EVENT_SOURCE=bosn` to bosn explicitly because
+its candidate is not published to GitHub yet. That path accepts only act's
+local event fixture and verifies its SHA against the checkout; the replay
+receipt must prove the selector step executed. The shared fixture contract is
+tracked in [ci.yml#526](https://github.com/forge-ci/ci.yml/issues/526). Hosted execution uses
+the live API and cannot fall back to the fixture after an API failure.

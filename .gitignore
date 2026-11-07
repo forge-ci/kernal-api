@@ -33,3 +33,4 @@ target.soldr-*
 
 # ci-lint checkout used by the ci.toml validation step
 /.ci-lint/
+/.ci-selector/
