@@ -12,6 +12,11 @@ mod status;
 /// load hold plus the 5s guest sleep); the test's 90s stall guard must never
 /// be what notices a hang.
 const IN_PROCESS_DEADLINE: Duration = Duration::from_secs(75);
+/// Hang detector for the contained (worker) path. Measured on 13 aarch64 CI
+/// runs, contained runs finish in 11.0-11.4 s, or ~35.5 s for the
+/// 30 s load-hold scenario; a stalled run never finishes. Exceeding this is a
+/// hang to diagnose, never a slow runner.
+const CONTAINED_RUN_BUDGET: Duration = Duration::from_secs(60);
 /// Exit status for an elapsed in-process deadline.
 const DEADLINE_EXIT: i32 = 124;
 
@@ -173,12 +178,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let trace = kernal_api::wasm::SketchWorkerTrace::default();
         #[cfg(feature = "tauri-webview-test-support")]
         let config = config.with_trace(trace.clone());
-        let terminal = runtime
-            .run_within(
-                sketch.execute_threaded_root_contained(runtime.handle(), &config),
-                Duration::from_secs(60),
-            )
-            .expect("screenshot runner budget");
+        let Ok(terminal) = runtime.run_within(
+            sketch.execute_threaded_root_contained(runtime.handle(), &config),
+            CONTAINED_RUN_BUDGET,
+        ) else {
+            // The budget is a hang detector, not a performance bound: a
+            // healthy contained run finishes in ~11 s on every CI target.
+            // Report where the supervisor stopped before failing, because the
+            // trace and ledger are otherwise lost with the panic.
+            #[cfg(feature = "tauri-webview-test-support")]
+            if let Some(text) = trace.take() {
+                eprint!("{text}");
+            }
+            let counts = sketch.worker_execution_snapshot();
+            eprintln!("kernal-worker-budget-elapsed budget_s={} spawned={} reaped={} forced={} workers={} tasks={} leases={}", CONTAINED_RUN_BUDGET.as_secs(), counts.spawned, counts.reaped, counts.forced, counts.live_workers, counts.live_protocol_tasks, counts.pending_root_leases);
+            panic!("screenshot runner budget: DeadlineElapsed");
+        };
         #[cfg(feature = "tauri-webview-test-support")]
         {
             if let Some(text) = trace.take() {

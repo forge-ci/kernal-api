@@ -321,16 +321,29 @@ fn run_contained_screenshot(scenario: ContainedScenario) {
     } else {
         None
     };
-    let terminal = runtime
-        .run_within(
-            sketch.execute_threaded_root_contained_cancellable(
-                runtime.handle(),
-                &config,
-                cancellation.token(),
-            ),
-            std::time::Duration::from_secs(60),
-        )
-        .expect("test runtime budget");
+    let Ok(terminal) = runtime.run_within(
+        sketch.execute_threaded_root_contained_cancellable(
+            runtime.handle(),
+            &config,
+            cancellation.token(),
+        ),
+        std::time::Duration::from_secs(60),
+    ) else {
+        // A healthy contained run takes ~11 s (~35 s with the 30 s load
+        // hold), so this is a hang, not a slow runner. Persist where the
+        // supervisor stopped before failing; the panic would lose it.
+        let counts = sketch.worker_execution_snapshot();
+        let evidence = format!(
+            "{{\"scenario\":\"{scenario:?}\",\"outcome\":\"budget-elapsed\",\"spawned\":{},\"reaped\":{},\"forced\":{},\"live_workers\":{},\"live_protocol_tasks\":{},\"pending_root_leases\":{}}}\n",
+            counts.spawned, counts.reaped, counts.forced, counts.live_workers,
+            counts.live_protocol_tasks, counts.pending_root_leases,
+        );
+        std::fs::write(proof.join("process.json"), &evidence).unwrap();
+        if let Some(text) = trace.take() {
+            std::fs::write(proof.join("worker.trace"), text).unwrap();
+        }
+        panic!("test runtime budget: DeadlineElapsed {evidence}");
+    };
     let directory = if scenario == ContainedScenario::RenamedParent {
         assert!(!directory.exists());
         moved_directory
