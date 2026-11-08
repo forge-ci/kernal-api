@@ -121,7 +121,7 @@ class SupersededRunTests(unittest.TestCase):
 
 
 class MainTests(unittest.TestCase):
-    def run_main(self, own_jobs: list[dict], sibling: str | None) -> int:
+    def run_main(self, own_jobs: list[dict], sibling: str | None) -> tuple[int, bool]:
         env = {"GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_TOKEN": "t"}
         with (
             unittest.mock.patch.dict("os.environ", env),
@@ -130,18 +130,18 @@ class MainTests(unittest.TestCase):
             unittest.mock.patch("builtins.print"),
         ):
             code = ci_summary.main()
-        self.consulted = found.called
-        return code
+        return code, found.called
 
     def test_cancelled_run_with_sibling_passes(self) -> None:
-        self.assertEqual(self.run_main([job("linux", "cancelled")], "live (in_progress) run 2"), 0)
+        self.assertEqual(self.run_main([job("linux", "cancelled")], "live (in_progress) run 2")[0], 0)
 
     def test_cancelled_run_without_sibling_fails(self) -> None:
-        self.assertEqual(self.run_main([job("linux", "cancelled")], None), 1)
+        self.assertEqual(self.run_main([job("linux", "cancelled")], None)[0], 1)
 
     def test_real_failure_mixed_with_cancellations_fails_without_consulting_siblings(self) -> None:
-        self.assertEqual(self.run_main([job("linux", "cancelled"), job("verify", "failure")], "green 2"), 1)
-        self.assertFalse(self.consulted)
+        code, consulted = self.run_main([job("linux", "cancelled"), job("verify", "failure")], "green 2")
+        self.assertEqual(code, 1)
+        self.assertFalse(consulted)
 
 
 if __name__ == "__main__":
