@@ -261,6 +261,7 @@ mod tests {
         let mut positions = Vec::new();
         for value in ["1", "100000", "7"] {
             frame(&ctx, vec![], |f| {
+                let mut right = None;
                 f.grid("metrics", &columns, |g| {
                     assert_eq!(
                         g.cell(|f| {
@@ -273,7 +274,7 @@ mod tests {
                         assert!((f.available_width() - 160.0).abs() < 0.01);
                         assert_eq!(f.imp.ui.layout().horizontal_align(), egui::Align::Max);
                         f.label(value);
-                        positions.push(f.imp.ui.min_rect().right());
+                        right = Some(f.imp.ui.min_rect().right());
                     });
                     g.cell(|f| f.label("Next row"));
                     g.cell(|f| f.label("second"));
@@ -287,8 +288,14 @@ mod tests {
                     .unwrap_err();
                 assert_eq!(error.kind(), GfxErrorKind::InvalidOptions);
                 assert!(!invoked);
+                // A new egui Grid hides its sizing pass and requests a discard.
+                // Compare rendered output, after the entire pass can request one.
+                if !ctx.will_discard() {
+                    positions.push(right.expect("the right-aligned cell ran"));
+                }
             });
         }
+        assert_eq!(positions.len(), 3, "one rendered position per frame");
         assert!(
             positions
                 .windows(2)
