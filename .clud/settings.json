@@ -2,5 +2,10 @@
   "rust": {
     "use_soldr": true,
     "install": true
+  },
+  "pr_checks": {
+    "commands": [
+      "soldr lint rust --host-only --check"
+    ]
   }
 }
