@@ -1,0 +1,18 @@
+#!/usr/bin/env python
+"""Publish this branch through the prooft runner (forge-ci/ci.yml GATE-014, forge-ci/soldr#4278).
+
+    ./push              # lint, then the full local gate, then a lease push and the PR
+    ./push --no-pr      # same, push only
+    ./push --dry-run    # print the steps and run nothing
+
+prooft runs the lint-stage lanes of ci-attestations.yml first (GATE-017), then
+the `linux-minimal` lane (`ci-lint local-gate run`, which stamps the `Local-Gate:`
+trailer CI's verify job reads), then pushes with --force-with-lease and
+opens or reuses the PR. This file is the repository's one prooft pin.
+"""
+
+import os
+import sys
+
+PROOFT = "git+https://github.com/forge-ci/prooft@406c7f99b22fab11b8aee2b063eea33741e15fb5"
+os.execvp("uvx", ["uvx", "--from", PROOFT, "prooft", "--push", "--test", *sys.argv[1:]])
