@@ -18,9 +18,9 @@ use tokio::io::{AsyncRead, AsyncWrite};
 #[cfg(feature = "websocket")]
 mod websocket;
 #[cfg(feature = "websocket")]
-pub use websocket::{
-    Message as WebSocketMessage, Upgrade as WebSocketUpgrade, WebSocket, WebSocketLimits,
-};
+pub use crate::websocket::{Message as WebSocketMessage, WebSocket, WebSocketLimits};
+#[cfg(feature = "websocket")]
+pub use websocket::Upgrade as WebSocketUpgrade;
 
 mod body;
 mod diagnostics;
