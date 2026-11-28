@@ -11,6 +11,17 @@
 # only (known gap, forge-ci/kernal-api#516), so it has no gate here. The cross
 # gates map to no job: ci.yml:build also archives and tests, so it never skips.
 version: 1
+# prooft runner lanes (GATE-014/GATE-017, forge-ci/soldr#4278): `./push`
+# execs `prooft --push --test`, which runs the `lint` lane (host soldr lint,
+# ci.toml's [local.gate.lanes.lint]) before `linux-minimal`, the full
+# `ci-lint local-gate run` that stamps the `Local-Gate:` trailer.
+lanes:
+  lint:
+    stage: lint
+    run: [python3, ci/push_gate.py, lint]
+  linux-minimal:
+    stage: test
+    run: [python3, ci/push_gate.py, gate]
 gates:
   general/all/ci-guards: {lane: linux-minimal, fidelity: native}
   rust/aarch64-apple-darwin/clippy: {lane: lint, fidelity: native}
