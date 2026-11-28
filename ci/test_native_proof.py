@@ -574,3 +574,63 @@ class ProofDeadlineTests(unittest.TestCase):
         for what in ("the native screenshot proof", "the screenshot admission proof"):
             self.assertIsNotNone(bounded.get(what), what)
             self.assertLess(bounded[what], 30 * 60, what)
+
+
+HUNG = (
+    "running 2 tests\n"
+    "test fast ... ok\n"
+    "test hung ... kernal-screenshot-runner deadline-elapsed stage=event-loop deadline_ms=180000\n"
+    "thread 'hung' panicked at tests/x.rs:1:1:\nactual guest runner failed: exit status: 124\n"
+    "FAILED\n\nfailures:\n\nfailures:\n    hung\n\ntest result: FAILED. 1 passed; 1 failed;\n"
+)
+BROKEN = HUNG.replace("test fast ... ok\n", "test fast ... assertion failed\nFAILED\n").replace(
+    "failures:\n    hung\n", "failures:\n    fast\n    hung\n"
+)
+
+
+class Quarantine617Tests(unittest.TestCase):
+    def test_only_aarch64_linux_may_quarantine(self):
+        with patch.dict(os.environ, {proof.QUARANTINE_ENV: "1"}):
+            self.assertTrue(proof.quarantined("aarch64-unknown-linux-gnu"))
+            with self.assertRaises(ValueError):
+                proof.quarantined("x86_64-unknown-linux-gnu")
+        with patch.dict(os.environ, {proof.QUARANTINE_ENV: ""}):
+            self.assertFalse(proof.quarantined("aarch64-unknown-linux-gnu"))
+
+    def test_a_pure_hang_is_skipped_and_any_other_failure_still_fails(self):
+        self.assertTrue(proof.only_hangs(HUNG))
+        self.assertFalse(proof.only_hangs(BROKEN))
+        self.assertFalse(proof.only_hangs("test result: ok. 1 passed; 0 failed;\n"))
+
+        def failing(output):
+            def run():
+                raise subprocess.CalledProcessError(101, ["harness"], output)
+
+            return run
+
+        with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": ""}):
+            self.assertIsNone(proof.display_proof(failing(HUNG), "proof", True))
+            with self.assertRaises(subprocess.CalledProcessError):
+                proof.display_proof(failing(BROKEN), "proof", True)
+            with self.assertRaises(subprocess.CalledProcessError):
+                proof.display_proof(failing(HUNG), "proof", False)
+
+            def deadline():
+                raise proof.ProofDeadlineExceeded("hung")
+
+            self.assertIsNone(proof.display_proof(deadline, "proof", True))
+            with self.assertRaises(proof.ProofDeadlineExceeded):
+                proof.display_proof(deadline, "proof", False)
+
+    def test_a_deadline_runs_the_hang_dump_before_killing(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            marker = Path(scratch) / "dumped"
+            dumper = Path(scratch) / "dump.sh"
+            dumper.write_text(f'#!/bin/sh\necho "$1 $2" > "{marker}"\n')
+            dumper.chmod(0o755)
+            with patch.dict(os.environ, {proof.HANG_DUMP_ENV: str(dumper)}):
+                with self.assertRaises(proof.ProofDeadlineExceeded):
+                    proof.stream([sys.executable, "-c", "import time; time.sleep(30)"], deadline=1, what="a proof")
+            pid, label = marker.read_text().split()
+            self.assertTrue(pid.isdigit())
+            self.assertEqual(label, "a-proof")
