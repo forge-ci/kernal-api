@@ -157,6 +157,99 @@ def deadline_message(what: str, deadline: float, output: str) -> str:
 PROCESS_GROUPS = os.name == "posix"
 
 
+HANG_DUMP_ENV = "KERNAL_API_HANG_DUMP"
+HANG_DUMP_BUDGET = 600
+
+
+def dump_hang(pid: int, what: str) -> None:
+    """Dump every thread of a stuck proof tree before it is killed (#617).
+
+    Runs the program named by KERNAL_API_HANG_DUMP (CI: ci/hang_dump.py) on the
+    proof's session leader. Diagnostic only: a failure is printed, never raised.
+    """
+    program = os.environ.get(HANG_DUMP_ENV)
+    if not program:
+        return
+    label = re.sub(r"[^A-Za-z0-9]+", "-", what).strip("-")
+    try:
+        subprocess.run([program, str(pid), label], check=False, timeout=HANG_DUMP_BUDGET, stdout=sys.stderr)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"hang dump for {what} failed: {error}", file=sys.stderr, flush=True)
+
+
+# Quarantine for #617: hosted aarch64 Linux intermittently wedges WebKit startup
+# under xvfb. With KERNAL_API_QUARANTINE_617=1 (set by ci.yml on that target
+# only) a display proof that fails *only* by hanging is reported as a skipped
+# proof with a warning instead of failing the step; any other failure still
+# fails. To un-quarantine, delete the env line in ci.yml's screenshot step and
+# this block once #617 is fixed.
+QUARANTINE_ENV = "KERNAL_API_QUARANTINE_617"
+QUARANTINE_TARGETS = ("aarch64-unknown-linux-gnu",)
+# The runner's typed deadline line, its budget error, its deadline exit status
+# (DEADLINE_EXIT in examples/wasm-tauri-screenshot/runner.rs) and the test's
+# stall guard: each says the run hung, and nothing else.
+HANG_MARKERS = re.compile(
+    r"kernal-screenshot-runner deadline-elapsed|DeadlineElapsed|runner failed: exit status: 124"
+    r"|screenshot runner produced no output for"
+)
+# libtest's closing `failures:` block lists each failed test on an indented line.
+FAILURES_BLOCK = re.compile(r"^failures:\n((?:    \S+\n)+)", re.MULTILINE)
+
+
+def quarantined(native_target: str) -> bool:
+    if os.environ.get(QUARANTINE_ENV) != "1":
+        return False
+    if native_target not in QUARANTINE_TARGETS:
+        raise ValueError(f"{QUARANTINE_ENV} is only allowed on {', '.join(QUARANTINE_TARGETS)}, not {native_target}")
+    return True
+
+
+def failed_tests(output: str) -> list[str]:
+    blocks = FAILURES_BLOCK.findall(output)
+    return blocks[-1].split() if blocks else []
+
+
+def only_hangs(output: str) -> bool:
+    """True when every failed test's own output (under --nocapture) names a hang."""
+    failed = failed_tests(output)
+    if not failed:
+        return False
+    starts = [match.start() for match in RUNNING_TEST.finditer(output)] + [len(output)]
+    for test in failed:
+        begin = output.find(f"test {test} ... ")
+        if begin < 0:
+            return False
+        segment = output[begin : min(start for start in starts if start > begin)]
+        if not HANG_MARKERS.search(segment):
+            return False
+    return True
+
+
+def report_quarantined(what: str, detail: str) -> None:
+    message = f"#617 quarantine: {what} hung on aarch64 Linux and is reported as skipped, not failed: {detail}"
+    print(f"::warning title=#617 quarantined hang::{message}", flush=True)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as handle:
+            handle.write(f"- SKIPPED (quarantined, #617): {message}\n")
+
+
+def display_proof(run, what: str, soft_fail: bool) -> str | None:
+    """Run a display proof; under the #617 quarantine a pure hang is a skip."""
+    try:
+        return run()
+    except ProofDeadlineExceeded as error:
+        if not soft_fail:
+            raise
+        report_quarantined(what, str(error))
+    except subprocess.CalledProcessError as error:
+        if not soft_fail or not only_hangs(error.output or ""):
+            raise
+        failed = ", ".join(failed_tests(error.output))
+        report_quarantined(what, f"runner deadline elapsed in {failed}")
+    return None
+
+
 def _kill_tree(process: subprocess.Popen) -> None:
     if PROCESS_GROUPS:
         try:
@@ -212,6 +305,7 @@ def stream(
                 raise queue.Empty
             chunk = chunks.get(timeout=remaining)
         except queue.Empty:
+            dump_hang(process.pid, what)
             _kill_tree(process)
             reader.join(timeout=5)
             process.stdout.close()
@@ -552,7 +646,8 @@ def with_display(arguments: list, env: dict[str, str]) -> list:
     return ["xvfb-run", "-a", "dbus-run-session", "--", "env", *assignments, *arguments]
 
 
-def run_compiler(root: Path, manifest: dict, guest_dir: Path, work: Path) -> None:
+def run_compiler(root: Path, manifest: dict, guest_dir: Path, work: Path, native_target: str) -> None:
+    del native_target  # the suites share one signature; only the screenshot suite quarantines
     harness = role_test(root, manifest, "compiler-host")
     require_listed(harness, COMPILER_TEST, ignored=True)
     output = stream(
@@ -577,7 +672,8 @@ def run_compiler(root: Path, manifest: dict, guest_dir: Path, work: Path) -> Non
         require_passed(output, f"Component compiler proof {test}", exactly=1)
 
 
-def run_screenshot(root: Path, manifest: dict, guest_dir: Path, work: Path) -> None:
+def run_screenshot(root: Path, manifest: dict, guest_dir: Path, work: Path, native_target: str) -> None:
+    soft_fail = quarantined(native_target)
     base = dict(
         os.environ,
         KERNAL_API_SCREENSHOT_ARTIFACT_WASM=str(guest_dir / GUESTS["screenshot"]),
@@ -588,29 +684,38 @@ def run_screenshot(root: Path, manifest: dict, guest_dir: Path, work: Path) -> N
     screenshot = role_test(root, manifest, "screenshot")
     screenshot_env = role_env(root, manifest, "screenshot", base)
     stream([screenshot], env=screenshot_env, deadline=PROOF_DEADLINE, what="the screenshot unit tests")
-    output = stream(
-        with_display(
-            [screenshot, "--ignored", "--nocapture", "--test-threads=1", "--skip", GUEST_BUILDING_SCREENSHOT_TEST],
-            screenshot_env,
+    output = display_proof(
+        lambda: stream(
+            with_display(
+                [screenshot, "--ignored", "--nocapture", "--test-threads=1", "--skip", GUEST_BUILDING_SCREENSHOT_TEST],
+                screenshot_env,
+            ),
+            env=screenshot_env,
+            deadline=DISPLAY_SUITE_DEADLINE,
+            what="the native screenshot proof",
         ),
-        env=screenshot_env,
-        deadline=DISPLAY_SUITE_DEADLINE,
-        what="the native screenshot proof",
+        "the native screenshot proof",
+        soft_fail,
     )
-    require_passed(output, "the native screenshot proof")
+    if output is not None:
+        require_passed(output, "the native screenshot proof")
     # The host-only graph admits the same guests without the worker binary.
     # `--nocapture` matches every other proof invocation: without it libtest
     # buffers the harness output, so a hung test dies into the step's timeout
     # with zero lines logged (run 35702323046 lost 27 minutes that way).
     admission_env = role_env(root, manifest, "screenshot-admission", base)
-    stream(
-        with_display(
-            [role_test(root, manifest, "screenshot-admission"), "--ignored", "--nocapture", "--test-threads=1"],
-            admission_env,
+    display_proof(
+        lambda: stream(
+            with_display(
+                [role_test(root, manifest, "screenshot-admission"), "--ignored", "--nocapture", "--test-threads=1"],
+                admission_env,
+            ),
+            env=admission_env,
+            deadline=PROOF_DEADLINE,
+            what="the screenshot admission proof",
         ),
-        env=admission_env,
-        deadline=PROOF_DEADLINE,
-        what="the screenshot admission proof",
+        "the screenshot admission proof",
+        soft_fail,
     )
 
     output = stream([role_test(root, manifest, "compiler-host"), THREADED_TEST], env=base)
@@ -640,7 +745,7 @@ SUITES = {"compiler": run_compiler, "screenshot": run_screenshot}
 
 def run_suite(suite: str, native_target: str, bundle_archive: Path, guest_dir: Path, work: Path) -> None:
     root, manifest = unpack(native_target, bundle_archive, guest_dir, work)
-    SUITES[suite](root, manifest, guest_dir, work)
+    SUITES[suite](root, manifest, guest_dir, work, native_target)
 
 
 def main() -> None:

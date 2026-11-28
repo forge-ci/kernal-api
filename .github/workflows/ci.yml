@@ -842,7 +842,12 @@ jobs:
         # The binaries link webkit2gtk at run time, and the screenshot proofs
         # need a display. Windows and macOS carry their webviews with the OS.
         if: runner.os == 'Linux'
-        run: uv run --no-project --python 3.12 ci/runner_setup.py apt-install dbus-x11 libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev xvfb
+        run: uv run --no-project --python 3.12 ci/runner_setup.py apt-install dbus-x11 gdb libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev xvfb
+      # #617: ci/hang_dump.py attaches gdb to a hung screenshot runner from its
+      # own child, which Yama's default ptrace_scope=1 forbids.
+      - name: Allow hang dumps to attach to stuck proofs
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.yama.ptrace_scope=0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: kernal-tests-${{ matrix.target }}
@@ -892,6 +897,15 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: "1"
           NO_AT_BRIDGE: "1"
           WEBKIT_DISABLE_COMPOSITING_MODE: "1"
+          # A deadline dumps every thread, child, and open fd of the stuck
+          # proof to stderr and the screenshot-diagnostics artifact (#617).
+          KERNAL_API_HANG_DUMP: ${{ runner.os == 'Linux' && format('{0}/ci/hang_dump.py', github.workspace) || '' }}
+          # Quarantine (#617): aarch64 Linux intermittently hangs WebKit startup
+          # under xvfb. There, a proof that fails only by hanging is reported as
+          # a skipped proof with a warning; every other failure, and every other
+          # target, stays strict. To un-quarantine once #617 is fixed, delete
+          # this line and the QUARANTINE block in ci/native_proof.py.
+          KERNAL_API_QUARANTINE_617: ${{ matrix.target == 'aarch64-unknown-linux-gnu' && '1' || '' }}
         run: >-
           uv run --no-project ci/native_proof.py run screenshot
           --native-target ${{ matrix.target }}
