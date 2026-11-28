@@ -5,7 +5,7 @@
 # yet meet this contract are tracked in zackees/ci.yml, not silenced here.
 schema  = 3
 profile = "rust-library"                          # a Rust facade crate + a hatchling Python package; not a native-CLI PyPI app
-linter  = "zackees/ci.yml@54cec7ad3ac5c7b9866a1798b863c21e68936d60"
+linter  = "zackees/ci.yml@2773dbfd8bb5affc633511e79a119d6461a782e9"
 
 # -- Platforms: the six hosts `linux` + `test` (x5) run on --------------------
 [platforms]
@@ -142,7 +142,7 @@ cache  = "machine"
 # First rollout lane: the exact remote minimal Linux job in bosn/act2.
 # Remote jobs keep running until verifier wiring and coverage are validated.
 [local.gate]
-run = ["uv", "run", "--no-project", "--with", "ci-lint @ git+https://github.com/forge-ci/ci.yml@54cec7ad3ac5c7b9866a1798b863c21e68936d60", "--python", "3.12", "python", "ci/local_gate.py"]
+run = ["uv", "run", "--no-project", "--with", "ci-lint @ git+https://github.com/forge-ci/ci.yml@2773dbfd8bb5affc633511e79a119d6461a782e9", "--python", "3.12", "python", "ci/local_gate.py"]
 # Owner directive 2026-10-28: a missing Local-Gate attestation costs CI time,
 # not a red PR. Shadow is ci.yml 54cec7ad's default; this repository now
 # follows it instead of opting into enforce (forge-ci/kernal-api#501 was
@@ -154,7 +154,7 @@ verify = "ci.yml:verify"
 # replays holds no formatting, Clippy, Ruff or Dylint step: those run in the
 # remote `dylints` job, which the host `lint` lane below attests.
 [local.gate.lanes.linux-minimal]
-run = ["uv", "run", "--no-project", "--with", "ci-lint @ git+https://github.com/forge-ci/ci.yml@54cec7ad3ac5c7b9866a1798b863c21e68936d60", "--python", "3.12", "python", "ci/local_gate.py"]
+run = ["uv", "run", "--no-project", "--with", "ci-lint @ git+https://github.com/forge-ci/ci.yml@2773dbfd8bb5affc633511e79a119d6461a782e9", "--python", "3.12", "python", "ci/local_gate.py"]
 tools = ["bosn", "uv"]
 
 # RUST-033 (forge-ci/ci.yml#511, forge-ci/kernal-api#516): the remote lint
@@ -167,7 +167,7 @@ tools = ["bosn", "uv"]
 # gap: aarch64-unknown-linux-gnu lints only natively in CI (no cross pkg-config
 # sysroot for WebKitGTK on an x64 host), so this lane does not attest it.
 [local.gate.lanes.lint]
-run = ["uv", "run", "--no-project", "--with", "ci-lint @ git+https://github.com/forge-ci/ci.yml@54cec7ad3ac5c7b9866a1798b863c21e68936d60", "--python", "3.12", "python", "ci/local_gate.py", "--job", "lint"]
+run = ["uv", "run", "--no-project", "--with", "ci-lint @ git+https://github.com/forge-ci/ci.yml@2773dbfd8bb5affc633511e79a119d6461a782e9", "--python", "3.12", "python", "ci/local_gate.py", "--job", "lint"]
 tools = ["soldr", "uv"]
 
 # Eligible attested minimal PRs reuse the bosn-replayed `linux` lane and the
