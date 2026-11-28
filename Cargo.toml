@@ -335,6 +335,9 @@ symbolize-worker = [
   "dep:tempfile",
   "dep:url",
   "dep:ureq",
+  # REL-009 release sidecars (#649).
+  "dep:tar",
+  "dep:zstd",
 ]
 # The sketch host is intentionally isolated from ordinary async/process users.
 # It uses core Wasm plus Cranelift; WASI, the Component Model, pooling, Winch,
