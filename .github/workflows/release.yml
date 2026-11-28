@@ -119,6 +119,10 @@ jobs:
         # ci/build_conpty_assets.py, ci/verify_conpty_assets.py target/conpty-assets,
         # then cp target/conpty-assets/conpty-sidecar.sha256.toml conpty-sidecar.sha256.toml
         run: python3 ci/release_steps.py conpty
+      - name: Fetch and pack the ConPTY debug-symbol sidecars (REL-009)
+        # Microsoft's PDBs for the vendored images, matched by CodeView GUID;
+        # uploaded with the archives by the conpty-sidecar-*.tar.zst glob below.
+        run: python3 ci/release_symbols.py conpty --out target/conpty-assets
       - name: Test every facility together
         run: soldr cargo test --locked --all-features
       - name: Package exact Rust source
@@ -188,6 +192,9 @@ jobs:
     permissions:
       contents: read
       actions: write
+    env:
+      # REL-009 (#649): macOS packs a .dSYM; Linux splits post-link below.
+      CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: ${{ contains(matrix.target, 'apple') && 'packed' || 'off' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -207,6 +214,9 @@ jobs:
           # The Apple and Windows workers need Soldr's managed SDK or sysroot
           # prepared up front.
           cross-targets: ${{ matrix.cross && matrix.target || '' }}
+      - name: Put dsymutil on PATH for the macOS .dSYM
+        if: ${{ contains(matrix.target, 'apple') }}
+        run: python3 ci/release_symbols.py dsymutil-path >> "$GITHUB_PATH"
       - name: Build isolated worker
         run: >-
           soldr build
@@ -214,6 +224,11 @@ jobs:
           --bin kernal-symbolize
       - name: Stage worker asset
         run: python3 ci/release_steps.py stage-worker --target "${{ matrix.target }}" --extension "${{ matrix.extension }}"
+      - name: Split and pack the worker's debug-symbol sidecar (REL-009)
+        run: >-
+          python3 ci/release_symbols.py worker --target "${{ matrix.target }}"
+          --binary "release-worker/kernal-symbolize-${{ matrix.target }}${{ matrix.extension }}"
+          --out release-worker
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: symbolizer-${{ matrix.target }}
@@ -226,6 +241,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+
+  # REL-009: every shipped binary needs its symbols sidecar, dry runs included.
+  symbols-check:
+    needs: [validate-and-package, symbolizer-workers]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Require every debug-symbol sidecar and write SHA256SUMS
+        run: python3 ci/release_symbols.py check release-assets
 
   publish-pypi:
     if: ${{ !inputs.dry_run && vars.PUBLISH_PYPI == 'true' }}
@@ -266,7 +298,7 @@ jobs:
 
   release-assets:
     if: ${{ !inputs.dry_run }}
-    needs: [validate-and-package, symbolizer-workers]
+    needs: [validate-and-package, symbolizer-workers, symbols-check]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Creates the GitHub release.

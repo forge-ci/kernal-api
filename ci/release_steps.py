@@ -28,10 +28,11 @@ import urllib.request
 from pathlib import Path
 
 try:
-    from ci import check_compilation_boundary_dependencies, gha
+    from ci import check_compilation_boundary_dependencies, gha, release_symbols
 except ImportError:  # run as a script: ci/ is sys.path[0]
     import check_compilation_boundary_dependencies
     import gha
+    import release_symbols
 
 CONPTY_DIR = "target/conpty-assets"
 JsonValue = None | bool | int | float | str | list["JsonValue"] | dict[str, "JsonValue"]
@@ -133,6 +134,12 @@ def existing_release(tag: str, repository: str) -> JsonValue:
 def release_assets() -> int:
     tag = os.environ["RELEASE_TAG"]
     repository = os.environ["GITHUB_REPOSITORY"]
+    # REL-009: a missing debug-symbol sidecar fails the release; SHA256SUMS
+    # lists every asset, sidecars included.
+    try:
+        release_symbols.write_sha256sums(Path("release-assets"), tag.removeprefix("v"))
+    except release_symbols.SymbolError as error:
+        raise gha.StepError(str(error)) from error
     assets = sorted(glob.glob("release-assets/*"))
     release = existing_release(tag, repository)
     if release is None:

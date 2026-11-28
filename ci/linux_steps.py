@@ -205,6 +205,7 @@ def release_tooling() -> int:
     # floor; 3.12 is the runner's own interpreter.
     gha.run([*UV, "--python", "3.12", "ci/test_auto_release.py"])
     gha.run([*UV, "--python", "3.12", "ci/test_crate_release.py"])
+    gha.run([*UV, "--python", "3.12", "ci/test_release_symbols.py"])
     return 0
 
 
