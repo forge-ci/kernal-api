@@ -143,5 +143,46 @@ class Wiring(unittest.TestCase):
         self.assertIn("release_symbols.write_sha256sums", (ROOT / "ci/release_steps.py").read_text(encoding="utf-8"))
 
 
+class RegistryPackagesCarryNoSymbols(unittest.TestCase):
+    """Owner rule: wheels, sdists and crates ship stripped, with no symbol files."""
+
+    def _write(self, directory: Path) -> None:
+        import tarfile
+        import zipfile
+
+        with zipfile.ZipFile(directory / "kernal_api-0.1.42-py3-none-any.whl", "w") as wheel:
+            wheel.writestr("kernal_api/__init__.py", "")
+        source = directory / "lib.rs"
+        source.write_text("", encoding="utf-8")
+        with tarfile.open(directory / "kernal-api-0.1.42.crate", "w:gz") as crate:
+            crate.add(source, "kernal-api-0.1.42/src/lib.rs")
+        source.unlink()
+
+    def test_clean_packages_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            self._write(directory)
+            self.assertEqual(release_symbols.symbol_files_in_packages(directory), [])
+
+    def test_symbol_members_are_reported(self) -> None:
+        import zipfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            self._write(directory)
+            with zipfile.ZipFile(directory / "kernal_api-0.1.42-py3-none-win_amd64.whl", "w") as wheel:
+                wheel.writestr("kernal_api/kernal_symbolize.pdb", "x")
+                wheel.writestr("kernal_api/kernal-symbolize.dSYM/Contents/Info.plist", "x")
+                wheel.writestr("kernal_api/kernal-symbolize.debug", "x")
+                wheel.writestr("kernal_api/x-symbols.tar.zst", "x")
+            found = release_symbols.symbol_files_in_packages(directory)
+            self.assertEqual(len(found), 4, found)
+            self.assertEqual(release_symbols.main(["registry-check", str(directory)]), 1)
+
+    def test_release_runs_the_registry_check(self) -> None:
+        workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertIn("python3 ci/release_symbols.py registry-check registry-packages", workflow)
+
+
 if __name__ == "__main__":
     unittest.main()

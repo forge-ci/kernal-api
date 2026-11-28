@@ -24,6 +24,7 @@ absent.
 ``conpty --out DIR``                           fetch and pack the ConPTY PDBs
 ``dsymutil-path``                              print a directory holding dsymutil
 ``check DIR``                                  require every sidecar, write SHA256SUMS
+``registry-check DIR``                         fail if a wheel/sdist/crate holds symbols
 """
 
 from __future__ import annotations
@@ -277,6 +278,43 @@ def write_sha256sums(assets: Path, version: str) -> Path:
     return sums
 
 
+# Owner rule (#649): registry packages ship stripped binaries and no symbol
+# files; symbols live only in the GitHub release's sidecars.
+SYMBOL_MEMBER = re.compile(r"(\.pdb|\.debug|\.dwp|\.dwo|-symbols\.tar\.zst)$|\.dSYM(/|$)", re.IGNORECASE)
+
+
+def package_members(package: Path) -> list[str]:
+    import tarfile
+    import zipfile
+
+    if package.suffix == ".whl" or package.suffix == ".zip":
+        with zipfile.ZipFile(package) as archive:
+            return archive.namelist()
+    if package.name.endswith((".tar.gz", ".crate")):
+        with tarfile.open(package, "r:gz") as archive:
+            return archive.getnames()
+    return []
+
+
+def symbol_files_in_packages(directory: Path) -> list[str]:
+    """Every symbol member of every wheel, sdist or crate in ``directory``."""
+    return [
+        f"{package.name}:{member}"
+        for package in sorted(directory.iterdir())
+        if package.is_file()
+        for member in package_members(package)
+        if SYMBOL_MEMBER.search(member)
+    ]
+
+
+def registry_check(directory: Path) -> int:
+    found = symbol_files_in_packages(directory)
+    if found:
+        raise SymbolError("registry packages must carry no debug symbols: " + ", ".join(found))
+    print(f"no debug symbols in {directory}")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -287,6 +325,7 @@ def main(argv: list[str]) -> int:
     sub.add_parser("conpty").add_argument("--out", type=Path, required=True)
     sub.add_parser("dsymutil-path")
     sub.add_parser("check").add_argument("directory", type=Path)
+    sub.add_parser("registry-check").add_argument("directory", type=Path)
     args = parser.parse_args(argv)
     try:
         if args.command == "worker":
@@ -295,6 +334,8 @@ def main(argv: list[str]) -> int:
             return conpty(args.out)
         if args.command == "dsymutil-path":
             return dsymutil_path()
+        if args.command == "registry-check":
+            return registry_check(args.directory)
         print(f"wrote {write_sha256sums(args.directory, manifest_version())}")
         return 0
     except SymbolError as error:
