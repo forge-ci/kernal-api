@@ -5,9 +5,12 @@
 //! crate's whole graph. Test IDs are now `data::<module>::<test>`.
 //! See AGENTS.md for the rule.
 
+mod base64_codec;
 mod command_schema_contract;
 mod config_toml;
+mod crypto_vectors;
 mod json_documents;
+mod secret_bytes;
 mod secure_random;
 mod source_cpp;
 mod sqlite_facade;

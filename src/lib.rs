@@ -119,6 +119,24 @@ pub mod source;
 /// Bounded, fallible operating-system entropy without token-format policy.
 #[cfg(feature = "secure-random")]
 pub mod random;
+
+/// Blessed HMAC-SHA256, HKDF-SHA256, X25519 and ChaCha20-Poly1305 with
+/// private backends; each primitive is its own `crypto-*` feature.
+#[cfg(any(
+    feature = "crypto-mac",
+    feature = "crypto-kdf",
+    feature = "crypto-x25519",
+    feature = "crypto-aead"
+))]
+pub mod crypto;
+
+/// Zeroize-on-drop secret containers with redacted `Debug`.
+#[cfg(feature = "secret-bytes")]
+pub mod secret;
+
+/// Base64 codecs (standard and URL-safe, padded and unpadded).
+#[cfg(feature = "encoding-base64")]
+pub mod encoding;
 #[cfg(feature = "text-similarity")]
 pub mod text;
 

@@ -61,6 +61,10 @@ Optional features keep consumers from linking tooling they do not use:
 - `sqlite` for synchronous, bounded SQLite connection/transaction/query and
   backup mechanics; applications retain schema and SQL. See [SQLite facade](docs/sqlite.md).
 
+- `crypto-mac`, `crypto-kdf`, `crypto-x25519`, `crypto-aead`, `secret-bytes`
+  and `encoding-base64` for HMAC-SHA256, HKDF-SHA256, X25519,
+  ChaCha20-Poly1305, zeroize-on-drop secrets and base64, each opt-in with a
+  private backend. See [docs/crypto.md](docs/crypto.md).
 - `fs`, `ipc`, `ipc-async`, `session-relay`, `pty`, `conpty-sidecar`
 - `conpty-sidecar` fetches the verified Windows 10 ConPTY sidecar through
   WinHTTP; the sidecar code is Windows-only. A consumer that wants it only on
