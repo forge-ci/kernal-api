@@ -38,7 +38,8 @@ pub(super) struct DepthFirstOptions {
 /// The children of one directory still to be yielded: an open handle, or,
 /// once closed to respect `max_open` (or read whole to sort), a list.
 enum Children {
-    Open(fs::ReadDir),
+    // Boxed: a Windows `ReadDir` is over 600 bytes.
+    Open(Box<fs::ReadDir>),
     Listed(std::vec::IntoIter<io::Result<fs::DirEntry>>),
 }
 
@@ -52,7 +53,7 @@ impl Children {
 
     fn close(&mut self) {
         if let Self::Open(read_dir) = self {
-            let rest: Vec<_> = read_dir.collect();
+            let rest: Vec<_> = read_dir.by_ref().collect();
             *self = Self::Listed(rest.into_iter());
         }
     }
@@ -137,7 +138,7 @@ impl DepthFirst {
                 });
                 Children::Listed(list.into_iter())
             }
-            Ok(read_dir) => Children::Open(read_dir),
+            Ok(read_dir) => Children::Open(Box::new(read_dir)),
             // Yielded after the directory itself, as walkdir does.
             Err(error) => Children::Listed(vec![Err(error)].into_iter()),
         };
