@@ -22,6 +22,10 @@
 mod temporary;
 #[cfg(feature = "fs")]
 pub use temporary::{TemporaryDirectory, MAX_TEMP_PREFIX_BYTES};
+#[cfg(feature = "fs")]
+mod temporary_file;
+#[cfg(feature = "fs")]
+pub use temporary_file::{temporary_file, TemporaryFile, TemporaryFilePersistError};
 
 /// A descriptor the caller already owns and has asked us to write to.
 ///

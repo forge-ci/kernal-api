@@ -23,6 +23,7 @@ mod public_file_handle;
 mod readiness_marker;
 mod sha256_facade;
 mod temporary_directory;
+mod temporary_file;
 mod tree_hash;
 mod user_home;
 mod whole_file_lock;
