@@ -19,6 +19,7 @@ mod async_task_local;
 mod async_timers_permits;
 mod bounded_ipc_connect;
 mod http_client;
+mod http_client_options;
 mod http_server;
 mod owner_only_local_ipc;
 mod p2p;

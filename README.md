@@ -103,6 +103,7 @@ Optional features keep consumers from linking tooling they do not use:
 - `http-client` / `http-client-rustls` for a bounded HTTP/1 client (GET,
   HEAD, POST, pull-based reads, a blocking adapter on the caller's runtime)
   with native TLS or rustls; see [docs/http-client.md](docs/http-client.md).
+  `http-client-platform-roots` adds the OS trust store to rustls on request.
   **Behaviour change:** the client is now owned on Hyper rather than reqwest.
   It never uses a proxy (reqwest honoured `HTTP_PROXY`/`HTTPS_PROXY`/
   `ALL_PROXY`/`NO_PROXY` silently), and a URL or redirect whose host is

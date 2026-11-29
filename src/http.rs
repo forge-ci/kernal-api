@@ -8,9 +8,9 @@
 //! HTTP/1 transport metadata has independent fixed parser ceilings. Caller
 //! header limits are post-parse acceptance limits, not allocator/RSS ceilings.
 
-use std::error::Error as _;
 use std::future::Future;
 use std::io;
+use std::net::IpAddr;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -24,6 +24,20 @@ mod tls_tests;
 #[path = "http_url.rs"]
 mod url;
 
+#[path = "http_error.rs"]
+mod error;
+
+#[path = "http_cancel.rs"]
+mod cancel;
+
+#[path = "http_connect.rs"]
+mod connect;
+
+pub use cancel::CancelToken;
+pub use error::ErrorKind;
+
+use connect::{Resolver, TcpConnector};
+use error::classify;
 use http_body_util::BodyExt;
 use tower_service::Service;
 use url::Target;
@@ -31,13 +45,11 @@ use url::Target;
 type RequestBody = http_body_util::Full<bytes::Bytes>;
 type Transport = hyper_util::client::legacy::Client<TimedConnector, RequestBody>;
 
-type HttpConnector = hyper_util::client::legacy::connect::HttpConnector;
-
 // Native TLS wins when both features are enabled.
 #[cfg(feature = "http-client")]
-type Connector = hyper_tls::HttpsConnector<HttpConnector>;
+type Connector = hyper_tls::HttpsConnector<TcpConnector>;
 #[cfg(all(feature = "http-client-rustls", not(feature = "http-client")))]
-type Connector = hyper_rustls::HttpsConnector<HttpConnector>;
+type Connector = hyper_rustls::HttpsConnector<TcpConnector>;
 
 // The pool can finish a speculative connection in the background. Bound that
 // attempt even after the request has checked out a different connection.
@@ -53,7 +65,9 @@ impl Service<hyper::Uri> for TimedConnector {
     type Future = Pin<Box<dyn Future<Output = io::Result<Self::Response>> + Send>>;
 
     fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        self.inner.poll_ready(cx).map_err(transport)
+        self.inner
+            .poll_ready(cx)
+            .map_err(|error| classify(ErrorKind::Tls, error))
     }
 
     fn call(&mut self, uri: hyper::Uri) -> Self::Future {
@@ -61,59 +75,80 @@ impl Service<hyper::Uri> for TimedConnector {
         Box::pin(async move {
             connecting
                 .await
-                .map_err(|_| timed_out("HTTP connect timed out"))?
-                .map_err(transport)
+                .map_err(|_| connect_timed_out())?
+                // DNS and TCP failures arrive tagged; anything else is TLS.
+                .map_err(|error| classify(ErrorKind::Tls, error))
         })
     }
 }
 
-/// TCP only; the connector never consults proxy settings.
-fn tcp_connector() -> HttpConnector {
-    let mut http = HttpConnector::new();
-    http.enforce_http(false);
-    http.set_nodelay(true);
-    http
+/// Trust anchors and address pins for one client's connector.
+#[derive(Default)]
+struct ConnectorOptions<'a> {
+    /// Add the operating system's trust store (rustls backend only).
+    platform_roots: bool,
+    /// Caller-supplied DER roots, added to the backend's default roots.
+    roots_der: &'a [Vec<u8>],
+    /// Test-only PEM root.
+    test_root_pem: Option<&'a [u8]>,
+    /// Hosts resolved to fixed addresses instead of DNS.
+    pinned: Vec<(Box<str>, IpAddr)>,
 }
 
-/// Platform TLS verified against the operating system's trust store.
-/// `extra_root` is a test-only PEM root added to one client.
+fn invalid_root(source: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> io::Error {
+    classify(ErrorKind::InvalidRequest, source)
+}
+
+/// Platform TLS verified against the operating system's trust store, which
+/// already includes the platform roots; `platform_roots` changes nothing.
 #[cfg(feature = "http-client")]
-fn connector(extra_root: Option<&[u8]>) -> io::Result<Connector> {
+fn connector(options: ConnectorOptions<'_>) -> io::Result<Connector> {
     let mut builder = native_tls::TlsConnector::builder();
     builder.request_alpns(&["h2", "http/1.1"]);
-    if let Some(pem) = extra_root {
-        builder.add_root_certificate(
-            native_tls::Certificate::from_pem(pem).map_err(io::Error::other)?,
-        );
+    for der in options.roots_der {
+        builder.add_root_certificate(native_tls::Certificate::from_der(der).map_err(invalid_root)?);
     }
-    let tls = builder.build().map_err(io::Error::other)?;
+    if let Some(pem) = options.test_root_pem {
+        builder.add_root_certificate(native_tls::Certificate::from_pem(pem).map_err(invalid_root)?);
+    }
+    // The OS store is already the trust base here.
+    let _ = options.platform_roots;
+    let tls = builder.build().map_err(invalid_root)?;
     Ok(hyper_tls::HttpsConnector::from((
-        tcp_connector(),
+        TcpConnector::new(Resolver::new(options.pinned)),
         tls.into(),
     )))
 }
 
-/// rustls with the ring provider and only the bundled webpki roots: no
-/// OpenSSL, no platform verifier, no system trust store (#427).
-/// `extra_root` is a test-only PEM root added to one client.
+/// rustls with the ring provider and the bundled webpki roots: no OpenSSL,
+/// no platform verifier (#427). The OS trust store is added only on request,
+/// and only with the `http-client-platform-roots` feature.
 #[cfg(all(feature = "http-client-rustls", not(feature = "http-client")))]
-fn connector(extra_root: Option<&[u8]>) -> io::Result<Connector> {
+fn connector(options: ConnectorOptions<'_>) -> io::Result<Connector> {
     use rustls::pki_types::pem::PemObject;
     let mut roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
-    if let Some(pem) = extra_root {
+    if options.platform_roots {
+        add_platform_roots(&mut roots)?;
+    }
+    for der in options.roots_der {
+        roots
+            .add(rustls::pki_types::CertificateDer::from(der.as_slice()).into_owned())
+            .map_err(invalid_root)?;
+    }
+    if let Some(pem) = options.test_root_pem {
         for certificate in rustls::pki_types::CertificateDer::pem_slice_iter(pem) {
             roots
-                .add(certificate.map_err(io::Error::other)?)
-                .map_err(io::Error::other)?;
+                .add(certificate.map_err(invalid_root)?)
+                .map_err(invalid_root)?;
         }
     }
     let config = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
         rustls::crypto::ring::default_provider(),
     ))
     .with_safe_default_protocol_versions()
-    .map_err(io::Error::other)?
+    .map_err(invalid_root)?
     .with_root_certificates(roots)
     .with_no_client_auth();
     Ok(hyper_rustls::HttpsConnectorBuilder::new()
@@ -121,11 +156,43 @@ fn connector(extra_root: Option<&[u8]>) -> io::Result<Connector> {
         .https_or_http()
         .enable_http1()
         .enable_http2()
-        .wrap_connector(tcp_connector()))
+        .wrap_connector(TcpConnector::new(Resolver::new(options.pinned))))
+}
+
+/// Additive: platform certificates that fail to load or parse are skipped,
+/// and the bundled roots always remain.
+#[cfg(all(
+    feature = "http-client-rustls",
+    feature = "http-client-platform-roots",
+    not(feature = "http-client")
+))]
+fn add_platform_roots(roots: &mut rustls::RootCertStore) -> io::Result<()> {
+    let loaded = rustls_native_certs::load_native_certs();
+    roots.add_parsable_certificates(loaded.certs);
+    Ok(())
+}
+
+#[cfg(all(
+    feature = "http-client-rustls",
+    not(feature = "http-client-platform-roots"),
+    not(feature = "http-client")
+))]
+fn add_platform_roots(_: &mut rustls::RootCertStore) -> io::Result<()> {
+    Err(error::unsupported(
+        "HTTP platform trust roots need the http-client-platform-roots feature",
+    ))
 }
 
 fn timed_out(message: &'static str) -> io::Error {
-    io::Error::new(io::ErrorKind::TimedOut, message)
+    error::error(ErrorKind::Timeout, message)
+}
+
+fn connect_timed_out() -> io::Error {
+    error::error(ErrorKind::ConnectTimeout, "HTTP connect timed out")
+}
+
+fn cancelled() -> io::Error {
+    error::error(ErrorKind::Cancelled, "HTTP request cancelled")
 }
 
 /// The smaller of `phase` and what remains of the total deadline.
@@ -201,6 +268,7 @@ pub struct Request<'a> {
     /// Absolute HTTP(S) URL without embedded credentials.
     pub url: &'a str,
     /// Application headers; connection/framing headers are transport-owned.
+    /// One `Host` override is allowed for `http://` URLs only.
     pub headers: &'a [(&'a str, &'a str)],
     /// Small POST payload. GET and HEAD require an empty body.
     pub body: &'a [u8],
@@ -219,31 +287,121 @@ impl<'a> Request<'a> {
 }
 
 /// Reusable HTTP transport; does not construct an executor or runtime.
+/// Clones share one connection pool.
 #[derive(Clone)]
 pub struct Client {
     transport: Transport,
     limits: Limits,
+    cancel: Option<CancelToken>,
+}
+
+/// Options beyond [`Limits`] for [`Client::builder`].
+pub struct ClientBuilder {
+    limits: Limits,
+    platform_roots: bool,
+    roots_der: Vec<Vec<u8>>,
+    pinned: Vec<(String, IpAddr)>,
+    cancel: Option<CancelToken>,
+}
+
+impl ClientBuilder {
+    /// Also trust the operating system's certificate store, for networks with
+    /// TLS inspection. With `http-client-rustls` this needs the
+    /// `http-client-platform-roots` feature, otherwise [`build`](Self::build)
+    /// fails with `Unsupported`; platform certificates that fail to load are
+    /// skipped and the bundled roots remain. The native-TLS backend always
+    /// verifies against the OS store, so there it changes nothing.
+    pub fn platform_roots(mut self, enabled: bool) -> Self {
+        self.platform_roots = enabled;
+        self
+    }
+
+    /// Trust one more DER-encoded root certificate, in addition to the
+    /// backend's default roots. Invalid DER fails [`build`](Self::build).
+    pub fn add_root_certificate_der(mut self, der: &[u8]) -> Self {
+        self.roots_der.push(der.to_vec());
+        self
+    }
+
+    /// Connect to `address` for every request to `host`, instead of resolving
+    /// it, like curl's `--resolve`. The port, `Host` header, TLS server name
+    /// and certificate check still come from the URL. Repeat to give a host
+    /// several addresses. `host` must be a name, not an IP literal.
+    pub fn resolve(mut self, host: &str, address: IpAddr) -> Self {
+        self.pinned.push((host.to_owned(), address));
+        self
+    }
+
+    /// Cancel this client's in-flight and future requests when `token` is
+    /// cancelled. See [`CancelToken`].
+    pub fn cancel_token(mut self, token: CancelToken) -> Self {
+        self.cancel = Some(token);
+        self
+    }
+
+    /// Validate the options and build the client.
+    pub fn build(self) -> io::Result<Client> {
+        let pinned = self
+            .pinned
+            .iter()
+            .map(|(host, address)| Ok((connect::pinned_host(host)?, *address)))
+            .collect::<io::Result<Vec<_>>>()?;
+        let connector = connector(ConnectorOptions {
+            platform_roots: self.platform_roots,
+            roots_der: &self.roots_der,
+            test_root_pem: None,
+            pinned,
+        })?;
+        let mut client = Client::with_connector(self.limits, connector)?;
+        client.cancel = self.cancel;
+        Ok(client)
+    }
 }
 
 fn invalid(message: &'static str) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, message)
+    error::error(ErrorKind::InvalidRequest, message)
 }
 
-/// Transport failure. Backend errors never carry the request URL.
-fn transport(error: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> io::Error {
-    io::Error::other(error)
+fn invalid_response(message: &'static str) -> io::Error {
+    error::error(ErrorKind::InvalidResponse, message)
 }
 
+/// Transport failure. Backend errors never carry the request URL. A class
+/// tagged by the connector (DNS, TCP, TLS, connect timeout) is kept; other
+/// connect-phase failures are TCP, and the rest happened after sending began.
 fn request_error(error: hyper_util::client::legacy::Error) -> io::Error {
-    if error
-        .source()
-        .and_then(|source| source.downcast_ref::<io::Error>())
-        .is_some_and(|source| source.kind() == io::ErrorKind::TimedOut)
-    {
-        timed_out("HTTP connect timed out")
+    let fallback = if error.is_connect() {
+        ErrorKind::Connect
     } else {
-        transport(error)
+        ErrorKind::Protocol
+    };
+    classify(fallback, error)
+}
+
+/// Validate a caller's `Host` override. HTTP/2 carries the authority in a
+/// pseudo-header and TLS names the server separately, so only plaintext
+/// HTTP/1.1 requests may set one.
+fn host_override(
+    value: &str,
+    target: &Target,
+    headers: &hyper::HeaderMap,
+) -> io::Result<hyper::header::HeaderValue> {
+    if target.is_https() {
+        return Err(invalid(
+            "HTTP Host override requires an http:// URL; use ClientBuilder::resolve",
+        ));
     }
+    if headers.contains_key(hyper::header::HOST) {
+        return Err(invalid("HTTP request has more than one Host header"));
+    }
+    let authority: hyper::http::uri::Authority = value
+        .parse()
+        .map_err(|_| invalid("invalid HTTP Host header"))?;
+    if authority.as_str().contains('@') || authority.host().is_empty() {
+        return Err(invalid("invalid HTTP Host header"));
+    }
+    hyper::header::HeaderValue::from_str(authority.as_str())
+        .map_err(|_| invalid("invalid HTTP Host header"))
 }
 
 fn require_blocking_context() -> io::Result<()> {
@@ -271,10 +429,17 @@ impl<'runtime> BlockingClient<'runtime> {
         limits: Limits,
     ) -> io::Result<Self> {
         require_blocking_context()?;
-        Ok(Self {
-            client: Client::new(limits)?,
-            runtime,
-        })
+        Self::from_client(runtime, Client::new(limits)?)
+    }
+
+    /// Drive an already configured client, for example one from
+    /// [`Client::builder`] with a [`CancelToken`]. Shares its pool.
+    pub fn from_client(
+        runtime: &'runtime crate::async_engine::Runtime,
+        client: Client,
+    ) -> io::Result<Self> {
+        require_blocking_context()?;
+        Ok(Self { client, runtime })
     }
 
     /// Issue a GET without collecting its body.
@@ -314,6 +479,11 @@ impl BlockingResponse<'_> {
         self.response.header(name)
     }
 
+    /// The URL that produced this response, after any redirects.
+    pub fn url(&self) -> String {
+        self.response.url()
+    }
+
     /// Collect only unread bytes, under the same cumulative body limit.
     // The request future is bounded by the client's `Limits` (connect, total
     // and read timeouts), so the deprecated unbounded bridge cannot hang (#433).
@@ -337,12 +507,39 @@ impl io::Read for BlockingResponse<'_> {
 impl Client {
     /// Build a transport with finite, nonzero timeouts and verified TLS.
     pub fn new(limits: Limits) -> io::Result<Self> {
-        Self::with_connector(limits, connector(None)?)
+        Self::builder(limits).build()
+    }
+
+    /// Start a client with options beyond [`Limits`]: extra trust roots,
+    /// pinned host addresses and a cancel token.
+    pub fn builder(limits: Limits) -> ClientBuilder {
+        ClientBuilder {
+            limits,
+            platform_roots: false,
+            roots_der: Vec::new(),
+            pinned: Vec::new(),
+            cancel: None,
+        }
+    }
+
+    /// A clone sharing this client's pool whose requests are cancelled by
+    /// `token` instead of any token this client had.
+    pub fn with_cancel_token(&self, token: CancelToken) -> Self {
+        Self {
+            cancel: Some(token),
+            ..self.clone()
+        }
     }
 
     #[cfg(test)]
     pub(crate) fn with_test_root(limits: Limits, pem: &[u8]) -> io::Result<Self> {
-        Self::with_connector(limits, connector(Some(pem))?)
+        Self::with_connector(
+            limits,
+            connector(ConnectorOptions {
+                test_root_pem: Some(pem),
+                ..ConnectorOptions::default()
+            })?,
+        )
     }
 
     fn with_connector(limits: Limits, connector: Connector) -> io::Result<Self> {
@@ -375,7 +572,11 @@ impl Client {
                     inner: connector,
                     timeout: limits.connect_timeout,
                 });
-        Ok(Self { transport, limits })
+        Ok(Self {
+            transport,
+            limits,
+            cancel: None,
+        })
     }
 
     /// Issue a GET, following redirects only when explicitly enabled in limits.
@@ -417,7 +618,24 @@ impl Client {
 
     /// Send a validated request. Status interpretation belongs to the caller.
     /// Request and response headers each have an independent metadata ceiling.
+    /// A `Host` header is accepted only for `http://` URLs (HTTP/1.1), as one
+    /// `host[:port]` value; it is dropped with the other application headers
+    /// on a cross-origin redirect. For HTTPS use [`ClientBuilder::resolve`].
     pub async fn execute(&self, request: Request<'_>) -> io::Result<Response> {
+        let Some(token) = &self.cancel else {
+            return self.execute_redirects(request).await;
+        };
+        if token.is_cancelled() {
+            return Err(cancelled());
+        }
+        tokio::select! {
+            biased;
+            () = token.cancelled() => Err(cancelled()),
+            result = self.execute_redirects(request) => result,
+        }
+    }
+
+    async fn execute_redirects(&self, request: Request<'_>) -> io::Result<Response> {
         let deadline = std::time::Instant::now()
             .checked_add(self.limits.total_timeout)
             .ok_or_else(|| invalid("HTTP deadline cannot be represented"))?;
@@ -445,25 +663,27 @@ impl Client {
                 return Ok(response);
             };
             if hop == self.limits.max_redirects {
-                return Err(invalid("HTTP redirect limit exceeded"));
+                return Err(invalid_response("HTTP redirect limit exceeded"));
             }
             if location.len() > self.limits.max_url_bytes {
-                return Err(invalid("HTTP redirect URL exceeds limit"));
+                return Err(invalid_response("HTTP redirect URL exceeds limit"));
             }
-            let location =
-                std::str::from_utf8(location).map_err(|_| invalid("invalid HTTP redirect URL"))?;
+            let location = std::str::from_utf8(location)
+                .map_err(|_| invalid_response("invalid HTTP redirect URL"))?;
             let previous = &response.target;
             let joined = previous.join(location);
             let next = Target::parse(&joined)?;
             if previous.is_https() && !next.is_https() {
-                return Err(invalid("HTTP redirect would downgrade HTTPS"));
+                return Err(invalid_response("HTTP redirect would downgrade HTTPS"));
             }
             if !next.same_origin(previous) {
                 // A POST payload can contain credentials even when every
                 // application header has been discarded. Following redirects
                 // does not grant a second origin authority to receive it.
                 if method == Method::Post && matches!(response.status(), 307 | 308) {
-                    return Err(invalid("HTTP redirect would replay POST across origins"));
+                    return Err(invalid_response(
+                        "HTTP redirect would replay POST across origins",
+                    ));
                 }
                 headers = std::borrow::Cow::Borrowed(&[]);
             }
@@ -479,7 +699,7 @@ impl Client {
             // has already passed the same header/body-declaration limits.
             url = std::borrow::Cow::Owned(joined);
         }
-        Err(invalid("HTTP redirect limit exceeded"))
+        Err(invalid_response("HTTP redirect limit exceeded"))
     }
 
     fn build_request(
@@ -501,10 +721,13 @@ impl Client {
                 .ok_or_else(|| invalid("HTTP request headers exceed limit"))?;
             let name = hyper::header::HeaderName::from_bytes(name.as_bytes())
                 .map_err(|_| invalid("invalid HTTP request header name"))?;
+            if name == hyper::header::HOST {
+                headers.insert(name, host_override(value, target, &headers)?);
+                continue;
+            }
             if matches!(
                 name.as_str(),
-                "host"
-                    | "content-length"
+                "content-length"
                     | "transfer-encoding"
                     | "connection"
                     | "keep-alive"
@@ -583,21 +806,21 @@ impl Client {
         let inner = self.send(built, deadline).await?;
         let (parts, body) = inner.into_parts();
         if parts.headers.len() > self.limits.max_header_count {
-            return Err(invalid("HTTP response header count exceeds limit"));
+            return Err(invalid_response("HTTP response header count exceeds limit"));
         }
         let mut remaining_headers = self.limits.max_header_bytes;
         for (name, value) in &parts.headers {
             remaining_headers = remaining_headers
                 .checked_sub(name.as_str().len())
                 .and_then(|remaining| remaining.checked_sub(value.as_bytes().len()))
-                .ok_or_else(|| invalid("HTTP response headers exceed limit"))?;
+                .ok_or_else(|| invalid_response("HTTP response headers exceed limit"))?;
         }
         if request.method != Method::Head
             && hyper::body::Body::size_hint(&body)
                 .exact()
                 .is_some_and(|size| size > self.limits.max_body_bytes)
         {
-            return Err(invalid("HTTP response body exceeds limit"));
+            return Err(invalid_response("HTTP response body exceeds limit"));
         }
         Ok(Response {
             deadline,
@@ -613,6 +836,7 @@ impl Client {
             headers: parts.headers,
             body,
             target,
+            cancel: self.cancel.clone(),
             remaining: self.limits.max_body_bytes,
             pending: bytes::Bytes::new(),
             failed: false,
@@ -651,6 +875,7 @@ pub struct Response {
     headers: hyper::HeaderMap,
     body: hyper::body::Incoming,
     target: Target,
+    cancel: Option<CancelToken>,
     remaining: u64,
     pending: bytes::Bytes,
     failed: bool,
@@ -672,6 +897,12 @@ impl Response {
     /// HTTP version used for this response.
     pub fn version(&self) -> Version {
         self.version
+    }
+
+    /// The URL that produced this response, after any redirects: normalized
+    /// and percent-encoded as sent, without a fragment.
+    pub fn url(&self) -> String {
+        self.target.url()
     }
 
     /// Read at most the caller's buffer length, pulling only when needed.
@@ -696,7 +927,12 @@ impl Response {
 
     async fn fill_pending(&mut self) -> io::Result<()> {
         if self.failed {
-            return Err(invalid("HTTP response body is in a failed state"));
+            return Err(invalid_response("HTTP response body is in a failed state"));
+        }
+        if self.cancel.as_ref().is_some_and(CancelToken::is_cancelled) {
+            self.failed = true;
+            self.pending = bytes::Bytes::new();
+            return Err(cancelled());
         }
         if !self.eof && std::time::Instant::now() >= self.deadline {
             self.failed = true;
@@ -716,19 +952,29 @@ impl Response {
     /// Trailers are parsed by the transport but not exposed.
     async fn pull(&mut self) -> io::Result<()> {
         let budget = phase_budget(self.read_timeout, self.deadline)?;
-        match tokio::time::timeout(budget, self.body.frame()).await {
+        let cancel = self.cancel.clone();
+        let frame = tokio::time::timeout(budget, self.body.frame());
+        let frame = match &cancel {
+            None => frame.await,
+            Some(token) => tokio::select! {
+                biased;
+                () = token.cancelled() => return Err(cancelled()),
+                frame = frame => frame,
+            },
+        };
+        match frame {
             Err(_) => Err(timed_out("HTTP response read timed out")),
             Ok(None) => {
                 self.eof = true;
                 Ok(())
             }
-            Ok(Some(Err(error))) => Err(transport(error)),
+            Ok(Some(Err(error))) => Err(classify(ErrorKind::Protocol, error)),
             Ok(Some(Ok(frame))) => {
                 if let Ok(chunk) = frame.into_data() {
                     self.remaining = self
                         .remaining
                         .checked_sub(chunk.len() as u64)
-                        .ok_or_else(|| invalid("HTTP response body exceeds limit"))?;
+                        .ok_or_else(|| invalid_response("HTTP response body exceeds limit"))?;
                     self.pending = chunk;
                 }
                 Ok(())
@@ -754,7 +1000,9 @@ impl Response {
         while let Some(chunk) = self.next_chunk().await? {
             let chunk = chunk.as_ref();
             if chunk.len() > max_bytes.saturating_sub(body.len()) {
-                return Err(invalid("HTTP response body exceeds collection limit"));
+                return Err(invalid_response(
+                    "HTTP response body exceeds collection limit",
+                ));
             }
             body.try_reserve(chunk.len()).map_err(io::Error::other)?;
             body.extend_from_slice(chunk);
