@@ -105,7 +105,11 @@ fn deliver_once(kind: ProcessSignal, pid: u32) -> bool {
     if info.code().is_some() {
         assert_eq!(info.sender_pid(), Some(pid), "{kind:?} sender");
     }
-    assert_ne!(thread, std::thread::current().id(), "handler ran on its own thread");
+    assert_ne!(
+        thread,
+        std::thread::current().id(),
+        "handler ran on its own thread"
+    );
     // Raw actions run before the chain, so they are visible by now.
     assert!(flag.load(Ordering::SeqCst), "flag set for {kind:?}");
     assert!(counter.load(Ordering::SeqCst) >= 1, "counter for {kind:?}");
