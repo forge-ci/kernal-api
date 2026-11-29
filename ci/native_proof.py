@@ -186,11 +186,12 @@ def dump_hang(pid: int, what: str) -> None:
 QUARANTINE_ENV = "KERNAL_API_QUARANTINE_617"
 QUARANTINE_TARGETS = ("aarch64-unknown-linux-gnu",)
 # The runner's typed deadline line, its budget error, its deadline exit status
-# (DEADLINE_EXIT in examples/wasm-tauri-screenshot/runner.rs) and the test's
-# stall guard: each says the run hung, and nothing else.
+# (DEADLINE_EXIT in examples/wasm-tauri-screenshot/runner.rs), the contained
+# worker's forced reap at its deadline (run 46201797837) and the test's stall
+# guard: each says the run hung, and nothing else.
 HANG_MARKERS = re.compile(
     r"kernal-screenshot-runner deadline-elapsed|DeadlineElapsed|runner failed: exit status: 124"
-    r"|screenshot runner produced no output for"
+    r"|terminal=forced-containment-deadline-exceeded|screenshot runner produced no output for"
 )
 # libtest's closing `failures:` block lists each failed test on an indented line.
 FAILURES_BLOCK = re.compile(r"^failures:\n((?:    \S+\n)+)", re.MULTILINE)

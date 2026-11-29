@@ -599,6 +599,11 @@ class Quarantine617Tests(unittest.TestCase):
 
     def test_a_pure_hang_is_skipped_and_any_other_failure_still_fails(self):
         self.assertTrue(proof.only_hangs(HUNG))
+        contained = HUNG.replace(
+            "kernal-screenshot-runner deadline-elapsed stage=event-loop deadline_ms=180000",
+            "kernal-worker-trace terminal=forced-containment-deadline-exceeded spawned=1 reaped=1 forced=1",
+        ).replace("actual guest runner failed: exit status: 124", "assertion failed")
+        self.assertTrue(proof.only_hangs(contained))
         self.assertFalse(proof.only_hangs(BROKEN))
         self.assertFalse(proof.only_hangs("test result: ok. 1 passed; 0 failed;\n"))
 
