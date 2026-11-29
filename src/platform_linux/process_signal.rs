@@ -26,21 +26,32 @@ pub(crate) fn raw_number(signal: ProcessSignal) -> Option<i32> {
         ProcessSignal::Hangup => Some(libc::SIGHUP),
         ProcessSignal::Quit => Some(libc::SIGQUIT),
         ProcessSignal::WindowChange => Some(libc::SIGWINCH),
+        ProcessSignal::TerminalStop => Some(libc::SIGTSTP),
+        ProcessSignal::TerminalInput => Some(libc::SIGTTIN),
+        ProcessSignal::TerminalOutput => Some(libc::SIGTTOU),
+        ProcessSignal::Continue => Some(libc::SIGCONT),
         _ => None,
     }
 }
 
 fn info_from(signal: ProcessSignal, raw: &libc::siginfo_t) -> SignalInfo {
     let code = raw.si_code;
-    // SAFETY: `si_pid` is read only for codes whose union member carries it.
+    // SAFETY: `si_pid` and `si_uid` are read only for codes whose union
+    // member carries them.
     let sender = USER_CODES
         .contains(&code)
-        .then(|| unsafe { raw.si_pid() })
-        .and_then(|pid| u32::try_from(pid).ok());
-    SignalInfo::new(signal, raw.si_signo, Some(code), sender)
+        .then(|| unsafe { (raw.si_pid(), raw.si_uid()) })
+        .and_then(|(pid, uid)| u32::try_from(pid).ok().map(|pid| (pid, uid)));
+    SignalInfo::new(
+        signal,
+        raw.si_signo,
+        Some(code),
+        sender.map(|(pid, _)| pid),
+        sender.map(|(_, uid)| uid),
+    )
 }
 
-const RECORD: usize = 4 * std::mem::size_of::<i32>();
+const RECORD: usize = 5 * std::mem::size_of::<i32>();
 
 struct Dispatcher {
     write_fd: libc::c_int,
@@ -103,7 +114,8 @@ fn dispatch_loop(read_fd: libc::c_int) {
             continue;
         };
         let sender = (field(2) == 1).then(|| field(3) as u32);
-        let info = SignalInfo::new(signal, field(0), Some(field(1)), sender);
+        let uid = sender.map(|_| field(4) as u32);
+        let info = SignalInfo::new(signal, field(0), Some(field(1)), sender, uid);
         crate::process_signal::dispatch(&info);
     }
 }
@@ -129,6 +141,7 @@ pub(crate) fn install(signal: ProcessSignal) -> io::Result<()> {
             info.code().unwrap_or(0),
             i32::from(info.sender_pid().is_some()),
             info.sender_pid().unwrap_or(0) as i32,
+            info.sender_uid().unwrap_or(0) as i32,
         ];
         let mut record = [0_u8; RECORD];
         for (index, field) in fields.iter().enumerate() {

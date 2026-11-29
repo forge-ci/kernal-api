@@ -1,8 +1,8 @@
 //! Runtime-free process signals: real deliveries to an isolated child.
 //!
 //! The child leads its own process group and signals itself, so nothing
-//! reaches the test runner: on Unix every sendable kind (`kill` of its own
-//! PID), on Windows `CTRL_BREAK_EVENT` through `GenerateConsoleCtrlEvent` for
+//! reaches the test runner: on Unix every sendable kind, job control included
+//! (`kill` of its own PID), on Windows `CTRL_BREAK_EVENT` through `GenerateConsoleCtrlEvent` for
 //! its own console process group.
 #![cfg(feature = "process-signal")]
 
@@ -58,6 +58,27 @@ fn real_signals_reach_sync_chained_and_raw_handlers() {
     let delivered = std::fs::read_to_string(&report).expect("fixture report");
     let _ = std::fs::remove_file(&report);
     assert!(!delivered.trim().is_empty(), "no kind was delivered");
+    let lines: Vec<(&str, &str)> = delivered
+        .lines()
+        .filter_map(|line| line.split_once(' '))
+        .collect();
+    // Every kind came from this one process, so one sender uid throughout.
+    let uids: std::collections::HashSet<&str> = lines.iter().map(|(_, uid)| *uid).collect();
+    assert_eq!(uids.len(), 1, "sender uids: {delivered}");
+    // Job-control kinds are delivered to a handler instead of stopping.
+    for kind in [
+        ProcessSignal::TerminalStop,
+        ProcessSignal::TerminalInput,
+        ProcessSignal::TerminalOutput,
+        ProcessSignal::Continue,
+    ] {
+        let name = format!("{kind:?}");
+        assert_eq!(
+            lines.iter().any(|(delivered, _)| *delivered == name),
+            kind.is_supported(),
+            "{kind:?} in {delivered}"
+        );
+    }
 }
 
 fn run_child(report: &std::path::Path) {
@@ -67,16 +88,16 @@ fn run_child(report: &std::path::Path) {
         .into_iter()
         .filter(|kind| kind.is_supported())
     {
-        if deliver_once(kind, pid) {
-            delivered.push_str(&format!("{kind:?}\n"));
+        if let Some(uid) = deliver_once(kind, pid) {
+            delivered.push_str(&format!("{kind:?} {uid:?}\n"));
         }
     }
     std::fs::write(report, delivered).expect("write report");
 }
 
 /// Register every layer for `kind`, send it, and check each saw it. Returns
-/// `false` when this host cannot send `kind`.
-fn deliver_once(kind: ProcessSignal, pid: u32) -> bool {
+/// the reported sender uid, or `None` when this host cannot send `kind`.
+fn deliver_once(kind: ProcessSignal, pid: u32) -> Option<Option<u32>> {
     let flag = Arc::new(AtomicBool::new(false));
     let counter = Arc::new(AtomicUsize::new(0));
     let flag_id = register_flag(kind, Arc::clone(&flag)).expect("flag");
@@ -100,7 +121,7 @@ fn deliver_once(kind: ProcessSignal, pid: u32) -> bool {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::Unsupported => {
             assert!(unregister_raw(flag_id) && unregister_raw(counter_id));
-            return false;
+            return None;
         }
         Err(error) => panic!("send {kind:?}: {error}"),
     }
@@ -112,6 +133,9 @@ fn deliver_once(kind: ProcessSignal, pid: u32) -> bool {
     assert_eq!(Some(info.number()), kind.raw_number());
     if info.code().is_some() {
         assert_eq!(info.sender_pid(), Some(pid), "{kind:?} sender");
+        assert!(info.sender_uid().is_some(), "{kind:?} sender uid");
+    } else {
+        assert_eq!(info.sender_uid(), None, "{kind:?} has no Unix sender");
     }
     assert_ne!(
         thread,
@@ -127,5 +151,5 @@ fn deliver_once(kind: ProcessSignal, pid: u32) -> bool {
     assert!(unregister_raw(flag_id));
     assert!(!unregister_raw(flag_id), "second unregister is a no-op");
     assert!(unregister_raw(counter_id));
-    true
+    Some(info.sender_uid())
 }
