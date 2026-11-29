@@ -216,6 +216,7 @@ fn run_contained_screenshot(scenario: ContainedScenario) {
     let stopping = Arc::clone(&stop);
     let requested = Arc::new(AtomicBool::new(false));
     let observed_request = Arc::clone(&requested);
+    let fixture_requested = Arc::clone(&requested);
     // Readiness signal raised right after `requested` is stored. `notify_one`
     // retains a permit, so a waiter that registers late still wakes.
     let request_signal = Arc::new(kernal_api::async_engine::Notify::new());
@@ -339,6 +340,13 @@ fn run_contained_screenshot(scenario: ContainedScenario) {
             CONTAINED_BUDGET,
         )
         .expect("test runtime budget");
+    // The rename runs on the fixture's first native request. Without one,
+    // WebKit never loaded the page: that is the #617 startup hang, so say so
+    // in a form ci/native_proof.py's quarantine recognises rather than
+    // failing on the never-renamed directory below.
+    if scenario == ContainedScenario::RenamedParent && !fixture_requested.load(Ordering::Acquire) {
+        panic!("screenshot fixture never received a native request; terminal={terminal:?}");
+    }
     let directory = if scenario == ContainedScenario::RenamedParent {
         assert!(!directory.exists());
         moved_directory
