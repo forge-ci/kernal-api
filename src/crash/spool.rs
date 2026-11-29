@@ -531,6 +531,47 @@ pub fn parse(bytes: &[u8]) -> io::Result<RawCrashReport> {
             identity: get_text_sized(bytes, MODULE_OFFSET + index * MODULE_SIZE, MODULE_SIZE),
         })
         .collect::<Vec<_>>();
+    let threads = get_threads(bytes, thread_count, module_count)?;
+    let argv = if version >= 3 {
+        get_argv(bytes, get_u32(bytes, OFF_ARGC) as usize)?
+    } else {
+        Vec::new()
+    };
+    Ok(RawCrashReport {
+        pid: get_u32(bytes, OFF_PID),
+        tid: get_u64(bytes, OFF_TID),
+        fault_code: get_i64(bytes, OFF_FAULT_CODE),
+        fault_address: get_u64(bytes, OFF_FAULT_ADDRESS),
+        crash_unix_ms: get_u64(bytes, OFF_UNIX_MS),
+        metadata: CrashMetadata {
+            app_class: get_text(bytes, HEADER_SIZE),
+            app_name: get_text(bytes, HEADER_SIZE + TEXT_SIZE),
+            app_version: get_text(bytes, HEADER_SIZE + TEXT_SIZE * 2),
+            instance_name: get_text(bytes, HEADER_SIZE + TEXT_SIZE * 3),
+            creation_time_ms: if version == 1 {
+                0
+            } else {
+                get_u64(bytes, OFF_CREATION_TIME_MS)
+            },
+            cwd: if version == 1 {
+                String::new()
+            } else {
+                get_text_sized(bytes, CWD_OFFSET, CWD_SIZE)
+            },
+        },
+        modules,
+        threads,
+        argv,
+        raw_context: bytes[RAW_OFFSET..RAW_OFFSET + raw_len].to_vec(),
+        truncated: flags != 0,
+    })
+}
+
+fn get_threads(
+    bytes: &[u8],
+    thread_count: usize,
+    module_count: usize,
+) -> io::Result<Vec<CrashThread>> {
     let mut threads = Vec::with_capacity(thread_count);
     for index in 0..thread_count {
         let offset = THREAD_OFFSET + index * THREAD_SIZE;
@@ -565,39 +606,7 @@ pub fn parse(bytes: &[u8]) -> io::Result<RawCrashReport> {
             frames,
         });
     }
-    let argv = if version >= 3 {
-        get_argv(bytes, get_u32(bytes, OFF_ARGC) as usize)?
-    } else {
-        Vec::new()
-    };
-    Ok(RawCrashReport {
-        pid: get_u32(bytes, OFF_PID),
-        tid: get_u64(bytes, OFF_TID),
-        fault_code: get_i64(bytes, OFF_FAULT_CODE),
-        fault_address: get_u64(bytes, OFF_FAULT_ADDRESS),
-        crash_unix_ms: get_u64(bytes, OFF_UNIX_MS),
-        metadata: CrashMetadata {
-            app_class: get_text(bytes, HEADER_SIZE),
-            app_name: get_text(bytes, HEADER_SIZE + TEXT_SIZE),
-            app_version: get_text(bytes, HEADER_SIZE + TEXT_SIZE * 2),
-            instance_name: get_text(bytes, HEADER_SIZE + TEXT_SIZE * 3),
-            creation_time_ms: if version == 1 {
-                0
-            } else {
-                get_u64(bytes, OFF_CREATION_TIME_MS)
-            },
-            cwd: if version == 1 {
-                String::new()
-            } else {
-                get_text_sized(bytes, CWD_OFFSET, CWD_SIZE)
-            },
-        },
-        modules,
-        threads,
-        argv,
-        raw_context: bytes[RAW_OFFSET..RAW_OFFSET + raw_len].to_vec(),
-        truncated: flags != 0,
-    })
+    Ok(threads)
 }
 
 /// Encode a report outside a compromised context.
