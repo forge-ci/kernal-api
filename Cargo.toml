@@ -258,6 +258,10 @@ audio-capture = ["dep:cpal"]
 # Daemon control signals (start/stop/terminate): POSIX signals on Unix,
 # per-PID named events plus console close/shutdown on Windows.
 control-signal = []
+# Synchronous process-signal handling without a runtime: SIGINT/TERM/HUP/
+# QUIT/WINCH on Unix, per-kind console events with fall-through on Windows,
+# plus async-signal-safe raw, flag and counter registration.
+process-signal = ["dep:signal-hook-registry"]
 
 tauri-webview-test-support = ["tauri-webview", "dep:png"]
 hash-sha256 = ["dep:sha2"]
@@ -456,6 +460,8 @@ zstd = { version = "=0.14.2", default-features = false, optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.190"
+# `process-signal`: the registry Tokio already resolves, so handlers chain.
+signal-hook-registry = { version = "=1.4.8", optional = true }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 wit-bindgen = { version = "=0.58.0", default-features = false, features = ["macros", "realloc", "std"], optional = true }
