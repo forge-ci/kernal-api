@@ -767,7 +767,8 @@ impl Client {
         deadline: std::time::Instant,
     ) -> io::Result<hyper::Response<hyper::body::Incoming>> {
         let mut connection = hyper_util::client::legacy::connect::capture_connection(&mut request);
-        let connect_budget = phase_budget(self.limits.connect_timeout, deadline)?;
+        let connect_budget =
+            phase_budget(self.limits.connect_timeout, deadline).map_err(|_| connect_timed_out())?;
         let response = self.transport.request(request);
         tokio::pin!(response);
         // Pool checkout signals once a reused or newly established connection
@@ -777,7 +778,7 @@ impl Client {
             result = &mut response => return result.map_err(request_error),
             _ = connection.wait_for_connection_metadata() => {}
             () = tokio::time::sleep(connect_budget) => {
-                return Err(timed_out("HTTP connect timed out"));
+                return Err(connect_timed_out());
             }
         }
         let read_budget = phase_budget(self.limits.read_timeout, deadline)?;
