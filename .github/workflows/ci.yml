@@ -24,10 +24,12 @@ on:
   merge_group:
     types: [checks_requested]
 
-# Main pushes need one non-replaceable group per run: every main SHA must
-# finish full-tier validation and the Dylint cache writer must save (CACHE-016).
-# GitHub replaces an older pending run in a shared group even when
-# cancel-in-progress is false; that setting protects only an in-progress run.
+# Main pushes keep one non-replaceable run group per run so the cache writers
+# and the janitor always finish their saves (CACHE-016). GitHub replaces an
+# older pending run in a shared group even when cancel-in-progress is false;
+# that setting protects only an in-progress run. The validation jobs (`linux`,
+# `dylints`) carry their own job-level main-push group instead, so a newer
+# merge cancels a superseded push's validation without touching its writers.
 # Other events still coalesce by ref (or the dispatched candidate SHA).
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_id || github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.ref }}
@@ -161,8 +163,8 @@ jobs:
   # on one runner: the Linux-only checks first, then lint and the full suite.
   linux:
     needs: [verify, pool]
-    # A main push, a dispatch or a `ci-full` PR selects full mode (ci/ci_mode.py):
-    # the full matrix (hosted macOS) and Full coverage. The queue runs `test`.
+    # A dispatch or a `ci-full` PR selects full mode (ci/ci_mode.py): the full
+    # matrix (hosted macOS) and Full coverage. A main push and the queue run `test`.
     # Minimal attestations omit dependency-boundary; the queue must execute it.
     # !cancelled(): also runs (hosted) when the pool selector was skipped
     # (routing off) or failed; verify must still have passed.
@@ -171,6 +173,11 @@ jobs:
     # unevaluated output template.
     runs-on: ${{ needs.pool.result == 'success' && fromJSON(needs.pool.outputs.runs-on) || 'ubuntu-24.04' }}
     timeout-minutes: 120
+    # A newer main push supersedes this one's validation; other events keep
+    # the run-level group above.
+    concurrency:
+      group: ${{ github.event_name == 'push' && 'linux-main-push' || format('linux-{0}', github.run_id) }}
+      cancel-in-progress: ${{ github.event_name == 'push' }}
     permissions:
       contents: read
       actions: write
@@ -178,8 +185,8 @@ jobs:
       mode: ${{ steps.mode.outputs.mode }}
       sha: ${{ steps.mode.outputs.sha }}
       soldr_version: ${{ steps.setup_soldr.outputs.soldr-version }}
-      # Never true for the jobs that read it: a main push runs full mode, and
-      # the non-x64 build/test hosts must not write (one writer shape, ci.toml).
+      # Never true for the jobs that read it: only `linux-cache-writer` saves on
+      # a main push, and the non-x64 build/test hosts must not write (ci.toml).
       cache_save: 'false'
       cache_key_pr: ${{ steps.plan.outputs.cache_key_pr }}
     env:
@@ -265,7 +272,7 @@ jobs:
         uses: ./.github/actions/soldr # the one setup-soldr call site
         id: setup_soldr
         with:
-          # Restore only. A main push runs this job in full mode beside
+          # Restore only. A main push runs this job beside
           # `linux-cache-writer`, which owns the `linux` key; two savers of one
           # immutable key race and silently drop one save (ci-lint CACHE-038).
           save-cache: "false"
@@ -966,6 +973,11 @@ jobs:
       DYLINT_TOOLCHAIN: nightly-2026-08-15
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    # A newer main push supersedes this one's lint; `dylint-cache-writer`
+    # keeps the run-level group and is never cancelled (CACHE-016).
+    concurrency:
+      group: ${{ github.event_name == 'push' && 'dylints-main-push' || format('dylints-{0}', github.run_id) }}
+      cancel-in-progress: ${{ github.event_name == 'push' }}
     permissions:
       contents: read
       actions: write
