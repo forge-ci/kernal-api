@@ -97,8 +97,8 @@ def symbols_asset_name(name: str, version: str, triple: str) -> str:
 
 def expected_symbol_assets(version: str) -> list[str]:
     workers = [symbols_asset_name(WORKER, version, triple) for triple in WORKER_TARGETS]
-    conpty = [symbols_asset_name(CONPTY, version, triple) for triple in CONPTY_TRIPLES.values()]
-    return workers + conpty
+    conpty_assets = [symbols_asset_name(CONPTY, version, triple) for triple in CONPTY_TRIPLES.values()]
+    return workers + conpty_assets
 
 
 def manifest_version() -> str:
@@ -287,7 +287,7 @@ def package_members(package: Path) -> list[str]:
     import tarfile
     import zipfile
 
-    if package.suffix == ".whl" or package.suffix == ".zip":
+    if package.suffix in (".whl", ".zip"):
         with zipfile.ZipFile(package) as archive:
             return archive.namelist()
     if package.name.endswith((".tar.gz", ".crate")):

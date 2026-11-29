@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "ci"))
 
-import release_symbols
+import release_symbols  # pylint: disable=wrong-import-position
 
 
 def fake_pe(pdb_name: str, guid: uuid.UUID, age: int) -> bytes:
