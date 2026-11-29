@@ -110,7 +110,11 @@ async fn resolve_pins_a_name_and_keeps_it_in_the_host_header() {
 
 #[tokio::test]
 async fn transport_failures_have_typed_kinds() {
-    let client = Client::new(Limits {
+    // The default 10 s connect timeout outlasts a refused connect everywhere:
+    // Windows retries SYN to a closed loopback port for about 2 s before
+    // reporting the refusal. Only the stalled-TLS case uses a short timeout.
+    let client = Client::new(Limits::default()).unwrap();
+    let short = Client::new(Limits {
         connect_timeout: Duration::from_millis(300),
         ..Limits::default()
     })
@@ -153,7 +157,7 @@ async fn transport_failures_have_typed_kinds() {
 
     // The TCP handshake completes from the backlog; nobody answers TLS.
     let (_silent, address) = bind();
-    let error = client
+    let error = short
         .get(&format!("https://{address}/"))
         .await
         .err()
