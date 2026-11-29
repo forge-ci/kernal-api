@@ -706,6 +706,17 @@ codegen-units = 1
 [profile.test]
 codegen-units = 1
 
+# forge-ci/ci.yml#585 fleet build alignment: third-party dependencies build
+# without debuginfo at opt-level 0 so their artifacts match sister repos
+# (lokr) and are shared through the cross-repo cache.
+[profile.dev.package."*"]
+debug = false
+opt-level = 0
+
+[profile.test.package."*"]
+debug = false
+opt-level = 0
+
 # REL-009 (#649): shipped binaries keep line tables, and release CI splits them
 # into `<name>-v<version>-<triple>-symbols.tar.zst` sidecars (ci/release_symbols.py).
 # Linux splits post-link (objcopy/strip), so rustc must not split here; macOS
