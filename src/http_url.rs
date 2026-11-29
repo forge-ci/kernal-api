@@ -87,14 +87,17 @@ impl Target {
 
     /// Absolute request URI. The client derives the pool key and wire target.
     pub(super) fn request_uri(&self) -> io::Result<hyper::Uri> {
+        self.url().parse().map_err(|_| invalid("invalid HTTP URL"))
+    }
+
+    /// Absolute URL as sent: normalized authority, encoded target, no fragment.
+    pub(super) fn url(&self) -> String {
         format!(
             "{}://{}{}",
             self.scheme(),
             self.host_header(),
             self.path_and_query
         )
-        .parse()
-        .map_err(|_| invalid("invalid HTTP URL"))
     }
 
     /// Resolve a `Location` reference against this URL (RFC 3986 5.2). The

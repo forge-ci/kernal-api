@@ -279,6 +279,11 @@ archive-auth-test-support = ["archive", "dep:openssl", "dep:tempfile"]
 # and HTTP/2 client on Hyper. Enabling both selects native TLS.
 http-client = ["dep:bytes", "dep:hyper", "hyper/client", "hyper/http1", "hyper/http2", "dep:hyper-util", "hyper-util/client-legacy", "hyper-util/http1", "hyper-util/http2", "dep:http-body-util", "dep:tower-service", "dep:hyper-tls", "dep:native-tls"]
 http-client-rustls = ["dep:bytes", "dep:hyper", "hyper/client", "hyper/http1", "hyper/http2", "dep:hyper-util", "hyper-util/client-legacy", "hyper-util/http1", "hyper-util/http2", "dep:http-body-util", "dep:tower-service", "dep:hyper-rustls", "dep:rustls", "dep:webpki-roots"]
+# Opt-in for `http-client-rustls`: lets `ClientBuilder::platform_roots` add the
+# operating system's trust store to the bundled roots (enterprise TLS
+# inspection). Kept separate so the default rustls graph still needs no system
+# trust store (#427). The native-TLS backend always uses the OS store.
+http-client-platform-roots = ["http-client-rustls", "dep:rustls-native-certs"]
 conpty-sidecar = [
   "pty",
   "hash-sha256",
@@ -377,12 +382,14 @@ rusqlite = { version = "=0.40.2", default-features = false, features = ["bundled
 hyper = { version = "=1.11.0", default-features = false, optional = true }
 # HTTP client connectors. Native TLS for `http-client`; rustls with only the
 # ring provider and bundled webpki roots for `http-client-rustls` -- no
-# aws-lc-rs, no platform verifier, no native certificate store.
+# aws-lc-rs, no platform verifier, and the native certificate store only
+# through the opt-in `http-client-platform-roots` feature.
 hyper-tls = { version = "=0.6.0", default-features = false, features = ["alpn"], optional = true }
 native-tls = { version = "=0.2.18", optional = true }
 hyper-rustls = { version = "=0.27.10", default-features = false, features = ["http1", "http2", "ring", "tls12"], optional = true }
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"], optional = true }
 webpki-roots = { version = "=1.0.9", optional = true }
+rustls-native-certs = { version = "=0.8.5", optional = true }
 tower-service = { version = "=0.3.3", optional = true }
 hyper-util = { version = "=0.1.20", default-features = false, features = ["tokio"], optional = true }
 http-body-util = { version = "=0.1.5", optional = true }

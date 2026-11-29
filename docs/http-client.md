@@ -17,6 +17,13 @@ Enable exactly one of the two features; both expose the same `http` module.
   system trust store (#427). rustls refuses a CA certificate presented as a
   leaf, so the native-TLS fixture tests run only under `http-client`.
 
+- `http-client-platform-roots` (implies `http-client-rustls`) lets
+  `ClientBuilder::platform_roots(true)` add the operating system's trust store
+  to the bundled roots, for networks behind TLS inspection. Without the
+  feature that option fails `build` with `Unsupported`; the plain
+  `http-client-rustls` graph still links no system trust store. Platform
+  certificates that fail to load are skipped; the bundled roots remain.
+
 Enabling both links both backends and selects native TLS.
 Both offer HTTP/2 over TLS via ALPN, with HTTP/1.1 fallback. Plain HTTP uses
 HTTP/1.1. Inspect the negotiated protocol with `Response::version`.
@@ -110,3 +117,57 @@ only within one origin. HTTPS downgrade is rejected before connecting. TLS uses
 normal certificate and hostname verification. Local test-only trust fixtures
 exercise successful TLS, untrusted certificates, wrong hostnames and downgrades;
 they never modify the operating-system trust store.
+
+## Client options
+
+`Client::builder(limits)` adds options that `Limits` does not carry, then
+`build()` validates them:
+
+- `platform_roots(bool)` -- see the TLS backend section.
+- `add_root_certificate_der(&[u8])` -- trust one more root, in addition to the
+  backend's defaults. Invalid DER fails `build` with `InvalidRequest`.
+- `resolve(host, IpAddr)` -- connect to a fixed address for `host` instead of
+  resolving it, like curl's `--resolve`. The port, `Host` header, TLS server
+  name and certificate check still come from the URL. The host must be a name,
+  not an IP literal.
+- `cancel_token(CancelToken)` -- see Cancellation. `Client::with_cancel_token`
+  makes a clone that shares the pool but uses a different token.
+
+`BlockingClient::from_client(runtime, client)` drives a built client.
+
+### `Host` override
+
+A request may carry one `Host` header for an `http://` URL, as a `host[:port]`
+authority without credentials; it replaces the derived value. This is for
+loopback services that check a virtual-host name against DNS rebinding. An
+`https://` URL with a `Host` header is `InvalidRequest`: HTTP/2 carries the
+authority in a pseudo-header and TLS names the server separately, so use
+`resolve` there. Cross-origin redirects drop the override with the other
+application headers.
+
+### Cancellation
+
+`CancelToken` is a cloneable, one-way switch. Once `cancel()` is called (from
+any thread), every pending connect, response-head wait and body read of a client
+holding the token ends promptly with `ErrorKind::Cancelled`
+(`io::ErrorKind::ConnectionAborted`), including a `BlockingResponse` read that
+is blocked on another thread; new requests fail before connecting. Dropping the
+future or response is still the way to cancel a single async operation.
+
+### Error kinds
+
+Every error from the client is an `io::Error` whose class `ErrorKind::of`
+returns, so callers do not parse messages: `InvalidRequest`, `Dns`, `Connect`,
+`Tls`, `ConnectTimeout`, `Timeout`, `Cancelled`, `InvalidResponse` and
+`Protocol`. `ErrorKind::request_not_sent()` is true for the first five, which
+fail before any request byte is written, so retrying cannot repeat a side
+effect. `Protocol` covers connection failures after the request may have been
+written. The `io::ErrorKind` values are unchanged: `InvalidData` for invalid
+requests and responses, `TimedOut` for both timeouts, `Other` for transport
+failures.
+
+### Final URL
+
+`Response::url()` (and `BlockingResponse::url()`) returns the URL that produced
+the response after any redirects, normalized and percent-encoded as sent and
+without a fragment.

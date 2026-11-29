@@ -660,7 +660,8 @@ async fn request_limits_and_invalid_headers_fail_before_connecting() {
         &[("bad name", "value")][..],
         &[("X-Test", "value\r\nInjected: yes")][..],
         &[("Content-Length", "100")][..],
-        &[("Host", "elsewhere")][..],
+        &[("Host", "user@elsewhere")][..],
+        &[("Host", "a.example"), ("host", "b.example")][..],
     ] {
         let result = client
             .execute(Request {
