@@ -86,3 +86,54 @@ fn an_unfollowed_link_is_an_entry_whose_metadata_is_the_link() {
     assert!(link.is_directory());
     assert!(link.metadata().unwrap().is_dir());
 }
+
+#[test]
+fn a_root_link_is_followed_by_default_and_keeps_its_spelling() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path().to_path_buf();
+    std::fs::create_dir_all(base.join("real/sub")).unwrap();
+    std::fs::write(base.join("real/sub/f.txt"), "f").unwrap();
+    let link = base.join("link");
+    symlink(base.join("real"), &link).unwrap();
+
+    for mode in MODES {
+        let unfollowed: Vec<_> = DirectoryWalk::new(link.clone())
+            .follow_root_symlink(false)
+            .parallelism(mode)
+            .walk()
+            .map(|item| item.unwrap())
+            .collect();
+        assert_eq!(unfollowed.len(), 1, "{mode:?}");
+        assert!(unfollowed[0].is_symbolic_link(), "{mode:?}");
+
+        let kept_paths = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = std::sync::Arc::clone(&kept_paths);
+        let followed: BTreeSet<PathBuf> = DirectoryWalk::new(link.clone())
+            .parallelism(mode)
+            .filter_entries(move |entry| {
+                seen.lock().unwrap().push(entry.path().to_path_buf());
+                true
+            })
+            .walk()
+            .map(|item| {
+                let entry = item.unwrap();
+                if entry.depth() == 0 {
+                    assert!(entry.is_directory() && !entry.is_symbolic_link());
+                    assert!(entry.metadata().unwrap().is_dir(), "{mode:?}");
+                }
+                entry.into_path()
+            })
+            .collect();
+        let expected: BTreeSet<PathBuf> = [
+            link.clone(),
+            link.join("sub"),
+            link.join("sub/f.txt"),
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(followed, expected, "{mode:?}");
+        for path in kept_paths.lock().unwrap().iter() {
+            assert!(path.starts_with(&link), "{mode:?}: predicate saw {path:?}");
+        }
+    }
+}
