@@ -222,6 +222,13 @@ jobs:
         if: ${{ contains(matrix.target, 'apple') }}
         run: python3 ci/release_symbols.py dsymutil-path >> "$GITHUB_PATH"
       - name: Build isolated worker
+        env:
+          # zccache compiles the final link in a staging dir and uplifts only
+          # outputs it models; it has no rule for the Apple `.dSYM`, so the
+          # bundle (and the bin crate's own objects its debug map names) is
+          # lost and the REL-009 sidecar step fails. Bypass it for Apple only;
+          # release runs never write caches anyway.
+          ZCCACHE_DISABLE: ${{ contains(matrix.target, 'apple') && '1' || '0' }}
         run: >-
           soldr build
           --release --target ${{ matrix.target }} --features symbolize-worker
