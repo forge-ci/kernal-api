@@ -48,7 +48,7 @@ unsafe extern "system" fn console_routine(ctrl_type: u32) -> BOOL {
     else {
         return 0;
     };
-    let info = SignalInfo::new(signal, ctrl_type as i32, None, None);
+    let info = SignalInfo::new(signal, ctrl_type as i32, None, None, None);
     let actions: Vec<Arc<RawAction>> = RAW
         .lock()
         .unwrap_or_else(PoisonError::into_inner)

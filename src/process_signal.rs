@@ -60,6 +60,24 @@ pub enum ProcessSignal {
     Quit,
     /// `SIGWINCH` (terminal resized) on Unix. Not available on Windows.
     WindowChange,
+    /// `SIGTSTP` (terminal stop, Ctrl+Z) on Unix. Not available on Windows.
+    ///
+    /// Registering it replaces the default stop: the process no longer
+    /// stops on Ctrl+Z. A handler that still wants to stop must do so
+    /// itself, for example by resetting `SIGTSTP` to `SIG_DFL` and
+    /// re-raising it, or by sending itself `SIGSTOP`.
+    TerminalStop,
+    /// `SIGTTIN` (background read from the terminal) on Unix. Not available
+    /// on Windows. Registering it replaces the default stop, as for
+    /// [`TerminalStop`](Self::TerminalStop).
+    TerminalInput,
+    /// `SIGTTOU` (background write to the terminal) on Unix. Not available
+    /// on Windows. Registering it replaces the default stop, as for
+    /// [`TerminalStop`](Self::TerminalStop).
+    TerminalOutput,
+    /// `SIGCONT` (continued after a stop) on Unix. Not available on Windows.
+    /// The kernel resumes the process whether or not a handler is registered.
+    Continue,
     /// `CTRL_BREAK_EVENT` on Windows. Not available on Unix.
     CtrlBreak,
     /// `CTRL_CLOSE_EVENT` (console window closed) on Windows. Not available
@@ -74,12 +92,16 @@ pub enum ProcessSignal {
 
 impl ProcessSignal {
     /// Every kind, in declaration order.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 13] = [
         Self::Interrupt,
         Self::Terminate,
         Self::Hangup,
         Self::Quit,
         Self::WindowChange,
+        Self::TerminalStop,
+        Self::TerminalInput,
+        Self::TerminalOutput,
+        Self::Continue,
         Self::CtrlBreak,
         Self::Close,
         Self::Logoff,
@@ -113,6 +135,7 @@ pub struct SignalInfo {
     number: i32,
     code: Option<i32>,
     sender_pid: Option<u32>,
+    sender_uid: Option<u32>,
 }
 
 impl SignalInfo {
@@ -121,12 +144,14 @@ impl SignalInfo {
         number: i32,
         code: Option<i32>,
         sender_pid: Option<u32>,
+        sender_uid: Option<u32>,
     ) -> Self {
         Self {
             signal,
             number,
             code,
             sender_pid,
+            sender_uid,
         }
     }
 
@@ -151,6 +176,13 @@ impl SignalInfo {
     /// kernel-originated signals and on Windows.
     pub const fn sender_pid(&self) -> Option<u32> {
         self.sender_pid
+    }
+
+    /// The sending process's real user id (`si_uid` on Unix), present
+    /// exactly when [`sender_pid`](Self::sender_pid) is. `None` for
+    /// kernel-originated signals and on Windows.
+    pub const fn sender_uid(&self) -> Option<u32> {
+        self.sender_uid
     }
 }
 
@@ -388,7 +420,7 @@ mod tests {
     use super::*;
 
     fn info(signal: ProcessSignal) -> SignalInfo {
-        SignalInfo::new(signal, signal.raw_number().unwrap_or(-1), None, None)
+        SignalInfo::new(signal, signal.raw_number().unwrap_or(-1), None, None, None)
     }
 
     /// The `nth` supported kind, so concurrent tests never share a chain.
@@ -408,6 +440,39 @@ mod tests {
             }
         }
         assert!(ProcessSignal::Interrupt.is_supported());
+    }
+
+    #[test]
+    fn job_control_kinds_are_unix_only() {
+        // `Terminate` is the reference Unix-only kind.
+        let unix = ProcessSignal::Terminate.is_supported();
+        for kind in [
+            ProcessSignal::TerminalStop,
+            ProcessSignal::TerminalInput,
+            ProcessSignal::TerminalOutput,
+            ProcessSignal::Continue,
+        ] {
+            assert_eq!(kind.is_supported(), unix, "{kind:?}");
+            assert_eq!(kind.raw_number().is_some(), unix, "{kind:?}");
+        }
+        let numbers: std::collections::HashSet<i32> = ProcessSignal::ALL
+            .into_iter()
+            .filter_map(ProcessSignal::raw_number)
+            .collect();
+        let supported = ProcessSignal::ALL
+            .iter()
+            .filter(|k| k.is_supported())
+            .count();
+        assert_eq!(numbers.len(), supported, "raw numbers are distinct");
+    }
+
+    #[test]
+    fn signal_info_carries_sender_uid() {
+        let kind = ProcessSignal::Interrupt;
+        let sent = SignalInfo::new(kind, 2, Some(0), Some(42), Some(1000));
+        assert_eq!(sent.sender_pid(), Some(42));
+        assert_eq!(sent.sender_uid(), Some(1000));
+        assert_eq!(info(kind).sender_uid(), None);
     }
 
     #[test]

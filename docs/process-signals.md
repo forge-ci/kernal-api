@@ -16,6 +16,10 @@ daemon-oriented `control-signal` feature and
 | `Hangup`        | `SIGHUP`  | not available         |
 | `Quit`          | `SIGQUIT` | not available         |
 | `WindowChange`  | `SIGWINCH`| not available         |
+| `TerminalStop`  | `SIGTSTP` | not available         |
+| `TerminalInput` | `SIGTTIN` | not available         |
+| `TerminalOutput`| `SIGTTOU` | not available         |
+| `Continue`      | `SIGCONT` | not available         |
 | `CtrlBreak`     | not available | `CTRL_BREAK_EVENT`|
 | `Close`         | not available | `CTRL_CLOSE_EVENT`|
 | `Logoff`        | not available | `CTRL_LOGOFF_EVENT`|
@@ -26,11 +30,26 @@ unavailable kind fails with `ErrorKind::Unsupported`.
 `ProcessSignal::raw_number` / `from_raw_number` convert to and from the host
 number.
 
+### Job control
+
+Registering `TerminalStop`, `TerminalInput` or `TerminalOutput` replaces the
+default stop for the rest of the process lifetime: Ctrl+Z, or a background
+read or write to the terminal, no longer stops the process but runs the
+handlers. A handler that still wants the process to stop must stop it
+itself. The simplest way is to send itself `SIGSTOP`, which cannot be caught
+and leaves every registration in place. Resetting the signal to `SIG_DFL` and
+re-raising it also stops the process, but it removes the handler this module
+installed, so later deliveries of that signal skip every registration. `Continue` only observes: the kernel
+resumes a stopped process on `SIGCONT` whether or not a handler is
+registered.
+
 ## What a handler receives
 
 `SignalInfo` carries the kind, the raw signal number (Unix) or console control
-type (Windows), the raw `si_code` on Unix, and `si_pid` as `sender_pid` when
-another process sent the signal (`kill`, `raise`, `sigqueue`).
+type (Windows), the raw `si_code` on Unix, and `si_pid` as `sender_pid` and
+`si_uid` as `sender_uid` when another process sent the signal (`kill`,
+`raise`, `sigqueue`). Both are `None` for kernel-originated signals and on
+Windows.
 
 ## Layers
 
