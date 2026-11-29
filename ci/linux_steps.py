@@ -69,6 +69,11 @@ ISOLATED_FEATURES = (
     "fs-watch",
     "hash-sha256",
     "secure-random",
+    # Blessed crypto facades (#669), each with its own private backend.
+    "crypto-kdf",
+    "crypto-x25519",
+    "crypto-aead",
+    "secret-bytes",
     "text-similarity",
     "command-arguments",
     "config-toml",
