@@ -25,7 +25,10 @@ pub use temporary::{TemporaryDirectory, MAX_TEMP_PREFIX_BYTES};
 #[cfg(feature = "fs")]
 mod temporary_file;
 #[cfg(feature = "fs")]
-pub use temporary_file::{temporary_file, TemporaryFile, TemporaryFilePersistError};
+pub use temporary_file::{
+    temporary_file, TemporaryFile, TemporaryFileBuilder, TemporaryFilePersistError, TemporaryPath,
+    TemporaryPathPersistError,
+};
 
 /// A descriptor the caller already owns and has asked us to write to.
 ///
@@ -166,11 +169,11 @@ pub use crate::{
     fs_encode_path_bytes as encode_path_bytes, fs_ensure_dir_private as ensure_dir_private,
     fs_file_identity as file_identity, fs_is_lock_conflict as is_lock_conflict,
     fs_open_lock_file as open_lock_file, fs_open_shared_append as open_shared_append,
-    fs_path_identity as path_identity, fs_replace_file as replace_file,
-    fs_sync_directory as sync_directory, fs_user_config_dir as user_config_dir,
-    fs_user_data_dir as user_data_dir, fs_user_run_data_root as user_run_data_root,
-    fs_user_runtime_dir as user_runtime_dir, fs_user_state_dir as user_state_dir,
-    FsFileIdentity as FileIdentity,
+    fs_path_identity as path_identity, fs_rename_noclobber as rename_noclobber,
+    fs_replace_file as replace_file, fs_sync_directory as sync_directory,
+    fs_user_config_dir as user_config_dir, fs_user_data_dir as user_data_dir,
+    fs_user_run_data_root as user_run_data_root, fs_user_runtime_dir as user_runtime_dir,
+    fs_user_state_dir as user_state_dir, FsFileIdentity as FileIdentity,
 };
 
 /// Largest byte limit accepted by [`read_private_regular_file_bounded`].
