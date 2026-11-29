@@ -16,7 +16,7 @@ pub const SPOOL_DIR_ENV: &str = "KERNAL_API_CRASH_SPOOL_DIR";
 pub const REPORT_DIR_ENV: &str = "KERNAL_API_CRASH_REPORT_DIR";
 
 pub(crate) const MAGIC: &[u8; 8] = b"RPCRASH1";
-pub(crate) const VERSION: u32 = 2;
+pub(crate) const VERSION: u32 = 3;
 /// One write, bounded independently of the crashing application's heap size.
 pub const RECORD_SIZE: usize = 16 * 1024;
 pub(crate) const HEADER_SIZE: usize = 128;
@@ -33,8 +33,12 @@ pub(crate) const THREAD_SIZE: usize = 16 + MAX_FRAMES * FRAME_SIZE;
 pub(crate) const RAW_OFFSET: usize = THREAD_OFFSET + MAX_THREADS * THREAD_SIZE;
 pub(crate) const CWD_SIZE: usize = 1024;
 pub(crate) const CWD_OFFSET: usize = RECORD_SIZE - CWD_SIZE;
-pub(crate) const MAX_RAW_CONTEXT: usize = CWD_OFFSET - RAW_OFFSET;
+/// Bounded NUL-separated argv prefix, placed just below the working directory.
+pub(crate) const ARGV_SIZE: usize = 512;
+pub(crate) const ARGV_OFFSET: usize = CWD_OFFSET - ARGV_SIZE;
+pub(crate) const MAX_RAW_CONTEXT: usize = ARGV_OFFSET - RAW_OFFSET;
 const V1_MAX_RAW_CONTEXT: usize = RECORD_SIZE - RAW_OFFSET;
+const V2_MAX_RAW_CONTEXT: usize = CWD_OFFSET - RAW_OFFSET;
 
 const OFF_VERSION: usize = 8;
 const OFF_RECORD_SIZE: usize = 12;
@@ -48,10 +52,13 @@ const OFF_RAW_LEN: usize = 60;
 const OFF_FLAGS: usize = 64;
 const OFF_MODULE_COUNT: usize = 68;
 const OFF_CREATION_TIME_MS: usize = 72;
+const OFF_ARGC: usize = 80;
 const FLAG_TRUNCATED_THREADS: u32 = 1;
 const FLAG_TRUNCATED_CONTEXT: u32 = 2;
 const FLAG_TRUNCATED_MODULES: u32 = 4;
-const KNOWN_FLAGS: u32 = FLAG_TRUNCATED_THREADS | FLAG_TRUNCATED_CONTEXT | FLAG_TRUNCATED_MODULES;
+const FLAG_TRUNCATED_ARGV: u32 = 8;
+const KNOWN_FLAGS: u32 =
+    FLAG_TRUNCATED_THREADS | FLAG_TRUNCATED_CONTEXT | FLAG_TRUNCATED_MODULES | FLAG_TRUNCATED_ARGV;
 
 /// Identity copied before the handler is armed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -132,15 +139,22 @@ pub struct RawCrashReport {
     pub metadata: CrashMetadata,
     /// Modules referenced by the sampled frames.
     pub modules: Vec<CrashModule>,
-    /// Most recent all-thread cooperative sample.
+    /// Most recent all-thread cooperative sample. Empty when the record was
+    /// written by a sampler-less install ([`super::InstallOptions::without_sampler`])
+    /// or before the first sample completed.
     pub threads: Vec<CrashThread>,
+    /// Bounded prefix of the process argv, captured at install time. Records
+    /// older than format version 3 carry none.
+    pub argv: Vec<String>,
     /// Raw platform crash context.
     pub raw_context: Vec<u8>,
     /// Whether any bounded field was truncated.
     pub truncated: bool,
 }
 
-/// Default owner-private spool directory.
+/// Default owner-private spool directory: [`SPOOL_DIR_ENV`] when set,
+/// otherwise a per-user runtime directory. An explicit
+/// [`super::InstallOptions::spool_dir`] takes precedence over both.
 pub fn spool_dir() -> PathBuf {
     std::env::var_os(SPOOL_DIR_ENV)
         .map(PathBuf::from)
@@ -172,13 +186,7 @@ fn default_owner_root() -> PathBuf {
     std::env::temp_dir().join("kernal-api")
 }
 
-pub(crate) fn create_sink(
-    metadata: &CrashMetadata,
-) -> io::Result<(File, PathBuf, [u8; RECORD_SIZE])> {
-    create_sink_in(&spool_dir(), metadata)
-}
-
-/// Split from [`create_sink`] so the reap can be tested without `set_var`.
+/// Prepare the pre-opened sink and record template in `dir`.
 pub(crate) fn create_sink_in(
     dir: &Path,
     metadata: &CrashMetadata,
@@ -205,6 +213,7 @@ pub(crate) fn create_sink_in(
     let file = options.open(&path)?;
     let mut record = [0u8; RECORD_SIZE];
     initialize(&mut record, metadata);
+    put_argv(&mut record, &process_argv());
     Ok((file, path, record))
 }
 
@@ -280,6 +289,50 @@ fn owner_is_gone(pid: u32) -> bool {
     }
 }
 
+fn process_argv() -> Vec<String> {
+    std::env::args_os()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect()
+}
+
+/// Write a bounded argv prefix. Whole arguments only: one that does not fit,
+/// or contains a NUL, ends the prefix and marks the record truncated.
+pub(crate) fn put_argv(record: &mut [u8; RECORD_SIZE], argv: &[String]) {
+    record[ARGV_OFFSET..CWD_OFFSET].fill(0);
+    let flags = get_u32(record, OFF_FLAGS) & !FLAG_TRUNCATED_ARGV;
+    put_u32(record, OFF_FLAGS, flags);
+    let mut offset = ARGV_OFFSET;
+    let mut count = 0u32;
+    for arg in argv {
+        let raw = arg.as_bytes();
+        if raw.contains(&0) || offset + raw.len() + 1 > CWD_OFFSET {
+            set_flag(record, FLAG_TRUNCATED_ARGV);
+            break;
+        }
+        record[offset..offset + raw.len()].copy_from_slice(raw);
+        offset += raw.len() + 1;
+        count += 1;
+    }
+    put_u32(record, OFF_ARGC, count);
+}
+
+fn get_argv(bytes: &[u8], count: usize) -> io::Result<Vec<String>> {
+    let region = &bytes[ARGV_OFFSET..CWD_OFFSET];
+    let mut argv = Vec::with_capacity(count.min(ARGV_SIZE));
+    let mut rest = region;
+    for _ in 0..count {
+        let Some(end) = rest.iter().position(|byte| *byte == 0) else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "out-of-range crash argv count",
+            ));
+        };
+        argv.push(String::from_utf8_lossy(&rest[..end]).into_owned());
+        rest = &rest[end + 1..];
+    }
+    Ok(argv)
+}
+
 fn random_suffix() -> u64 {
     let mut bytes = [0u8; 8];
     if getrandom::fill(&mut bytes).is_ok() {
@@ -342,7 +395,9 @@ pub(crate) fn put_sample(
     threads: &[CrashThread],
 ) {
     record[MODULE_OFFSET..RAW_OFFSET].fill(0);
-    put_u32(record, OFF_FLAGS, 0);
+    // Clear only the flags this sample owns; argv truncation is install-time.
+    let flags = get_u32(record, OFF_FLAGS) & !(FLAG_TRUNCATED_THREADS | FLAG_TRUNCATED_MODULES);
+    put_u32(record, OFF_FLAGS, flags);
     let module_count = modules.len().min(MAX_MODULES);
     put_u32(record, OFF_MODULE_COUNT, module_count as u32);
     if modules.len() > MAX_MODULES {
@@ -445,8 +500,7 @@ pub fn parse(bytes: &[u8]) -> io::Result<RawCrashReport> {
         ));
     }
     let version = get_u32(bytes, OFF_VERSION);
-    if (version != 1 && version != VERSION)
-        || get_u32(bytes, OFF_RECORD_SIZE) as usize != RECORD_SIZE
+    if !(1..=VERSION).contains(&version) || get_u32(bytes, OFF_RECORD_SIZE) as usize != RECORD_SIZE
     {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -457,10 +511,10 @@ pub fn parse(bytes: &[u8]) -> io::Result<RawCrashReport> {
     let module_count = get_u32(bytes, OFF_MODULE_COUNT) as usize;
     let thread_count = get_u32(bytes, OFF_THREAD_COUNT) as usize;
     let raw_len = get_u32(bytes, OFF_RAW_LEN) as usize;
-    let max_raw_context = if version == 1 {
-        V1_MAX_RAW_CONTEXT
-    } else {
-        MAX_RAW_CONTEXT
+    let max_raw_context = match version {
+        1 => V1_MAX_RAW_CONTEXT,
+        2 => V2_MAX_RAW_CONTEXT,
+        _ => MAX_RAW_CONTEXT,
     };
     if flags & !KNOWN_FLAGS != 0
         || module_count > MAX_MODULES
@@ -511,6 +565,11 @@ pub fn parse(bytes: &[u8]) -> io::Result<RawCrashReport> {
             frames,
         });
     }
+    let argv = if version >= 3 {
+        get_argv(bytes, get_u32(bytes, OFF_ARGC) as usize)?
+    } else {
+        Vec::new()
+    };
     Ok(RawCrashReport {
         pid: get_u32(bytes, OFF_PID),
         tid: get_u64(bytes, OFF_TID),
@@ -535,6 +594,7 @@ pub fn parse(bytes: &[u8]) -> io::Result<RawCrashReport> {
         },
         modules,
         threads,
+        argv,
         raw_context: bytes[RAW_OFFSET..RAW_OFFSET + raw_len].to_vec(),
         truncated: flags != 0,
     })
@@ -547,6 +607,7 @@ pub fn parse(bytes: &[u8]) -> io::Result<RawCrashReport> {
 pub fn encode(report: &RawCrashReport) -> [u8; RECORD_SIZE] {
     let mut bytes = [0; RECORD_SIZE];
     initialize(&mut bytes, &report.metadata);
+    put_argv(&mut bytes, &report.argv);
     put_sample(&mut bytes, &report.modules, &report.threads);
     // SAFETY: both fixed buffers remain valid for the duration of this call.
     unsafe {
@@ -692,7 +753,13 @@ mod tests {
         unsafe {
             put_crash(bytes.as_mut_ptr(), 42, 11, 0xdead, raw.as_ptr(), raw.len());
         }
+        put_argv(
+            &mut bytes,
+            &["worker".into(), String::new(), "--flag".into()],
+        );
         let report = parse(&bytes).expect("parse");
+        assert_eq!(report.argv, ["worker", "", "--flag"]);
+        assert!(!report.truncated);
         assert_eq!(report.metadata, metadata);
         assert_eq!(report.tid, 42);
         assert_eq!(report.fault_code, 11);
@@ -719,6 +786,52 @@ mod tests {
         assert_eq!(parsed.metadata.app_class, "legacy");
         assert_eq!(parsed.metadata.creation_time_ms, 0);
         assert!(parsed.metadata.cwd.is_empty());
+    }
+
+    #[test]
+    fn version_two_records_keep_their_larger_raw_context_and_no_argv() {
+        let metadata = CrashMetadata {
+            app_class: "v2".into(),
+            app_name: "worker".into(),
+            app_version: "1".into(),
+            instance_name: String::new(),
+            creation_time_ms: 9,
+            cwd: "/v2".into(),
+        };
+        let mut bytes = [0; RECORD_SIZE];
+        initialize(&mut bytes, &metadata);
+        put_u32(&mut bytes, OFF_VERSION, 2);
+        put_u32(&mut bytes, OFF_RAW_LEN, V2_MAX_RAW_CONTEXT as u32);
+        let parsed = parse(&bytes).unwrap();
+        assert_eq!(parsed.raw_context.len(), V2_MAX_RAW_CONTEXT);
+        assert!(parsed.argv.is_empty());
+        assert_eq!(parsed.metadata.cwd, "/v2");
+    }
+
+    #[test]
+    fn oversized_argv_keeps_whole_arguments_and_survives_a_sample() {
+        let metadata = CrashMetadata {
+            app_class: "a".into(),
+            app_name: "b".into(),
+            app_version: "c".into(),
+            instance_name: String::new(),
+            creation_time_ms: 1,
+            cwd: "/test".into(),
+        };
+        let mut bytes = [0; RECORD_SIZE];
+        initialize(&mut bytes, &metadata);
+        let long = "x".repeat(ARGV_SIZE);
+        put_argv(&mut bytes, &["app".into(), long, "after".into()]);
+        put_sample(&mut bytes, &[], &[]);
+        let parsed = parse(&bytes).unwrap();
+        assert_eq!(parsed.argv, ["app"]);
+        assert!(
+            parsed.truncated,
+            "a resample must not clear argv truncation"
+        );
+
+        put_u32(&mut bytes, OFF_ARGC, ARGV_SIZE as u32);
+        assert!(parse(&bytes).is_err());
     }
 
     #[test]
