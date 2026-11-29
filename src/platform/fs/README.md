@@ -10,3 +10,5 @@ here and whose native halves the `fs_materialize` bridge selects per host.
 - `path_file.rs` — path-observed file identity.
 - `replacement.rs` — atomic replacement and directory installation.
 - `temporary.rs` — temporary directory naming.
+- `temporary_file.rs` — owned temporary files, atomic persist, and anonymous
+  temporary files.

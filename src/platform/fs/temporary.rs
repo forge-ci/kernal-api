@@ -44,17 +44,7 @@ impl TemporaryDirectory {
     /// Invalid prefixes fail before any filesystem operation. Native errors,
     /// including a missing/non-directory parent, are returned unchanged.
     pub fn in_directory(parent: &Path, prefix: &str) -> io::Result<Self> {
-        if prefix.len() > MAX_TEMP_PREFIX_BYTES
-            || matches!(prefix, "." | "..")
-            || prefix
-                .chars()
-                .any(|ch| ch.is_control() || "\\/<>:\"|?*".contains(ch))
-        {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "invalid temporary-directory prefix",
-            ));
-        }
+        validate_prefix(prefix, "invalid temporary-directory prefix")?;
         let mut builder = tempfile::Builder::new();
         builder.prefix(prefix).rand_bytes(16);
         #[cfg(unix)]
@@ -87,6 +77,19 @@ impl TemporaryDirectory {
     pub fn close(self) -> io::Result<()> {
         self.inner.close()
     }
+}
+
+/// Reject a temporary-entry prefix before any filesystem operation.
+pub(super) fn validate_prefix(prefix: &str, message: &'static str) -> io::Result<()> {
+    if prefix.len() > MAX_TEMP_PREFIX_BYTES
+        || matches!(prefix, "." | "..")
+        || prefix
+            .chars()
+            .any(|ch| ch.is_control() || "\\/<>:\"|?*".contains(ch))
+    {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, message));
+    }
+    Ok(())
 }
 
 impl AsRef<Path> for TemporaryDirectory {
