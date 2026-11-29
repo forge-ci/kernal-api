@@ -604,6 +604,15 @@ class Quarantine617Tests(unittest.TestCase):
             "kernal-worker-trace terminal=forced-containment-deadline-exceeded spawned=1 reaped=1 forced=1",
         ).replace("actual guest runner failed: exit status: 124", "assertion failed")
         self.assertTrue(proof.only_hangs(contained))
+        # A webview that never loads the fixture page (run 46272334259).
+        unrequested = HUNG.replace(
+            "kernal-screenshot-runner deadline-elapsed stage=event-loop deadline_ms=180000",
+            "",
+        ).replace(
+            "actual guest runner failed: exit status: 124",
+            "screenshot fixture never received a native request; terminal=Execution(NonzeroExit { code: 1 })",
+        )
+        self.assertTrue(proof.only_hangs(unrequested))
         self.assertFalse(proof.only_hangs(BROKEN))
         self.assertFalse(proof.only_hangs("test result: ok. 1 passed; 0 failed;\n"))
 
