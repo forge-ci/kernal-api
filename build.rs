@@ -7,6 +7,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
         println!("cargo:rustc-link-arg=-Wl,--build-id=sha1");
     }
+    // Names this build's REL-009 release sidecar (#649).
+    println!(
+        "cargo:rustc-env=KERNAL_API_BUILD_TARGET={}",
+        std::env::var("TARGET").expect("cargo always sets TARGET for build.rs")
+    );
     let cargo_manifest = Path::new(
         &std::env::var_os("CARGO_MANIFEST_DIR")
             .expect("cargo always sets CARGO_MANIFEST_DIR for build.rs"),

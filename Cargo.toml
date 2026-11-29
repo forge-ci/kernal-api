@@ -335,6 +335,9 @@ symbolize-worker = [
   "dep:tempfile",
   "dep:url",
   "dep:ureq",
+  # REL-009 release sidecars (#649).
+  "dep:tar",
+  "dep:zstd",
 ]
 # The sketch host is intentionally isolated from ordinary async/process users.
 # It uses core Wasm plus Cranelift; WASI, the Component Model, pooling, Winch,
@@ -702,3 +705,12 @@ codegen-units = 1
 
 [profile.test]
 codegen-units = 1
+
+# REL-009 (#649): shipped binaries keep line tables, and release CI splits them
+# into `<name>-v<version>-<triple>-symbols.tar.zst` sidecars (ci/release_symbols.py).
+# Linux splits post-link (objcopy/strip), so rustc must not split here; macOS
+# overrides this to "packed" per target in release.yml for its .dSYM.
+[profile.release]
+debug = "line-tables-only"
+strip = "none"
+split-debuginfo = "off"

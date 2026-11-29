@@ -7,7 +7,9 @@
 //! 3. paths or a manifest declared during registration;
 //! 4. native symbols adjacent to the module;
 //! 5. a build-id cache;
-//! 6. configured local symbol stores.
+//! 6. configured local symbol stores;
+//! 7. admin-configured symbol servers, then this build's GitHub release
+//!    sidecar (`<name>-v<version>-<triple>-symbols.tar.zst`, REL-009).
 //!
 //! A path or matching filename is never sufficient. Every candidate must
 //! carry the module's expected identity (when it came from a manifest) and its
@@ -826,7 +828,198 @@ pub fn resolve_configured_server<T>(
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
-    resolve_from_servers(&servers, identity, symbol_file_name, verify)
+    let mut verify = verify;
+    let from_servers = resolve_from_servers(&servers, identity, symbol_file_name, &mut verify);
+    let server_rejected = match from_servers {
+        ServerResolve::Found { .. } => return from_servers,
+        ServerResolve::NotFound => 0,
+        ServerResolve::Mismatched { rejected } => rejected,
+    };
+    // REL-009 (#649): this build's own GitHub release sidecar.
+    match resolve_release_sidecar(symbol_file_name, verify) {
+        ServerResolve::NotFound if server_rejected == 0 => ServerResolve::NotFound,
+        ServerResolve::NotFound => ServerResolve::Mismatched {
+            rejected: server_rejected,
+        },
+        ServerResolve::Mismatched { rejected } => ServerResolve::Mismatched {
+            rejected: rejected + server_rejected,
+        },
+        found => found,
+    }
+}
+
+/// Release-sidecar origin override (#649). `off` disables the GitHub release
+/// fallback; an `http(s)` base replaces the default release-download origin.
+pub const RELEASE_SYMBOLS_ENV: &str = "KERNAL_API_RELEASE_SYMBOLS";
+/// Where `<name>-v<version>-<triple>-symbols.tar.zst` sidecars are published
+/// (REL-009): `<origin>/v<version>/<asset>`.
+const RELEASE_SYMBOLS_ORIGIN: &str = "https://github.com/forge-ci/kernal-api/releases/download";
+/// Native binaries this repository ships with release sidecars. Only these
+/// names are ever requested, so a user's own module never leaks to GitHub.
+const RELEASE_SYMBOL_BINARIES: &[&str] = &["kernal-symbolize", "conpty-sidecar"];
+const MAX_RELEASE_ARCHIVE_BYTES: u64 = 128 * 1024 * 1024;
+const MAX_RELEASE_ARCHIVE_ENTRIES: usize = 4096;
+
+/// REL-009 sidecar asset name for one binary and target.
+pub fn release_symbols_asset_name(name: &str, version: &str, triple: &str) -> String {
+    format!("{name}-v{version}-{triple}-symbols.tar.zst")
+}
+
+fn release_binary_name(symbol_file_name: &Path) -> Option<&'static str> {
+    let first = symbol_file_name
+        .components()
+        .find_map(|component| match component {
+            std::path::Component::Normal(segment) => segment.to_str(),
+            _ => None,
+        })?;
+    let stem = [".debug", ".dSYM", ".pdb"]
+        .iter()
+        .find_map(|suffix| first.strip_suffix(suffix))?
+        .replace('_', "-");
+    RELEASE_SYMBOL_BINARIES
+        .iter()
+        .copied()
+        .find(|name| *name == stem)
+}
+
+fn release_symbols_origin(value: Option<&str>) -> Option<String> {
+    let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Some(RELEASE_SYMBOLS_ORIGIN.to_owned());
+    };
+    let url = url::Url::parse(value).ok()?;
+    matches!(url.scheme(), "http" | "https").then(|| value.trim_end_matches('/').to_owned())
+}
+
+fn normal_components(path: &Path) -> Vec<std::ffi::OsString> {
+    path.components()
+        .filter_map(|component| match component {
+            std::path::Component::Normal(segment) => Some(segment.to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Fetch this build's release sidecar and verify the member named
+/// `symbol_file_name`. Missing assets or members are `NotFound`; members that
+/// fail `verify` are `Mismatched`.
+fn resolve_from_release<T>(
+    origin: &str,
+    name: &str,
+    version: &str,
+    triple: &str,
+    symbol_file_name: &Path,
+    mut verify: impl FnMut(&Path) -> Option<T>,
+) -> ServerResolve<T> {
+    use std::io::{Read as _, Write as _};
+    use std::time::Duration;
+
+    let url = format!(
+        "{}/v{version}/{}",
+        origin.trim_end_matches('/'),
+        release_symbols_asset_name(name, version, triple)
+    );
+    // GitHub answers release downloads with a redirect to its asset CDN.
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(Duration::from_secs(2))
+        .timeout_read(Duration::from_secs(30))
+        .timeout_write(Duration::from_secs(2))
+        .redirects(4)
+        .build();
+    let Ok(response) = agent.get(&url).call() else {
+        return ServerResolve::NotFound;
+    };
+    if !(200..300).contains(&response.status()) {
+        return ServerResolve::NotFound;
+    }
+    let Ok(mut archive_file) = tempfile::NamedTempFile::new() else {
+        return ServerResolve::NotFound;
+    };
+    let mut reader = response.into_reader().take(MAX_RELEASE_ARCHIVE_BYTES + 1);
+    match std::io::copy(&mut reader, &mut archive_file) {
+        Ok(copied) if copied <= MAX_RELEASE_ARCHIVE_BYTES => {}
+        Ok(_) => return ServerResolve::Mismatched { rejected: 1 },
+        Err(_) => return ServerResolve::NotFound,
+    }
+    let Ok(archive_reader) = archive_file.reopen() else {
+        return ServerResolve::NotFound;
+    };
+    let Ok(decoder) = zstd::stream::read::Decoder::new(archive_reader) else {
+        return ServerResolve::Mismatched { rejected: 1 };
+    };
+    let wanted = normal_components(symbol_file_name);
+    let mut archive = tar::Archive::new(decoder);
+    let Ok(entries) = archive.entries() else {
+        return ServerResolve::Mismatched { rejected: 1 };
+    };
+    let mut rejected = 0usize;
+    for entry in entries.take(MAX_RELEASE_ARCHIVE_ENTRIES) {
+        let Ok(entry) = entry else {
+            rejected += 1;
+            break;
+        };
+        if !entry.header().entry_type().is_file() {
+            continue;
+        }
+        let matches = entry
+            .path()
+            .is_ok_and(|path| normal_components(&path) == wanted);
+        if !matches {
+            continue;
+        }
+        let Ok(mut file) = tempfile::NamedTempFile::new() else {
+            return ServerResolve::NotFound;
+        };
+        let mut member = entry.take(MAX_SYMBOL_BYTES + 1);
+        let Ok(copied) = std::io::copy(&mut member, &mut file) else {
+            rejected += 1;
+            break;
+        };
+        if copied > MAX_SYMBOL_BYTES || file.flush().is_err() {
+            rejected += 1;
+            break;
+        }
+        if let Some(value) = verify(file.path()) {
+            return ServerResolve::Found {
+                url: format!("{url}#{}", symbol_file_name.to_string_lossy()),
+                value,
+                retained: file.into_temp_path(),
+            };
+        }
+        rejected += 1;
+        break;
+    }
+    if rejected == 0 {
+        ServerResolve::NotFound
+    } else {
+        ServerResolve::Mismatched { rejected }
+    }
+}
+
+fn resolve_release_sidecar<T>(
+    symbol_file_name: &Path,
+    verify: impl FnMut(&Path) -> Option<T>,
+) -> ServerResolve<T> {
+    let Some(name) = release_binary_name(symbol_file_name) else {
+        return ServerResolve::NotFound;
+    };
+    let configured = std::env::var(RELEASE_SYMBOLS_ENV).ok();
+    if configured
+        .as_deref()
+        .is_some_and(|value| matches!(value.trim(), "off" | "0" | "false"))
+    {
+        return ServerResolve::NotFound;
+    }
+    let Some(origin) = release_symbols_origin(configured.as_deref()) else {
+        return ServerResolve::NotFound;
+    };
+    resolve_from_release(
+        &origin,
+        name,
+        env!("CARGO_PKG_VERSION"),
+        env!("KERNAL_API_BUILD_TARGET"),
+        symbol_file_name,
+        verify,
+    )
 }
 
 fn resolve_from_servers<T>(
@@ -1597,6 +1790,127 @@ mod tests {
         let mut input = module(&image);
         input.code_id = Some("sha256:unavailable".into());
         assert!(!captured_image_still_matches(&input));
+    }
+
+    fn sidecar_archive(members: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut builder = tar::Builder::new(Vec::new());
+        for (name, body) in members {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(body.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            builder.append_data(&mut header, name, *body).unwrap();
+        }
+        zstd::encode_all(builder.into_inner().unwrap().as_slice(), 3).unwrap()
+    }
+
+    #[test]
+    fn release_sidecar_is_fetched_by_asset_name_and_member_is_verified() {
+        let archive = sidecar_archive(&[
+            ("./README", b"not symbols"),
+            ("./kernal-symbolize.debug", b"dwarf"),
+        ]);
+        let (base, server) = serve_once("200 OK", archive, "");
+        let outcome = resolve_from_release(
+            &base,
+            "kernal-symbolize",
+            "1.2.3",
+            "x86_64-unknown-linux-gnu",
+            Path::new("kernal-symbolize.debug"),
+            |path| std::fs::read(path).ok().filter(|bytes| bytes == b"dwarf"),
+        );
+        let ServerResolve::Found {
+            value,
+            url,
+            retained,
+        } = outcome
+        else {
+            panic!("expected the sidecar member");
+        };
+        assert_eq!(value, b"dwarf");
+        assert!(retained.exists());
+        assert!(url.ends_with("#kernal-symbolize.debug"), "{url}");
+        let request = server.join().unwrap();
+        assert!(
+            request.starts_with(
+                "GET /v1.2.3/kernal-symbolize-v1.2.3-x86_64-unknown-linux-gnu-symbols.tar.zst HTTP/1.1"
+            ),
+            "{request}"
+        );
+    }
+
+    #[test]
+    fn release_sidecar_member_that_fails_identity_is_mismatched() {
+        let archive = sidecar_archive(&[("./kernal-symbolize.debug", b"other build")]);
+        let (base, _server) = serve_once("200 OK", archive, "");
+        let outcome = resolve_from_release(
+            &base,
+            "kernal-symbolize",
+            "1.2.3",
+            "x86_64-unknown-linux-gnu",
+            Path::new("kernal-symbolize.debug"),
+            |_| None::<()>,
+        );
+        assert!(matches!(outcome, ServerResolve::Mismatched { rejected: 1 }));
+    }
+
+    #[test]
+    fn release_sidecar_without_the_member_or_asset_is_not_found() {
+        let archive = sidecar_archive(&[("./other.debug", b"x")]);
+        let (base, _server) = serve_once("200 OK", archive, "");
+        let missing_member = resolve_from_release(
+            &base,
+            "kernal-symbolize",
+            "1.2.3",
+            "x86_64-unknown-linux-gnu",
+            Path::new("kernal-symbolize.debug"),
+            |_| Some(()),
+        );
+        assert!(matches!(missing_member, ServerResolve::NotFound));
+        let (base, _server) = serve_once("404 Not Found", Vec::new(), "");
+        let missing_asset = resolve_from_release(
+            &base,
+            "kernal-symbolize",
+            "1.2.3",
+            "x86_64-unknown-linux-gnu",
+            Path::new("kernal-symbolize.debug"),
+            |_| Some(()),
+        );
+        assert!(matches!(missing_asset, ServerResolve::NotFound));
+    }
+
+    #[test]
+    fn only_shipped_binaries_map_to_release_sidecars() {
+        assert_eq!(
+            release_binary_name(Path::new("kernal-symbolize.debug")),
+            Some("kernal-symbolize")
+        );
+        assert_eq!(
+            release_binary_name(Path::new(
+                "kernal-symbolize.dSYM/Contents/Resources/DWARF/kernal-symbolize"
+            )),
+            Some("kernal-symbolize")
+        );
+        assert_eq!(
+            release_binary_name(Path::new("kernal_symbolize.pdb")),
+            Some("kernal-symbolize")
+        );
+        // A user's own module never leaks its name to GitHub.
+        assert_eq!(release_binary_name(Path::new("app.debug")), None);
+        assert_eq!(release_symbols_origin(Some("off")), None);
+        assert_eq!(release_symbols_origin(Some("ftp://x")), None);
+        assert_eq!(
+            release_symbols_origin(Some("http://127.0.0.1:9")).as_deref(),
+            Some("http://127.0.0.1:9")
+        );
+        assert_eq!(
+            release_symbols_origin(None).as_deref(),
+            Some(RELEASE_SYMBOLS_ORIGIN)
+        );
+        assert_eq!(
+            release_symbols_asset_name("conpty-sidecar", "0.1.42", "x86_64-pc-windows-msvc"),
+            "conpty-sidecar-v0.1.42-x86_64-pc-windows-msvc-symbols.tar.zst"
+        );
     }
 
     #[test]
