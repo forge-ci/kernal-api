@@ -1,11 +1,28 @@
 //! Default-on crash capture (#636).
 //!
+//! ## EINTR caveat of the sampled mode (#640)
+//!
+//! [`install`] starts an all-thread sampler that, every 100 ms to 1 s (see
+//! [`CrashSamplerConfig`]), interrupts every thread in the process with a
+//! signal (Unix) or a suspend (Windows) to capture its stack. `SA_RESTART`
+//! does not cover every call: socket reads with `SO_RCVTIMEO`,
+//! `poll`/`select`, `nanosleep`, `waitpid`, and some pty and terminal reads
+//! can still fail with `EINTR` ("Interrupted system call") on any thread at
+//! any time. Interactive CLIs, daemons and anything doing timed IPC should
+//! either retry every such call or arm the sampler-less mode with
+//! [`install_without_sampler`] (or [`InstallOptions::without_sampler`]).
+//! That mode signals nothing periodically; a fatal fault still writes a
+//! record with the fault code, address, faulting thread id and its raw
+//! register context, but no pre-captured thread frames.
+//!
 //! Calling [`install`] is the only arming point. Linking this crate installs
 //! no constructor and touches no signal or exception state. Once armed, a
-//! normal sampler thread keeps a bounded all-thread snapshot ready. The fatal
-//! callback copies only the raw platform context into that preallocated
-//! record and emits it with one OS write before returning `Handled(false)` so
-//! the previously installed application handler still runs.
+//! normal sampler thread (unless disabled) keeps a bounded all-thread
+//! snapshot ready. The fatal callback copies only the raw platform context
+//! into that preallocated record and emits it with one OS write before
+//! returning `Handled(false)` so the previously installed application
+//! handler still runs. The record also carries a bounded argv prefix
+//! captured at install time.
 //!
 //! ## Migrating from a direct `crash-handler` dependency (#72)
 //!
@@ -98,6 +115,56 @@ impl Default for CrashSamplerConfig {
             interval: Duration::from_millis(100),
             max_interval: Duration::from_secs(1),
         }
+    }
+}
+
+/// How [`install_with_options`] arms crash capture.
+///
+/// The default matches [`install`]: the all-thread sampler at its default
+/// cadence, spooling to [`spool::spool_dir`]. Options apply only to the first
+/// live registration in a process; a later install while a guard is alive
+/// joins the existing runtime and its options are ignored.
+#[derive(Clone, Debug)]
+pub struct InstallOptions {
+    sampler: Option<CrashSamplerConfig>,
+    spool_dir: Option<PathBuf>,
+}
+
+impl Default for InstallOptions {
+    fn default() -> Self {
+        Self {
+            sampler: Some(CrashSamplerConfig::default()),
+            spool_dir: None,
+        }
+    }
+}
+
+impl InstallOptions {
+    /// The defaults: sampled mode, environment-or-default spool directory.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Run the all-thread sampler at `config`'s cadence.
+    pub fn sampler(mut self, config: CrashSamplerConfig) -> Self {
+        self.sampler = Some(config);
+        self
+    }
+
+    /// Start no sampler and signal nothing periodically (#640). A fatal fault
+    /// still writes a record carrying the fault code, address, faulting
+    /// thread id and its raw register context; the thread sample is empty.
+    pub fn without_sampler(mut self) -> Self {
+        self.sampler = None;
+        self
+    }
+
+    /// Spool records into `dir` instead of [`spool::spool_dir`] (#639). This
+    /// avoids setting [`spool::SPOOL_DIR_ENV`] process-wide, which every
+    /// child process would inherit. The directory is created owner-private.
+    pub fn spool_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.spool_dir = Some(dir.into());
+        self
     }
 }
 
@@ -195,6 +262,14 @@ impl CrashGuard {
         self.runtime.as_ref().is_some_and(|runtime| {
             runtime.pid == std::process::id() && runtime.handler_armed.load(Ordering::Acquire)
         })
+    }
+
+    /// Whether this guard's runtime runs the all-thread sampler. False for an
+    /// inert guard and for [`install_without_sampler`].
+    pub fn sampler_enabled(&self) -> bool {
+        self.runtime
+            .as_ref()
+            .is_some_and(|runtime| runtime.sampler.is_some())
     }
 
     /// Whether the background sampler has produced at least one snapshot.
@@ -321,11 +396,34 @@ pub fn install_with_sampler_config(
     metadata: CrashMetadata,
     config: CrashSamplerConfig,
 ) -> Result<CrashGuard, InstallError> {
+    install_with_options(policy, metadata, InstallOptions::new().sampler(config))
+}
+
+/// Arm native crash capture with no periodic all-thread sampler (#640).
+///
+/// Nothing is signalled or suspended periodically, so this mode adds no
+/// `EINTR` hazard to the host. See [`InstallOptions::without_sampler`] for
+/// what the crash record still carries.
+pub fn install_without_sampler(
+    policy: CrashPolicy,
+    metadata: CrashMetadata,
+) -> Result<CrashGuard, InstallError> {
+    install_with_options(policy, metadata, InstallOptions::new().without_sampler())
+}
+
+/// Arm native crash capture with explicit [`InstallOptions`].
+pub fn install_with_options(
+    policy: CrashPolicy,
+    metadata: CrashMetadata,
+    options: InstallOptions,
+) -> Result<CrashGuard, InstallError> {
     if policy == CrashPolicy::Off || env_opted_out() {
         return Ok(CrashGuard::inert());
     }
-    if config.interval.is_zero() || config.max_interval < config.interval {
-        return Err(InstallError::InvalidSamplerConfig);
+    if let Some(config) = options.sampler {
+        if config.interval.is_zero() || config.max_interval < config.interval {
+            return Err(InstallError::InvalidSamplerConfig);
+        }
     }
 
     let pid = std::process::id();
@@ -366,7 +464,7 @@ pub fn install_with_sampler_config(
         });
     }
 
-    let (runtime, registration_id) = Runtime::new(metadata, config)?;
+    let (runtime, registration_id) = Runtime::new(metadata, options)?;
     *weak = Arc::downgrade(&runtime);
     Ok(CrashGuard {
         runtime: Some(runtime),
@@ -394,9 +492,11 @@ struct Runtime {
 impl Runtime {
     fn new(
         metadata: CrashMetadata,
-        config: CrashSamplerConfig,
+        options: InstallOptions,
     ) -> Result<(Arc<Self>, u64), InstallError> {
-        let (file, path, template) = spool::create_sink(&metadata).map_err(InstallError::Spool)?;
+        let dir = options.spool_dir.unwrap_or_else(spool::spool_dir);
+        let (file, path, template) =
+            spool::create_sink_in(&dir, &metadata).map_err(InstallError::Spool)?;
         let shared = Arc::new(Shared::new(file, template));
 
         let handler = match attach_handler(&shared) {
@@ -413,13 +513,12 @@ impl Runtime {
         };
 
         #[cfg(test)]
-        let sampler_disabled = test_sampler_disabled();
+        let config = options.sampler.filter(|_| !test_sampler_disabled());
         #[cfg(not(test))]
-        let sampler_disabled = false;
-        let sampler = if sampler_disabled {
-            None
-        } else {
-            Some(match start_sampler(&shared, config) {
+        let config = options.sampler;
+        let sampler = match config {
+            None => None,
+            Some(config) => Some(match start_sampler(&shared, config) {
                 Ok(sampler) => sampler,
                 Err(error) => {
                     #[cfg(windows)]
@@ -431,7 +530,7 @@ impl Runtime {
                     let _ = std::fs::remove_file(&path);
                     return Err(InstallError::Sampler(error));
                 }
-            })
+            }),
         };
 
         let registration_id = 1;
@@ -1450,6 +1549,34 @@ mod tests {
         }
     }
 
+    /// #640: the sampler-less mode starts no sampler thread, so nothing ever
+    /// signals or suspends the process's threads, yet the handler is armed
+    /// and spools into the explicit directory (#639).
+    #[test]
+    fn sampler_less_install_starts_no_sampler_and_honours_spool_dir() {
+        let _state = process_state();
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("explicit-spool");
+        let guard = install_with_options(
+            CrashPolicy::On,
+            metadata("no-sampler"),
+            InstallOptions::new().without_sampler().spool_dir(&dir),
+        )
+        .unwrap();
+        assert!(guard.is_armed());
+        assert!(!guard.sampler_enabled());
+        let runtime = guard.runtime.as_ref().unwrap();
+        assert!(runtime.sampler.is_none(), "a sampler thread was spawned");
+        assert_eq!(guard.spool_path().unwrap().parent(), Some(dir.as_path()));
+        // Several default cadences: a sampler would have captured by now.
+        std::thread::sleep(Duration::from_millis(350));
+        assert!(!guard.sample_ready(), "something sampled the threads");
+        assert_eq!(guard.sample_thread_count(), 0);
+        let path = guard.spool_path().unwrap().to_path_buf();
+        drop(guard);
+        assert!(!path.exists(), "a clean drop must remove the unused sink");
+    }
+
     #[test]
     fn independent_guards_reselect_oldest_live_metadata() {
         let _state = process_state();
@@ -1684,7 +1811,7 @@ mod tests {
         let _state = process_state();
         let _no_sampler = disable_test_sampler();
         let (runtime, _id) =
-            Runtime::new(metadata("sampler-detach"), CrashSamplerConfig::default()).unwrap();
+            Runtime::new(metadata("sampler-detach"), InstallOptions::new()).unwrap();
         let mut runtime = Arc::try_unwrap(runtime).ok().expect("sole runtime owner");
         let path = runtime.path.clone();
         // Stand in for the first sample's uninterruptible symbolization: the
@@ -1723,7 +1850,8 @@ mod tests {
     #[test]
     fn shutdown_wakes_the_sampler_instead_of_waiting_out_its_cadence() {
         let _state = process_state();
-        let (file, path, template) = spool::create_sink(&metadata("sampler-shutdown")).unwrap();
+        let (file, path, template) =
+            spool::create_sink_in(&spool::spool_dir(), &metadata("sampler-shutdown")).unwrap();
         let shared = Arc::new(Shared::new(file, template));
         // A capture in progress is what the sampler skips, so the thread parks
         // in the cadence wait instead of resolving a snapshot. The cadence is
