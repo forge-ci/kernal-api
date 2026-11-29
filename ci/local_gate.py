@@ -1,4 +1,4 @@
-"""Run the minimal Linux tests through bosn's pinned act2 engine; lint on the host.
+"""The local gate's lint lane on the host (`--job lint`); a diagnostic bosn replay.
 
 `--job linux` replays the minimal `linux` workflow job, which holds no
 formatting, Clippy, Ruff or Dylint step. `--job lint` runs the lint phase on the
@@ -259,8 +259,24 @@ def run_lint() -> None:
     The process is replaced rather than spawned, so the lane script owns the
     terminal and its exit status is the lane's verdict.
     """
+    run_ci_guards()
     os.chdir(ROOT)
     os.execvp(LINT_COMMAND[0], list(LINT_COMMAND))
+
+
+def run_ci_guards() -> None:
+    """The `linux` job's static CI guard suite (`general/all/ci-guards`, GATE-019).
+
+    CI runs it with the pinned ci-lint checkout on PYTHONPATH; here the gate's
+    own `uv run --with ci-lint` environment supplies the same package.
+    """
+    if os.environ.get("KERNAL_API_CI_GUARDS"):
+        return  # a guard test that reaches this lane must not recurse into the suite
+    import ci_lint  # pylint: disable=import-outside-toplevel,import-error
+
+    pythonpath = str(Path(ci_lint.__file__).resolve().parent.parent)
+    env = {**os.environ, "PYTHONPATH": pythonpath, "KERNAL_API_CI_GUARDS": "1"}
+    subprocess.run(["python3", "ci/linux_steps.py", "ci-guards"], cwd=ROOT, check=True, env=env)
 
 
 def main() -> None:

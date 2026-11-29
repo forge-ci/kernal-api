@@ -104,25 +104,22 @@
   `ci/test_deny_warnings.py` fails if a package lacks one. Fix a warning, or
   `#[allow]` it at the narrowest item with a reason; never relax the table.
 
-- Before pushing, run the minimal Linux workflow through the local gate from
-  a clean committed tree:
-  `uvx --from git+https://github.com/forge-ci/ci.yml@2773dbfd8bb5affc633511e79a119d6461a782e9 ci-lint local-gate run`.
-  Its `linux-minimal` lane uses `bosn ci run` (the pinned act2 engine), checks
-  the completed run's source/tree, PR selection, executed checks and removed
-  engine. That replayed `linux` job holds no lint step: lint never runs under
-  bosn; `soldr lint` on the host only. The `lint` lane (`ci/lint_lane.py`,
-  RUST-033) covers the remote `dylints` job (formatting, Ruff, Clippy and
-  Dylint): host `soldr lint rust --host-only --check --all-features` (with the
-  `[workspace.metadata.soldr.lint]` Ruff extra), the default-feature
-  `soldr lint rust --host-only --check`, the Dylint crates' rustfmt, then
-  Clippy for each Linux-hosted
-  cross target after `soldr prepare`. It does not cover aarch64 Linux, which
-  CI lints natively. Every lane must pass before a stamp is cached. Local-gate enforcement rejects an
-  unstamped PR head. Eligible attested minimal PRs skip the Linux and Dylint
-  remote repeats, using the PR base's trust policy. Changed gate surfaces,
-  ci-test/ci-full labels, forks, untrusted authors and the 1-in-10 audit run
-  remotely; pushes always run for real. Full-mode and native platform coverage
-  still run as required above.
+- Before pushing, run `./push` from a clean committed tree. It execs
+  `prooft --push` (GATE-014/019), whose one lint-stage lane (`ci/push_gate.py`)
+  runs `ci-lint local-gate run` over ci.toml's lint-only `[local.gate]`: the
+  CI guards (`ci/linux_steps.py ci-guards`) and the `lint` lane
+  (`ci/lint_lane.py`, RUST-033), which covers the remote `dylints` job
+  (formatting, Ruff, Clippy and Dylint): host `soldr lint rust --host-only
+  --check --all-features` (with the `[workspace.metadata.soldr.lint]` Ruff
+  extra), the default-feature `soldr lint rust --host-only --check`, the Dylint
+  crates' rustfmt, then Clippy for each Linux-hosted cross target after
+  `soldr prepare`. Lint never runs under bosn. It does not cover aarch64
+  Linux, which CI lints natively. No test runs at push (owner directive
+  2026-11-28): the `linux` job and every test job run in CI on every PR.
+  Eligible attested PRs skip only the remote `dylints` repeat, using the PR
+  base's trust policy. Changed gate surfaces, ci-test/ci-full labels, forks,
+  untrusted authors and the 1-in-10 audit run remotely; pushes always run for
+  real.
 
 ## Design principles (fleet directives, zackees/ci.yml#163)
 

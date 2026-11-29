@@ -1,9 +1,8 @@
-# The minimal Linux workflow lane (bosn) proves the test checks; lint never
-# runs under bosn, so the host `lint` lane (soldr lint) proves every lint gate,
-# including the Clippy/Dylint the remote `dylints` job runs. Extended/full
-# mode and other native platforms still need their own successful local lanes.
-# Jobs are mapped only for minimal mode: the base's trust policy forces remote
-# execution for ci-test/ci-full, changed gate surfaces and the audit sample.
+# Lint only (GATE-019): the host `lint` lane (soldr lint, never bosn) proves
+# every gate here, including the Clippy/Dylint the remote `dylints` job runs.
+# ci-guards maps to no job: the `linux` job also tests, so it never skips.
+# The base's trust policy forces remote execution for ci-test/ci-full,
+# changed gate surfaces and the audit sample.
 # Pushes always execute; only eligible attested minimal PRs reuse these gates.
 # RUST-033: the `lint` lane (ci/lint_lane.py) attests only what it lints:
 # host Clippy + Dylint, and Clippy for each Linux-hosted cross target with
@@ -11,19 +10,20 @@
 # only (known gap, forge-ci/kernal-api#516), so it has no gate here. The cross
 # gates map to no job: ci.yml:build also archives and tests, so it never skips.
 version: 1
-# prooft runner lanes (GATE-014/GATE-017, forge-ci/soldr#4278): `./push`
-# execs `prooft --push --test`, which runs the `lint` lane (host soldr lint,
-# ci.toml's [local.gate.lanes.lint]) before `linux-minimal`, the full
-# `ci-lint local-gate run` that stamps the `Local-Gate:` trailer.
+# prooft runner lane (forge-ci/ci.yml GATE-014/017/019, owner directive
+# 2026-11-28): `./push` execs `prooft --push`, which runs this lint-stage lane
+# on the host and then pushes and opens the PR. The lane (ci/push_gate.py)
+# runs `ci-lint local-gate run` over ci.toml's lint-only [local.gate] (the
+# host `lint` lane: CI guards + soldr lint), which stamps the `Local-Gate:`
+# and `Ci-Attestation:` trailers; prooft then stamps this lane's own gates in
+# place of ci-lint's records. Tests are never attested: the `linux` job
+# (default-facade, desktop-status and the full suite) runs on every PR.
 lanes:
   lint:
     stage: lint
-    run: [python3, ci/push_gate.py, lint]
-  linux-minimal:
-    stage: test
-    run: [python3, ci/push_gate.py, gate]
+    run: [python3, ci/push_gate.py]
 gates:
-  general/all/ci-guards: {lane: linux-minimal, fidelity: native}
+  general/all/ci-guards: {lane: lint, fidelity: native}  # ci/linux_steps.py ci-guards
   rust/aarch64-apple-darwin/clippy: {lane: lint, fidelity: native}
   rust/aarch64-pc-windows-msvc/clippy: {lane: lint, fidelity: native}
   rust/x86_64-apple-darwin/clippy: {lane: lint, fidelity: native}
@@ -31,9 +31,6 @@ gates:
   rust/x86_64-unknown-linux-gnu/clippy: {lane: lint, fidelity: native}
   rust/x86_64-unknown-linux-gnu/dylint: {lane: lint, fidelity: native}
   rust/x86_64-unknown-linux-gnu/default-facade-clippy: {lane: lint, fidelity: native}
-  rust/x86_64-unknown-linux-gnu/default-facade-test: {lane: linux-minimal, fidelity: native}
-  rust/x86_64-unknown-linux-gnu/desktop-status-test: {lane: linux-minimal, fidelity: native}
   rust/x86_64-unknown-linux-gnu/dylint-all-features-all-targets: {lane: lint, fidelity: native}
 jobs:
-  ci.yml:linux: [general/all/ci-guards, rust/x86_64-unknown-linux-gnu/default-facade-test, rust/x86_64-unknown-linux-gnu/desktop-status-test]
   ci.yml:dylints: [rust/x86_64-unknown-linux-gnu/dylint-all-features-all-targets, rust/x86_64-unknown-linux-gnu/dylint, rust/x86_64-unknown-linux-gnu/default-facade-clippy, rust/x86_64-unknown-linux-gnu/clippy]

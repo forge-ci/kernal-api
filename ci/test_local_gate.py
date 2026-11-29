@@ -54,11 +54,13 @@ class LintLaneTests(unittest.TestCase):
         with (
             patch("sys.argv", ["local_gate.py", "--job", "lint"]),
             patch("ci.local_gate.os.chdir"),
+            patch("ci.local_gate.run_ci_guards") as guards,
             patch("ci.local_gate.os.execvp", side_effect=SystemExit(0)) as execvp,
             patch("ci.local_gate.output") as engine,
         ):
             with self.assertRaises(SystemExit):
                 main()
+            guards.assert_called_once_with()
             execvp.assert_called_once_with("uv", list(LINT_COMMAND))
             self.assertEqual(LINT_COMMAND[-1], "ci/lint_lane.py")
             engine.assert_not_called()

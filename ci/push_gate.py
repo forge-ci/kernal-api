@@ -1,45 +1,81 @@
-"""prooft lanes for `./push` (forge-ci/ci.yml GATE-014/GATE-017, forge-ci/soldr#4278).
+"""prooft's `lint` lane for `./push` (forge-ci/ci.yml GATE-014/017/019).
 
-    python3 ci/push_gate.py lint   # the [local.gate.lanes.lint] command (host soldr lint)
-    python3 ci/push_gate.py gate   # the full local gate: `ci-lint local-gate run`
+Runs `ci-lint local-gate run` -- the lint-only local gate
+(ci.toml [local.gate]: the CI guards and host `soldr lint`, never bosn) -- with ci.toml's `linter`
+pin, the one CI checks out. The gate amends HEAD's message with the
+tree-bound `Local-Gate:` and per-gate `Ci-Attestation:` trailers CI's verify
+job checks; prooft accepts a message-only amend. Tests are not run here: CI
+runs them (owner directive 2026-11-28).
 
-Both commands come from ci.toml, so the ci-lint pin is the one CI checks out
-(`linter`). The full gate amends HEAD's message with the `Local-Gate:` and
-`Ci-Attestation:` trailers CI's verify job reads; prooft accepts a
-message-only amend. Set CI_LINT_GATE_REMOTE to run the lanes on a fleet host.
+prooft then stamps this lane's own gates (`lane: lint` in
+ci-attestations.yml). A gate attested twice is invalid (ci-lint `duplicate`),
+so the gate's records for that lane are dropped from the message first;
+prooft's record replaces them.
 """
 
 from __future__ import annotations
 
-import os
+import json
+import subprocess
 import sys
-import tomllib
+import tempfile
 from pathlib import Path
 
+import tomllib
+
 ROOT = Path(__file__).resolve().parents[1]
+PROOFT_LANE = "lint"
+TRAILER = "Ci-Attestation: "
 
 
-def _ci_toml() -> dict:
-    return tomllib.loads((ROOT / "ci.toml").read_text(encoding="utf-8"))
-
-
-def lint_argv() -> list[str]:
-    return list(_ci_toml()["local"]["gate"]["lanes"]["lint"]["run"])
+def ci_lint_url() -> str:
+    linter = tomllib.loads((ROOT / "ci.toml").read_text(encoding="utf-8"))["linter"]
+    repo, sha = linter.split("@", 1)
+    return f"git+https://github.com/{repo}@{sha}"
 
 
 def gate_argv() -> list[str]:
-    repo, sha = _ci_toml()["linter"].split("@", 1)
-    ci_lint = ["uvx", "--with", "pyyaml", "--from", f"git+https://github.com/{repo}@{sha}", "ci-lint"]
-    return [*ci_lint, "local-gate", "run"]
+    return [
+        *("uvx", "--with", "pyyaml", "--from", ci_lint_url()),
+        *("ci-lint", "local-gate", "run"),
+    ]
 
 
-def main(argv: list[str]) -> None:
-    if argv[:1] not in (["lint"], ["gate"]):
-        sys.exit("usage: ci/push_gate.py lint|gate")
-    command = lint_argv() if argv[0] == "lint" else gate_argv()
-    os.chdir(ROOT)
-    os.execvp(command[0], [*command, *argv[1:]])
+def _lane_of(line: str) -> str | None:
+    if not line.startswith(TRAILER):
+        return None
+    try:
+        record = json.loads(line[len(TRAILER) :])
+    except json.JSONDecodeError:
+        return None
+    lane = record.get("lane") if isinstance(record, dict) else None
+    return lane if isinstance(lane, str) else None
+
+
+def without_lane(message: str, lane: str = PROOFT_LANE) -> str:
+    """`message` minus the `Ci-Attestation:` records of `lane`."""
+    kept = [line for line in message.splitlines() if _lane_of(line) != lane]
+    return "\n".join(kept) + "\n"
+
+
+def _git(*args: str) -> None:
+    subprocess.run(["git", *args], cwd=ROOT, check=True)
+
+
+def main() -> int:
+    code = subprocess.run(gate_argv(), cwd=ROOT, check=False).returncode
+    if code != 0:
+        return code
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "message"
+        _git("log", "-1", "--format=%B", f"--output={path}")
+        message = path.read_text(encoding="utf-8")
+        trimmed = without_lane(message)
+        if trimmed != message:
+            path.write_text(trimmed, encoding="utf-8")
+            _git("commit", "--amend", "--no-verify", "--allow-empty", "-F", str(path))
+    return 0
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    sys.exit(main())
