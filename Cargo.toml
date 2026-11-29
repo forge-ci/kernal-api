@@ -702,17 +702,6 @@ extra = [
     ["uv", "run", "--no-project", "--with", "ruff==0.16.7", "ruff", "check", "."],
 ]
 
-# This public facade intentionally centralizes code that previously lived in
-# several crates. Keep the local dev/test unit single-codegen so Soldr's
-# exclusive amalgamation admission also bounds rustc's internal parallelism.
-# First-party client workspaces mirror these package overrides at their roots;
-# dependency profile settings are otherwise ignored by Cargo.
-[profile.dev]
-codegen-units = 1
-
-[profile.test]
-codegen-units = 1
-
 # forge-ci/ci.yml#585 fleet build alignment: third-party dependencies build
 # without debuginfo at opt-level 0 so their artifacts match sister repos
 # (lokr) and are shared through the cross-repo cache.
