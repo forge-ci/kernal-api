@@ -93,6 +93,18 @@ pub mod config;
 #[cfg(feature = "json")]
 pub mod json;
 
+/// Opt-in serialization and format interoperability.
+#[cfg(any(
+    feature = "codec-serde",
+    feature = "codec-serde-json",
+    feature = "codec-toml",
+    feature = "codec-toml-edit",
+    feature = "codec-prost",
+    feature = "codec-semver",
+    feature = "codec-url"
+))]
+pub mod codec;
+
 /// Actually Portable Executable launch support: detection, loader planning,
 /// and the recovery every spawn applies when a host refuses an APE image.
 pub mod ape;

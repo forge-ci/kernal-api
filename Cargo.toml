@@ -128,6 +128,14 @@ command-schema = ["dep:clap"]
 error-context = []
 config-toml = ["dep:toml"]
 json = ["dep:serde", "dep:serde_json"]
+# Serialization and format interoperability for applications that own their schemas.
+codec-serde = ["dep:serde"]
+codec-serde-json = ["dep:serde_json"]
+codec-toml = ["dep:toml"]
+codec-toml-edit = ["dep:toml_edit"]
+codec-prost = ["dep:prost"]
+codec-semver = ["dep:semver"]
+codec-url = ["dep:url"]
 source-cpp = ["dep:tree-sitter", "dep:tree-sitter-cpp"]
 terminal-style = []
 # Native terminal capture and key decoding without PTY process spawning.
@@ -408,6 +416,7 @@ futures-util = { version = "=0.3.34", default-features = false, features = ["sin
 getrandom = { version = "=0.4.3", optional = true }
 strsim = { version = "=0.11.1", optional = true }
 toml = { version = "=1.1.8", optional = true }
+toml_edit = { version = "=0.25.20", optional = true }
 shell-words = { version = "=1.1.1", optional = true }
 clap = { version = "=4.6.0", features = ["std", "string"], optional = true }
 tree-sitter = { version = "=0.26.11", optional = true }
@@ -425,6 +434,7 @@ prost-types = { version = "=0.14.4", optional = true }
 # filesystem-specific and this crate's correctness (and zccache's) depends on
 # the exact set of supported hosts/filesystems this release covers.
 reflink-copy = { version = "=0.1.30", optional = true }
+semver = { version = "=1.0.28", optional = true }
 serde = { version = "=1.0.229", features = ["derive"], optional = true }
 serde_json = { version = "=1.0.151", optional = true, features = ["raw_value"] }
 sha2 = { version = "=0.10.9", optional = true }
@@ -451,7 +461,7 @@ tonic = { version = "=0.14.6", default-features = false, features = [
 tracing = { version = "=0.1.44", optional = true }
 tracing-subscriber = { version = "=0.3.23", optional = true }
 ureq = { version = "=2.12.1", default-features = false, features = ["tls"], optional = true }
-url = { version = "=2.5.8", optional = true }
+url = { version = "=2.5.9", optional = true }
 wasmtime = { version = "=45.0.0", default-features = false, features = [
   "async",
   "cranelift",
