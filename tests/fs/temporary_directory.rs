@@ -52,7 +52,7 @@ fn creation_never_reuses_a_live_directory_and_missing_parent_fails() {
     assert_ne!(first.path(), second.path());
     assert!(first.path().is_absolute());
     assert_eq!(
-        TemporaryDirectory::in_directory(&parent.path().join("missing"), "stage-")
+        TemporaryDirectory::in_directory(parent.path().join("missing"), "stage-")
             .unwrap_err()
             .kind(),
         std::io::ErrorKind::NotFound

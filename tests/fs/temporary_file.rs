@@ -62,7 +62,7 @@ fn failed_persist_returns_a_guard_that_still_cleans_up() {
     let staged = TemporaryFile::in_directory(parent.path(), "stage-").unwrap();
     let staged_path = staged.path().to_path_buf();
     let failure = staged
-        .persist(&parent.path().join("missing").join("dest"))
+        .persist(parent.path().join("missing").join("dest"))
         .unwrap_err();
     assert_eq!(failure.error.kind(), std::io::ErrorKind::NotFound);
     assert_eq!(failure.file.path(), staged_path);
