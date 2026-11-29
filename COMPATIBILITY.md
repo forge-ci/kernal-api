@@ -132,7 +132,12 @@ the same client operation and no runtime fallback to a second HAL.
   `DirectoryWalk::parallelism` selects `DirectoryWalkParallelism::SharedPool`
   (the default, which abandons a walk the saturated shared pool cannot serve
   within about a second) or `DedicatedPool { threads }`, a per-walk pool that
-  never ends a walk because the machine is busy.
+  never ends a walk because the machine is busy. `Sequential`, and any walk
+  with `contents_first` or `max_open`, runs lazily depth-first with
+  `walkdir`'s semantics; `walk()` returns a `DirectoryWalkIter` whose
+  `skip_current_dir` prunes as it goes. `sort_by_file_name`, `min_depth` and
+  `follow_root_symlink` (default on, as in `walkdir`) cover the rest of the
+  `walkdir` surface.
 - `fs_scan` (feature `fs-scan`, independent of `fs`): native disk accounting
   with caller-thread callbacks, lossless root-relative names, opaque parent and
   file identities, hardlink deduplication, cancellation and descendant-error

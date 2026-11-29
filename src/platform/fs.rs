@@ -106,6 +106,9 @@ impl Drop for OwnedScratchDirectory {
 }
 
 #[cfg(feature = "fs")]
+mod walk_depth_first;
+
+#[cfg(feature = "fs")]
 mod async_io;
 #[cfg(feature = "fs")]
 pub use async_io::AsyncFileIo;
@@ -1371,10 +1374,22 @@ pub enum DirectoryWalkParallelism {
 /// A directory-tree walk, configured before it runs.
 ///
 /// Every option here defaults to what [`std::fs::read_dir`] itself would do
-/// for a single directory: hidden entries included, symbolic links not
-/// followed, no ordering guarantee, no depth limit, and nothing filtered.
-/// Reads run on the shared worker pool unless
-/// [`DirectoryWalk::parallelism`] says otherwise.
+/// for a single directory: hidden entries included, symbolic links below the
+/// root not followed, no ordering guarantee, no depth limit, and nothing
+/// filtered. A root that is itself a link is followed, as `walkdir` does
+/// ([`DirectoryWalk::follow_root_symlink`]). Reads run on the shared worker
+/// pool unless [`DirectoryWalk::parallelism`] says otherwise.
+///
+/// # Depth-first walks
+///
+/// A [`DirectoryWalkParallelism::Sequential`] walk, and any walk with
+/// [`DirectoryWalk::contents_first`] or [`DirectoryWalk::max_open`], reads one
+/// directory at a time on the iterating thread, lazily, with `walkdir`'s
+/// semantics: pre-order unless post-order is asked for, at most `max_open`
+/// handles open (default `10`), a directory that cannot be read yielded and
+/// then followed by its error item, and
+/// [`DirectoryWalkIter::skip_current_dir`] skipping entries without reading
+/// them. It is the drop-in for `walkdir::WalkDir`.
 ///
 /// # Errors and completeness
 ///
@@ -1398,9 +1413,13 @@ pub enum DirectoryWalkParallelism {
 pub struct DirectoryWalk {
     root: PathBuf,
     follow_symbolic_links: bool,
+    follow_root_symbolic_link: bool,
     include_hidden_entries: bool,
     sorted: bool,
+    min_depth: usize,
     max_depth: Option<usize>,
+    contents_first: bool,
+    max_open: Option<usize>,
     parallelism: DirectoryWalkParallelism,
     prune_directories: Option<PruneDirectories>,
     filter_entries: Option<FilterEntries>,
@@ -1413,9 +1432,13 @@ impl DirectoryWalk {
         Self {
             root,
             follow_symbolic_links: false,
+            follow_root_symbolic_link: true,
             include_hidden_entries: true,
             sorted: false,
+            min_depth: 0,
             max_depth: None,
+            contents_first: false,
+            max_open: None,
             parallelism: DirectoryWalkParallelism::SharedPool,
             prune_directories: None,
             filter_entries: None,
@@ -1435,10 +1458,63 @@ impl DirectoryWalk {
         self
     }
 
-    /// Whether entries are yielded in a deterministic, sorted order.
-    /// Default: `false`, which is faster.
+    /// Whether to follow the root itself when it is a symbolic link, so a
+    /// link to a directory is walked as that directory. Default: `true`, as
+    /// in `walkdir`; `false` yields a root link as a single, unfollowed
+    /// entry with [`DirectoryEntry::is_symbolic_link`] set.
+    ///
+    /// A followed root keeps its own spelling -- entries are under the
+    /// link's path, not its target's, including the paths the predicates
+    /// see -- and the root entry describes the target.
+    /// [`DirectoryWalk::follow_symbolic_links`] implies it.
+    pub fn follow_root_symlink(mut self, follow: bool) -> Self {
+        self.follow_root_symbolic_link = follow;
+        self
+    }
+
+    /// Whether entries are yielded in a deterministic, sorted order: each
+    /// directory's children by file name (byte order of the name), errors
+    /// after entries. Default: `false`, which is faster.
     pub fn sorted(mut self, sorted: bool) -> Self {
         self.sorted = sorted;
+        self
+    }
+
+    /// Yield each directory's children sorted by file name; the same as
+    /// [`DirectoryWalk::sorted`]`(true)`, spelled as `walkdir` spells it.
+    pub fn sort_by_file_name(self) -> Self {
+        self.sorted(true)
+    }
+
+    /// Yield nothing shallower than `depth`. The walk still descends through
+    /// the skipped levels; `min_depth(1)` omits only the root. Default: `0`.
+    pub fn min_depth(mut self, depth: usize) -> Self {
+        self.min_depth = depth;
+        self
+    }
+
+    /// Yield a directory's contents before the directory itself (post-order),
+    /// as `walkdir`'s `contents_first` does -- the order a recursive delete
+    /// needs. Default: `false` (pre-order).
+    ///
+    /// A post-order walk runs depth-first on the iterating thread, as
+    /// [`DirectoryWalkParallelism::Sequential`] does, whatever
+    /// [`DirectoryWalk::parallelism`] says.
+    pub fn contents_first(mut self, contents_first: bool) -> Self {
+        self.contents_first = contents_first;
+        self
+    }
+
+    /// Hold at most `open` directory handles at once; `0` counts as `1`.
+    /// When a walk is deeper than that, the oldest open directory's remaining
+    /// entries are read into memory and its handle closed, as `walkdir`'s
+    /// `max_open` does. Default for a depth-first walk: `10`, `walkdir`'s.
+    ///
+    /// Setting it makes the walk run depth-first on the iterating thread, as
+    /// [`DirectoryWalkParallelism::Sequential`] does, whatever
+    /// [`DirectoryWalk::parallelism`] says.
+    pub fn max_open(mut self, open: usize) -> Self {
+        self.max_open = Some(open.max(1));
         self
     }
 
@@ -1456,6 +1532,8 @@ impl DirectoryWalk {
     ///
     /// Choose [`DirectoryWalkParallelism::Sequential`] (or a dedicated pool)
     /// when the walk must not fail merely because the shared pool is busy.
+    /// [`DirectoryWalk::contents_first`] and [`DirectoryWalk::max_open`]
+    /// override this with a sequential, depth-first walk.
     pub fn parallelism(mut self, parallelism: DirectoryWalkParallelism) -> Self {
         self.parallelism = parallelism;
         self
@@ -1498,10 +1576,82 @@ impl DirectoryWalk {
     /// Run the walk, yielding entries as they are discovered.
     ///
     /// See the type's documentation for which items are errors and the
-    /// guarantee that an incomplete walk always says so.
-    pub fn walk(self) -> impl Iterator<Item = io::Result<DirectoryEntry>> {
+    /// guarantee that an incomplete walk always says so, and
+    /// [`DirectoryWalkIter::skip_current_dir`] for pruning while iterating.
+    pub fn walk(self) -> DirectoryWalkIter {
+        let depth_first = self.contents_first
+            || self.max_open.is_some()
+            || self.parallelism == DirectoryWalkParallelism::Sequential;
+        if depth_first {
+            return DirectoryWalkIter {
+                engine: WalkEngine::DepthFirst(walk_depth_first::DepthFirst::new(
+                    walk_depth_first::DepthFirstOptions {
+                        root: self.root,
+                        follow_symbolic_links: self.follow_symbolic_links,
+                        follow_root_symbolic_link: self.follow_root_symbolic_link,
+                        include_hidden_entries: self.include_hidden_entries,
+                        sorted: self.sorted,
+                        min_depth: self.min_depth,
+                        max_depth: self.max_depth,
+                        contents_first: self.contents_first,
+                        max_open: self.max_open.unwrap_or(DEFAULT_MAX_OPEN),
+                        prune_directories: self.prune_directories,
+                        filter_entries: self.filter_entries,
+                    },
+                )),
+            };
+        }
+        let min_depth = self.min_depth;
+        let max_depth = self.max_depth;
+        DirectoryWalkIter {
+            engine: WalkEngine::Parallel {
+                entries: Box::new(self.walk_parallel().filter(move |item| {
+                    item.as_ref().map_or(true, |entry| entry.depth >= min_depth)
+                })),
+                max_depth,
+                last: None,
+                skipping: None,
+            },
+        }
+    }
+
+    fn walk_parallel(self) -> Box<dyn Iterator<Item = io::Result<DirectoryEntry>> + Send> {
         let follow = self.follow_symbolic_links;
-        let mut walker = WalkDirWithState::new(&self.root)
+        if !follow && !self.follow_root_symbolic_link {
+            if let Ok(metadata) = std::fs::symlink_metadata(&self.root) {
+                if metadata.file_type().is_symlink() {
+                    return Box::new(std::iter::once(Ok(DirectoryEntry {
+                        path: self.root,
+                        depth: 0,
+                        is_directory: false,
+                        is_file: false,
+                        is_symbolic_link: true,
+                        followed_symbolic_links: false,
+                    })));
+                }
+            }
+        }
+        // A followed root link is walked at its target and every path is
+        // spelled back under the link, so callers and predicates never see
+        // the target's spelling.
+        let alias = if self.follow_root_symbolic_link && !follow {
+            std::fs::symlink_metadata(&self.root)
+                .ok()
+                .filter(|metadata| metadata.file_type().is_symlink())
+                .and_then(|_| std::fs::canonicalize(&self.root).ok())
+                .map(|target| {
+                    Arc::new(RootAlias {
+                        target,
+                        root: self.root.clone(),
+                    })
+                })
+        } else {
+            None
+        };
+        let start = alias
+            .as_ref()
+            .map_or_else(|| self.root.clone(), |alias| alias.target.clone());
+        let mut walker = WalkDirWithState::new(&start)
             .follow_links(follow)
             .skip_hidden(!self.include_hidden_entries)
             .sort(self.sorted)
@@ -1524,19 +1674,144 @@ impl DirectoryWalk {
         }
         let select = SelectChildren {
             follow,
+            alias: alias.clone(),
             prune_directories: self.prune_directories,
             filter_entries: self.filter_entries,
         };
         walker = walker.process_read_dir(move |_depth, directory, ancestors, children| {
             select.apply(directory, ancestors, children);
         });
-        walker.into_iter().map(move |entry| match entry {
+        Box::new(walker.into_iter().map(move |entry| match entry {
             Ok(mut entry) => match entry.client_state.take() {
                 Some(ancestor) => Err(symbolic_link_cycle(&entry.path(), &ancestor)),
-                None => Ok(directory_entry_from_jwalk(&entry, follow)),
+                None => {
+                    let mut entry = directory_entry_from_jwalk(&entry, follow);
+                    if let Some(alias) = &alias {
+                        entry.path = alias.spell(&entry.path);
+                        if entry.depth == 0 {
+                            entry.followed_symbolic_links = true;
+                        }
+                    }
+                    Ok(entry)
+                }
             },
             Err(error) => Err(directory_walk_error(error)),
-        })
+        }))
+    }
+}
+
+/// `walkdir`'s default `max_open`.
+#[cfg(feature = "fs")]
+const DEFAULT_MAX_OPEN: usize = 10;
+
+/// A followed root link: where the walk really runs, and the spelling its
+/// paths are reported under.
+#[cfg(feature = "fs")]
+struct RootAlias {
+    target: PathBuf,
+    root: PathBuf,
+}
+
+#[cfg(feature = "fs")]
+impl RootAlias {
+    fn spell(&self, path: &Path) -> PathBuf {
+        match path.strip_prefix(&self.target) {
+            Ok(relative) if relative.as_os_str().is_empty() => self.root.clone(),
+            Ok(relative) => self.root.join(relative),
+            Err(_) => path.to_path_buf(),
+        }
+    }
+}
+
+/// The iterator a [`DirectoryWalk`] returns.
+///
+/// Besides yielding entries it can prune the walk as it goes:
+/// [`DirectoryWalkIter::skip_current_dir`].
+#[cfg(feature = "fs")]
+pub struct DirectoryWalkIter {
+    engine: WalkEngine,
+}
+
+#[cfg(feature = "fs")]
+enum WalkEngine {
+    DepthFirst(walk_depth_first::DepthFirst),
+    Parallel {
+        entries: Box<dyn Iterator<Item = io::Result<DirectoryEntry>> + Send>,
+        max_depth: Option<usize>,
+        /// The last entry yielded, and whether the walk descends into it.
+        last: Option<(PathBuf, bool)>,
+        /// The directory whose remaining contents are being dropped.
+        skipping: Option<PathBuf>,
+    },
+}
+
+#[cfg(feature = "fs")]
+impl DirectoryWalkIter {
+    /// Stop yielding the contents of the directory currently being
+    /// iterated, as `walkdir`'s `skip_current_dir` does: right after a
+    /// directory is yielded (pre-order) that is the directory itself, so its
+    /// subtree is skipped; after any other entry it is that entry's parent,
+    /// so the parent's remaining entries are skipped. A directory yielded at
+    /// [`DirectoryWalk::max_depth`] is not descended into, so skipping after
+    /// it skips its parent's rest. Under [`DirectoryWalk::contents_first`]
+    /// the skipped directory's own entry is still yielded, next.
+    ///
+    /// On a depth-first walk (sequential, `contents_first` or `max_open`)
+    /// the skipped entries are never read. A parallel walk reads ahead, so
+    /// there it only drops them from the output.
+    pub fn skip_current_dir(&mut self) {
+        match &mut self.engine {
+            WalkEngine::DepthFirst(walk) => walk.skip_current_dir(),
+            WalkEngine::Parallel { last, skipping, .. } => {
+                if let Some((path, descends)) = last.take() {
+                    *skipping = if descends {
+                        Some(path)
+                    } else {
+                        path.parent().map(Path::to_path_buf)
+                    };
+                }
+            }
+        }
+    }
+}
+
+#[cfg(feature = "fs")]
+impl Iterator for DirectoryWalkIter {
+    type Item = io::Result<DirectoryEntry>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        match &mut self.engine {
+            WalkEngine::DepthFirst(walk) => walk.next_item(),
+            WalkEngine::Parallel {
+                entries,
+                max_depth,
+                last,
+                skipping,
+            } => loop {
+                let item = entries.next()?;
+                if let (Some(skipped), Ok(entry)) = (skipping.as_ref(), &item) {
+                    if entry.path.starts_with(skipped) && entry.path != *skipped {
+                        continue;
+                    }
+                    *skipping = None;
+                }
+                *last = item.as_ref().ok().map(|entry| {
+                    let descends =
+                        entry.is_directory && max_depth.is_none_or(|max| entry.depth < max);
+                    (entry.path.clone(), descends)
+                });
+                return Some(item);
+            },
+        }
+    }
+}
+
+#[cfg(feature = "fs")]
+impl std::fmt::Debug for DirectoryWalkIter {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("DirectoryWalkIter")
+            .finish_non_exhaustive()
     }
 }
 
@@ -1580,6 +1855,7 @@ type WalkDirWithState = jwalk::WalkDirGeneric<WalkState>;
 #[cfg(feature = "fs")]
 struct SelectChildren {
     follow: bool,
+    alias: Option<Arc<RootAlias>>,
     prune_directories: Option<PruneDirectories>,
     filter_entries: Option<FilterEntries>,
 }
@@ -1618,14 +1894,25 @@ impl SelectChildren {
                 }
             }
             if let Some(keep) = &self.prune_directories {
-                if entry.file_type().is_dir() && !keep(&entry.path()) {
+                if entry.file_type().is_dir() && !keep(&self.spell(entry.path())) {
                     return false;
                 }
             }
-            self.filter_entries
-                .as_ref()
-                .is_none_or(|keep| keep(&directory_entry_from_jwalk(entry, self.follow)))
+            self.filter_entries.as_ref().is_none_or(|keep| {
+                let mut candidate = directory_entry_from_jwalk(entry, self.follow);
+                candidate.path = self.spell(candidate.path);
+                keep(&candidate)
+            })
         });
+    }
+
+    /// A path as the caller spells it: under a followed root link, not its
+    /// target.
+    fn spell(&self, path: PathBuf) -> PathBuf {
+        match &self.alias {
+            Some(alias) => alias.spell(&path),
+            None => path,
+        }
     }
 }
 
