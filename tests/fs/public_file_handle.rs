@@ -1,3 +1,5 @@
+#![cfg(feature = "fs")]
+
 //! Consumer-style contract for the publicly nameable regular-file handle.
 //!
 //! A client that ports a `std::fs::File` call site onto the facade must be able
