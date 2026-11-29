@@ -20,10 +20,13 @@ const CHILD: &str = "KERNAL_PROCESS_SIGNAL_CHILD";
 
 #[test]
 fn real_signals_reach_sync_chained_and_raw_handlers() {
-    if std::env::var_os(CHILD).is_some() {
-        run_child();
+    if let Some(report) = std::env::var_os(CHILD) {
+        run_child(std::path::Path::new(&report));
         return;
     }
+    let report =
+        std::env::temp_dir().join(format!("kernal-process-signal-{}.txt", std::process::id()));
+    let _ = std::fs::remove_file(&report);
     let runtime = RuntimeBuilder::current_thread()
         .enable_all()
         .build()
@@ -38,7 +41,7 @@ fn real_signals_reach_sync_chained_and_raw_handlers() {
                         "--nocapture",
                         "--test-threads=1",
                     ])
-                    .env(CHILD, "1")
+                    .env(CHILD, &report)
                     .create_process_group(true)
                     .spawn()
                     .await
@@ -50,20 +53,25 @@ fn real_signals_reach_sync_chained_and_raw_handlers() {
         .expect("test runtime budget")
         .expect("fixture exit");
     assert!(status.success(), "signal fixture failed: {status:?}");
+    // A filter that matched nothing would also exit 0; the report proves the
+    // fixture ran and what it delivered.
+    let delivered = std::fs::read_to_string(&report).expect("fixture report");
+    let _ = std::fs::remove_file(&report);
+    assert!(!delivered.trim().is_empty(), "no kind was delivered");
 }
 
-fn run_child() {
+fn run_child(report: &std::path::Path) {
     let pid = std::process::id();
-    let mut delivered = 0;
+    let mut delivered = String::new();
     for kind in ProcessSignal::ALL
         .into_iter()
         .filter(|kind| kind.is_supported())
     {
         if deliver_once(kind, pid) {
-            delivered += 1;
+            delivered.push_str(&format!("{kind:?}\n"));
         }
     }
-    assert!(delivered > 0, "no kind could be sent on this host");
+    std::fs::write(report, delivered).expect("write report");
 }
 
 /// Register every layer for `kind`, send it, and check each saw it. Returns
