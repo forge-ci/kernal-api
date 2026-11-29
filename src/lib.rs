@@ -63,6 +63,10 @@ pub mod audio_capture;
 pub mod control_signal;
 #[cfg(feature = "control-signal")]
 use platform_imp::control_signal as native_control_signal;
+#[cfg(feature = "process-signal")]
+pub mod process_signal;
+#[cfg(feature = "process-signal")]
+use platform_imp::process_signal as native_process_signal;
 /// Optional desktop status area, with explicit unsupported-host fallback.
 #[cfg(feature = "gfx")]
 pub mod gfx;

@@ -19,6 +19,9 @@ pub(crate) mod dylib;
 #[cfg(feature = "control-signal")]
 #[path = "platform_win/control_signal.rs"]
 pub(crate) mod control_signal;
+#[cfg(feature = "process-signal")]
+#[path = "platform_win/process_signal.rs"]
+pub(crate) mod process_signal;
 
 #[cfg(feature = "system-tray")]
 #[path = "platform_win/system_tray.rs"]

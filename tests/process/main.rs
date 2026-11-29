@@ -21,6 +21,7 @@ mod process_owner_death_contract;
 mod process_session;
 mod process_session_control;
 mod process_session_streaming;
+mod process_signal;
 mod process_target;
 mod process_usage;
 mod session_spawn_cost;
