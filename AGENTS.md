@@ -42,9 +42,10 @@
 - Keep backend types private. Treat `running-process` exactly like Tokio or any
   other implementation crate: public APIs use facade-owned semantic types and
   never re-export, alias, or name a backend type in a public position. There
-  are no exceptions. Renaming with `pub use ... as ...` changes only the
-  spelling, not the backend type a client receives. `tests/facade_policy.rs`
-  and the `kernal_api_boundary` Dylint enforce this.
+  are two opt-in interoperability exports for existing runtime and transport
+  users. The `rt` feature exposes Tokio, futures utilities and byte buffers,
+  and `ipc-raw` exposes the low-level IPC backend. Keep the rest of the facade
+  on facade-owned types. The `kernal_api_boundary` Dylint enforces this.
 - A wait with a bounded `_within` / `_for` form ships with that form (#433).
   When you add one, add the unbounded form to `UNBOUNDED_WAITS` in
   `dylints/kernal_api_boundary/src/lib.rs` and update

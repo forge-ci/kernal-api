@@ -302,6 +302,12 @@ mod runtime;
 /// ownership names before later phases move a capability behind them.
 pub mod platform;
 
+#[cfg(feature = "ipc")]
+pub use platform::ipc;
+
+#[cfg(feature = "rt")]
+pub mod rt;
+
 #[cfg(feature = "fs-scan")]
 pub mod fs_scan;
 #[cfg(feature = "fs-scan")]
