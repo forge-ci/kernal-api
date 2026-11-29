@@ -74,9 +74,10 @@ class ModeTests(unittest.TestCase):
         self.assertEqual(ci_mode.select("pull_request", pr, "b" * 40), ("full", sha))
         pr["pull_request"]["labels"] = []
         self.assertEqual(ci_mode.select("pull_request", pr, "b" * 40), ("minimal", sha))
-        # The expensive tier runs post-merge, on dispatch and on `ci-full`; the
-        # queue stays on the Linux-only standard lane (no hosted macOS).
-        self.assertEqual(ci_mode.select("push", {}, sha), ("full", sha))
+        # The expensive tier (hosted macOS, Full coverage) runs only on an
+        # exact-SHA dispatch or a `ci-full` PR; a main push and the queue stay
+        # on the Linux-only standard lane so merges do not drain the hosted pool.
+        self.assertEqual(ci_mode.select("push", {}, sha), ("test", sha))
         self.assertEqual(ci_mode.select("merge_group", {}, sha), ("test", sha))
         self.assertEqual(
             ci_mode.select("workflow_dispatch", {"inputs": {"candidate_sha": sha}}, "b" * 40),
@@ -90,11 +91,27 @@ class ModeTests(unittest.TestCase):
     def test_main_pushes_have_nonreplaceable_groups_and_preserve_writers(self):
         text = WORKFLOW.read_text(encoding="utf-8")
         concurrency = text.split("\nconcurrency:\n", 1)[1].split("\n\n", 1)[0]
+        # The run itself is never replaced or cancelled on main, so the cache
+        # writers and the janitor always finish their saves (CACHE-016).
         self.assertIn(
             "github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_id",
             concurrency,
         )
         self.assertIn("cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}", concurrency)
+        # The validation jobs of a superseded main push are cancellable: they
+        # share one main-push group per job and a newer push cancels them.
+        for job in ("linux", "dylints"):
+            body = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
+            with self.subTest(job=job):
+                self.assertIn(
+                    f"group: ${{{{ github.event_name == 'push' && '{job}-main-push' || format('{job}-{{0}}', github.run_id) }}}}",
+                    body,
+                )
+                self.assertIn("cancel-in-progress: ${{ github.event_name == 'push' }}", body)
+        for job in ("linux-cache-writer", "dylint-cache-writer", "cache-retention", "cache-janitor"):
+            body = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
+            with self.subTest(job=job):
+                self.assertNotIn("-main-push'", body)
 
     def test_full_linux_reclaims_unused_sdks_before_restoring_or_compiling(self):
         text = WORKFLOW.read_text(encoding="utf-8")

@@ -16,15 +16,14 @@ def _sha(value):
 def select(event_name, event, github_sha):
     if event_name == "workflow_dispatch":
         return "full", _sha(event.get("inputs", {}).get("candidate_sha"))
-    if event_name == "push":
-        # The expensive tier: a main push re-proves main with the full matrix
-        # (hosted macOS included) and Full coverage.
-        return "full", _sha(github_sha)
-    if event_name == "merge_group":
-        # The queue proves the exact merge commit on the Linux-only standard
-        # lane. Hosted macOS runners can sit queued past the ruleset's
-        # check_response_timeout (run 41534759807 waited ~87 min on one), so
-        # they stay off the queue path; main push, dispatch and `ci-full` keep them.
+    if event_name in ("push", "merge_group"):
+        # A main push and the queue prove the exact commit on the Linux-only
+        # standard lane. Hosted macOS runners are a scarce org-wide pool: a
+        # full matrix per merge queued other repos' release smoke jobs behind
+        # it, and the queue can outwait the ruleset's check_response_timeout
+        # (run 41534759807 waited ~87 min on one). The full matrix and Full
+        # coverage run only on an exact-SHA dispatch (the release gate,
+        # ci/release_ci_gate.py) or a `ci-full` PR.
         return "test", _sha(github_sha)
     if event_name == "pull_request":
         pr = event["pull_request"]
