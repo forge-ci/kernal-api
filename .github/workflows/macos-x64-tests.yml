@@ -53,6 +53,7 @@ concurrency:
 
 jobs:
   intel-macos-tests:
+    # KVM guest execution needs a hosted VM and can occupy a runner for 150 minutes.
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
