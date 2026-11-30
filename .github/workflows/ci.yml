@@ -1056,8 +1056,7 @@ jobs:
       - name: Check the Dylint libraries' formatting
         run: python3 ci/linux_steps.py dylint-fmt
       - name: Lint the default facade
-        if: steps.mode.outputs.mode != 'full'
-        run: soldr cargo clippy --locked --lib -- --deny warnings
+        run: soldr cargo clippy --locked --all-targets -- --deny warnings
       - name: Lint every target
         if: steps.mode.outputs.mode == 'full'
         run: >-

@@ -1,3 +1,5 @@
+#![cfg(feature = "fs")]
+
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::time::{Duration, Instant};

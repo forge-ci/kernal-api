@@ -6,6 +6,7 @@
 //! See AGENTS.md for the rule.
 
 mod threaded_artifact_profile;
+#[cfg(feature = "wasm-sketch-host")]
 #[path = "../support/threaded_fixture.rs"]
 mod threaded_fixture;
 mod threaded_root_execution;
