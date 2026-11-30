@@ -13,10 +13,6 @@ on:
         description: Exact 40-character commit SHA to validate with the complete matrix
         required: true
         type: string
-      forge_pool:
-        description: "RUN-005 canary: use the forge pool even while FORGE_POOL_LABELS is unset"
-        type: boolean
-        default: false
   push:
     branches: [main]
   # GEN-022 (forge-ci/ci.yml#405): main merges through a merge queue, which
@@ -42,14 +38,21 @@ permissions:
   contents: read
   actions: read
 
+# Availability probe from soldr#4421. Busy dispatchers still accept queued work.
+env:
+  FLEET_ROUTE_URL: https://raw.githubusercontent.com/forge-ci/soldr/ba0886d12539ce9f98cd41cbe4c9ed86366a187c/.github/scripts/fleet_route.py
+
 jobs:
   # Require source-bound local proof before PR execution. Eligible minimal
   # PRs reuse their attested lanes; the base policy fails closed and keeps
   # pushes, full/test labels, changed gate surfaces and audit samples remote.
   verify:
+    # Attestation and Signal need a runner independent of the Dell pool.
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
+      mode: ${{ steps.gate.outputs.mode }}
+      pool-unavailable: ${{ steps.gate.outputs.pool-unavailable }}
       # A source-bound attestation on a PR (GATE-008/010) skips a whole job.
       skip_linux: ${{ steps.gate.outputs.skip_linux }}
       skip_dylints: ${{ steps.gate.outputs.skip_dylints }}
@@ -78,7 +81,35 @@ jobs:
         id: gate
         env:
           PYTHONPATH: .ci-lint
-        run: uv run --no-project --python 3.12 python -m ci_lint local-gate verify --repo . --trust --github-output
+          CHECK_POOL: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+          FLEET_ORG: ${{ github.repository_owner }}
+          FLEET_LABELS: ${{ vars.FORGE_POOL_LABELS }}
+          VERIFY_AND_CHECK_POOL: |
+            import json
+            import os
+            import runpy
+            import subprocess
+            import sys
+            import tempfile
+            from pathlib import Path
+            from urllib.request import urlopen
+
+            from ci.ci_mode import select
+
+            subprocess.run([sys.executable, *sys.argv[1:]], check=True)
+            event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+            mode, _ = select(os.environ["GITHUB_EVENT_NAME"], event, os.environ["GITHUB_SHA"])
+            with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+                output.write(f"mode={mode}\n")
+            if os.environ["CHECK_POOL"] == "true":
+                try:
+                    with tempfile.TemporaryDirectory() as directory, urlopen(os.environ["FLEET_ROUTE_URL"], timeout=10) as response:
+                        script = Path(directory) / "fleet_route.py"
+                        script.write_bytes(response.read())
+                        runpy.run_path(str(script), run_name="__main__")
+                except OSError:
+                    print("::warning::Signal status unknown; queueing on forge-pool")
+        run: uv run --no-project --python 3.12 python -c "$VERIFY_AND_CHECK_POOL" -m ci_lint local-gate verify --repo . --trust --github-output
 
   # GEN-004: Ruff check, Ruff format --check and Pylint over every tracked
   # Python file, on one small runner beside `linux`. Compiles nothing.
@@ -86,7 +117,7 @@ jobs:
     name: Python lint
     needs: verify
     # Runs on every event, a main push included: post-merge main is linted too.
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - name: Checkout candidate source
@@ -127,34 +158,20 @@ jobs:
   # `supported-targets` compiled the same all-feature graph `build` archives,
   # so only its ABI-generator cross-check survived, as a `build` step.
 
-  # Forge pool (forge-ci/gh-runner docs/pool.md): picks the self-hosted Dell
-  # pool for the `linux` job when the repo variable FORGE_POOL_LABELS is set
-  # and the pool has an idle runner, else hosted. pool-select keeps fork PRs
-  # and pull_request_target hosted (trusted-only, the default). Unset
-  # FORGE_POOL_LABELS to send the job back to hosted at once.
   pool:
     name: Select runner
     needs: verify
-    # Always runs (no `if:`) so the local-gate replay proves it; with routing
-    # off it answers hosted at once, without a network call.
-    # forge-quick through the kill switch (RUN-004).
-    runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
+    # Keep the selector runnable on an independent host and in the local replay.
+    runs-on: ubuntu-24.04
     timeout-minutes: 2
     permissions: {}
     outputs:
-      runs-on: ${{ steps.select.outputs.runs-on || '"ubuntu-24.04"' }}
+      pool-unavailable: ${{ needs.verify.outputs.pool-unavailable }}
     steps:
-      # No step continue-on-error (WF-003): pool-select's own steps already
-      # fall back to hosted on any error, and the output default covers a
-      # selector that never ran.
       - name: Select pool or hosted
-        id: select
-        uses: forge-ci/ci.yml/actions/pool-select@a36bc81ad6ada5fb17398e3e7ba38435cc67a951 # ci.yml#550, tokenless signal source
-        with:
-          # The variable is the kill switch; a manual `forge_pool` dispatch
-          # proves one real job on the pool before the variable is set.
-          labels: ${{ vars.FORGE_POOL_LABELS || (inputs.forge_pool && '["self-hosted","forge-pool"]' || '') }}
-          fallback: ubuntu-24.04
+        env:
+          RUNS_ON: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && vars.FORGE_POOL_LABELS || '"ubuntu-24.04"' }}
+        run: echo "::notice::Eligible Linux jobs use $RUNS_ON"
 
   # Linux goes first and gates every other target. It compiles the same
   # sources they do, so a failure here is a failure everywhere, and holding
@@ -166,12 +183,9 @@ jobs:
     # A dispatch or a `ci-full` PR selects full mode (ci/ci_mode.py): the full
     # matrix (hosted macOS) and Full coverage. A main push and the queue run `test`.
     # Minimal attestations omit dependency-boundary; the queue must execute it.
-    # !cancelled(): also runs (hosted) when the pool selector was skipped
-    # (routing off) or failed; verify must still have passed.
     if: ${{ !cancelled() && needs.verify.result == 'success' && (github.event_name == 'merge_group' || needs.verify.outputs.skip_linux != 'true') }}
-    # Read the selector only when it ran: act replays expose a skipped job's
-    # unevaluated output template.
-    runs-on: ${{ needs.pool.result == 'success' && fromJSON(needs.pool.outputs.runs-on) || 'ubuntu-24.04' }}
+    # Full mode can occupy a runner for up to two hours. Keep it on hosted Ubuntu.
+    runs-on: ${{ needs.verify.outputs.mode != 'full' && vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.pool.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 120
     # A newer main push supersedes this one's validation; other events keep
     # the run-level group above.
@@ -182,6 +196,7 @@ jobs:
       contents: read
       actions: write
     outputs:
+      pool-unavailable: ${{ needs.pool.outputs.pool-unavailable }}
       mode: ${{ steps.mode.outputs.mode }}
       sha: ${{ steps.mode.outputs.sha }}
       soldr_version: ${{ steps.setup_soldr.outputs.soldr-version }}
@@ -457,7 +472,7 @@ jobs:
     # gate the merge queue must see (ci/queue_gates.py). A `ci-full` PR is
     # left to the queue: naming that label here trips GEN-031.
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -524,7 +539,7 @@ jobs:
     # gate the merge queue must see (ci/queue_gates.py). A `ci-full` PR is
     # left to the queue: naming that label here trips GEN-031.
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -591,7 +606,7 @@ jobs:
     # gate the merge queue must see (ci/queue_gates.py). A `ci-full` PR is
     # left to the queue: naming that label here trips GEN-031.
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 45
     permissions:
       contents: read
@@ -679,7 +694,7 @@ jobs:
           - builder: ubuntu-24.04
             target: aarch64-pc-windows-msvc
             cross: aarch64-pc-windows-msvc
-    runs-on: ${{ matrix.builder }}
+    runs-on: ${{ matrix.builder == 'ubuntu-24.04' && vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || matrix.builder }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -971,6 +986,7 @@ jobs:
     name: Dylint workspace
     env:
       DYLINT_TOOLCHAIN: nightly-2026-08-15
+    # Required workflow contract tests currently pin this Dylint pass to hosted x64.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     # A newer main push supersedes this one's lint; `dylint-cache-writer`
@@ -1118,7 +1134,7 @@ jobs:
     name: Cache writer (linux)
     needs: verify
     if: github.event_name == 'push'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 60
     outputs:
       soldr_version: ${{ steps.setup_soldr.outputs.soldr-version }}
@@ -1185,7 +1201,7 @@ jobs:
     if: github.event_name == 'push'
     env:
       DYLINT_TOOLCHAIN: nightly-2026-08-15
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 45
     steps:
       - name: Checkout candidate source
@@ -1252,7 +1268,7 @@ jobs:
     name: Full coverage
     needs: [linux, build, test, dylints]
     if: ${{ always() && needs.linux.outputs.mode == 'full' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -1285,7 +1301,7 @@ jobs:
     name: CI summary
     needs: [verify, fast, linux, lockfiles, wasm-guests, desktop-status, build, test, dylints, full-coverage, linux-cache-writer, dylint-cache-writer, cache-retention]
     if: ${{ always() }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -1322,7 +1338,7 @@ jobs:
         (needs.dylints.result == 'success' || needs.dylints.result == 'skipped') &&
         (needs['full-coverage'].result == 'success' || needs['full-coverage'].result == 'skipped')
       }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -1354,7 +1370,7 @@ jobs:
     name: Cache janitor
     needs: [verify, pool, fast, linux, lockfiles, wasm-guests, desktop-status, build, test, dylints, linux-cache-writer, dylint-cache-writer, full-coverage, cache-retention, ci-summary]
     if: always() && github.event_name != 'pull_request' && github.event_name != 'workflow_dispatch'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     concurrency:
       group: cache-janitor
