@@ -205,6 +205,8 @@ jobs:
       cache_save: 'false'
       cache_key_pr: ${{ steps.plan.outputs.cache_key_pr }}
     env:
+      # Dell runner containers start a non-login shell without USER.
+      USER: runner
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - name: Checkout candidate source
