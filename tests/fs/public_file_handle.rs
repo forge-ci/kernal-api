@@ -5,6 +5,7 @@
 //! `std::fs` itself, which the platform-boundary lint bans outside the
 //! adapters. This module compiles against `kernal_api` as an external consumer
 //! and exercises the re-export through real file I/O.
+#![cfg(feature = "fs")]
 
 use std::io::{Read, Write};
 
