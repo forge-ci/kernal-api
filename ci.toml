@@ -5,7 +5,7 @@
 # yet meet this contract are tracked in zackees/ci.yml, not silenced here.
 schema  = 3
 profile = "rust-library"                          # a Rust facade crate + a hatchling Python package; not a native-CLI PyPI app
-linter  = "zackees/ci.yml@54cec7ad3ac5c7b9866a1798b863c21e68936d60"
+linter  = "forge-ci/ci.yml@43027db55cc0ffd3d63e3df34556a6ce1772ade5"
 
 # -- Platforms: the six hosts `linux` + `test` (x5) run on --------------------
 [platforms]
@@ -139,83 +139,54 @@ runner = "bosn-act"
 lanes  = ["precheck"]
 cache  = "machine"
 
-# First rollout lane: the exact remote minimal Linux job in bosn/act2.
-# Remote jobs keep running until verifier wiring and coverage are validated.
+# ./push validates non-execution checks on the host. CI runs the suites.
 [local.gate]
-run = ["uv", "run", "--no-project", "--with", "ci-lint @ git+https://github.com/forge-ci/ci.yml@54cec7ad3ac5c7b9866a1798b863c21e68936d60", "--python", "3.12", "python", "ci/local_gate.py"]
-# Owner directive 2026-10-28: a missing Local-Gate attestation costs CI time,
-# not a red PR. Shadow is ci.yml 54cec7ad's default; this repository now
-# follows it instead of opting into enforce (forge-ci/kernal-api#501 was
-# blocked by [GATE-003] before any job ran).
+run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane"]
 mode = "shadow"
 verify = "ci.yml:verify"
 
-# lint never runs under bosn; soldr lint only. The `linux` job this lane
-# replays holds no formatting, Clippy, Ruff or Dylint step: those run in the
-# remote `dylints` job, which the host `lint` lane below attests.
-[local.gate.lanes.linux-minimal]
-run = ["uv", "run", "--no-project", "--with", "ci-lint @ git+https://github.com/forge-ci/ci.yml@54cec7ad3ac5c7b9866a1798b863c21e68936d60", "--python", "3.12", "python", "ci/local_gate.py"]
-tools = ["bosn", "uv"]
-
-# RUST-033 (forge-ci/ci.yml#511, forge-ci/kernal-api#516): the remote lint
-# phase for every target it covers. The minimal replays cannot prove it: the
-# workflow guards "Lint every target" with mode == 'full', so a minimal replay
-# always skips it (main run 40994816155). ci/lint_lane.py mirrors CI's flags:
-# `soldr lint rust --host-only --all-features` (fmt, host Clippy --all-targets
-# -D warnings, host Dylint), then per Linux-hosted cross target of the `build`
-# matrix `soldr prepare --target <t>` + the "Lint this target" clippy. Known
-# gap: aarch64-unknown-linux-gnu lints only natively in CI (no cross pkg-config
-# sysroot for WebKitGTK on an x64 host), so this lane does not attest it.
 [local.gate.lanes.lint]
-run = ["uv", "run", "--no-project", "--with", "ci-lint @ git+https://github.com/forge-ci/ci.yml@54cec7ad3ac5c7b9866a1798b863c21e68936d60", "--python", "3.12", "python", "ci/local_gate.py", "--job", "lint"]
+run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane", "lint"]
 tools = ["soldr", "uv"]
 
-# Eligible attested minimal PRs reuse the bosn-replayed `linux` lane and the
-# host `lint` lane (soldr lint), which covers the remote `dylints` job.
-# Extended/full PRs, changed gate surfaces, pushes and audit samples run remotely.
+[local.gate.lanes.host]
+run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane", "host"]
+tools = ["soldr", "uv"]
+
+[local.gate.lanes.static]
+run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane", "static"]
+tools = ["soldr", "uv"]
+
+[local.gate.lanes.guests]
+run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane", "guests"]
+tools = ["soldr", "uv"]
+
+[local.gate.lanes.lint-libraries]
+run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane", "lint-libraries"]
+tools = ["soldr", "uv"]
+
+[local.gate.lanes.x86_64-apple-darwin]
+run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane", "x86_64-apple-darwin"]
+tools = ["soldr", "uv"]
+
+[local.gate.lanes.aarch64-apple-darwin]
+run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane", "aarch64-apple-darwin"]
+tools = ["soldr", "uv"]
+
+[local.gate.lanes.x86_64-pc-windows-msvc]
+run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane", "x86_64-pc-windows-msvc"]
+tools = ["soldr", "uv"]
+
+[local.gate.lanes.aarch64-pc-windows-msvc]
+run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane", "aarch64-pc-windows-msvc"]
+tools = ["soldr", "uv"]
+
 [local.gate.trust]
 mode = "enforce"
-skip = ["ci.yml:linux", "ci.yml:dylints"]
-covered-by = { "ci.yml:linux" = ["linux-minimal"], "ci.yml:dylints" = ["lint"] }
-full-labels = ["ci-full", "ci-test"]
+skip = ["ci.yml:fast", "ci.yml:dylints", "ci.yml:host_checks", "ci.yml:lockfiles", "ci.yml:wasm-guests", "ci.yml:cross_checks"]
+covered-by = { "ci.yml:fast" = ["lint"], "ci.yml:dylints" = ["lint", "lint-libraries", "static"], "ci.yml:host_checks" = ["static", "host"], "ci.yml:lockfiles" = ["static"], "ci.yml:wasm-guests" = ["guests"], "ci.yml:cross_checks" = ["x86_64-apple-darwin", "aarch64-apple-darwin", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"] }
+full-labels = ["ci-full"]
 audit-rate = 10
-
-[local.gate.replay]
-repository = "forge-ci/kernal-api"
-# bosn names the repository after the checkout's origin URL; checkouts made
-# before the move still say zackees (#436).
-repository-aliases = ["zackees/kernal-api"]
-# Match jobs by their qualified identity (`jobID` + matrix), which current bosn
-# reports, rather than by display key.
-qualified = true
-workflow = "ci.yml"
-mode = "minimal"
-
-[[local.gate.replay.jobs]]
-source-job = "ci.yml:verify"
-key = "CI/verify"
-steps = ["Checkout candidate source", "Checkout pinned ci-lint", "Set up uv", "Verify local gate attestation"]
-lanes = ["linux-minimal"]
-
-[[local.gate.replay.jobs]]
-source-job = "ci.yml:pool"
-key = "CI/Select runner"
-steps = ["Select pool or hosted"]
-lanes = ["linux-minimal"]
-
-[[local.gate.replay.jobs]]
-source-job = "ci.yml:linux"
-key = "CI/linux"
-steps = ["Checkout candidate source", "Set up uv", "Select CI mode and verify the checked-out commit", "Verify selected source SHA", "Checkout pinned ci-lint", "Plan this run with the pinned ci-lint", "Precheck the repository with the pinned ci-lint", "Reclaim runner disk for full Linux builds", "Install native webview packages and a virtual display", "Set up soldr", "Restore native pkg-config search path", "Check the CI guards and the guest build scripts", "Scan the repository against the platform boundary", "Test the default facade", "Test the Linux desktop status facade", "Test the Python package", "Verify checked-in guest, host, and ABI manifest generation", "Check every feature in isolation", "Test JSON with unified arbitrary-precision backend feature", "Run real semantic webview lifecycle and capture proofs", "Install the screenshot guest target", "Build, admit, and run the real guest through the default screenshot CLI", "Build the target-independent Wasm guests once", "Upload target-independent Wasm guests", "Compile the x86_64 Linux native proofs", "Run the x86_64 Linux compiler-policy proofs", "Run the x86_64 Linux screenshot and containment proofs", "Run the full test suite", "Preserve screenshot and process diagnostics", "Cancel the run (this job failed)"]
-lanes = ["linux-minimal"]
-minimal-skip-steps = ["Reclaim runner disk for full Linux builds", "Install native webview packages and a virtual display", "Test the Python package", "Verify checked-in guest, host, and ABI manifest generation", "Check every feature in isolation", "Test JSON with unified arbitrary-precision backend feature", "Run real semantic webview lifecycle and capture proofs", "Install the screenshot guest target", "Build, admit, and run the real guest through the default screenshot CLI", "Build the target-independent Wasm guests once", "Upload target-independent Wasm guests", "Compile the x86_64 Linux native proofs", "Run the x86_64 Linux compiler-policy proofs", "Run the x86_64 Linux screenshot and containment proofs", "Run the full test suite", "Preserve screenshot and process diagnostics", "Cancel the run (this job failed)"]
-minimal-mode-step = "Select CI mode and verify the checked-out commit"
-
-[[local.gate.replay.selections]]
-lane = "linux-minimal"
-job = "linux"
-event = "pull_request"
-inputs = {}
 
 [allow]
 workflows = { "ci.yml" = ["pull_request", "push:main", "workflow_dispatch", "merge_group"], "auto-release.yml" = ["workflow_dispatch"], "release.yml" = ["workflow_call"], "macos-x64-tests.yml" = ["schedule", "workflow_dispatch"] }

@@ -213,8 +213,13 @@ def python_package() -> int:
     # Python 3.10 only: the floor AGENTS.md supports; the package has no
     # version-specific code for a second interpreter to catch.
     gha.run([*UV, "--python", "3.10", "--with-editable", ".", "--with", "pytest", "pytest", "python/tests"])
-    gha.run(["uv", "build", "--clear"])
-    gha.run([*UV, "--python", "3.10", "--with", "twine", "twine", "check", *sorted(glob.glob("dist/*"))])
+    return 0
+
+
+def python_package_check() -> int:
+    out = "target/python-package-check"
+    gha.run(["uv", "build", "--clear", "--out-dir", out])
+    gha.run([*UV, "--python", "3.10", "--with", "twine", "twine", "check", *sorted(glob.glob(f"{out}/*"))])
     return 0
 
 
@@ -378,6 +383,7 @@ COMMANDS = {
     "dependency-boundary": dependency_boundary,
     "release-tooling": release_tooling,
     "python-package": python_package,
+    "python-package-check": python_package_check,
     "abi-generation": abi_generation,
     "feature-isolation": feature_isolation,
     "external-consumers": external_consumers,

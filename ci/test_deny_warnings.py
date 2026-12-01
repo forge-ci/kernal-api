@@ -7,9 +7,10 @@ The generated guest bindings are regenerated wholesale and are excluded.
 """
 
 import subprocess
-import tomllib
 import unittest
 from pathlib import Path
+
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 GENERATED = {"src/wasm/generated/v1/guest/Cargo.toml"}

@@ -3,9 +3,10 @@
 import re
 import subprocess
 import sys
-import tomllib
 import unittest
 from pathlib import Path
+
+import tomllib
 
 from ci import target_features
 
@@ -55,7 +56,9 @@ class TargetFeatureTests(unittest.TestCase):
         self.assertNotIn("--all-features", steps)
         self.assertIn("ci/build_steps.py archive", build)
         # build-resources keeps real coverage where it runs: a build script.
-        self.assertIn("ci/build_steps.py embed-resources", build)
+        self.assertIn('python -m ci.compile_lane "${{ matrix.target }}"', workflow)
+        compile_lane = (ROOT / "ci/compile_lane.py").read_text(encoding="utf-8")
+        self.assertIn("build_steps.embed_resources(target)", compile_lane)
         self.assertRegex(steps, r'"--manifest-path",\s*"tests/build-resources-consumer/Cargo.toml"')
 
 

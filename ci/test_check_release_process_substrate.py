@@ -7,7 +7,6 @@ import sys
 import unittest
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "ci" / "check_release_process_substrate.py"
 SPEC = importlib.util.spec_from_file_location("release_process_substrate", SCRIPT)

@@ -23,10 +23,11 @@ import json
 import subprocess
 import sys
 import tarfile
-import tomllib
 import urllib.error
 import urllib.request
 from pathlib import Path
+
+import tomllib
 
 REPO = Path(__file__).resolve().parent.parent
 CRATE = "kernal-api"

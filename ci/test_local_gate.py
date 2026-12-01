@@ -1,12 +1,11 @@
 """The local gate accepts only completed, source-bound act2 evidence."""
 
 import subprocess
+import sys
 import unittest
 from dataclasses import asdict, replace
 from pathlib import Path
 from unittest.mock import patch
-
-import sys
 
 from ci.local_gate import (
     LINT_COMMAND,

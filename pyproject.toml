@@ -39,7 +39,7 @@ include = [
 line-length = 120
 
 [tool.ruff.lint]
-select = ["C901", "RUF100"]
+select = ["C901", "I", "RUF100"]
 
 # GEN-004: the `fast` job runs `pylint` over every tracked Python file.
 [tool.pylint.main]
@@ -75,3 +75,8 @@ disable = [
   # Workflow-referenced script names keep their dashes (verify-guest-results.py).
   "invalid-name",
 ]
+
+[tool.basedpyright]
+include = ["python/kernal_api"]
+pythonVersion = "3.10"
+typeCheckingMode = "standard"

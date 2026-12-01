@@ -12,12 +12,12 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import platform
 import shutil
 import statistics
 import subprocess
 import time
+from pathlib import Path
 
 
 def summary(samples: list[int]) -> dict[str, int | float]:

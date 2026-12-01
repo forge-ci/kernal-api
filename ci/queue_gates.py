@@ -21,10 +21,11 @@ except ImportError:  # run as a script: ci/ is sys.path[0]
     import native_proof
 
 
-def lockfiles() -> int:
+def lockfiles(*, checks_only: bool = False) -> int:
     linux_steps.dependency_boundary()
     linux_steps.external_consumers()
-    linux_steps.release_tooling()
+    if not checks_only:
+        linux_steps.release_tooling()
     return 0
 
 
@@ -40,14 +41,14 @@ def desktop_status() -> int:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("lockfiles")
+    sub.add_parser("lockfiles").add_argument("--checks-only", action="store_true")
     sub.add_parser("desktop-status")
     wasm = sub.add_parser("wasm-guests")
     wasm.add_argument("--out", type=Path, required=True)
     wasm.add_argument("--work", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.command == "lockfiles":
-        return lockfiles()
+        return lockfiles(checks_only=args.checks_only)
     if args.command == "wasm-guests":
         return wasm_guests(args.out, args.work)
     return desktop_status()

@@ -37,6 +37,9 @@ EXPECTED_JOBS = {
     "build",
     "test",
     "dylints",
+    "dylint_library_tests",
+    "host_checks",
+    "cross_checks",
     # Queue-tier gates (ci/queue_gates.py): cheap deterministic checks the
     # merge queue must see as real jobs, not skipped full-only steps.
     "lockfiles",
@@ -131,14 +134,11 @@ class NativeProofJobsTests(unittest.TestCase):
 
     def test_main_push_runs_the_full_tier(self):
         """A main push runs `linux` (full mode), `dylints` and Python lint; none is push-gated."""
-        self.assertIn(
-            "if: ${{ !cancelled() && needs.verify.result == 'success' && (github.event_name == 'merge_group'"
-            " || needs.verify.outputs.skip_linux != 'true') }}\n",
-            self.job("linux"),
-        )
-        self.assertIn("if: needs.verify.outputs.skip_dylints != 'true'\n", self.job("dylints"))
-        self.assertIn("needs: [linux, build, test, dylints]\n", self.job("full-coverage"))
-        self.assertNotIn("if:", self.job("fast").split("steps:", 1)[0])
+        self.assertIn("if: ${{ !cancelled() && needs.verify.result == 'success' }}\n", self.job("linux"))
+        for job in ("fast", "dylints", "host_checks"):
+            self.assertIn(f"if: needs.verify.outputs.skip_{job} != 'true'", self.job(job))
+        self.assertNotIn("skip_dylints", self.job("dylint_library_tests"))
+        self.assertIn("needs: [linux, build, test, dylints", self.job("full-coverage"))
         # No GEN-021 reuse decision is left to consume.
         self.assertNotIn("reuse-check", self.text())
         self.assertNotIn("needs.verify.outputs.reuse", self.text())
@@ -441,7 +441,7 @@ class NativeProofJobsTests(unittest.TestCase):
 
     def test_feature_isolation_checks_share_one_runner(self):
         """36 isolated `cargo check`s are one step, not 36 runners."""
-        step = self.step("linux", "Check every feature in isolation")
+        step = self.step("host_checks", "Check every feature in isolation")
         self.assertIn("ci/linux_steps.py feature-isolation", step)
         steps = self.script("linux_steps.py")
         self.assertIn("for feature in ISOLATED_FEATURES:", steps)

@@ -1,11 +1,11 @@
-import unittest
 import json
-from pathlib import Path
 import subprocess
 import tempfile
+import unittest
+from pathlib import Path
 from unittest.mock import patch
 
-from measure_core import edit_source, run, summary, validate_admission, edit_summary, build_rss
+from measure_core import build_rss, edit_source, edit_summary, run, summary, validate_admission
 
 
 class MeasurementTests(unittest.TestCase):

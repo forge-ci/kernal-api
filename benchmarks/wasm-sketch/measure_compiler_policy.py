@@ -18,8 +18,8 @@ import subprocess
 import time
 from pathlib import Path
 
-from measure_core import build_rss, edit_summary, run, validate_admission
 from measure_component import validate_output
+from measure_core import build_rss, edit_summary, run, validate_admission
 
 
 def edit_source(source: str, previous: int, following: int) -> str:

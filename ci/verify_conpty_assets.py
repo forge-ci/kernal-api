@@ -10,9 +10,10 @@ import hashlib
 import re
 import subprocess
 import sys
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path
+
+import tomllib
 
 ARCHES = ("x64", "arm64", "x86")
 ENTRIES = ("conpty.dll", "OpenConsole.exe", "VERSION.txt")

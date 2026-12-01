@@ -105,25 +105,12 @@
   `ci/test_deny_warnings.py` fails if a package lacks one. Fix a warning, or
   `#[allow]` it at the narrowest item with a reason; never relax the table.
 
-- Before pushing, run the minimal Linux workflow through the local gate from
-  a clean committed tree:
-  `uvx --from git+https://github.com/forge-ci/ci.yml@54cec7ad3ac5c7b9866a1798b863c21e68936d60 ci-lint local-gate run`.
-  Its `linux-minimal` lane uses `bosn ci run` (the pinned act2 engine), checks
-  the completed run's source/tree, PR selection, executed checks and removed
-  engine. That replayed `linux` job holds no lint step: lint never runs under
-  bosn; `soldr lint` on the host only. The `lint` lane (`ci/lint_lane.py`,
-  RUST-033) covers the remote `dylints` job (formatting, Ruff, Clippy and
-  Dylint): host `soldr lint rust --host-only --check --all-features` (with the
-  `[workspace.metadata.soldr.lint]` Ruff extra), the default-feature
-  `soldr lint rust --host-only --check`, the Dylint crates' rustfmt, then
-  Clippy for each Linux-hosted
-  cross target after `soldr prepare`. It does not cover aarch64 Linux, which
-  CI lints natively. Every lane must pass before a stamp is cached. Local-gate enforcement rejects an
-  unstamped PR head. Eligible attested minimal PRs skip the Linux and Dylint
-  remote repeats, using the PR base's trust policy. Changed gate surfaces,
-  ci-test/ci-full labels, forks, untrusted authors and the 1-in-10 audit run
-  remotely; pushes always run for real. Full-mode and native platform coverage
-  still run as required above.
+- Publish a clean committed tree with `./push`. Prooft validates the host
+  lint and compile-only lanes in `ci.toml` and attests their source tree.
+  Tests and native execution proofs run in CI. Full-mode artifacts still
+  build where their test jobs consume them. The aarch64 Linux target needs
+  the hosted native WebKitGTK environment. An attestation only skips the
+  matching checks after the base trust policy accepts it.
 
 ## Design principles (fleet directives, zackees/ci.yml#163)
 

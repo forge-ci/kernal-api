@@ -44,6 +44,7 @@ SETUP_SOLDR = re.compile(r"^(?P<indent> *)(?P<marker>- )?uses: \./\.github/actio
 # carry `${{ matrix.target }}` in their suffix, one distinct target per entry.
 COOK_SHAPES = {
     ("ci.yml", "linux"): ("x86_64-unknown-linux-gnu", "dev"),
+    ("ci.yml", "host_checks"): ("x86_64-unknown-linux-gnu", "dev"),
     # Queue-tier gate jobs (ci/queue_gates.py): restore-only readers of the
     # `linux` cook base, so they add no cache generation.
     ("ci.yml", "lockfiles"): ("x86_64-unknown-linux-gnu", "dev"),
@@ -53,7 +54,9 @@ COOK_SHAPES = {
     # prepared toolchain, registry, and toolchain layers; their full cook bases
     # had 0 compile-cache hits in exact-main full run 36281990983.
     ("ci.yml", "build"): ("matrix", "none"),
+    ("ci.yml", "cross_checks"): ("matrix", "none"),
     ("ci.yml", "dylints"): ("dylint-nightly", "none"),
+    ("ci.yml", "dylint_library_tests"): ("dylint-nightly", "none"),
     # GEN-022 step 5 (forge-ci/ci.yml#432): push-only writers with their
     # validation job's exact inputs, so PRs restore what main saves.
     ("ci.yml", "linux-cache-writer"): ("x86_64-unknown-linux-gnu", "dev"),
@@ -83,6 +86,9 @@ PUSH_ONLY_SAVE_POLICIES = {
 # `linux-cache-writer` / `dylint-cache-writer`, the single writer of each key
 # (CACHE-038).
 RESTORE_ONLY_JOBS = {
+    ("ci.yml", "cross_checks"),
+    ("ci.yml", "dylint_library_tests"),
+    ("ci.yml", "host_checks"),
     ("ci.yml", "linux"),
     ("ci.yml", "dylints"),
     ("ci.yml", "lockfiles"),
@@ -211,7 +217,7 @@ def saves_on_pull_request(step):
 class CachePolicyTests(unittest.TestCase):
     def test_remote_plan_does_not_globally_disable_local_ci_saves(self):
         steps = [step for step in self.steps() if step["workflow"] == "ci.yml"]
-        self.assertEqual(len(steps), 8)
+        self.assertEqual(len(steps), 11)
         for step in steps:
             with self.subTest(job=step["job"]):
                 if (step["workflow"], step["job"]) in RESTORE_ONLY_JOBS:
@@ -350,7 +356,7 @@ class CachePolicyTests(unittest.TestCase):
     def test_ci_writers_save_only_on_main_push(self):
         """PR and arbitrary-SHA dispatch runs must not write main-scoped keys."""
         steps = [step for step in self.steps() if step["workflow"] == "ci.yml"]
-        self.assertEqual(len(steps), 8)
+        self.assertEqual(len(steps), 11)
         for step in steps:
             with self.subTest(job=step["job"]):
                 if (step["workflow"], step["job"]) in RESTORE_ONLY_JOBS:

@@ -8,9 +8,10 @@ instead of needing a built archive.
 """
 
 import re
-import tomllib
 import unittest
 from pathlib import Path
+
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / ".config/nextest.toml"
