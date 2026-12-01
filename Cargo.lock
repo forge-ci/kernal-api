@@ -1567,7 +1567,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c54e03a951783e8b327515db3f2a2fd0e3bed362a96b066f341ce66ed49b4ead"
 dependencies = [
  "data-encoding",
- "syn 1.0.109",
+ "syn 3.0.5",
 ]
 
 [[package]]
@@ -3930,6 +3930,7 @@ name = "kernal-api"
 version = "0.1.46"
 dependencies = [
  "addr2line",
+ "base64 0.22.1",
  "blake3",
  "block2 0.6.2",
  "bytes",
@@ -3942,6 +3943,7 @@ dependencies = [
  "cpal",
  "crash-handler",
  "dirs 6.0.0",
+ "ed25519-dalek",
  "eframe",
  "egui",
  "egui-wgpu",
@@ -3969,6 +3971,7 @@ dependencies = [
  "mach2 0.4.3",
  "memmap2",
  "mimalloc-pprof",
+ "minisign-verify",
  "native-tls",
  "notify",
  "objc2 0.6.4",
@@ -3987,6 +3990,7 @@ dependencies = [
  "prost-types",
  "raw-window-handle",
  "reflink-copy",
+ "ring",
  "running-process",
  "rusqlite",
  "rustls",
@@ -4465,6 +4469,12 @@ name = "mime"
 version = "0.3.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6877bb514081ee2a7ff5ef9de3281f14a4dd4bceac4c09388074a6b5df8a139a"
+
+[[package]]
+name = "minisign-verify"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "22f9645cb765ea72b8111f36c522475d2daa0d22c957a9826437e97534bc4e9e"
 
 [[package]]
 name = "miniz_oxide"
@@ -7552,7 +7562,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72b64191b275b66ffe2469e8af2c1cfe3bafa67b529ead792a6d0160888b4237"
 dependencies = [
  "proc-macro2",
- "quote",
  "unicode-ident",
 ]
 
