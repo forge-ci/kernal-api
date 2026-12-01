@@ -86,7 +86,7 @@ def guests() -> None:
 def lint_libraries() -> None:
     for manifest in sorted(ROOT.glob("dylints/*/rust-toolchain.toml")):
         channel = tomllib.loads(manifest.read_text(encoding="utf-8"))["toolchain"]["channel"]
-        run(["soldr", "rustup", "run", channel, "soldr", "cargo", "test", "--no-run"], manifest.parent)
+        run([*CARGO, "test", "--no-run"], manifest.parent, {**os.environ, "RUSTUP_TOOLCHAIN": channel})
 
 
 def main() -> None:
