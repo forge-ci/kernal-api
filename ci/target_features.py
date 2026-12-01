@@ -22,8 +22,9 @@ from __future__ import annotations
 
 import os
 import sys
-import tomllib
 from pathlib import Path
+
+import tomllib
 
 MANIFEST = Path(__file__).resolve().parent.parent / "Cargo.toml"
 HOST_ONLY = frozenset({"build-resources"})

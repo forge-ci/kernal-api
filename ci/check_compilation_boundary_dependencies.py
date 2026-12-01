@@ -14,8 +14,9 @@ import json
 import re
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
+
+import tomllib
 
 CASES = (
     ("pty", "portable-pty"),

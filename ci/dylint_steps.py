@@ -94,12 +94,13 @@ def lanes_to_run() -> list[Lane]:
                 "dylints/kernal_api_platform_boundary",
             ),
         ]
-    selected.append(
-        Lane(
-            "workspace-dylint",
-            ("soldr", "cargo", "dylint", "--all", "--workspace", "--", "--all-features", "--all-targets"),
+    if os.environ.get("SKIP_WORKSPACE_DYLINT") != "true":
+        selected.append(
+            Lane(
+                "workspace-dylint",
+                ("soldr", "cargo", "dylint", "--all", "--workspace", "--", "--all-features", "--all-targets"),
+            )
         )
-    )
     return selected
 
 
@@ -126,7 +127,9 @@ def lanes() -> int:
     if failed:
         raise gha.StepError(f"Dylint lanes failed: {' '.join(failed)}")
     workspace_log = logs / "workspace-dylint.log"
-    if not workspace_log.is_file() or workspace_log.stat().st_size == 0:
+    if os.environ.get("SKIP_WORKSPACE_DYLINT") != "true" and (
+        not workspace_log.is_file() or workspace_log.stat().st_size == 0
+    ):
         raise gha.StepError("the workspace Dylint pass logged nothing")
     return 0
 

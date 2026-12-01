@@ -1,9 +1,10 @@
 """Regression checks for release lock drift and Cargo diagnostics."""
 
 import subprocess
-import tomllib
 import unittest
 from unittest.mock import patch
+
+import tomllib
 
 from ci import check_compilation_boundary_dependencies as boundary
 

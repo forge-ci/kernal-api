@@ -20,7 +20,7 @@ class ModeTests(unittest.TestCase):
 
         text = WORKFLOW.read_text(encoding="utf-8")
         linux = re.search(r"(?ms)^  linux:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
-        for moved in ("dependency-boundary", "release-tooling", "external-consumers", "desktop-status --full"):
+        for moved in ("dependency-boundary", "external-consumers", "desktop-status --full"):
             self.assertNotIn(f"linux_steps.py {moved}", linux)
         summary = re.search(r"(?ms)^  ci-summary:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
         for key, command in (
@@ -29,7 +29,10 @@ class ModeTests(unittest.TestCase):
             ("desktop-status", "desktop-status"),
         ):
             job = re.search(rf"(?ms)^  {key}:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
-            self.assertIn(f"if: {QUEUE_TIER_IF}\n", job)
+            condition = f"if: {QUEUE_TIER_IF}"
+            if key != "desktop-status":
+                condition = f"if: needs.verify.outputs.skip_{key} != 'true' && ({QUEUE_TIER_IF})"
+            self.assertIn(condition, job)
             self.assertIn("needs: verify\n", job.split("steps:", 1)[0])
             self.assertIn(f"run: uv run --no-project ci/queue_gates.py {command}", job)
             self.assertNotIn("steps.mode.outputs.mode == 'full'", job.split("Cancel the run")[0])
@@ -188,10 +191,9 @@ class ModeTests(unittest.TestCase):
         lanes = (WORKFLOW.parents[2] / "ci/dylint_steps.py").read_text(encoding="utf-8")
         self.assertIn("raise gha.StepError(f\"Dylint lanes failed: {' '.join(failed)}\")", lanes)
         self.assertIn('workspace_log = logs / "workspace-dylint.log"', lanes)
-        self.assertEqual(text.count('ci/verify_source_sha.py "${{ needs.linux.outputs.sha }}"'), 2)
+        self.assertEqual(text.count('ci/verify_source_sha.py "${{ needs.linux.outputs.sha }}"'), 3)
         linux = re.search(r"(?ms)^  linux:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
         for name in (
-            "Check every feature in isolation",
             "Run real semantic webview lifecycle and capture proofs",
             "Build the target-independent Wasm guests once",
             "Run the x86_64 Linux compiler-policy proofs",
@@ -259,7 +261,7 @@ class FullCoverageTests(unittest.TestCase):
             }
             for name in full_coverage.REQUIRED_JOBS
         ]
-        needs = {name: {"result": "success"} for name in ("linux", "build", "test", "dylints")}
+        needs = {name: {"result": "success"} for name in full_coverage.REQUIRED_NEEDS}
         self.assertEqual(full_coverage.failures(sha, sha, needs, jobs), [])
         self.assertIn("source SHA", full_coverage.failures(sha, "b" * 40, needs, jobs)[0])
         jobs.pop()

@@ -700,6 +700,9 @@ libraries = [{ path = "dylints/*" }]
 steps = ["fmt", "clippy", "dylint"]
 extra = [
     ["uv", "run", "--no-project", "--with", "ruff==0.16.7", "ruff", "check", "."],
+    ["uv", "run", "--no-project", "--with", "ruff==0.16.7", "ruff", "format", "--check", "."],
+    ["uv", "run", "--no-project", "--with", "basedpyright==1.40.2", "basedpyright"],
+    ["env", "PYTHONPATH=.", "uv", "run", "--no-project", "--with", "pylint==4.0.9", "pylint", "--recursive=y", "."],
 ]
 
 # This public facade intentionally centralizes code that previously lived in

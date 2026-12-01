@@ -1,28 +1,92 @@
-# The minimal Linux workflow lane (bosn) proves the test checks; lint never
-# runs under bosn, so the host `lint` lane (soldr lint) proves every lint gate,
-# including the Clippy/Dylint the remote `dylints` job runs. Extended/full
-# mode and other native platforms still need their own successful local lanes.
-# Jobs are mapped only for minimal mode: the base's trust policy forces remote
-# execution for ci-test/ci-full, changed gate surfaces and the audit sample.
-# Pushes always execute; only eligible attested minimal PRs reuse these gates.
-# RUST-033: the `lint` lane (ci/lint_lane.py) attests only what it lints:
-# host Clippy + Dylint, and Clippy for each Linux-hosted cross target with
-# ci.yml:build's flags. aarch64-unknown-linux-gnu is linted natively in CI
-# only (known gap, forge-ci/kernal-api#516), so it has no gate here. The cross
-# gates map to no job: ci.yml:build also archives and tests, so it never skips.
+# The gate maps the validation steps of mixed jobs. Their test steps and
+# the artifacts needed to execute them remain hosted, including in the queue.
 version: 1
+lanes:
+  lint:
+    stage: lint
+    run: [python3, ci/push_gate.py]
 gates:
-  general/all/ci-guards: {lane: linux-minimal, fidelity: native}
-  rust/aarch64-apple-darwin/clippy: {lane: lint, fidelity: native}
-  rust/aarch64-pc-windows-msvc/clippy: {lane: lint, fidelity: native}
-  rust/x86_64-apple-darwin/clippy: {lane: lint, fidelity: native}
-  rust/x86_64-pc-windows-msvc/clippy: {lane: lint, fidelity: native}
-  rust/x86_64-unknown-linux-gnu/clippy: {lane: lint, fidelity: native}
-  rust/x86_64-unknown-linux-gnu/dylint: {lane: lint, fidelity: native}
-  rust/x86_64-unknown-linux-gnu/default-facade-clippy: {lane: lint, fidelity: native}
-  rust/x86_64-unknown-linux-gnu/default-facade-test: {lane: linux-minimal, fidelity: native}
-  rust/x86_64-unknown-linux-gnu/desktop-status-test: {lane: linux-minimal, fidelity: native}
-  rust/x86_64-unknown-linux-gnu/dylint-all-features-all-targets: {lane: lint, fidelity: native}
+  rust/all/fmt: {lane: lint}
+  rust/x86_64-unknown-linux-gnu/default-facade-clippy: {lane: lint}
+  rust/x86_64-unknown-linux-gnu/clippy: {lane: lint}
+  rust/x86_64-unknown-linux-gnu/dylint-all-features-all-targets: {lane: lint}
+  rust/all/dylint-library-fmt: {lane: lint}
+  python/all/ruff-check: {lane: lint}
+  python/all/ruff-format: {lane: lint}
+  python/all/basedpyright: {lane: lint}
+  python/all/pylint: {lane: lint}
+  python/all/package-check: {lane: static}
+  rust/x86_64-unknown-linux-gnu/link-targets: {lane: host}
+  rust/x86_64-unknown-linux-gnu/check: {lane: host}
+  rust/x86_64-unknown-linux-gnu/feature-isolation: {lane: static}
+  rust/x86_64-unknown-linux-gnu/abi-generation: {lane: static}
+  rust/all/lockfiles: {lane: static}
+  rust/x86_64-unknown-linux-gnu/dylint-freshness: {lane: static}
+  rust/x86_64-unknown-linux-gnu/dylint-library-link: {lane: lint-libraries}
+  rust/all/wasm-guest-build: {lane: guests}
+  rust/x86_64-apple-darwin/clippy: {lane: x86_64-apple-darwin}
+  rust/x86_64-apple-darwin/dylint: {lane: x86_64-apple-darwin}
+  rust/x86_64-apple-darwin/abi-generator-check: {lane: x86_64-apple-darwin}
+  rust/x86_64-apple-darwin/link-targets: {lane: x86_64-apple-darwin}
+  rust/aarch64-apple-darwin/clippy: {lane: aarch64-apple-darwin}
+  rust/aarch64-apple-darwin/dylint: {lane: aarch64-apple-darwin}
+  rust/aarch64-apple-darwin/abi-generator-check: {lane: aarch64-apple-darwin}
+  rust/aarch64-apple-darwin/link-targets: {lane: aarch64-apple-darwin}
+  rust/x86_64-pc-windows-msvc/clippy: {lane: x86_64-pc-windows-msvc}
+  rust/x86_64-pc-windows-msvc/dylint: {lane: x86_64-pc-windows-msvc}
+  rust/x86_64-pc-windows-msvc/abi-generator-check: {lane: x86_64-pc-windows-msvc}
+  rust/x86_64-pc-windows-msvc/link-targets: {lane: x86_64-pc-windows-msvc}
+  rust/x86_64-pc-windows-msvc/embed-resources: {lane: x86_64-pc-windows-msvc}
+  rust/aarch64-pc-windows-msvc/clippy: {lane: aarch64-pc-windows-msvc}
+  rust/aarch64-pc-windows-msvc/dylint: {lane: aarch64-pc-windows-msvc}
+  rust/aarch64-pc-windows-msvc/abi-generator-check: {lane: aarch64-pc-windows-msvc}
+  rust/aarch64-pc-windows-msvc/link-targets: {lane: aarch64-pc-windows-msvc}
+  rust/aarch64-pc-windows-msvc/embed-resources: {lane: aarch64-pc-windows-msvc}
 jobs:
-  ci.yml:linux: [general/all/ci-guards, rust/x86_64-unknown-linux-gnu/default-facade-test, rust/x86_64-unknown-linux-gnu/desktop-status-test]
-  ci.yml:dylints: [rust/x86_64-unknown-linux-gnu/dylint-all-features-all-targets, rust/x86_64-unknown-linux-gnu/dylint, rust/x86_64-unknown-linux-gnu/default-facade-clippy, rust/x86_64-unknown-linux-gnu/clippy]
+  ci.yml:fast:
+    - python/all/ruff-check
+    - python/all/ruff-format
+    - python/all/basedpyright
+    - python/all/pylint
+  ci.yml:dylints:
+    - rust/all/fmt
+    - rust/x86_64-unknown-linux-gnu/default-facade-clippy
+    - rust/x86_64-unknown-linux-gnu/clippy
+    - rust/x86_64-unknown-linux-gnu/dylint-all-features-all-targets
+    - rust/all/dylint-library-fmt
+    - python/all/ruff-check
+    - python/all/ruff-format
+    - python/all/basedpyright
+    - python/all/pylint
+    - rust/x86_64-unknown-linux-gnu/dylint-freshness
+    - rust/x86_64-unknown-linux-gnu/dylint-library-link
+  ci.yml:host_checks:
+    - rust/x86_64-unknown-linux-gnu/link-targets
+    - rust/x86_64-unknown-linux-gnu/check
+    - rust/x86_64-unknown-linux-gnu/feature-isolation
+    - rust/x86_64-unknown-linux-gnu/abi-generation
+    - rust/all/lockfiles
+    - python/all/package-check
+  ci.yml:lockfiles:
+    - rust/all/lockfiles
+  ci.yml:wasm-guests:
+    - rust/all/wasm-guest-build
+  ci.yml:cross_checks:
+    - rust/x86_64-apple-darwin/clippy
+    - rust/x86_64-apple-darwin/dylint
+    - rust/x86_64-apple-darwin/abi-generator-check
+    - rust/x86_64-apple-darwin/link-targets
+    - rust/aarch64-apple-darwin/clippy
+    - rust/aarch64-apple-darwin/dylint
+    - rust/aarch64-apple-darwin/abi-generator-check
+    - rust/aarch64-apple-darwin/link-targets
+    - rust/x86_64-pc-windows-msvc/clippy
+    - rust/x86_64-pc-windows-msvc/dylint
+    - rust/x86_64-pc-windows-msvc/abi-generator-check
+    - rust/x86_64-pc-windows-msvc/link-targets
+    - rust/x86_64-pc-windows-msvc/embed-resources
+    - rust/aarch64-pc-windows-msvc/clippy
+    - rust/aarch64-pc-windows-msvc/dylint
+    - rust/aarch64-pc-windows-msvc/abi-generator-check
+    - rust/aarch64-pc-windows-msvc/link-targets
+    - rust/aarch64-pc-windows-msvc/embed-resources
