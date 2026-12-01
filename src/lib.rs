@@ -301,6 +301,9 @@ mod runtime;
 /// The indexes intentionally expose no operations yet: phase 2 establishes
 /// ownership names before later phases move a capability behind them.
 pub mod platform;
+/// Filesystem operations and owned filesystem resources.
+#[cfg(feature = "fs")]
+pub use platform::fs;
 
 #[cfg(feature = "fs-scan")]
 pub mod fs_scan;

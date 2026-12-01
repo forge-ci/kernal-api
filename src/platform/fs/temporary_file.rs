@@ -47,6 +47,11 @@ impl TemporaryFile {
         Self::in_directory(&std::env::temp_dir(), "kernal-")
     }
 
+    /// Create under an existing directory, with the default prefix.
+    pub fn new_in(parent: impl AsRef<Path>) -> io::Result<Self> {
+        Self::in_directory(parent.as_ref(), "kernal-")
+    }
+
     /// Create directly under an existing caller-selected parent, so a later
     /// [`Self::persist`] stays a same-filesystem rename. Relative parents
     /// become absolute at creation. Prefix rules match
@@ -103,6 +108,11 @@ impl TemporaryFile {
         self.inner.as_file_mut()
     }
 
+    /// Reopen the same file with an independent file position.
+    pub fn reopen(&self) -> io::Result<File> {
+        self.inner.reopen()
+    }
+
     /// Rename the file to `dest`, atomically replacing an existing regular
     /// file there: `rename(2)` on Linux and macOS, `MoveFileExW` with
     /// `MOVEFILE_REPLACE_EXISTING` on Windows. Readers observe either the old
@@ -114,7 +124,7 @@ impl TemporaryFile {
     /// # Errors
     /// On failure the guard is returned inside the error, still owning
     /// cleanup, so the caller can retry or drop it.
-    pub fn persist(self, dest: &Path) -> Result<File, TemporaryFilePersistError> {
+    pub fn persist(self, dest: impl AsRef<Path>) -> Result<File, TemporaryFilePersistError> {
         self.inner
             .persist(dest)
             .map_err(|failure| TemporaryFilePersistError {
@@ -142,9 +152,12 @@ impl TemporaryFile {
     /// An existing `dest` fails with `AlreadyExists`. On any failure the
     /// guard is returned inside the error, still owning cleanup, exactly as
     /// with [`Self::persist`].
-    pub fn persist_noclobber(self, dest: &Path) -> Result<File, TemporaryFilePersistError> {
+    pub fn persist_noclobber(
+        self,
+        dest: impl AsRef<Path>,
+    ) -> Result<File, TemporaryFilePersistError> {
         let (file, path) = self.inner.into_parts();
-        match crate::fs_rename_noclobber(&path, dest) {
+        match crate::fs_rename_noclobber(&path, dest.as_ref()) {
             Ok(()) => {
                 let mut path = path;
                 path.disable_cleanup(true);
@@ -266,6 +279,7 @@ impl From<TemporaryFilePersistError> for io::Error {
 pub struct TemporaryFileBuilder {
     prefix: String,
     suffix: String,
+    permissions: Option<std::fs::Permissions>,
 }
 
 impl Default for TemporaryFileBuilder {
@@ -280,6 +294,7 @@ impl TemporaryFileBuilder {
         Self {
             prefix: "kernal-".to_owned(),
             suffix: String::new(),
+            permissions: None,
         }
     }
 
@@ -294,6 +309,12 @@ impl TemporaryFileBuilder {
     /// Same rules as the prefix; may be empty.
     pub fn suffix(&mut self, suffix: &str) -> &mut Self {
         suffix.clone_into(&mut self.suffix);
+        self
+    }
+
+    /// Choose creation permissions. By default the file is private.
+    pub fn permissions(&mut self, permissions: std::fs::Permissions) -> &mut Self {
+        self.permissions = Some(permissions);
         self
     }
 
@@ -315,11 +336,15 @@ impl TemporaryFileBuilder {
         validate_prefix(&self.prefix, "invalid temporary-file prefix")?;
         validate_prefix(&self.suffix, "invalid temporary-file suffix")?;
         let parent = std::path::absolute(parent)?;
-        let inner = tempfile::Builder::new()
+        let mut builder = tempfile::Builder::new();
+        builder
             .prefix(&self.prefix)
             .suffix(&self.suffix)
-            .rand_bytes(16)
-            .tempfile_in(parent)?;
+            .rand_bytes(16);
+        if let Some(permissions) = &self.permissions {
+            builder.permissions(permissions.clone());
+        }
+        let inner = builder.tempfile_in(parent)?;
         Ok(TemporaryFile { inner })
     }
 }
