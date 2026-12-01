@@ -722,10 +722,12 @@ codegen-units = 1
 [profile.dev.package."*"]
 debug = false
 opt-level = 0
+codegen-units = 256
 
 [profile.test.package."*"]
 debug = false
 opt-level = 0
+codegen-units = 256
 
 # REL-009 (#649): shipped binaries keep line tables, and release CI splits them
 # into `<name>-v<version>-<triple>-symbols.tar.zst` sidecars (ci/release_symbols.py).
