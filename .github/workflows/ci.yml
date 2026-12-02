@@ -1255,6 +1255,9 @@ jobs:
       # (lint never runs under bosn; soldr lint only): `linux` is replayed in
       # bosn by the local gate, this job is attested by the host `lint` lane.
       # They run on the stable toolchain, so before the Dylint compiler swap.
+      - name: Server-side attestation notice
+        if: github.event_name == 'pull_request' && needs.verify.outputs.skip_dylints != 'true'
+        run: echo "::warning::UNATTESTED: running server-side soldr lint"
       - name: Check workspace formatting
         run: soldr cargo fmt --all -- --check
       - name: Check Python function complexity
@@ -1262,12 +1265,10 @@ jobs:
       - name: Check the Dylint libraries' formatting
         run: python3 ci/linux_steps.py dylint-fmt
       - name: Lint the default facade
-        run: soldr cargo clippy --locked --all-targets -- --deny warnings
+        run: soldr lint rust --host-only --check --locked
       - name: Lint every target
         if: steps.mode.outputs.mode == 'full'
-        run: >-
-          soldr cargo clippy
-          --locked --all-features --all-targets -- --deny warnings
+        run: soldr lint rust --host-only --check --locked --all-features
       - name: Compile the Dylint library tests
         run: uv run --no-project --python 3.12 python -m ci.compile_lane lint-libraries
       - name: Select the pinned Dylint compiler
