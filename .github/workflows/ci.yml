@@ -47,9 +47,10 @@ jobs:
   # PRs reuse their attested lanes; the base policy fails closed and keeps
   # pushes, full/test labels, changed gate surfaces and audit samples remote.
   verify:
-    # Fast control job on Dell forge-quick, falling back to hosted ubuntu-24.04 on forks/hosted mode.
-    runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
-    timeout-minutes: 2
+    # Runs checkout + setup-uv + ci-lint on Dell FORGE_POOL_LABELS (exceeds
+    # forge-quick's 256 MiB budget), falling back to hosted ubuntu-24.04 on forks/hosted mode.
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
