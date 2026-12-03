@@ -132,10 +132,9 @@ class Wiring(unittest.TestCase):
 
     def test_release_workflow_stages_and_checks_sidecars(self) -> None:
         workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
-        self.assertIn(
-            "CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: ${{ contains(matrix.target, 'apple') && 'packed' || 'off' }}",
-            workflow,
-        )
+        self.assertIn("CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: ${{ matrix.split_debuginfo }}", workflow)
+        self.assertEqual(workflow.count("split_debuginfo: packed"), 2)
+        self.assertEqual(workflow.count('split_debuginfo: "off"'), 4)
         # zccache does not uplift the Apple .dSYM (release run 46268758422).
         self.assertIn("ZCCACHE_DISABLE: ${{ contains(matrix.target, 'apple') && '1' || '0' }}", workflow)
         self.assertIn("python3 ci/release_symbols.py worker", workflow)

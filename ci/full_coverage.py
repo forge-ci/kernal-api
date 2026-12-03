@@ -18,9 +18,9 @@ REQUIRED_JOBS = (
     "linux",
     *(f"Build ({target})" for target in TARGETS),
     *(f"Test ({target})" for target in TARGETS),
-    "Dylint workspace",
+    "Lint",
 )
-REQUIRED_NEEDS = ("linux", "build", "test", "dylints", "host_checks", "cross_checks", "dylint_library_tests")
+REQUIRED_NEEDS = ("linux", "build", "test", "lint", "host_checks", "cross_checks", "dylint_library_tests")
 REQUIRED_TEST_STEPS = (
     "Run this host's prebuilt tests",
     "Prove this host ran its own code",

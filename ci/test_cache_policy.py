@@ -31,7 +31,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github/workflows"
 WRAPPER = ROOT / ".github/actions/soldr/action.yml"
-DIRECT_SETUP_SOLDR = re.compile(r"^(?P<indent> *)(?P<marker>- )?uses: zackees/setup-soldr@(?P<ref>\S+)(?P<comment>.*)$")
+DIRECT_SETUP_SOLDR = re.compile(
+    r"^(?P<indent> *)(?P<marker>- )?uses: (?:forge-ci|zackees)/setup-soldr@(?P<ref>\S+)(?P<comment>.*)$"
+)
 SETUP_SOLDR = re.compile(r"^(?P<indent> *)(?P<marker>- )?uses: \./\.github/actions/soldr(?P<comment>.*)$")
 
 # The Soldr runtime is setup-soldr's default -- the one soldr pin -- so no
@@ -55,12 +57,11 @@ COOK_SHAPES = {
     # had 0 compile-cache hits in exact-main full run 36281990983.
     ("ci.yml", "build"): ("matrix", "none"),
     ("ci.yml", "cross_checks"): ("matrix", "none"),
-    ("ci.yml", "dylints"): ("dylint-nightly", "none"),
+    ("ci.yml", "lint"): ("dylint-nightly", "none"),
     ("ci.yml", "dylint_library_tests"): ("dylint-nightly", "none"),
-    # GEN-022 step 5 (forge-ci/ci.yml#432): push-only writers with their
-    # validation job's exact inputs, so PRs restore what main saves.
+    # GEN-022 step 5 (forge-ci/ci.yml#432): push-only writer with `linux`'s
+    # exact inputs, so PRs restore what main saves. `lint` owns Dylint saves.
     ("ci.yml", "linux-cache-writer"): ("x86_64-unknown-linux-gnu", "dev"),
-    ("ci.yml", "dylint-cache-writer"): ("dylint-nightly", "none"),
     ("release.yml", "validate-and-package"): ("x86_64-unknown-linux-gnu", "dev"),
     ("release.yml", "symbolizer-workers"): ("matrix", "none"),
     ("auto-release.yml", "publish-crates"): ("x86_64-unknown-linux-gnu", "none"),
@@ -82,15 +83,13 @@ PUSH_ONLY_SAVE_POLICIES = {
     "${{ steps.plan.outputs.cache_save }}",
     "${{ needs.linux.outputs.cache_save }}",
 }
-# `linux` and `dylints` restore only: on a main push they run beside
-# `linux-cache-writer` / `dylint-cache-writer`, the single writer of each key
-# (CACHE-038).
+# Restore-only jobs: `linux-cache-writer` owns `linux` saves and `lint` owns
+# Dylint saves on main pushes (CACHE-038).
 RESTORE_ONLY_JOBS = {
     ("ci.yml", "cross_checks"),
     ("ci.yml", "dylint_library_tests"),
     ("ci.yml", "host_checks"),
     ("ci.yml", "linux"),
-    ("ci.yml", "dylints"),
     ("ci.yml", "lockfiles"),
     ("ci.yml", "wasm-guests"),
     ("ci.yml", "desktop-status"),
@@ -217,7 +216,7 @@ def saves_on_pull_request(step):
 class CachePolicyTests(unittest.TestCase):
     def test_remote_plan_does_not_globally_disable_local_ci_saves(self):
         steps = [step for step in self.steps() if step["workflow"] == "ci.yml"]
-        self.assertEqual(len(steps), 11)
+        self.assertEqual(len(steps), 10)
         for step in steps:
             with self.subTest(job=step["job"]):
                 if (step["workflow"], step["job"]) in RESTORE_ONLY_JOBS:
@@ -293,9 +292,9 @@ class CachePolicyTests(unittest.TestCase):
         self.assertTrue(cooks(linux))
         self.assertNotEqual(linux["inputs"].get("prebuild-deps"), "none")
 
-        dylints = by_name[("ci.yml", "dylints")]
-        self.assertFalse(cooks(dylints))
-        self.assertEqual(dylints["inputs"].get("prebuild-deps"), "none")
+        lint = by_name[("ci.yml", "lint")]
+        self.assertFalse(cooks(lint))
+        self.assertEqual(lint["inputs"].get("prebuild-deps"), "none")
 
     def test_one_suffix_per_target_and_graph(self):
         """Each cook base is ~2.4 GB; two suffixes for one graph store it twice."""
@@ -356,7 +355,7 @@ class CachePolicyTests(unittest.TestCase):
     def test_ci_writers_save_only_on_main_push(self):
         """PR and arbitrary-SHA dispatch runs must not write main-scoped keys."""
         steps = [step for step in self.steps() if step["workflow"] == "ci.yml"]
-        self.assertEqual(len(steps), 11)
+        self.assertEqual(len(steps), 10)
         for step in steps:
             with self.subTest(job=step["job"]):
                 if (step["workflow"], step["job"]) in RESTORE_ONLY_JOBS:
@@ -384,8 +383,8 @@ class CachePolicyTests(unittest.TestCase):
             with self.subTest(workflow=step["workflow"], job=step["job"]):
                 self.assertEqual(step["workflow"], "ci.yml")
                 body = re.search(rf"(?ms)^  {step['job']}:\n(.*?)(?=^  [\w-]+:\n|\Z)", text).group(1)
-                if step["job"] in {"linux", "dylints", "linux-cache-writer", "dylint-cache-writer"}:
-                    self.assertRegex(body, r"(?m)^    runs-on: ubuntu-24\.04$")
+                if step["job"] in {"linux", "lint", "linux-cache-writer"}:
+                    self.assertRegex(body, r"(?m)^    runs-on: .*ubuntu-24\.04")
                 else:
                     self.assertIn("if: needs.linux.outputs.mode == 'full'", body)
 

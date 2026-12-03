@@ -170,8 +170,10 @@ jobs:
         include:
           - target: x86_64-unknown-linux-gnu
             extension: ""
+            split_debuginfo: "off"
           - target: aarch64-unknown-linux-gnu
             extension: ""
+            split_debuginfo: "off"
           # The Apple workers cross-compile on Linux through Soldr's bundled
           # LLVM and managed macOS SDK, exactly as CI's `supported-targets`
           # builds its Apple lanes. No Apple-hosted runner is used and the
@@ -179,17 +181,21 @@ jobs:
           - target: x86_64-apple-darwin
             extension: ""
             cross: true
+            split_debuginfo: packed
           - target: aarch64-apple-darwin
             extension: ""
             cross: true
+            split_debuginfo: packed
           # The Windows workers cross-compile on Linux too, through Soldr's
           # managed xwin sysroot, as CI's `build` job does (#273).
           - target: x86_64-pc-windows-msvc
             extension: .exe
             cross: true
+            split_debuginfo: "off"
           - target: aarch64-pc-windows-msvc
             extension: .exe
             cross: true
+            split_debuginfo: "off"
     # Every worker builds on Linux; the Apple and Windows ones cross-compile.
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -198,7 +204,7 @@ jobs:
       actions: write
     env:
       # REL-009 (#649): macOS packs a .dSYM; Linux splits post-link below.
-      CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: ${{ contains(matrix.target, 'apple') && 'packed' || 'off' }}
+      CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: ${{ matrix.split_debuginfo }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -243,7 +249,9 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: symbolizer-${{ matrix.target }}
-          path: release-worker/*
+          path: |
+            release-worker/kernal-symbolize-${{ matrix.target }}${{ matrix.extension }}
+            release-worker/kernal-symbolize*${{ matrix.target }}-symbols.tar.zst
           if-no-files-found: error
       # A failed release job stops the whole release run.
       - name: Cancel the run (this job failed)

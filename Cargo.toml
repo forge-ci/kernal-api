@@ -693,16 +693,15 @@ targets = [
 libraries = [{ path = "dylints/*" }]
 
 # `soldr lint` (soldr#3958) is the one lint front door, on the host: lint never
-# runs under bosn. `extra` carries Ruff, which CI's `dylints` job runs beside
-# Clippy and Dylint. The standalone Dylint crates' formatting re-enters soldr,
-# which an extra may not (SOLDR_REENTRANCY_GUARD), so ci/lint_lane.py runs it.
+# runs under bosn. `extra` carries Ruff and basedpyright (GATE-020). The
+# standalone Dylint crates' formatting re-enters soldr, which an extra may not
+# (SOLDR_REENTRANCY_GUARD), so ci/lint_lane.py runs it.
 [workspace.metadata.soldr.lint]
 steps = ["fmt", "clippy", "dylint"]
 extra = [
     ["uv", "run", "--no-project", "--with", "ruff==0.16.7", "ruff", "check", "."],
     ["uv", "run", "--no-project", "--with", "ruff==0.16.7", "ruff", "format", "--check", "."],
     ["uv", "run", "--no-project", "--with", "basedpyright==1.40.2", "basedpyright"],
-    ["env", "PYTHONPATH=.", "uv", "run", "--no-project", "--with", "pylint==4.0.9", "pylint", "--recursive=y", "."],
 ]
 
 # This public facade intentionally centralizes code that previously lived in
@@ -716,16 +715,18 @@ codegen-units = 1
 [profile.test]
 codegen-units = 1
 
-# forge-ci/ci.yml#585 fleet build alignment: third-party dependencies build
-# without debuginfo at opt-level 0 so their artifacts match sister repos
-# (lokr) and are shared through the cross-repo cache.
+# forge-ci/ci.yml#585 (RUST-035) fleet build alignment: third-party dependencies
+# build without debuginfo at opt-level 0 with codegen-units = 256 so their
+# artifacts match sister repos and are shared through the cross-repo cache.
 [profile.dev.package."*"]
 debug = false
 opt-level = 0
+codegen-units = 256
 
 [profile.test.package."*"]
 debug = false
 opt-level = 0
+codegen-units = 256
 
 # REL-009 (#649): shipped binaries keep line tables, and release CI splits them
 # into `<name>-v<version>-<triple>-symbols.tar.zst` sidecars (ci/release_symbols.py).

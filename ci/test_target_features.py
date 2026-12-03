@@ -49,8 +49,8 @@ class TargetFeatureTests(unittest.TestCase):
         build = workflow[start : workflow.index("\n  test:\n", start)]
         self.assertIn("ci/target_features.py", build)
         self.assertNotIn("--all-features", build)
-        # Lint and the smoke binary inline; the archive's two builds in ci/build_steps.py.
-        self.assertEqual(len(re.findall(r'--features "\$\{KERNAL_TARGET_FEATURES\}"', build)), 2)
+        # The smoke binary inline; the archive's two builds in ci/build_steps.py.
+        self.assertEqual(len(re.findall(r'--features "\$\{KERNAL_TARGET_FEATURES\}"', build)), 1)
         steps = (ROOT / "ci/build_steps.py").read_text(encoding="utf-8")
         self.assertEqual(len(re.findall(r'"--features",\s*features\(\)', steps)), 2)
         self.assertNotIn("--all-features", steps)
