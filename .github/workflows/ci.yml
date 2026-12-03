@@ -211,6 +211,8 @@ jobs:
       # Dell runner containers start a non-login shell without USER.
       USER: runner
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      # Run cc-rs C compiles (e.g. ring) directly; rustc caching stays on (soldr#3377).
+      SOLDR_NATIVE_CACHE: "0"
     steps:
       - name: Checkout candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -476,6 +478,8 @@ jobs:
       contents: read
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      # Run cc-rs C compiles (e.g. ring) directly; rustc caching stays on (soldr#3377).
+      SOLDR_NATIVE_CACHE: "0"
     steps:
       - name: Checkout candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -1157,7 +1161,7 @@ jobs:
     needs: verify
     if: needs.verify.outputs.skip_lint != 'true'
     runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: read
       actions: write
