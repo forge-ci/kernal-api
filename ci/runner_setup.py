@@ -408,6 +408,46 @@ def webview2() -> int:
     return 0
 
 
+def _stream_file(path: Path) -> int:
+    if not path.is_file():
+        return 0
+    total = 0
+    try:
+        with path.open("rb") as handle:
+            while chunk := handle.read(4 * 1024 * 1024):
+                total += len(chunk)
+    except OSError:
+        return 0
+    return total
+
+
+def _dylint_lib_paths(toolchain: str) -> list[Path]:
+    roots = [Path(h) / "toolchains" for h in [os.environ.get("RUSTUP_HOME")] if h]
+    soldr_opt = Path("/opt/forge/soldr")
+    if soldr_opt.is_dir():
+        roots.extend(entry / "rustup" / "toolchains" for entry in soldr_opt.iterdir())
+    paths: list[Path] = []
+    for root in roots:
+        for pattern in (f"{toolchain}*/lib/librustc_driver*.so", f"{toolchain}*/lib/libLLVM*.so*"):
+            paths.extend(root.glob(pattern))
+    return paths
+
+
+def warm_dylint_driver(toolchain: str) -> int:
+    """Pre-read nightly rustc/LLVM shared libraries into the host page cache.
+
+    soldr 0.9.52 enforces a 2-second deadline on `dylint-driver --version`,
+    which dynamically loads ~130 MB librustc_driver.so. On busy Dell runners
+    with a cold page cache, first load can exceed 2s; streaming the libs once
+    before setup-soldr keeps the probe under 50ms.
+    """
+    sizes = [_stream_file(path) for path in _dylint_lib_paths(toolchain)]
+    warmed = sum(1 for size in sizes if size > 0)
+    if warmed:
+        print(f"warm-dylint-driver: pre-read {warmed} lib(s) ({sum(sizes) // (1024 * 1024)} MiB)", flush=True)
+    return 0
+
+
 def parse(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="CI runner provisioning steps")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -415,6 +455,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
         sub.add_parser(name).add_argument("packages", nargs="+")
     sub.add_parser("apt-finish")
     sub.add_parser("pkg-config-path").add_argument("--target", default="x86_64-unknown-linux-gnu")
+    sub.add_parser("warm-dylint-driver").add_argument("--toolchain", required=True)
     for name in ("nextest-install", "refs-volume", "screenshot-storage", "webview2"):
         sub.add_parser(name)
     return parser.parse_args(argv)
@@ -426,6 +467,8 @@ def main() -> int:
         return apt_install(args.packages)
     if args.command == "apt-start":
         return apt_start(args.packages)
+    if args.command == "warm-dylint-driver":
+        return warm_dylint_driver(args.toolchain)
     simple = {
         "apt-finish": apt_finish,
         "nextest-install": nextest_install,

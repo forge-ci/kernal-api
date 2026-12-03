@@ -41,6 +41,10 @@ permissions:
 # Availability probe from soldr#4421. Busy dispatchers still accept queued work.
 env:
   FLEET_ROUTE_URL: https://raw.githubusercontent.com/forge-ci/soldr/ba0886d12539ce9f98cd41cbe4c9ed86366a187c/.github/scripts/fleet_route.py
+  # Keep rustc/Clippy/Dylint caching on through soldr, while running cc-rs C
+  # compiles (e.g. ring) directly: soldr 0.9.52's zccache-soldr C shim does not
+  # retry on transient daemon disconnects under Dell load (soldr#3377).
+  SOLDR_NATIVE_CACHE: "0"
 
 jobs:
   # Require source-bound local proof before PR execution. Eligible minimal
@@ -1205,6 +1209,8 @@ jobs:
         run: >-
           uv run --no-project python -m ci_lint plan --repo .
           --event-name "${GITHUB_EVENT_NAME}" --sha "${{ steps.mode.outputs.sha }}" --github-output
+      - name: Warm nightly rustc driver page cache
+        run: python3 ci/runner_setup.py warm-dylint-driver --toolchain "${{ env.DYLINT_TOOLCHAIN }}"
       - name: Set up soldr
         uses: ./.github/actions/soldr # the one setup-soldr call site
         with:
@@ -1292,6 +1298,9 @@ jobs:
         run: >-
           uv run --no-project python -m ci_lint plan --repo .
           --event-name "${GITHUB_EVENT_NAME}" --sha "${{ steps.mode.outputs.sha }}" --github-output
+      - name: Warm nightly rustc driver page cache
+        if: steps.lint_libs.outputs.run == 'true'
+        run: python3 ci/runner_setup.py warm-dylint-driver --toolchain "${{ env.DYLINT_TOOLCHAIN }}"
       - name: Set up soldr
         if: steps.lint_libs.outputs.run == 'true'
         uses: ./.github/actions/soldr # the one setup-soldr call site
