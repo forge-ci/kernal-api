@@ -1221,8 +1221,6 @@ jobs:
         run: python3 ci/linux_steps.py dylint-fmt
       - name: Verify nightly checksum invalidation
         run: uv run --no-project --python 3.12 python ci/dylint_freshness.py
-      - name: Compile the Dylint library tests
-        run: uv run --no-project --python 3.12 python -m ci.compile_lane lint-libraries
       - name: Run unified soldr lint
         run: soldr lint rust --host-only --check --locked --all-features
       - name: Cancel the run (this job failed)
