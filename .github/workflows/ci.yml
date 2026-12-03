@@ -172,8 +172,8 @@ jobs:
   pool:
     name: Select runner
     needs: verify
-    # Keep the selector runnable on an independent host and in the local replay.
-    runs-on: ubuntu-24.04
+    # Route the selector onto forge-quick (with hosted fallback) so it never queues behind build jobs.
+    runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 2
     permissions: {}
     outputs:
