@@ -48,6 +48,15 @@ APT_RESILIENCE = [
     "-o",
     "Acquire::https::Timeout=30",
 ]
+# Skip recommended runtime packages (systemd/udev/docs/gstreamer) and per-file
+# fsync() inside ephemeral CI container overlayfs; dev headers are always hard
+# Depends and avoiding overlayfs fsync storms turns 25-45m apt runs into ~15s.
+APT_FAST_CONTAINER = [
+    "-o",
+    "APT::Install-Recommends=false",
+    "-o",
+    "Dpkg::Options::=--force-unsafe-io",
+]
 APT_STATUS = "webview-packages.status"
 APT_LOG = "webview-packages.log"
 # Pick by OS *and* architecture. The bare `linux` and `windows` builds are
@@ -101,8 +110,29 @@ def apt_commands(packages: list[str], options: list[str]) -> list[list[str]]:
     ]
 
 
+def packages_installed(packages: list[str]) -> bool:
+    if not packages:
+        return True
+    try:
+        probe = subprocess.run(
+            ["dpkg-query", "-W", "-f=${Status}\n", *packages],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return False
+    if probe.returncode != 0:
+        return False
+    statuses = [line.strip() for line in probe.stdout.splitlines() if line.strip()]
+    return len(statuses) == len(packages) and all(status == "install ok installed" for status in statuses)
+
+
 def apt_install(packages: list[str]) -> int:
-    for command in apt_commands(packages, []):
+    if packages_installed(packages):
+        print(f"apt-install: already installed: {' '.join(packages)}", flush=True)
+        return 0
+    for command in apt_commands(packages, [*APT_RESILIENCE, *APT_FAST_CONTAINER]):
         gha.run(command)
     return 0
 
@@ -138,7 +168,7 @@ def apt_background_plan(packages: list[str]) -> tuple[list[list[list[str]]], lis
     The first download attempt updates and fetches. The second moves Ubuntu
     archive/security sources to an independent mirror before refreshing them.
     """
-    update, install = apt_commands(packages, APT_RESILIENCE)
+    update, install = apt_commands(packages, [*APT_RESILIENCE, *APT_FAST_CONTAINER])
     fetch = capped(APT_DOWNLOAD_SECONDS, [*install, "--download-only"])
     capped_update = capped(APT_UPDATE_SECONDS, update)
     ubuntu_uri = r"https?://((azure\.)?archive|security)\.ubuntu\.com/ubuntu"
