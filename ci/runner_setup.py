@@ -48,6 +48,15 @@ APT_RESILIENCE = [
     "-o",
     "Acquire::https::Timeout=30",
 ]
+# Skip recommended runtime packages (systemd/udev/docs/gstreamer) and per-file
+# fsync() inside ephemeral CI container overlayfs; dev headers are always hard
+# Depends and avoiding overlayfs fsync storms turns 25-45m apt runs into ~15s.
+APT_FAST_CONTAINER = [
+    "-o",
+    "APT::Install-Recommends=false",
+    "-o",
+    "Dpkg::Options::=--force-unsafe-io",
+]
 APT_STATUS = "webview-packages.status"
 APT_LOG = "webview-packages.log"
 # Pick by OS *and* architecture. The bare `linux` and `windows` builds are
@@ -101,8 +110,29 @@ def apt_commands(packages: list[str], options: list[str]) -> list[list[str]]:
     ]
 
 
+def packages_installed(packages: list[str]) -> bool:
+    if not packages:
+        return True
+    try:
+        probe = subprocess.run(
+            ["dpkg-query", "-W", "-f=${Status}\n", *packages],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return False
+    if probe.returncode != 0:
+        return False
+    statuses = [line.strip() for line in probe.stdout.splitlines() if line.strip()]
+    return len(statuses) == len(packages) and all(status == "install ok installed" for status in statuses)
+
+
 def apt_install(packages: list[str]) -> int:
-    for command in apt_commands(packages, []):
+    if packages_installed(packages):
+        print(f"apt-install: already installed: {' '.join(packages)}", flush=True)
+        return 0
+    for command in apt_commands(packages, [*APT_RESILIENCE, *APT_FAST_CONTAINER]):
         gha.run(command)
     return 0
 
@@ -138,7 +168,7 @@ def apt_background_plan(packages: list[str]) -> tuple[list[list[list[str]]], lis
     The first download attempt updates and fetches. The second moves Ubuntu
     archive/security sources to an independent mirror before refreshing them.
     """
-    update, install = apt_commands(packages, APT_RESILIENCE)
+    update, install = apt_commands(packages, [*APT_RESILIENCE, *APT_FAST_CONTAINER])
     fetch = capped(APT_DOWNLOAD_SECONDS, [*install, "--download-only"])
     capped_update = capped(APT_UPDATE_SECONDS, update)
     ubuntu_uri = r"https?://((azure\.)?archive|security)\.ubuntu\.com/ubuntu"
@@ -378,6 +408,46 @@ def webview2() -> int:
     return 0
 
 
+def _stream_file(path: Path) -> int:
+    if not path.is_file():
+        return 0
+    total = 0
+    try:
+        with path.open("rb") as handle:
+            while chunk := handle.read(4 * 1024 * 1024):
+                total += len(chunk)
+    except OSError:
+        return 0
+    return total
+
+
+def _dylint_lib_paths(toolchain: str) -> list[Path]:
+    roots = [Path(h) / "toolchains" for h in [os.environ.get("RUSTUP_HOME")] if h]
+    soldr_opt = Path("/opt/forge/soldr")
+    if soldr_opt.is_dir():
+        roots.extend(entry / "rustup" / "toolchains" for entry in soldr_opt.iterdir())
+    paths: list[Path] = []
+    for root in roots:
+        for pattern in (f"{toolchain}*/lib/librustc_driver*.so", f"{toolchain}*/lib/libLLVM*.so*"):
+            paths.extend(root.glob(pattern))
+    return paths
+
+
+def warm_dylint_driver(toolchain: str) -> int:
+    """Pre-read nightly rustc/LLVM shared libraries into the host page cache.
+
+    soldr 0.9.52 enforces a 2-second deadline on `dylint-driver --version`,
+    which dynamically loads ~130 MB librustc_driver.so. On busy Dell runners
+    with a cold page cache, first load can exceed 2s; streaming the libs once
+    before setup-soldr keeps the probe under 50ms.
+    """
+    sizes = [_stream_file(path) for path in _dylint_lib_paths(toolchain)]
+    warmed = sum(1 for size in sizes if size > 0)
+    if warmed:
+        print(f"warm-dylint-driver: pre-read {warmed} lib(s) ({sum(sizes) // (1024 * 1024)} MiB)", flush=True)
+    return 0
+
+
 def parse(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="CI runner provisioning steps")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -385,6 +455,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
         sub.add_parser(name).add_argument("packages", nargs="+")
     sub.add_parser("apt-finish")
     sub.add_parser("pkg-config-path").add_argument("--target", default="x86_64-unknown-linux-gnu")
+    sub.add_parser("warm-dylint-driver").add_argument("--toolchain", required=True)
     for name in ("nextest-install", "refs-volume", "screenshot-storage", "webview2"):
         sub.add_parser(name)
     return parser.parse_args(argv)
@@ -396,6 +467,8 @@ def main() -> int:
         return apt_install(args.packages)
     if args.command == "apt-start":
         return apt_start(args.packages)
+    if args.command == "warm-dylint-driver":
+        return warm_dylint_driver(args.toolchain)
     simple = {
         "apt-finish": apt_finish,
         "nextest-install": nextest_install,

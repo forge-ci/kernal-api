@@ -31,12 +31,12 @@ EXPECTED_JOBS = {
     "verify",
     # Forge pool selector (pool-select on forge-quick): picks linux's runner.
     "pool",
-    # GEN-004: Ruff + Pylint over the Python sources; compiles nothing.
+    # GEN-004 / GATE-020: Ruff + basedpyright over the Python sources; compiles nothing.
     "fast",
     "linux",
     "build",
     "test",
-    "dylints",
+    "lint",
     "dylint_library_tests",
     "host_checks",
     "cross_checks",
@@ -45,9 +45,8 @@ EXPECTED_JOBS = {
     "lockfiles",
     "wasm-guests",
     "desktop-status",
-    # GEN-022 step 5 (forge-ci/ci.yml#432): push-only, build-only cache writers.
+    # GEN-022 step 5 (forge-ci/ci.yml#432): push-only, build-only cache writer.
     "linux-cache-writer",
-    "dylint-cache-writer",
     "full-coverage",
     "cache-retention",
     # GEN-022: must follow every other job, failed ones included -- no step can.
@@ -106,39 +105,33 @@ class NativeProofJobsTests(unittest.TestCase):
     def test_cache_retention_is_an_after_producer_maintenance_job(self):
         """Cache deletion must wait for all producer post-steps and run only on main."""
         job = self.job("cache-retention")
-        self.assertIn(
-            "needs: [linux, build, test, dylints, full-coverage, linux-cache-writer, dylint-cache-writer]", job
-        )
+        self.assertIn("needs: [linux, build, test, lint, full-coverage, linux-cache-writer]", job)
         # The writers own main's saves now; retention waits for both of them.
         self.assertIn("needs['linux-cache-writer'].result == 'success'", job)
-        self.assertIn("needs['dylint-cache-writer'].result == 'success'", job)
+        self.assertIn("needs.lint.result == 'success'", job)
         self.assertIn("needs['linux-cache-writer'].outputs.soldr_version", job)
         self.assertIn("github.event_name == 'push'", job)
         self.assertIn("github.ref == 'refs/heads/main'", job)
         self.assertIn("actions: write", job)
 
     def test_cache_writers_are_push_only_and_build_only(self):
-        """GEN-022 step 5: main's remote saves come from writers that gate nothing."""
-        for name in ("linux-cache-writer", "dylint-cache-writer"):
-            with self.subTest(job=name):
-                head = self.job(name).split("steps:", 1)[0]
-                self.assertIn("needs: verify", head)
-                self.assertIn("if: github.event_name == 'push'", head)
-                self.assertRegex(head, r"(?m)^    timeout-minutes: \d+$")
-                self.assertNotIn("actions: write", self.job(name))
+        """GEN-022 step 5: main's remote linux save comes from a writer that gates nothing."""
+        head = self.job("linux-cache-writer").split("steps:", 1)[0]
+        self.assertIn("needs: verify", head)
+        self.assertIn("if: github.event_name == 'push'", head)
+        self.assertRegex(head, r"(?m)^    timeout-minutes: \d+$")
+        self.assertNotIn("actions: write", self.job("linux-cache-writer"))
         writer = self.job("linux-cache-writer")
-        self.assertIn("soldr cargo clippy --locked --lib -- --deny warnings", writer)
         self.assertIn("soldr cargo test --locked --lib --no-run", writer)
         self.assertNotRegex(writer, r"cargo test (?!--locked --lib --no-run)")
-        self.assertIn("ci/dylint_steps.py lanes", self.job("dylint-cache-writer"))
 
     def test_main_push_runs_the_full_tier(self):
-        """A main push runs `linux` (full mode), `dylints` and Python lint; none is push-gated."""
+        """A main push runs `linux`, unified `lint`, and Python lint; none is push-gated."""
         self.assertIn("if: ${{ !cancelled() && needs.verify.result == 'success' }}\n", self.job("linux"))
-        for job in ("fast", "dylints", "host_checks"):
+        for job in ("fast", "lint"):
             self.assertIn(f"if: needs.verify.outputs.skip_{job} != 'true'", self.job(job))
-        self.assertNotIn("skip_dylints", self.job("dylint_library_tests"))
-        self.assertIn("needs: [linux, build, test, dylints", self.job("full-coverage"))
+        self.assertNotIn("skip_lint", self.job("dylint_library_tests"))
+        self.assertIn("needs: [linux, build, test, lint", self.job("full-coverage"))
         # No GEN-021 reuse decision is left to consume.
         self.assertNotIn("reuse-check", self.text())
         self.assertNotIn("needs.verify.outputs.reuse", self.text())
@@ -175,22 +168,21 @@ class NativeProofJobsTests(unittest.TestCase):
         self.assertLess(first_check, last_check)
         self.assertLess(last_check, suite)
         self.assertNotIn("- name: Lint every target", linux)
-        dylints = self.job("dylints")
-        lint = dylints.index("- name: Lint every target")
-        self.assertLess(lint, dylints.index("- name: Select the pinned Dylint compiler"))
+        lint = self.job("lint")
+        self.assertIn("soldr lint rust --host-only --check --locked --all-features", lint)
 
     def test_every_other_platform_waits_for_linux(self):
         """A red Linux run must not cost an Apple or Windows runner."""
         self.assertIn("needs: [verify, pool]", self.job("linux").split("steps:", 1)[0])
         self.assertIn("needs: verify", self.job("pool"))
         self.assertIn("needs: linux", self.job("build"))
-        # Dylint starts beside Linux after the non-compiling verifier.
-        self.assertIn("needs: verify", self.job("dylints").split("steps:", 1)[0])
+        # Unified lint starts beside Linux after the non-compiling verifier.
+        self.assertIn("needs: verify", self.job("lint").split("steps:", 1)[0])
         self.assertIn("needs: [linux, build]", self.job("test"))
 
     def test_routine_failure_cancels_but_full_mode_reports_every_leg(self):
         """Full validation completes all legs so its coverage job can report them."""
-        for name in ("linux", "build", "test", "dylints"):
+        for name in ("linux", "build", "test", "lint"):
             with self.subTest(job=name):
                 job = self.job(name)
                 steps = re.split(r"\n      - ", job.split("steps:", 1)[1])
@@ -225,7 +217,7 @@ class NativeProofJobsTests(unittest.TestCase):
             with self.subTest(workflow=workflow.name):
                 self.assertNotIn("CARGO_BUILD_JOBS", text)
                 self.assertNotIn("SOLDR_JOBS", text)
-                for pin in re.findall(r"zackees/setup-soldr@(\w+)", text):
+                for pin in re.findall(r"(?:forge-ci|zackees)/setup-soldr@(\w+)", text):
                     self.assertNotEqual(pin, "bb28e96d2dc32c058242f56722297caf1efcbd90")
         # The managed Bosn stack follows the same rule (#29): its old
         # CARGO_BUILD_JOBS=1 stopgap predates soldr's in-daemon admission.
@@ -301,12 +293,10 @@ class NativeProofJobsTests(unittest.TestCase):
 
         Passing `--target` for aarch64 Linux on an ARM runner makes Soldr treat
         it as a cross build and route linking through a zig shim the runner does
-        not have. Clippy never links, so only the archive step caught it.
+        not have.
         """
-        lint = self.step("build", "Lint this target")
         archive = self.step("build", "Archive every test binary for this target")
-        self.assertNotIn("--target ${{ matrix.target }}", lint + archive)
-        self.assertIn("matrix.cross && format('--target {0}', matrix.cross)", lint)
+        self.assertNotIn("--target ${{ matrix.target }}", archive)
         self.assertIn('--cross "${{ matrix.cross }}"', archive)
         self.assertIn('target_args = ["--target", cross] if cross else []', self.script("build_steps.py"))
 
@@ -465,27 +455,24 @@ class NativeProofJobsTests(unittest.TestCase):
         # cache switch: one would mean a lane moved back to a Windows prepare.
         self.assertEqual(re.findall(r"(?m)^\s+cache: (\$\{\{.*\}\})", text), [])
 
-    def test_dylints_runs_one_pinned_linux_workspace_pass(self):
-        """One required Dylint pass uses the matching published nightly."""
-        dylints = self.job("dylints")
-        select_compiler = self.step("dylints", "Select the pinned Dylint compiler")
-        self.assertIn("runs-on: ubuntu-24.04", dylints)
-        self.assertNotIn("matrix:", dylints)
+    def test_lint_runs_one_unified_soldr_lint_pass_on_dell_pool(self):
+        """One required unified lint pass uses the matching published nightly on Dell pool."""
+        lint = self.job("lint")
+        self.assertIn("fromJSON(vars.FORGE_POOL_LABELS)", lint)
+        self.assertNotIn("matrix:", lint)
         self.assertRegex(
-            dylints,
+            lint,
             r"(?m)^      DYLINT_TOOLCHAIN: nightly-\d{4}-\d{2}-\d{2}$",
         )
-        self.assertIn("dylint-toolchain: ${{ env.DYLINT_TOOLCHAIN }}", dylints)
+        self.assertIn("dylint-toolchain: ${{ env.DYLINT_TOOLCHAIN }}", lint)
         # Each lint's rust-toolchain.toml is the pin; the job must agree.
-        pinned = re.search(r"(?m)^      DYLINT_TOOLCHAIN: (\S+)$", dylints).group(1)
+        pinned = re.search(r"(?m)^      DYLINT_TOOLCHAIN: (\S+)$", lint).group(1)
         for toolchain in sorted(Path("dylints").glob("*/rust-toolchain.toml")):
             with self.subTest(toolchain=str(toolchain)):
                 self.assertIn(f'channel = "{pinned}"', toolchain.read_text())
-        self.assertIn('--toolchain "$DYLINT_TOOLCHAIN"', select_compiler)
-        workspace = self.step("dylints", "Lint every client-style target")
-        self.assertIn("soldr cargo dylint", workspace)
-        self.assertIn("--all-features --all-targets", workspace)
-        self.assertNotIn("--target", workspace)
+        unified = self.step("lint", "Run unified soldr lint")
+        self.assertIn("soldr lint rust --host-only --check --locked --all-features", unified)
+        self.assertNotIn("--target", unified)
 
 
 if __name__ == "__main__":

@@ -41,14 +41,19 @@ permissions:
 # Availability probe from soldr#4421. Busy dispatchers still accept queued work.
 env:
   FLEET_ROUTE_URL: https://raw.githubusercontent.com/forge-ci/soldr/ba0886d12539ce9f98cd41cbe4c9ed86366a187c/.github/scripts/fleet_route.py
+  # Keep rustc/Clippy/Dylint caching on through soldr, while running cc-rs C
+  # compiles (e.g. ring) directly: soldr 0.9.52's zccache-soldr C shim does not
+  # retry on transient daemon disconnects under Dell load (soldr#3377).
+  SOLDR_NATIVE_CACHE: "0"
 
 jobs:
   # Require source-bound local proof before PR execution. Eligible minimal
   # PRs reuse their attested lanes; the base policy fails closed and keeps
   # pushes, full/test labels, changed gate surfaces and audit samples remote.
   verify:
-    # Attestation and Signal need a runner independent of the Dell pool.
-    runs-on: ubuntu-24.04
+    # Runs checkout + setup-uv + ci-lint on Dell FORGE_POOL_LABELS (exceeds
+    # forge-quick's 256 MiB budget), falling back to hosted ubuntu-24.04 on forks/hosted mode.
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -56,29 +61,25 @@ jobs:
     outputs:
       mode: ${{ steps.gate.outputs.mode }}
       pool-unavailable: ${{ steps.gate.outputs.pool-unavailable }}
-      # A source-bound attestation on a PR (GATE-008/010) skips a whole job.
-      skip_host_checks: ${{ steps.gate.outputs.skip_host_checks }}
-      skip_dylints: ${{ steps.gate.outputs.skip_dylints }}
+      # A source-bound lint attestation on a PR (GATE-008/010/019) skips lint jobs.
       skip_fast: ${{ steps.gate.outputs.skip_fast }}
-      skip_lockfiles: ${{ steps.gate.outputs.skip_lockfiles }}
-      skip_wasm-guests: ${{ steps.gate.outputs['skip_wasm-guests'] }}
-      skip_cross_checks: ${{ steps.gate.outputs.skip_cross_checks }}
+      skip_lint: ${{ steps.gate.outputs.skip_lint }}
     steps:
       - name: Checkout candidate source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4 (forge-quick allowlist)
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Checkout pinned ci-lint
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4 (forge-quick allowlist)
         with:
-          repository: zackees/ci.yml
-          ref: 43027db55cc0ffd3d63e3df34556a6ce1772ade5
+          repository: forge-ci/ci.yml
+          ref: f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7
           path: .ci-lint
           persist-credentials: false
       - name: Set up uv
-        uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # forge-quick allowlist
         with:
           # verify runs before any plan exists; save on main pushes only
           # (CACHE-003) and tag PR keys pr-<N> for the janitor (CACHE-013).
@@ -119,8 +120,8 @@ jobs:
                     print("::warning::Signal status unknown; queueing on forge-pool")
         run: uv run --no-project --python 3.12 python -c "$VERIFY_AND_CHECK_POOL" -m ci_lint local-gate verify --repo . --trust --github-output
 
-  # GEN-004: Ruff check, Ruff format --check and Pylint over every tracked
-  # Python file, on one small runner beside `linux`. Compiles nothing.
+  # GEN-004 / GATE-020: Ruff check (with I), Ruff format --check, and basedpyright
+  # over tracked Python sources, on one small runner beside `linux`. Compiles nothing.
   fast:
     name: Python lint
     needs: verify
@@ -146,11 +147,6 @@ jobs:
         run: uv run --no-project --with ruff==0.16.7 ruff format --check .
       - name: Basedpyright
         run: uv run --no-project --with basedpyright==1.40.2 basedpyright
-      - name: Pylint
-        env:
-          # `from ci import ...` resolves against the checkout root.
-          PYTHONPATH: .
-        run: uv run --no-project --with pylint==4.0.9 pylint --recursive=y .
 
   # Four work jobs set up once and do everything that belongs on each runner.
   # Full mode adds one small coverage sentinel after those jobs finish.
@@ -172,8 +168,8 @@ jobs:
   pool:
     name: Select runner
     needs: verify
-    # Keep the selector runnable on an independent host and in the local replay.
-    runs-on: ubuntu-24.04
+    # Fast control job on Dell forge-quick, falling back to hosted ubuntu-24.04 on forks/hosted mode.
+    runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 2
     permissions: {}
     outputs:
@@ -219,6 +215,8 @@ jobs:
       # Dell runner containers start a non-login shell without USER.
       USER: runner
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      # Run cc-rs C compiles (e.g. ring) directly; rustc caching stays on (soldr#3377).
+      SOLDR_NATIVE_CACHE: "0"
     steps:
       - name: Checkout candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -244,8 +242,8 @@ jobs:
       - name: Checkout pinned ci-lint
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: zackees/ci.yml
-          ref: 43027db55cc0ffd3d63e3df34556a6ce1772ade5
+          repository: forge-ci/ci.yml
+          ref: f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -478,13 +476,14 @@ jobs:
   host_checks:
     name: Host compile and static checks
     needs: verify
-    if: needs.verify.outputs.skip_host_checks != 'true'
-    runs-on: ${{ needs.verify.outputs.mode != 'full' && vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.pool.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    runs-on: ${{ needs.verify.outputs.mode != 'full' && vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 60
     permissions:
       contents: read
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      # Run cc-rs C compiles (e.g. ring) directly; rustc caching stays on (soldr#3377).
+      SOLDR_NATIVE_CACHE: "0"
     steps:
       - name: Checkout candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -510,8 +509,8 @@ jobs:
       - name: Checkout pinned ci-lint
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: zackees/ci.yml
-          ref: 43027db55cc0ffd3d63e3df34556a6ce1772ade5
+          repository: forge-ci/ci.yml
+          ref: f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -593,7 +592,7 @@ jobs:
     # (ci/test_ci_modes.py pins it to ci_mode.select). A cheap deterministic
     # gate the merge queue must see (ci/queue_gates.py). A `ci-full` PR is
     # left to the queue: naming that label here trips GEN-031.
-    if: needs.verify.outputs.skip_lockfiles != 'true' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test'))
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')
     runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
@@ -620,8 +619,8 @@ jobs:
       - name: Checkout pinned ci-lint
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: zackees/ci.yml
-          ref: 43027db55cc0ffd3d63e3df34556a6ce1772ade5
+          repository: forge-ci/ci.yml
+          ref: f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -660,7 +659,7 @@ jobs:
     # (ci/test_ci_modes.py pins it to ci_mode.select). A cheap deterministic
     # gate the merge queue must see (ci/queue_gates.py). A `ci-full` PR is
     # left to the queue: naming that label here trips GEN-031.
-    if: needs.verify.outputs.skip_wasm-guests != 'true' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test'))
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')
     runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
@@ -687,8 +686,8 @@ jobs:
       - name: Checkout pinned ci-lint
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: zackees/ci.yml
-          ref: 43027db55cc0ffd3d63e3df34556a6ce1772ade5
+          repository: forge-ci/ci.yml
+          ref: f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -754,8 +753,8 @@ jobs:
       - name: Checkout pinned ci-lint
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: zackees/ci.yml
-          ref: 43027db55cc0ffd3d63e3df34556a6ce1772ade5
+          repository: forge-ci/ci.yml
+          ref: f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -792,7 +791,7 @@ jobs:
   cross_checks:
     name: Cross compile and lint (${{ matrix.target }})
     needs: [linux, verify]
-    if: needs.linux.outputs.mode == 'full' && needs.verify.outputs.skip_cross_checks != 'true'
+    if: needs.linux.outputs.mode == 'full'
     strategy:
       fail-fast: false
       matrix:
@@ -941,16 +940,8 @@ jobs:
         run: python3 ci/runner_setup.py pkg-config-path --target "${{ matrix.target }}"
       # A native lane (`cross` empty) builds for the host WITHOUT `--target`:
       # naming the triple makes Soldr link through a zig shim the runner does
-      # not carry. Clippy never links, so only the archive would notice.
-      - name: Lint this target
-        if: matrix.cross == ''
-        env:
-          CROSS_TARGET_ARGS: ${{ matrix.cross && format('--target {0}', matrix.cross) || '' }}
-        run: >-
-          soldr cargo clippy
-          --locked --features "${KERNAL_TARGET_FEATURES}" --all-targets
-          ${CROSS_TARGET_ARGS}
-          -- --deny warnings
+      # not carry. Per-platform Clippy retired into the unified `lint` job (#627).
+      #
       # Windows keeps debug info in a `.pdb` beside the `.exe`, and nextest
       # archives the executable without it; `kernal-symbolize`'s tests read
       # their own binary's PDB. `archive.include` takes paths, not globs, and
@@ -1164,46 +1155,39 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
-  # One cached Linux pass runs both custom Dylints for ordinary PRs.
-  # Starts beside `linux`, not after it: it is one Linux runner, so a red
-  # `linux` costs nothing scarce, and waiting added the gate's ~2.3 min to
-  # the PR critical path. It selects its own mode and SHA the same way.
-  dylints:
+  lint:
+    # Unified client-optional lint attestation job (forge-ci/ci.yml#627, RUST-034,
+    # GATE-010/019/020): consolidates rustfmt, Clippy, workspace Dylint, and Python
+    # lint into one `soldr lint` pass on Dell FORGE_POOL_LABELS. Skipped cleanly
+    # when client-attested (`skip_lint == 'true'`); runs warm on Dell when
+    # unattested and saves the Dylint cache on main pushes (CACHE-016/CACHE-038).
+    name: Lint
     needs: verify
-    if: needs.verify.outputs.skip_dylints != 'true'
-    # A main push runs the Dylint lanes too; this job restores only, and
-    # `dylint-cache-writer` stays the single saver of the Dylint key (CACHE-038).
-    name: Dylint workspace
-    env:
-      DYLINT_TOOLCHAIN: nightly-2026-08-15
-    # Required workflow contract tests currently pin this Dylint pass to hosted x64.
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    # A newer main push supersedes this one's lint; `dylint-cache-writer`
-    # keeps the run-level group and is never cancelled (CACHE-016).
-    concurrency:
-      group: ${{ github.event_name == 'push' && 'dylints-main-push' || format('dylints-{0}', github.run_id) }}
-      cancel-in-progress: ${{ github.event_name == 'push' }}
+    if: needs.verify.outputs.skip_lint != 'true'
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    timeout-minutes: 60
     permissions:
       contents: read
       actions: write
+    env:
+      USER: runner
+      DYLINT_TOOLCHAIN: nightly-2026-08-15
+      # Use runner's libssl-dev instead of compiling vendored OpenSSL C sources twice (Clippy + Dylint).
+      OPENSSL_NO_VENDOR: "1"
+      # Leave rustc/Clippy/Dylint caching on through soldr, but run cc-rs C
+      # compiles (e.g. ring) directly: soldr 0.9.52's zccache-soldr C shim
+      # does not retry on transient daemon disconnects under load (soldr#3377).
+      SOLDR_NATIVE_CACHE: "0"
+      # Give cold-page-cache dylint-driver probes extra headroom on busy Dell runners.
+      SOLDR_DYLINT_PROBE_TIMEOUT_SECS: "30"
     steps:
       - name: Checkout candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-      # The webview headers are needed only once something compiles, and the
-      # install shares nothing with setup-soldr. Start it right after checkout
-      # in the background (a step's background process lives until the job
-      # ends) and wait for it before the lint step: it overlaps setup-soldr's
-      # ~40 s instead of adding its own 22-46 s to the critical path. Bounded
-      # mirror retries/timeouts: a stalled connection otherwise hangs apt.
-      - name: Start installing native webview development packages
-        run: python3 ci/runner_setup.py apt-start libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev
       - name: Set up uv
         uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with:
-          # Before the plan exists: only a main push saves (ci.toml [cache].write-on).
           save-cache: ${{ github.event_name == 'push' }}
           cache-suffix: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || '' }}
       - name: Select CI mode and verify the checked-out commit
@@ -1211,12 +1195,11 @@ jobs:
         run: uv run --no-project --python 3.12 ci/ci_mode.py
       - name: Verify selected source SHA
         run: python3 ci/verify_source_sha.py "${{ steps.mode.outputs.sha }}"
-      # Runs beside `linux`, so it plans its own cache saves the same way.
       - name: Checkout pinned ci-lint
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: zackees/ci.yml
-          ref: 43027db55cc0ffd3d63e3df34556a6ce1772ade5
+          repository: forge-ci/ci.yml
+          ref: f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -1226,76 +1209,35 @@ jobs:
         run: >-
           uv run --no-project python -m ci_lint plan --repo .
           --event-name "${GITHUB_EVENT_NAME}" --sha "${{ steps.mode.outputs.sha }}" --github-output
+      - name: Warm nightly rustc driver page cache
+        run: python3 ci/runner_setup.py warm-dylint-driver --toolchain "${{ env.DYLINT_TOOLCHAIN }}"
       - name: Set up soldr
         uses: ./.github/actions/soldr # the one setup-soldr call site
         with:
-          # Restore only: `dylint-cache-writer` owns the Dylint key on a main
-          # push; two savers of one immutable key race (ci-lint CACHE-038).
-          save-cache: "false"
+          save-cache-remote: ${{ steps.plan.outputs.cache_save }}
           cache-key-pr: ${{ steps.plan.outputs.cache_key_pr }}
           toolchain: 1.95.0
           cache: true
           build-cache: false
           prebuild-deps: none
           dylint: true
-          # Every compiling step below sets its own CARGO_HOME (a partially
-          # restored registry is not trusted), so a restored ~/.cargo registry
-          # is never read. Extracting its 29k files was the slowest parallel
-          # restore (~41 s) and set this step's wall time.
           cargo-registry-cache: false
           dylint-toolchain: ${{ env.DYLINT_TOOLCHAIN }}
           cargo-dylint-version: 6.2.0
           dylint-link-version: 6.2.0
+      - name: Install native webview development packages
+        run: python3 ci/runner_setup.py apt-install libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev
       - name: Restore native pkg-config search path
-        run: echo "PKG_CONFIG_LIBDIR_x86_64_unknown_linux_gnu=/usr/lib/x86_64-linux-gnu/pkgconfig:/usr/share/pkgconfig" >> "${GITHUB_ENV}"
-      - name: Finish installing native webview development packages
-        timeout-minutes: 10
-        run: python3 ci/runner_setup.py apt-finish
-      # Formatting, Ruff and the default-facade Clippy moved here from `linux`
-      # (lint never runs under bosn; soldr lint only): `linux` is replayed in
-      # bosn by the local gate, this job is attested by the host `lint` lane.
-      # They run on the stable toolchain, so before the Dylint compiler swap.
-      - name: Check workspace formatting
-        run: soldr cargo fmt --all -- --check
-      - name: Check Python function complexity
-        run: uv run --no-project --with ruff==0.16.7 ruff check .
+        run: python3 ci/runner_setup.py pkg-config-path --target x86_64-unknown-linux-gnu
+      - name: Server-side attestation notice
+        if: github.event_name == 'pull_request' && needs.verify.outputs.skip_lint != 'true'
+        run: 'echo "::warning::UNATTESTED: running server-side soldr lint"'
       - name: Check the Dylint libraries' formatting
         run: python3 ci/linux_steps.py dylint-fmt
-      - name: Lint the default facade
-        run: soldr cargo clippy --locked --all-targets -- --deny warnings
-      - name: Lint every target
-        if: steps.mode.outputs.mode == 'full'
-        run: >-
-          soldr cargo clippy
-          --locked --all-features --all-targets -- --deny warnings
-      - name: Compile the Dylint library tests
-        run: uv run --no-project --python 3.12 python -m ci.compile_lane lint-libraries
-      - name: Select the pinned Dylint compiler
-        # RUSTC=$(soldr rustup which --toolchain "$DYLINT_TOOLCHAIN" rustc),
-        # RUSTUP_TOOLCHAIN, and ci/dylint-shim first on PATH.
-        run: python3 ci/dylint_steps.py select-compiler
-      # A Dylint pass only sees what the compiler compiles, and `default = []`.
-      # Without `--all-features` every gated module -- `crash`, `wasm`,
-      # `symbolize`, `profile`, `fs`, `ipc`, the platform watchers -- is invisible
-      # to the boundary lints, so a green job would mean nothing beyond the
-      # ungated core. Keep both flags: features widen the module set, targets
-      # widen it to the integration tests and the two worker binaries.
-      #
-      # When they run, the two lint libraries' own test suites and the
-      # workspace pass share no target directory, so they run concurrently: sequentially they were
-      # ~70 s of this job's ~3.5 min critical path. Each lane logs to its own
-      # file, printed in a group once all three finish, and every failing
-      # lane is named.
       - name: Verify nightly checksum invalidation
         run: uv run --no-project --python 3.12 python ci/dylint_freshness.py
-      - name: Lint every client-style target
-        env:
-          # Do not trust a partially restored global crates.io source tree.
-          CARGO_HOME: ${{ runner.temp }}/kernal-dylint-cargo
-        # `soldr cargo dylint --all --workspace -- --all-features --all-targets`,
-        # plus the lint libraries' suites when they run: ci/dylint_steps.py.
-        run: python3 ci/dylint_steps.py lanes
-      # Stops a minimal PR run on a failure here; full runs report every leg.
+      - name: Run unified soldr lint
+        run: soldr lint rust --host-only --check --locked --all-features
       - name: Cancel the run (this job failed)
         if: failure() && github.event_name == 'pull_request' && steps.mode.outputs.mode != 'full'
         run: gh run cancel ${{ github.run_id }}
@@ -1303,39 +1245,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
-  # GEN-022 step 5 (forge-ci/ci.yml#432): push-only cache writers. The merge
-  # queue already validated the tree that lands, so these compile without
-  # gating anything and are never required checks. They save the same keys
-  # PR runs of `linux` and `dylints` restore: identical setup-soldr inputs
-  # (suffix, ci-tests, cook flags, Dylint toolchain). Main is the only remote
-  # writer (ci.toml [cache].write-on), and main pushes never cancel
-  # (CACHE-016), so a writer's save is not lost to a newer push.
+  # Dylint UI and unit tests for the custom lint crates under `dylints/*`.
+  # Runs only when `dylints/**`, `ci/dylint-shim/**`, or `ci.yml` changed (or in
+  # full/push/merge_group mode). Routed onto Dell FORGE_POOL_LABELS (#627).
   dylint_library_tests:
     name: Dylint library tests
     needs: verify
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 45
     permissions:
       contents: read
     env:
+      USER: runner
       DYLINT_TOOLCHAIN: nightly-2026-08-15
+      # Use runner's libssl-dev instead of compiling vendored OpenSSL C sources twice (Clippy + Dylint).
+      OPENSSL_NO_VENDOR: "1"
+      # Run cc-rs C compiles (e.g. libgit2-sys) directly; rustc caching stays on (soldr#3377).
+      SOLDR_NATIVE_CACHE: "0"
     steps:
       - name: Checkout candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
-      # The webview headers are needed only once something compiles, and the
-      # install shares nothing with setup-soldr. Start it right after checkout
-      # in the background (a step's background process lives until the job
-      # ends) and wait for it before the lint step: it overlaps setup-soldr's
-      # ~40 s instead of adding its own 22-46 s to the critical path. Bounded
-      # mirror retries/timeouts: a stalled connection otherwise hangs apt.
-      - name: Start installing native webview development packages
-        run: python3 ci/runner_setup.py apt-start libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev
       - name: Set up uv
         uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with:
-          # Before the plan exists: only a main push saves (ci.toml [cache].write-on).
           save-cache: ${{ github.event_name == 'push' }}
           cache-suffix: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || '' }}
       - name: Select CI mode and verify the checked-out commit
@@ -1343,26 +1277,34 @@ jobs:
         run: uv run --no-project --python 3.12 ci/ci_mode.py
       - name: Verify selected source SHA
         run: python3 ci/verify_source_sha.py "${{ steps.mode.outputs.sha }}"
-      # Runs beside `linux`, so it plans its own cache saves the same way.
+      - name: Decide whether the lint libraries need their own tests
+        id: lint_libs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 ci/dylint_steps.py lint-libs-decision --mode "${{ steps.mode.outputs.mode }}"
       - name: Checkout pinned ci-lint
+        if: steps.lint_libs.outputs.run == 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: zackees/ci.yml
-          ref: 43027db55cc0ffd3d63e3df34556a6ce1772ade5
+          repository: forge-ci/ci.yml
+          ref: f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
+        if: steps.lint_libs.outputs.run == 'true'
         id: plan
         env:
           PYTHONPATH: .ci-lint
         run: >-
           uv run --no-project python -m ci_lint plan --repo .
           --event-name "${GITHUB_EVENT_NAME}" --sha "${{ steps.mode.outputs.sha }}" --github-output
+      - name: Warm nightly rustc driver page cache
+        if: steps.lint_libs.outputs.run == 'true'
+        run: python3 ci/runner_setup.py warm-dylint-driver --toolchain "${{ env.DYLINT_TOOLCHAIN }}"
       - name: Set up soldr
+        if: steps.lint_libs.outputs.run == 'true'
         uses: ./.github/actions/soldr # the one setup-soldr call site
         with:
-          # Restore only: `dylint-cache-writer` owns the Dylint key on a main
-          # push; two savers of one immutable key race (ci-lint CACHE-038).
           save-cache: "false"
           cache-key-pr: ${{ steps.plan.outputs.cache_key_pr }}
           toolchain: 1.95.0
@@ -1370,30 +1312,10 @@ jobs:
           build-cache: false
           prebuild-deps: none
           dylint: true
-          # Every compiling step below sets its own CARGO_HOME (a partially
-          # restored registry is not trusted), so a restored ~/.cargo registry
-          # is never read. Extracting its 29k files was the slowest parallel
-          # restore (~41 s) and set this step's wall time.
           cargo-registry-cache: false
           dylint-toolchain: ${{ env.DYLINT_TOOLCHAIN }}
           cargo-dylint-version: 6.2.0
           dylint-link-version: 6.2.0
-      - name: Restore native pkg-config search path
-        run: echo "PKG_CONFIG_LIBDIR_x86_64_unknown_linux_gnu=/usr/lib/x86_64-linux-gnu/pkgconfig:/usr/share/pkgconfig" >> "${GITHUB_ENV}"
-      - name: Finish installing native webview development packages
-        timeout-minutes: 10
-        run: python3 ci/runner_setup.py apt-finish
-      # The lint libraries' own suites (UI + unit tests) depend only on
-      # `dylints/**`; the platform lint's repository scan already runs in
-      # `linux`. Each suite is a ~70 s uncached nightly compile, so an
-      # ordinary PR that leaves the lints alone skips them. Main pushes, full
-      # mode, and any PR touching the lints, their shim, or this workflow run
-      # them. A stale base only widens the diff, so it errs toward running.
-      - name: Decide whether the lint libraries need their own tests
-        id: lint_libs
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: python3 ci/dylint_steps.py lint-libs-decision --mode "${{ steps.mode.outputs.mode }}"
       - name: Select the pinned Dylint compiler
         if: steps.lint_libs.outputs.run == 'true'
         run: python3 ci/dylint_steps.py select-compiler
@@ -1405,6 +1327,9 @@ jobs:
           RUN_LINT_LIBRARY_TESTS: 'true'
         run: python3 ci/dylint_steps.py lanes
 
+  # GEN-022 step 5 (forge-ci/ci.yml#432): push-only cache writer for `linux`.
+  # Main is the only remote writer (ci.toml [cache].write-on), and main pushes
+  # never cancel (CACHE-016), so a writer's save is not lost to a newer push.
   linux-cache-writer:
     name: Cache writer (linux)
     needs: verify
@@ -1416,6 +1341,7 @@ jobs:
       cache_save: ${{ steps.plan.outputs.cache_save }}
       cache_key_pr: ${{ steps.plan.outputs.cache_key_pr }}
     env:
+      USER: runner
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - name: Checkout candidate source
@@ -1435,8 +1361,8 @@ jobs:
       - name: Checkout pinned ci-lint
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: zackees/ci.yml
-          ref: 43027db55cc0ffd3d63e3df34556a6ce1772ade5
+          repository: forge-ci/ci.yml
+          ref: f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -1459,89 +1385,14 @@ jobs:
           cargo-registry-cache: false
       - name: Restore native pkg-config search path
         run: python3 ci/runner_setup.py pkg-config-path --target x86_64-unknown-linux-gnu
-      # Build-only: the default facade's clippy pass and its test binaries,
-      # compiled not run -- the compile surface every minimal PR `linux` run
-      # restores. Execution is validation, which stays with the queue.
-      - name: Compile the default facade lint
-        run: soldr cargo clippy --locked --lib -- --deny warnings
+      # Build-only: the default facade's test binaries, compiled not run --
+      # the compile surface every minimal PR `linux` run restores.
       - name: Compile the default facade tests without running them
         run: soldr cargo test --locked --lib --no-run
 
-  # The Dylint output cache's only writer is main (CACHE-016), and a Dylint
-  # output is produced only by a full pass, so this writer runs the same
-  # lanes as `dylints`.
-  dylint-cache-writer:
-    name: Cache writer (Dylint)
-    needs: verify
-    if: github.event_name == 'push'
-    env:
-      DYLINT_TOOLCHAIN: nightly-2026-08-15
-    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
-    timeout-minutes: 45
-    steps:
-      - name: Checkout candidate source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Start installing native webview development packages
-        run: python3 ci/runner_setup.py apt-start libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev
-      - name: Set up uv
-        uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
-        with:
-          save-cache: ${{ github.event_name == 'push' }}
-          cache-suffix: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || '' }}
-      - name: Select CI mode and verify the checked-out commit
-        id: mode
-        run: uv run --no-project --python 3.12 ci/ci_mode.py
-      - name: Checkout pinned ci-lint
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: zackees/ci.yml
-          ref: 43027db55cc0ffd3d63e3df34556a6ce1772ade5
-          path: .ci-lint
-          persist-credentials: false
-      - name: Plan this run with the pinned ci-lint
-        id: plan
-        env:
-          PYTHONPATH: .ci-lint
-        run: >-
-          uv run --no-project python -m ci_lint plan --repo .
-          --event-name "${GITHUB_EVENT_NAME}" --sha "${{ steps.mode.outputs.sha }}" --github-output
-      - name: Set up soldr
-        uses: ./.github/actions/soldr # the one setup-soldr call site
-        with:
-          # Same inputs as `dylints`, so PRs restore what this job saves.
-          save-cache-remote: ${{ steps.plan.outputs.cache_save }}
-          cache-key-pr: ${{ steps.plan.outputs.cache_key_pr }}
-          toolchain: 1.95.0
-          cache: true
-          build-cache: false
-          prebuild-deps: none
-          dylint: true
-          cargo-registry-cache: false
-          dylint-toolchain: ${{ env.DYLINT_TOOLCHAIN }}
-          cargo-dylint-version: 6.2.0
-          dylint-link-version: 6.2.0
-      - name: Restore native pkg-config search path
-        run: python3 ci/runner_setup.py pkg-config-path --target x86_64-unknown-linux-gnu
-      - name: Select the pinned Dylint compiler
-        run: python3 ci/dylint_steps.py select-compiler
-      - name: Decide whether the lint libraries need their own tests
-        id: lint_libs
-        run: python3 ci/dylint_steps.py lint-libs-decision --mode "${{ steps.mode.outputs.mode }}"
-      - name: Finish installing native webview development packages
-        timeout-minutes: 10
-        run: python3 ci/runner_setup.py apt-finish
-      - name: Lint every client-style target
-        env:
-          CARGO_HOME: ${{ runner.temp }}/kernal-dylint-cargo
-          RUN_LINT_LIBRARY_TESTS: ${{ steps.lint_libs.outputs.run }}
-        run: python3 ci/dylint_steps.py lanes
-
   full-coverage:
     name: Full coverage
-    needs: [linux, build, test, dylints, host_checks, cross_checks, dylint_library_tests]
+    needs: [linux, build, test, lint, host_checks, cross_checks, dylint_library_tests]
     if: ${{ always() && needs.linux.outputs.mode == 'full' }}
     runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 5
@@ -1574,7 +1425,7 @@ jobs:
   # shows only as the run's conclusion.
   ci-summary:
     name: CI summary
-    needs: [verify, fast, linux, host_checks, cross_checks, dylint_library_tests, lockfiles, wasm-guests, desktop-status, build, test, dylints, full-coverage, linux-cache-writer, dylint-cache-writer, cache-retention]
+    needs: [verify, fast, linux, host_checks, cross_checks, dylint_library_tests, lockfiles, wasm-guests, desktop-status, build, test, lint, full-coverage, linux-cache-writer, cache-retention]
     if: ${{ always() }}
     runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 5
@@ -1599,18 +1450,17 @@ jobs:
   # outputs and a nonempty current-lock anchor on the same architecture.
   cache-retention:
     name: Retire superseded and disabled cache generations
-    needs: [linux, build, test, dylints, full-coverage, linux-cache-writer, dylint-cache-writer]
+    needs: [linux, build, test, lint, full-coverage, linux-cache-writer]
     if: >-
       ${{
         always() &&
         github.event_name == 'push' &&
         github.ref == 'refs/heads/main' &&
         needs['linux-cache-writer'].result == 'success' &&
-        needs['dylint-cache-writer'].result == 'success' &&
+        needs.lint.result == 'success' &&
         (needs.linux.result == 'success' || needs.linux.result == 'skipped') &&
         (needs.build.result == 'success' || needs.build.result == 'skipped') &&
         (needs.test.result == 'success' || needs.test.result == 'skipped') &&
-        (needs.dylints.result == 'success' || needs.dylints.result == 'skipped') &&
         (needs['full-coverage'].result == 'success' || needs['full-coverage'].result == 'skipped')
       }}
     runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
@@ -1643,7 +1493,7 @@ jobs:
   # sweep at a time across runs.
   cache-janitor:
     name: Cache janitor
-    needs: [verify, pool, fast, linux, host_checks, cross_checks, dylint_library_tests, lockfiles, wasm-guests, desktop-status, build, test, dylints, linux-cache-writer, dylint-cache-writer, full-coverage, cache-retention, ci-summary]
+    needs: [verify, pool, fast, linux, host_checks, cross_checks, dylint_library_tests, lockfiles, wasm-guests, desktop-status, build, test, lint, linux-cache-writer, full-coverage, cache-retention, ci-summary]
     if: always() && github.event_name != 'pull_request' && github.event_name != 'workflow_dispatch'
     runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 5
@@ -1661,8 +1511,8 @@ jobs:
       - name: Checkout pinned ci-lint
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          repository: zackees/ci.yml
-          ref: 43027db55cc0ffd3d63e3df34556a6ce1772ade5
+          repository: forge-ci/ci.yml
+          ref: f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7
           path: .ci-lint
           persist-credentials: false
       - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6

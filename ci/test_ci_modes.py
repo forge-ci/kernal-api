@@ -30,8 +30,6 @@ class ModeTests(unittest.TestCase):
         ):
             job = re.search(rf"(?ms)^  {key}:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
             condition = f"if: {QUEUE_TIER_IF}"
-            if key != "desktop-status":
-                condition = f"if: needs.verify.outputs.skip_{key} != 'true' && ({QUEUE_TIER_IF})"
             self.assertIn(condition, job)
             self.assertIn("needs: verify\n", job.split("steps:", 1)[0])
             self.assertIn(f"run: uv run --no-project ci/queue_gates.py {command}", job)
@@ -101,9 +99,9 @@ class ModeTests(unittest.TestCase):
             concurrency,
         )
         self.assertIn("cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}", concurrency)
-        # The validation jobs of a superseded main push are cancellable: they
-        # share one main-push group per job and a newer push cancels them.
-        for job in ("linux", "dylints"):
+        # `linux` validation on a superseded main push is cancellable; `lint`
+        # and `linux-cache-writer` own main's remote saves and never cancel (CACHE-016).
+        for job in ("linux",):
             body = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
             with self.subTest(job=job):
                 self.assertIn(
@@ -111,7 +109,7 @@ class ModeTests(unittest.TestCase):
                     body,
                 )
                 self.assertIn("cancel-in-progress: ${{ github.event_name == 'push' }}", body)
-        for job in ("linux-cache-writer", "dylint-cache-writer", "cache-retention", "cache-janitor"):
+        for job in ("lint", "linux-cache-writer", "cache-retention", "cache-janitor"):
             body = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
             with self.subTest(job=job):
                 self.assertNotIn("-main-push'", body)
@@ -162,32 +160,29 @@ class ModeTests(unittest.TestCase):
             body = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
             self.assertIn("needs.linux.outputs.mode == 'full'", body)
             self.assertIn("ref: ${{ needs.linux.outputs.sha }}", body)
-        # Dylint runs beside `linux`, so it selects its mode and SHA itself.
-        dylints = re.search(r"(?ms)^  dylints:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
-        self.assertNotIn("needs.linux", dylints)
-        self.assertIn("python 3.12 ci/ci_mode.py", dylints)
-        self.assertIn('ci/verify_source_sha.py "${{ steps.mode.outputs.sha }}"', dylints)
+        # Unified `lint` runs beside `linux`, so it selects its mode and SHA itself.
+        lint_job = re.search(r"(?ms)^  lint:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
+        self.assertNotIn("needs.linux", lint_job)
+        self.assertIn("python 3.12 ci/ci_mode.py", lint_job)
+        self.assertIn('ci/verify_source_sha.py "${{ steps.mode.outputs.sha }}"', lint_job)
         self.assertIn("steps.mode.outputs.mode != 'minimal'", text)
         self.assertIn("steps.mode.outputs.mode == 'full'", text)
         self.assertIn("name: Full coverage", text)
         self.assertIn("always() && needs.linux.outputs.mode == 'full'", text)
         self.assertIn("ci/full_coverage.py", text)
-        self.assertIn("name: Dylint workspace", text)
+        self.assertIn("name: Lint", text)
         self.assertNotIn("name: Dylint (${{ matrix.os }})", text)
-        # The Dylint aggregate (#363) is the lint step itself, not a `needs:`
-        # sentinel job that waits for a runner after Dylint finishes.
+        # The Dylint aggregate (#363) is the unified `lint` job itself.
         self.assertNotIn("  dylint-coverage:", text)
-        dylints = re.search(r"(?ms)^  dylints:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
-        # Only a valid per-job attestation may suppress this job on a PR or a
+        # Only a valid per-job attestation may suppress `lint` on a PR or a
         # queue run; the trust policy forces extended/full labels to execute it
-        # remotely. A main push runs it too (restore-only beside
-        # `dylint-cache-writer`), so post-merge main is Dylint-checked.
+        # remotely. A main push runs it too and saves the Dylint cache.
         self.assertEqual(
-            re.findall(r"(?m)^    if: (.*)$", dylints),
-            ["needs.verify.outputs.skip_dylints != 'true'"],
+            re.findall(r"(?m)^    if: (.*)$", lint_job),
+            ["needs.verify.outputs.skip_lint != 'true'"],
         )
-        self.assertNotIn("matrix:", dylints)
-        self.assertIn("run: python3 ci/dylint_steps.py lanes", dylints)
+        self.assertNotIn("matrix:", lint_job)
+        self.assertIn("run: soldr lint rust --host-only --check --locked --all-features", lint_job)
         lanes = (WORKFLOW.parents[2] / "ci/dylint_steps.py").read_text(encoding="utf-8")
         self.assertIn("raise gha.StepError(f\"Dylint lanes failed: {' '.join(failed)}\")", lanes)
         self.assertIn('workspace_log = logs / "workspace-dylint.log"', lanes)
@@ -235,7 +230,7 @@ class FullCoverageTests(unittest.TestCase):
         text = WORKFLOW.read_text(encoding="utf-8")
         build = re.search(r"(?ms)^  build:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
         test = re.search(r"(?ms)^  test:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
-        dylints = re.search(r"(?ms)^  dylints:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
+        lint_job = re.search(r"(?ms)^  lint:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
         self.assertEqual(
             set(re.findall(r"^            target: (\S+)$", build, re.MULTILINE)),
             set(full_coverage.TARGETS),
@@ -244,8 +239,8 @@ class FullCoverageTests(unittest.TestCase):
             set(re.findall(r"^            target: (\S+)$", test, re.MULTILINE)),
             set(full_coverage.TARGETS),
         )
-        self.assertIn("runs-on: ubuntu-24.04", dylints)
-        self.assertNotIn("matrix:", dylints)
+        self.assertIn("fromJSON(vars.FORGE_POOL_LABELS)", lint_job)
+        self.assertNotIn("matrix:", lint_job)
 
     def test_all_required_legs_and_sha(self):
         sha = "a" * 40

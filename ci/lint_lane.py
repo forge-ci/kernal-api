@@ -55,17 +55,14 @@ def cross_commands(target: str, features: str) -> list[list[str]]:
         ["soldr", "prepare", "--target", target],
         [
             "soldr",
-            "cargo",
-            "clippy",
+            "lint",
+            "rust",
+            "--check",
             "--locked",
             "--features",
             features,
-            "--all-targets",
             "--target",
             target,
-            "--",
-            "--deny",
-            "warnings",
         ],
     ]
 

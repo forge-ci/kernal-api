@@ -16,27 +16,24 @@ class LintLaneTests(unittest.TestCase):
         self.assertEqual(commands("a,b")[1], list(DEFAULT_FACADE_LINT))
         self.assertEqual(commands("a,b")[2], list(DYLINT_FMT))
 
-    def test_each_cross_target_is_prepared_then_clippied_like_ci(self):
+    def test_each_cross_target_is_prepared_then_linted_through_soldr_lint(self):
         plan = commands("a,b")[3:]
         self.assertEqual(len(plan), 2 * len(CROSS_TARGETS))
         for index, target in enumerate(CROSS_TARGETS):
-            prepare, clippy = plan[2 * index], plan[2 * index + 1]
+            prepare, lint = plan[2 * index], plan[2 * index + 1]
             self.assertEqual(prepare, ["soldr", "prepare", "--target", target])
             self.assertEqual(
-                clippy,
+                lint,
                 [
                     "soldr",
-                    "cargo",
-                    "clippy",
+                    "lint",
+                    "rust",
+                    "--check",
                     "--locked",
                     "--features",
                     "a,b",
-                    "--all-targets",
                     "--target",
                     target,
-                    "--",
-                    "--deny",
-                    "warnings",
                 ],
             )
 

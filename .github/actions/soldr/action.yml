@@ -1,6 +1,6 @@
 name: soldr setup
 description: >-
-  The only `zackees/setup-soldr` call site in this repository (ci.toml
+  The only `forge-ci/setup-soldr` call site in this repository (ci.toml
   [allow].setup-soldr.only-in; ci-lint CACHE-009/RUST-001). It fixes the
   inputs every job must share -- one Soldr runtime version and no cook-delta
   layer -- and takes `save-cache-remote` from the ci-lint plan, so a job cannot
@@ -97,7 +97,7 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: zackees/setup-soldr@v0 # v0.9.82 or later (floating major)
+    - uses: forge-ci/setup-soldr@v0 # v0.9.82 or later (floating major)
       id: setup
       with:
         # No `version:`: every job takes setup-soldr's default Soldr runtime,

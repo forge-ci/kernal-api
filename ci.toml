@@ -5,7 +5,7 @@
 # yet meet this contract are tracked in zackees/ci.yml, not silenced here.
 schema  = 3
 profile = "rust-library"                          # a Rust facade crate + a hatchling Python package; not a native-CLI PyPI app
-linter  = "forge-ci/ci.yml@43027db55cc0ffd3d63e3df34556a6ce1772ade5"
+linter  = "forge-ci/ci.yml@f8fc3b6771d6fb9ca5444d86e7a88ef04a3057b7"
 
 # -- Platforms: the six hosts `linux` + `test` (x5) run on --------------------
 [platforms]
@@ -139,58 +139,12 @@ runner = "bosn-act"
 lanes  = ["precheck"]
 cache  = "machine"
 
-# ./push validates non-execution checks on the host. CI runs the suites.
-[local.gate]
-run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane"]
-mode = "shadow"
-verify = "ci.yml:verify"
-
-[local.gate.lanes.lint]
-run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane", "lint"]
-tools = ["soldr", "uv"]
-
-[local.gate.lanes.host]
-run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane", "host"]
-tools = ["soldr", "uv"]
-
-[local.gate.lanes.static]
-run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane", "static"]
-tools = ["soldr", "uv"]
-
-[local.gate.lanes.guests]
-run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane", "guests"]
-tools = ["soldr", "uv"]
-
-[local.gate.lanes.lint-libraries]
-run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane", "lint-libraries"]
-tools = ["soldr", "uv"]
-
-[local.gate.lanes.x86_64-apple-darwin]
-run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane", "x86_64-apple-darwin"]
-tools = ["soldr", "uv"]
-
-[local.gate.lanes.aarch64-apple-darwin]
-run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane", "aarch64-apple-darwin"]
-tools = ["soldr", "uv"]
-
-[local.gate.lanes.x86_64-pc-windows-msvc]
-run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane", "x86_64-pc-windows-msvc"]
-tools = ["soldr", "uv"]
-
-[local.gate.lanes.aarch64-pc-windows-msvc]
-run = ["uv", "run", "--no-project", "--python", "3.12", "python", "-m", "ci.compile_lane", "aarch64-pc-windows-msvc"]
-tools = ["soldr", "uv"]
-
-[local.gate.trust]
-mode = "enforce"
-skip = ["ci.yml:fast", "ci.yml:dylints", "ci.yml:host_checks", "ci.yml:lockfiles", "ci.yml:wasm-guests", "ci.yml:cross_checks"]
-covered-by = { "ci.yml:fast" = ["lint"], "ci.yml:dylints" = ["lint", "lint-libraries", "static"], "ci.yml:host_checks" = ["static", "host"], "ci.yml:lockfiles" = ["static"], "ci.yml:wasm-guests" = ["guests"], "ci.yml:cross_checks" = ["x86_64-apple-darwin", "aarch64-apple-darwin", "x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"] }
-full-labels = ["ci-full"]
-audit-rate = 10
+# Standalone ci-attestations.yml (forge-ci/ci.yml#613/#625) owns lint-only
+# attestation and skip policy directly without [local.gate] boilerplate.
 
 [allow]
 workflows = { "ci.yml" = ["pull_request", "push:main", "workflow_dispatch", "merge_group"], "auto-release.yml" = ["workflow_dispatch"], "release.yml" = ["workflow_call"], "macos-x64-tests.yml" = ["schedule", "workflow_dispatch"] }
-actions   = ["jlumbroso/free-disk-space", "actions/checkout", "actions/upload-artifact", "actions/download-artifact", "astral-sh/setup-uv", "zackees/setup-soldr", "zackees/docker-mac-x64", "rust-lang/crates-io-auth-action", "forge-ci/ci.yml"]
+actions   = ["jlumbroso/free-disk-space", "actions/checkout", "actions/upload-artifact", "actions/download-artifact", "astral-sh/setup-uv", "forge-ci/setup-soldr", "zackees/docker-mac-x64", "rust-lang/crates-io-auth-action", "forge-ci/ci.yml"]
 tools     = ["soldr", "uv", "git", "jq", "sudo"]
 secrets   = ["PYPI_API_TOKEN"]                    # a finding against the OIDC-only policy (SEC-005), declared rather than hidden
 # The one setup-soldr call site; its remote permission passes through the ci-lint plan's
@@ -201,7 +155,7 @@ setup-uv    = { require = { save-cache = "plan" } }
 # = the "Cancel the run" step (and cache-retention's deletes); the auto-release
 # `release` call passes both writes down to release.yml, whose release-assets job
 # creates the GitHub release; publish-crates mints crates.io's OIDC token.
-permissions = { "actions: write" = ["linux", "lockfiles", "wasm-guests", "desktop-status", "build", "test", "dylints", "cache-retention", "cache-janitor", "release", "release-guard", "validate-and-package", "symbolizer-workers", "publish-pypi", "release-assets", "publish-crates"], "contents: write" = ["release", "release-assets"], "id-token: write" = ["publish-crates"], "pull-requests: read" = ["verify"] }
+permissions = { "actions: write" = ["linux", "lockfiles", "wasm-guests", "desktop-status", "build", "test", "lint", "cache-retention", "cache-janitor", "release", "release-guard", "validate-and-package", "symbolizer-workers", "publish-pypi", "release-assets", "publish-crates"], "contents: write" = ["release", "release-assets"], "id-token: write" = ["publish-crates"], "pull-requests: read" = ["verify"] }
 platform-selector = "src/lib.rs"
 # The CI host-facts facade owns Python host queries for GATE-011 fidelity;
 # callers consume its typed record. Production Rust selectors remain confined
@@ -236,9 +190,46 @@ expires = "2027-06-30"
 [[exceptions]]
 rule    = "GEN-021"
 path    = ".github/workflows/ci.yml"
-reason  = "merge queue validates the exact merge commit (merge_group runs verify/linux/Dylint workspace, aggregated by the required CI summary); push runs only the cache writers"
+reason  = "merge queue validates the exact merge commit (merge_group runs verify/linux/Lint, aggregated by the required CI summary); push runs cache writers"
 issue   = "https://github.com/forge-ci/ci.yml/issues/432"
 expires = "2027-04-30"
+
+# -- REL-009: ci/release_symbols.py implements sidecar splitting & verification --
+# ci/release_symbols.py worker runs objcopy --only-keep-debug / strip on Linux
+# and collects/packs MSVC PDBs on Windows, verified by symbols-check and
+# ci/test_release_symbols.py. ci-lint's static REL-009 rule inspects only inline
+# shell objcopy/cp commands and soldr's stage_release_binaries.py.
+[[exceptions]]
+rule     = "REL-009"
+path     = ".github/workflows/release.yml"
+artifact = "release-worker/kernal-symbolize-x86_64-unknown-linux-gnu@x86_64-unknown-linux-gnu"
+reason   = "ci/release_symbols.py worker performs post-link objcopy --only-keep-debug, strip, and *-symbols.tar.zst packaging verified by symbols-check"
+issue    = "https://github.com/forge-ci/ci.yml/issues/573"
+expires  = "2027-06-30"
+
+[[exceptions]]
+rule     = "REL-009"
+path     = ".github/workflows/release.yml"
+artifact = "release-worker/kernal-symbolize-aarch64-unknown-linux-gnu@aarch64-unknown-linux-gnu"
+reason   = "ci/release_symbols.py worker performs post-link objcopy --only-keep-debug, strip, and *-symbols.tar.zst packaging verified by symbols-check"
+issue    = "https://github.com/forge-ci/ci.yml/issues/573"
+expires  = "2027-06-30"
+
+[[exceptions]]
+rule     = "REL-009"
+path     = ".github/workflows/release.yml"
+artifact = "release-worker/kernal-symbolize-x86_64-pc-windows-msvc.exe@x86_64-pc-windows-msvc"
+reason   = "ci/release_symbols.py worker collects the MSVC PDB and packs *-symbols.tar.zst verified by symbols-check"
+issue    = "https://github.com/forge-ci/ci.yml/issues/573"
+expires  = "2027-06-30"
+
+[[exceptions]]
+rule     = "REL-009"
+path     = ".github/workflows/release.yml"
+artifact = "release-worker/kernal-symbolize-aarch64-pc-windows-msvc.exe@aarch64-pc-windows-msvc"
+reason   = "ci/release_symbols.py worker collects the MSVC PDB and packs *-symbols.tar.zst verified by symbols-check"
+issue    = "https://github.com/forge-ci/ci.yml/issues/573"
+expires  = "2027-06-30"
 
 # -- LAYOUT-001 migration debt (zackees/ci.yml#95, policy-rust.md) ----------------
 # One entry per file still in dylints/kernal_api_platform_boundary/src/baseline.txt
