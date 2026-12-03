@@ -25,6 +25,9 @@ use std::path::PathBuf;
 use std::process::ExitStatus;
 
 mod process_adapter;
+pub mod spawn_helper;
+use platform_imp::spawn_helper as native_spawn_helper;
+use platform_imp::spawn_helper_session as native_spawn_helper_session;
 
 // Facade-owned independent resource placement; `running-process` stays a
 // private backend (see the module documentation).
@@ -665,8 +668,14 @@ impl ProcessPriority {
 ///
 /// An `Err` from the closure fails the spawn with that same [`io::Error`]; no
 /// child is created. Cloning shares the same closure.
+type SpawnAdmissionAcquire =
+    dyn Fn() -> io::Result<Box<dyn std::any::Any>> + Send + Sync;
+
 #[derive(Clone)]
 pub struct SpawnAdmission {
+    // Consumed by the Linux spawn helper; non-Linux hosts use no-op stubs.
+    #[allow(dead_code)]
+    acquire: std::sync::Arc<SpawnAdmissionAcquire>,
     inner: running_process::SpawnAdmission,
 }
 
@@ -677,9 +686,20 @@ impl SpawnAdmission {
         F: Fn() -> io::Result<G> + Send + Sync + 'static,
         G: 'static,
     {
+        let shared: std::sync::Arc<SpawnAdmissionAcquire> = std::sync::Arc::new(move || {
+            acquire().map(|guard| Box::new(guard) as Box<dyn std::any::Any>)
+        });
+        let for_substrate = std::sync::Arc::clone(&shared);
         Self {
-            inner: running_process::SpawnAdmission::new(acquire),
+            acquire: shared,
+            inner: running_process::SpawnAdmission::new(move || for_substrate()),
         }
+    }
+
+    // Consumed by the Linux spawn helper; non-Linux hosts use no-op stubs.
+    #[allow(dead_code)]
+    pub(crate) fn acquire(&self) -> io::Result<Box<dyn std::any::Any>> {
+        (self.acquire)()
     }
 
     pub(crate) fn into_inner(self) -> running_process::SpawnAdmission {

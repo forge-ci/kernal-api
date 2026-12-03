@@ -110,6 +110,11 @@ pub use process_owner_death::{
     spawner_lifetime_enforcement as process_spawner_lifetime_enforcement,
 };
 
+#[path = "platform_macos/spawn_helper.rs"]
+pub(crate) mod spawn_helper;
+#[path = "platform_macos/spawn_helper_session.rs"]
+pub(crate) mod spawn_helper_session;
+
 #[path = "platform_macos/host.rs"]
 pub(crate) mod host;
 pub use host::{

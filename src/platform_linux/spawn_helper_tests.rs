@@ -1,0 +1,386 @@
+//! Linux native tests for the spawn helper (soldr#4309, zccache#2268).
+//!
+//! The libtest binary re-enters itself to become the helper (and, for isolated
+//! process-global scenarios like owner death, helper death, and `DISABLE_ENV`,
+//! a dedicated owner process) through the `*_entry_point` tests.
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use crate::spawn_helper::{enable_with_command, helper_pid, run_if_requested, DISABLE_ENV};
+use crate::{
+    run_bounded_command, BoundedProcessError, ProcessOutputChunk, ProcessOutputEvent,
+    ProcessSessionOptions, SpawnAdmission, SpawnSpec, StreamMode,
+};
+
+const OWNER_ENV: &str = "KERNAL_API_SPAWN_HELPER_TEST_OWNER";
+const HELPER_DEATH_ENV: &str = "KERNAL_API_SPAWN_HELPER_TEST_HELPER_DEATH";
+const DISABLE_TEST_ENV: &str = "KERNAL_API_SPAWN_HELPER_TEST_DISABLE";
+
+fn reentry(test: &str) -> Command {
+    let mut command = Command::new(std::env::current_exe().expect("test exe"));
+    command.args([test, "--exact", "--nocapture", "--test-threads=1"]);
+    command
+}
+
+fn helper_command() -> Command {
+    reentry("platform_linux::spawn_helper::tests::helper_entry_point")
+}
+
+#[test]
+fn helper_entry_point() {
+    run_if_requested();
+}
+
+#[test]
+fn owner_entry_point() {
+    let Some(dir) = std::env::var_os(OWNER_ENV) else {
+        return;
+    };
+    let dir = PathBuf::from(dir);
+    enable_with_command(helper_command()).expect("enable helper");
+    let helper = helper_pid().expect("helper running");
+    std::fs::write(dir.join("helper.pid"), helper.to_string()).expect("write helper pid");
+    let script = format!("echo $$ > {}/child.pid; exec sleep 600", dir.display());
+    let spec = SpawnSpec::new("sh")
+        .args(["-c", &script])
+        .kill_when_owner_dies(true);
+    let _ = run_bounded_command(spec, Duration::from_secs(600), 1024);
+}
+
+fn enable() {
+    enable_with_command(helper_command()).expect("enable helper");
+    assert!(helper_pid().is_some(), "spawn helper should be running");
+}
+
+fn gone(pid: u32) -> bool {
+    match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+        Err(_) => true,
+        Ok(stat) => stat
+            .rsplit(')')
+            .next()
+            .is_some_and(|rest| rest.trim_start().starts_with('Z')),
+    }
+}
+
+fn wait_gone(pid: u32, within: Duration) -> bool {
+    let deadline = Instant::now() + within;
+    while Instant::now() < deadline {
+        if gone(pid) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    gone(pid)
+}
+
+fn read_pid(path: &Path, within: Duration) -> u32 {
+    let deadline = Instant::now() + within;
+    loop {
+        if let Some(pid) = std::fs::read_to_string(path)
+            .ok()
+            .and_then(|text| text.trim().parse().ok())
+        {
+            return pid;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{} never appeared",
+            path.display()
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn block_on<F: std::future::Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+        .block_on(future)
+}
+
+#[test]
+fn spawns_through_the_helper_and_reports_exit_and_output() {
+    enable();
+    let helper = helper_pid().expect("helper");
+    let spec = SpawnSpec::new("sh")
+        .args(["-c", "echo out; echo err >&2; echo \"$PPID\" >&2; exit 7"])
+        .env("KSH_TEST", "1");
+    let output = run_bounded_command(spec, Duration::from_secs(30), 4096).expect("run");
+    assert_eq!(output.exit.raw_code(), 7);
+    assert_eq!(output.stdout, b"out\n");
+    let stderr = String::from_utf8(output.stderr).expect("utf8");
+    let mut lines = stderr.lines();
+    assert_eq!(lines.next(), Some("err"));
+    // The helper, not this process, is the child's parent.
+    assert_eq!(lines.next(), Some(helper.to_string().as_str()));
+}
+
+#[test]
+fn missing_program_is_a_spawn_error() {
+    enable();
+    let error = run_bounded_command(
+        SpawnSpec::new("/nonexistent/kernal-spawn-helper-test"),
+        Duration::from_secs(30),
+        1024,
+    )
+    .expect_err("must fail");
+    assert!(
+        matches!(error, BoundedProcessError::Spawn(ref e) if e.kind() == io::ErrorKind::NotFound),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn bounded_timeout_kills_the_child_and_its_group() {
+    enable();
+    let dir = tempfile::tempdir().expect("tempdir");
+    let pidfile = dir.path().join("grandchild.pid");
+    let script = format!("sleep 600 & echo $! > {}; wait", pidfile.display());
+    let started = Instant::now();
+    let error = run_bounded_command(
+        SpawnSpec::new("sh").args(["-c", &script]),
+        Duration::from_millis(500),
+        1024,
+    )
+    .expect_err("must time out");
+    assert!(matches!(error, BoundedProcessError::TimedOut), "{error:?}");
+    assert!(started.elapsed() < Duration::from_secs(10));
+    let grandchild = read_pid(&pidfile, Duration::from_secs(5));
+    assert!(
+        wait_gone(grandchild, Duration::from_secs(5)),
+        "group member {grandchild} survived"
+    );
+}
+
+#[test]
+fn output_limit_kills_the_child() {
+    enable();
+    let error = run_bounded_command(
+        SpawnSpec::new("sh").args(["-c", "yes; sleep 600"]),
+        Duration::from_secs(30),
+        4096,
+    )
+    .expect_err("must overflow");
+    assert!(
+        matches!(
+            error,
+            BoundedProcessError::OutputLimitExceeded { limit: 4096 }
+        ),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn killing_the_owner_kills_the_helper_and_its_children() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut owner = reentry("platform_linux::spawn_helper::tests::owner_entry_point")
+        .env(OWNER_ENV, dir.path())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .expect("spawn owner");
+    let helper = read_pid(&dir.path().join("helper.pid"), Duration::from_secs(30));
+    let child = read_pid(&dir.path().join("child.pid"), Duration::from_secs(30));
+    assert!(!gone(helper) && !gone(child));
+    owner.kill().expect("kill owner");
+    let _ = owner.wait();
+    assert!(
+        wait_gone(helper, Duration::from_secs(10)),
+        "helper {helper} survived its owner"
+    );
+    assert!(
+        wait_gone(child, Duration::from_secs(10)),
+        "child {child} survived its owner"
+    );
+}
+
+#[test]
+fn sessions_run_under_the_helper_and_stream_output() {
+    enable();
+    let helper = helper_pid().expect("helper");
+    block_on(async {
+        let session = SpawnSpec::new("sh")
+            .args(["-c", "read line; echo \"$line $PPID\"; exit 3"])
+            .stdin(StreamMode::Piped)
+            .stdout(StreamMode::Piped)
+            .stderr(StreamMode::Piped)
+            .kill_when_owner_dies(true)
+            .spawn_session(ProcessSessionOptions::default())
+            .await
+            .expect("session");
+        session.write_stdin(b"hello\n").await.expect("stdin");
+        session.close_stdin().await.expect("close");
+        let mut stdout = Vec::new();
+        while let Some(event) = session.next_output().await {
+            if let ProcessOutputEvent::Chunk(ProcessOutputChunk::Stdout(bytes)) = event {
+                stdout.extend(bytes);
+            }
+        }
+        assert_eq!(
+            String::from_utf8(stdout).expect("utf8"),
+            format!("hello {helper}\n")
+        );
+        let exit = session.wait().await.expect("wait");
+        assert_eq!(exit.exit_code(), Some(3));
+    });
+}
+
+#[test]
+fn session_with_spawn_admission_runs_under_the_helper_and_honors_rejection() {
+    struct Permit(Arc<AtomicUsize>);
+    impl Drop for Permit {
+        fn drop(&mut self) {
+            self.0.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
+
+    enable();
+    let helper = helper_pid().expect("helper");
+    let acquired = Arc::new(AtomicUsize::new(0));
+    let held = Arc::new(AtomicUsize::new(0));
+    let admission = {
+        let acquired = Arc::clone(&acquired);
+        let held = Arc::clone(&held);
+        SpawnAdmission::new(move || {
+            acquired.fetch_add(1, Ordering::SeqCst);
+            held.fetch_add(1, Ordering::SeqCst);
+            Ok(Permit(Arc::clone(&held)))
+        })
+    };
+
+    block_on(async {
+        let session = SpawnSpec::new("sh")
+            .args(["-c", "echo \"$PPID\""])
+            .stdin(StreamMode::Null)
+            .stdout(StreamMode::Piped)
+            .stderr(StreamMode::Null)
+            .kill_when_owner_dies(true)
+            .spawn_admission(admission)
+            .spawn_session(ProcessSessionOptions::default())
+            .await
+            .expect("admitted session");
+        assert_eq!(acquired.load(Ordering::SeqCst), 1);
+        assert_eq!(held.load(Ordering::SeqCst), 0);
+        let mut stdout = Vec::new();
+        while let Some(event) = session.next_output().await {
+            if let ProcessOutputEvent::Chunk(ProcessOutputChunk::Stdout(bytes)) = event {
+                stdout.extend(bytes);
+            }
+        }
+        assert_eq!(
+            String::from_utf8(stdout).expect("utf8").trim(),
+            helper.to_string()
+        );
+        assert!(session.wait().await.expect("wait").is_success());
+
+        let rejected = SpawnSpec::new("true")
+            .kill_when_owner_dies(true)
+            .spawn_admission(SpawnAdmission::new(|| -> io::Result<()> {
+                Err(io::Error::new(
+                    io::ErrorKind::WouldBlock,
+                    "admission closed",
+                ))
+            }))
+            .spawn_session(ProcessSessionOptions::default())
+            .await
+            .err()
+            .expect("rejected admission must fail the spawn");
+        assert_eq!(rejected.kind(), io::ErrorKind::WouldBlock);
+    });
+}
+
+#[test]
+fn session_kill_reaps_the_child() {
+    enable();
+    block_on(async {
+        let session = SpawnSpec::new("sleep")
+            .arg("600")
+            .spawn_session(ProcessSessionOptions::default())
+            .await
+            .expect("session");
+        let pid = session.id();
+        assert!(session.poll().await.expect("poll").is_none());
+        session.kill().await.expect("kill");
+        assert!(session.poll().await.expect("poll").is_some());
+        assert!(wait_gone(pid, Duration::from_secs(5)));
+    });
+}
+
+#[test]
+fn helper_death_entry_point() {
+    if std::env::var_os(HELPER_DEATH_ENV).is_none() {
+        return;
+    }
+    enable();
+    let helper = helper_pid().expect("helper");
+    let killer = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        // SAFETY: plain kill of the helper this process started.
+        unsafe { libc::kill(helper as libc::pid_t, libc::SIGKILL) };
+    });
+    let started = Instant::now();
+    let result = run_bounded_command(
+        SpawnSpec::new("sleep")
+            .arg("600")
+            .kill_when_owner_dies(true),
+        Duration::from_secs(120),
+        1024,
+    );
+    killer.join().expect("killer");
+    assert!(
+        result.is_err(),
+        "a run must fail when its helper dies: {result:?}"
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(20),
+        "took {:?}",
+        started.elapsed()
+    );
+    // Later runs fall back to the in-process spawn.
+    let output = run_bounded_command(SpawnSpec::new("true"), Duration::from_secs(30), 1024)
+        .expect("fallback run");
+    assert_eq!(output.exit.raw_code(), 0);
+}
+
+#[test]
+fn a_dead_helper_fails_in_flight_runs_promptly_and_later_runs_fall_back() {
+    let status = reentry("platform_linux::spawn_helper::tests::helper_death_entry_point")
+        .env(HELPER_DEATH_ENV, "1")
+        .status()
+        .expect("run helper-death scenario");
+    assert!(status.success(), "helper-death scenario failed: {status:?}");
+}
+
+#[test]
+fn disable_env_entry_point() {
+    if std::env::var_os(DISABLE_TEST_ENV).is_none() {
+        return;
+    }
+    enable_with_command(helper_command()).expect("disable env returns Ok(())");
+    assert_eq!(helper_pid(), None, "helper must not start when disabled");
+    let output = run_bounded_command(
+        SpawnSpec::new("sh").args(["-c", "echo \"$PPID\""]),
+        Duration::from_secs(30),
+        1024,
+    )
+    .expect("in-process fallback run");
+    assert_eq!(
+        String::from_utf8(output.stdout).expect("utf8").trim(),
+        std::process::id().to_string()
+    );
+}
+
+#[test]
+fn disable_env_keeps_spawns_in_process() {
+    let status = reentry("platform_linux::spawn_helper::tests::disable_env_entry_point")
+        .env(DISABLE_TEST_ENV, "1")
+        .env(DISABLE_ENV, "1")
+        .status()
+        .expect("run disable-env scenario");
+    assert!(status.success(), "disable-env scenario failed: {status:?}");
+}
