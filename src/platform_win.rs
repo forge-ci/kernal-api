@@ -109,6 +109,11 @@ pub use process_owner_death::{
     spawner_lifetime_enforcement as process_spawner_lifetime_enforcement,
 };
 
+#[path = "platform_win/spawn_helper.rs"]
+pub(crate) mod spawn_helper;
+#[path = "platform_win/spawn_helper_session.rs"]
+pub(crate) mod spawn_helper_session;
+
 #[path = "platform_win/host.rs"]
 pub(crate) mod host;
 pub use host::login_environment_block as host_login_environment_block;
