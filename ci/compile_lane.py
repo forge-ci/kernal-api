@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import tempfile
@@ -37,11 +38,30 @@ def host() -> None:
     run([*CARGO, "test", "--locked", *ABI, "--no-run"])
 
 
+def target_env(target: str) -> dict[str, str]:
+    """The cross env `soldr build --target` applies, for the plain cargo path.
+
+    `soldr lint rust`, `soldr cargo check` and friends take the legacy cargo
+    passthrough, which does not export the target's C compiler, linker or SDK,
+    so cc-rs build scripts fell back to the host `cc` (unrecognized
+    `--target=arm64-apple-darwin`) and MSVC links to an incompatible flavor.
+    `soldr prepare` only exports through `$GITHUB_ENV`, which reaches later
+    steps but not later commands in this one.
+    """
+    output = subprocess.run(
+        ["soldr", "env", "--target", target, "--json"], cwd=ROOT, check=True, text=True, stdout=subprocess.PIPE
+    ).stdout
+    return {**os.environ, **json.loads(output)["env"]}
+
+
 def cross(target: str) -> None:
     features = target_features()
     target_args = ["--target", target]
-    for command in cross_commands(target, features):
-        run(command)
+    prepare, *lints = cross_commands(target, features)
+    run(prepare)
+    env = target_env(target)
+    for command in lints:
+        run(command, env=env)
     # This is the cross pass emitted by soldr lint --cross-dylint.
     # Run it directly to avoid repeating the workspace's host lint and extras.
     run(
@@ -56,11 +76,12 @@ def cross(target: str) -> None:
             features,
             "--all-targets",
             *target_args,
-        ]
+        ],
+        env=env,
     )
-    run([*CARGO, "check", "--locked", "--features", features, *target_args, "--all-targets"])
-    run([*CARGO, "check", "--locked", *ABI, *target_args])
-    run([*CARGO, "test", "--locked", "--features", features, *target_args, "--all-targets", "--no-run"])
+    run([*CARGO, "check", "--locked", "--features", features, *target_args, "--all-targets"], env=env)
+    run([*CARGO, "check", "--locked", *ABI, *target_args], env=env)
+    run([*CARGO, "test", "--locked", "--features", features, *target_args, "--all-targets", "--no-run"], env=env)
     if target.endswith("-pc-windows-msvc"):
         build_steps.embed_resources(target)
 
