@@ -785,17 +785,20 @@ const OWNED_BACKEND_PATHS: [&str; 27] = [
 ];
 
 /// A Dylint pass resolves types, but only for the code the compiler compiles,
-/// and `default = []`. A `dylints` job without `--all-features` skips `crash`,
+/// and `default = []`. A Dylint run without `--all-features` skips `crash`,
 /// `wasm`, `symbolize`, and every other gated module while still reporting
-/// green, which is the failure this guard exists to prevent (#108).
+/// green, which is the failure this guard exists to prevent (#108). Since
+/// forge-ci/ci.yml#627 the workspace Dylint pass runs inside the unified
+/// `lint` job's `soldr lint rust`, so that command must carry the flag.
 #[test]
 fn the_dylint_job_lints_every_feature_gated_module() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let workflow =
         std::fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("read CI workflow");
+    let lint = workflow_job(&workflow, "lint");
     assert!(
-        workflow_job(&workflow, "dylints")
-            .contains("--all --workspace -- --all-features --all-targets"),
+        lint.lines()
+            .any(|line| line.contains("soldr lint rust") && line.contains("--all-features")),
         "the boundary lints must run over every feature-gated module and target"
     );
 }
