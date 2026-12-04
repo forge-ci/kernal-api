@@ -11,7 +11,7 @@ from pathlib import Path
 
 import tomllib
 
-from ci import build_steps, linux_steps, native_proof
+from ci import build_steps, gha, linux_steps, native_proof
 from ci.lint_lane import CROSS_TARGETS, DEFAULT_FACADE_LINT, DYLINT_FMT, HOST_LINT, cross_commands, target_features
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,7 +51,7 @@ def target_env(target: str) -> dict[str, str]:
     output = subprocess.run(
         ["soldr", "env", "--target", target, "--json"], cwd=ROOT, check=True, text=True, stdout=subprocess.PIPE
     ).stdout
-    return {**os.environ, **json.loads(output)["env"]}
+    return gha.drop_global_target_rustflags({**os.environ, **json.loads(output)["env"]})
 
 
 def cross(target: str) -> None:
@@ -115,6 +115,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("lane", choices=(*lanes, *CROSS_TARGETS))
     lane = parser.parse_args().lane
+    gha.drop_global_target_rustflags()
     os.chdir(ROOT)
     if lane in lanes:
         lanes[lane]()

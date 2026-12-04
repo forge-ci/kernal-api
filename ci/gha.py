@@ -32,6 +32,21 @@ class Output:
         return "\n".join(self.lines)
 
 
+def drop_global_target_rustflags(env: dict[str, str] | None = None) -> dict[str, str]:
+    """Remove soldr's job-wide `CARGO_ENCODED_RUSTFLAGS` (soldr#4597).
+
+    `soldr prepare --target` (setup-soldr `cross-targets`) and `soldr env`
+    export the target's link flags both target-scoped
+    (`CARGO_TARGET_<TRIPLE>_RUSTFLAGS`) and in the global
+    `CARGO_ENCODED_RUSTFLAGS`, which host rustc probes and build scripts also
+    read: `-C linker-flavor=lld-link` then fails every host probe. The
+    target-scoped copy alone carries the flags for `--target` builds.
+    """
+    target = os.environ if env is None else env
+    target.pop("CARGO_ENCODED_RUSTFLAGS", None)
+    return target
+
+
 def show(arguments: list[str]) -> None:
     print("+ " + " ".join(arguments), flush=True)
 
