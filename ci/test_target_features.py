@@ -62,5 +62,27 @@ class TargetFeatureTests(unittest.TestCase):
         self.assertRegex(steps, r'"--manifest-path",\s*"tests/build-resources-consumer/Cargo.toml"')
 
 
+class CrossLaneEnvTests(unittest.TestCase):
+    def test_cross_commands_run_with_the_soldr_target_env(self):
+        from unittest import mock
+
+        from ci import compile_lane
+
+        calls = []
+        target_env = {"CC_x86_64_apple_darwin": "clang --target=x86_64-apple-darwin"}
+        with (
+            mock.patch.object(
+                compile_lane, "run", lambda arguments, cwd=None, env=None: calls.append((arguments, env))
+            ),
+            mock.patch.object(compile_lane, "target_env", lambda target: target_env),
+            mock.patch.object(compile_lane, "target_features", lambda: "fs"),
+        ):
+            compile_lane.cross("x86_64-apple-darwin")
+        self.assertEqual(calls[0], (["soldr", "prepare", "--target", "x86_64-apple-darwin"], None))
+        self.assertGreater(len(calls), 4)
+        for arguments, env in calls[1:]:
+            self.assertIs(env, target_env, arguments)
+
+
 if __name__ == "__main__":
     unittest.main()
