@@ -820,7 +820,6 @@ jobs:
       - name: Verify selected source SHA
         run: python3 ci/verify_source_sha.py "${{ needs.linux.outputs.sha }}"
       - name: Install native webview development packages
-        if: matrix.cross == ''
         run: python3 ci/runner_setup.py apt-install libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev
       - uses: ./.github/actions/soldr # the one setup-soldr call site
         with:
