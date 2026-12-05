@@ -61,6 +61,21 @@ def target_env(target: str) -> dict[str, str]:
     return env
 
 
+def cross_dylint_env(env: dict[str, str]) -> dict[str, str]:
+    """The environment for the cross-target Dylint pass only.
+
+    * SOLDR_DYLINT_TOOLCHAIN names the lint libraries' nightly. It also
+      steers rustfmt, so the format checks keep the plain target env.
+    * SOLDR_TOOLCHAIN_LOWER is dropped: with the read-only stamped lower,
+      soldr checks or marks the target rust-std in a different home from the
+      one rustup reports (soldr#4612: "rustup reported success but rust-std
+      ... is missing" on fsx, EROFS on jw22). Without it soldr provisions the
+      nightly and its targets in the job's writable RUSTUP_HOME.
+    """
+    dylint = {key: value for key, value in env.items() if key != "SOLDR_TOOLCHAIN_LOWER"}
+    return {"SOLDR_DYLINT_TOOLCHAIN": dylint_channel(), **dylint}
+
+
 def dylint_channel(root: Path = ROOT) -> str:
     """The one nightly every lint library's rust-toolchain.toml declares.
 
@@ -101,9 +116,7 @@ def cross(target: str) -> None:
             "--all-targets",
             *target_args,
         ],
-        # Only the Dylint pass: the variable also steers rustfmt, so the
-        # format checks above must keep the stable toolchain.
-        env={"SOLDR_DYLINT_TOOLCHAIN": dylint_channel(), **env},
+        env=cross_dylint_env(env),
     )
     run([*CARGO, "check", "--locked", "--features", features, *target_args, "--all-targets"], env=env)
     run([*CARGO, "check", "--locked", *ABI, *target_args], env=env)
