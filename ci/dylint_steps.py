@@ -111,6 +111,23 @@ def lanes() -> int:
     logs = gha.runner_temp() / "dylint-lanes"
     logs.mkdir(parents=True, exist_ok=True)
     running = []
+    if os.environ.get("RUN_LINT_LIBRARY_TESTS") == "true":
+        # `+<nightly>` skips the crates' rust-toolchain.toml component
+        # install, and a persistent RUSTUP_HOME may hold a minimal nightly
+        # without rustc-dev (E0463 rustc_driver), so install them here.
+        gha.run(
+            [
+                "soldr",
+                "rustup",
+                "toolchain",
+                "install",
+                os.environ["DYLINT_TOOLCHAIN"],
+                "--profile",
+                "minimal",
+                "--component",
+                "rustc-dev,llvm-tools-preview,rust-src",
+            ]
+        )
     for lane in lanes_to_run():
         log = (logs / f"{lane.name}.log").open("w")
         gha.show(list(lane.command))
