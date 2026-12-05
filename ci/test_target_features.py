@@ -82,7 +82,12 @@ class CrossLaneEnvTests(unittest.TestCase):
         self.assertEqual(calls[0], (["soldr", "prepare", "--target", "x86_64-apple-darwin"], None))
         self.assertGreater(len(calls), 4)
         for arguments, env in calls[1:]:
-            self.assertIs(env, target_env, arguments)
+            if arguments[:3] == ["soldr", "cargo", "dylint"]:
+                # Only the Dylint pass names the lint libraries' nightly.
+                self.assertEqual(env, {**target_env, "SOLDR_DYLINT_TOOLCHAIN": compile_lane.dylint_channel()})
+            else:
+                self.assertIs(env, target_env, arguments)
+                self.assertNotIn("SOLDR_DYLINT_TOOLCHAIN", env, arguments)
 
     def test_global_encoded_rustflags_are_dropped_but_target_scoped_kept(self):
         from ci import gha

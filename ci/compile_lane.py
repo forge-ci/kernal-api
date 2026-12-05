@@ -51,9 +51,7 @@ def target_env(target: str) -> dict[str, str]:
     output = subprocess.run(
         ["soldr", "env", "--target", target, "--json"], cwd=ROOT, check=True, text=True, stdout=subprocess.PIPE
     ).stdout
-    env = gha.drop_global_target_rustflags({**os.environ, **json.loads(output)["env"]})
-    env.setdefault("SOLDR_DYLINT_TOOLCHAIN", dylint_channel())
-    return env
+    return gha.drop_global_target_rustflags({**os.environ, **json.loads(output)["env"]})
 
 
 def dylint_channel(root: Path = ROOT) -> str:
@@ -96,7 +94,9 @@ def cross(target: str) -> None:
             "--all-targets",
             *target_args,
         ],
-        env=env,
+        # Only the Dylint pass: the variable also steers rustfmt, so the
+        # format checks above must keep the stable toolchain.
+        env={"SOLDR_DYLINT_TOOLCHAIN": dylint_channel(), **env},
     )
     run([*CARGO, "check", "--locked", "--features", features, *target_args, "--all-targets"], env=env)
     run([*CARGO, "check", "--locked", *ABI, *target_args], env=env)
