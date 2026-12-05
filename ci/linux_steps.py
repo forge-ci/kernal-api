@@ -146,7 +146,9 @@ def boundary_scan() -> int:
     )
     manifest = str(BOUNDARY_CRATE / "Cargo.toml")
     # Lib unit tests only: the crate's dylint-link linker is not installed here.
-    test = ["soldr", "rustup", "run", toolchain, "cargo", "test", "--locked", "--lib"]
+    # `soldr cargo +<nightly>`, not `soldr rustup run`: the latter inherits a
+    # stable rustc through PATH on stamped-lower runners (soldr#4598).
+    test = ["soldr", "cargo", f"+{toolchain}", "test", "--locked", "--lib"]
     test += ["--manifest-path", manifest]  # ci-lint: allow RUST-016 the scan needs no Dylint linker
     gha.run([*test, "--", "--skip", "ui"])
     return 0
