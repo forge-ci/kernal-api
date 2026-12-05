@@ -121,6 +121,29 @@ class DylintDecisionTests(unittest.TestCase):
 
 
 class BuildStepTests(unittest.TestCase):
+    def test_msvc_archive_gives_the_openssl_probe_a_long_deadline(self):
+        calls = []
+        with (
+            patch.object(
+                build_steps.gha,
+                "stdout_of",
+                return_value=f"cargo-nextest\nrelease: {build_steps.NEXTEST_VERSION}",
+            ),
+            patch.object(build_steps.gha, "run", lambda arguments, **kwargs: calls.append((arguments, kwargs))),
+            patch.object(build_steps, "features", lambda: "fs"),
+            patch.object(build_steps, "archive_config", lambda target: Path("nextest.toml")),
+        ):
+            build_steps.archive("x86_64-pc-windows-msvc", "x86_64-pc-windows-msvc")
+        commands = [arguments[:3] for arguments, _ in calls]
+        self.assertEqual(
+            commands,
+            [["soldr", "cargo", "fetch"], ["soldr", "cargo", "test"], ["soldr", "cargo", "nextest"]],
+        )
+        for arguments, kwargs in calls[1:]:
+            self.assertEqual(
+                kwargs["env"][build_steps.PROBE_DEADLINE_VAR], build_steps.PROBE_DEADLINE_SECONDS, arguments
+            )
+
     def test_archive_config_ships_every_pdb(self):
         root = temporary_directory(self)
         deps = root / "target/x86_64-pc-windows-msvc/debug/deps"
