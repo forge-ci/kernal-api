@@ -1,5 +1,6 @@
 """The per-target build graph: every feature except the host-only ones."""
 
+import os
 import re
 import subprocess
 import sys
@@ -100,6 +101,20 @@ class CrossLaneEnvTests(unittest.TestCase):
             gha.drop_global_target_rustflags(env),
             {"CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS": "-C linker-flavor=lld-link"},
         )
+
+    def test_target_env_lets_rust_toolchain_files_choose(self):
+        from unittest import mock
+
+        from ci import compile_lane
+
+        completed = mock.Mock(stdout='{"env": {"CC_x86_64_apple_darwin": "clang"}}')
+        with (
+            mock.patch.dict(os.environ, {"RUSTUP_TOOLCHAIN": "1.98.1"}),
+            mock.patch.object(compile_lane.subprocess, "run", return_value=completed),
+        ):
+            env = compile_lane.target_env("x86_64-apple-darwin")
+        self.assertNotIn("RUSTUP_TOOLCHAIN", env)
+        self.assertEqual(env["CC_x86_64_apple_darwin"], "clang")
 
     def test_dylint_channel_is_the_lint_libraries_declared_nightly(self):
         from ci import compile_lane
