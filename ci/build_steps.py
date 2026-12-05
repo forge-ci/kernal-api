@@ -61,6 +61,10 @@ def archive_config(target: str) -> Path:
     return config
 
 
+PROBE_DEADLINE_VAR = "SOLDR_COMMAND_OUTPUT_TIMEOUT_SECS"
+PROBE_DEADLINE_SECONDS = "600"
+
+
 def archive(target: str, cross: str) -> int:
     # Test runners install this exact release to read the archive format.
     nextest_env = dict(os.environ)
@@ -72,10 +76,17 @@ def archive(target: str, cross: str) -> int:
     config_args: list[str] = []
     if target.endswith("-pc-windows-msvc"):
         # soldr's managed-OpenSSL probe runs `cargo metadata` under a 60 s
-        # no-output deadline; on a cold registry it times out and openssl-src
-        # tries (and fails) to build OpenSSL for MSVC from Linux. Fetch first.
+        # no-output deadline. When it expires soldr skips the managed OpenSSL
+        # and openssl-src tries (and fails) to build OpenSSL for MSVC from
+        # Linux (soldr#4610). Fetch first, and give the probe the budget a
+        # loaded runner needs: it timed out even after the fetch (full CI
+        # 47537676726).
+        nextest_env[PROBE_DEADLINE_VAR] = PROBE_DEADLINE_SECONDS
         gha.run(["soldr", "cargo", "fetch", "--locked"])
-        gha.run(["soldr", "cargo", "test", "--locked", "--features", features(), *target_args, "--no-run"])
+        gha.run(
+            ["soldr", "cargo", "test", "--locked", "--features", features(), *target_args, "--no-run"],
+            env=nextest_env,
+        )
         config_args = ["--config-file", str(archive_config(target))]
     gha.run(
         [
