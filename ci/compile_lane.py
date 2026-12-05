@@ -51,7 +51,14 @@ def target_env(target: str) -> dict[str, str]:
     output = subprocess.run(
         ["soldr", "env", "--target", target, "--json"], cwd=ROOT, check=True, text=True, stdout=subprocess.PIPE
     ).stdout
-    return gha.drop_global_target_rustflags({**os.environ, **json.loads(output)["env"]})
+    env = gha.drop_global_target_rustflags({**os.environ, **json.loads(output)["env"]})
+    # setup-soldr exports the stable pin as RUSTUP_TOOLCHAIN. Nested soldr
+    # invocations inside a lint library rank it above the library's own
+    # rust-toolchain.toml and derive an undriveable nightly from it
+    # (nightly-2026-05-28 for 1.98.1; soldr#4611). Let every directory's
+    # rust-toolchain.toml choose instead; the root still pins the stable.
+    env.pop("RUSTUP_TOOLCHAIN", None)
+    return env
 
 
 def dylint_channel(root: Path = ROOT) -> str:
