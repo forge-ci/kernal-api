@@ -3,6 +3,7 @@
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -94,6 +95,27 @@ class CrossLaneEnvTests(unittest.TestCase):
             gha.drop_global_target_rustflags(env),
             {"CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS": "-C linker-flavor=lld-link"},
         )
+
+    def test_dylint_channel_is_the_lint_libraries_declared_nightly(self):
+        from ci import compile_lane
+
+        declared = {
+            tomllib.loads(path.read_text(encoding="utf-8"))["toolchain"]["channel"]
+            for path in ROOT.glob("dylints/*/rust-toolchain.toml")
+        }
+        self.assertEqual({compile_lane.dylint_channel()}, declared)
+        self.assertTrue(compile_lane.dylint_channel().startswith("nightly-"))
+
+    def test_dylint_channel_rejects_disagreeing_libraries(self):
+        from ci import compile_lane, gha
+
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, channel in (("a", "nightly-2026-08-15"), ("b", "nightly-2026-05-28")):
+                lib = Path(tmp, "dylints", name)
+                lib.mkdir(parents=True)
+                (lib / "rust-toolchain.toml").write_text(f'[toolchain]\nchannel = "{channel}"\n', encoding="utf-8")
+            with self.assertRaises(gha.StepError):
+                compile_lane.dylint_channel(Path(tmp))
 
 
 if __name__ == "__main__":
