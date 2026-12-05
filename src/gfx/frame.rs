@@ -4,7 +4,8 @@ use std::ops::RangeInclusive;
 
 use super::backend::FrameImp;
 use super::{
-    DockLength, Event, GfxError, Monitor, MonitorInfo, PanelOptions, PointerButton, Theme,
+    DockLength, Event, GfxError, Monitor, MonitorInfo, PanelOptions, PointerButton, SecretInput,
+    Theme,
 };
 
 /// One frame of UI. Widgets are laid out top to bottom unless nested in
@@ -68,6 +69,19 @@ impl Frame<'_> {
     /// Returns whether the value changed. No plaintext enters a text widget.
     pub fn secret_field(&mut self, value: &mut String, multiline: bool) -> bool {
         self.imp.secret_field(value, multiline)
+    }
+
+    /// [`Frame::secret_field`] that also reports submission.
+    ///
+    /// While the field has keyboard focus it draws a blinking caret after the
+    /// masked text (solid for 500 ms after each edit), and it takes focus the
+    /// first frame it is drawn. Enter sets [`SecretInput::submitted`]
+    /// (Ctrl/Cmd+Enter when `multiline`); the key is consumed so it cannot
+    /// also activate a button. Space and Backspace are consumed likewise.
+    /// Escape is left alone so the caller can cancel. While the field is
+    /// focused the frame asks for repaints so the caret keeps blinking.
+    pub fn secret_input(&mut self, value: &mut String, multiline: bool) -> SecretInput {
+        self.imp.secret_input(value, multiline)
     }
 
     /// Release the focused widget. The next text or secret field drawn takes focus.

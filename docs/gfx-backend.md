@@ -245,6 +245,13 @@ There is no copy, reveal or accessibility plaintext. It takes focus when none
 exists, limits input to 65536 UTF-8 bytes, prevents field keys from also
 activating buttons, and zeroizes text in both backend and facade events, even
 when unfocused.
+`Frame::secret_input(&mut String, multiline) -> SecretInput` is the same field
+reporting `changed` and `submitted`. It takes focus on the first frame it is
+drawn, paints a caret after the bullets while focused (solid for 500 ms after an
+edit, then 530 ms on / 530 ms off, driven by `request_repaint_after`), and sets
+`submitted` on Enter (Ctrl/Cmd+Enter when multiline). Enter, Space and
+Backspace are consumed so they cannot activate a button; Escape is not, so the
+caller can read it from `Frame::events()` and cancel.
 `Frame::clear_keyboard_focus()` lets a rejected submission return focus to the
 next drawn field. Draw the field before other interactive widgets and read events afterwards.
 Callers must zeroize

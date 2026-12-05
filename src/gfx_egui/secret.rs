@@ -1,37 +1,72 @@
 //! Append-only masked editing: never hand plaintext to egui's TextEdit.
-use crate::gfx::Event;
+use crate::gfx::{Event, SecretInput};
+use std::time::Duration;
 use zeroize::{Zeroize, Zeroizing};
 
 const LIMIT: usize = 65_536;
+/// The caret is solid this long after an edit, then blinks.
+const SOLID_SECS: f64 = 0.5;
+/// Half of the blink period: on for this long, then off for this long.
+const HALF_BLINK_SECS: f64 = 0.53;
+
+/// Per-field state kept in egui's temp memory.
+#[derive(Clone, Copy)]
+struct FieldState {
+    /// `Context::input().time` of the last edit, or of the first draw.
+    last_edit: f64,
+}
+
+/// Whether the caret is drawn `since_edit` seconds after the last edit, and
+/// how long until that changes.
+fn caret_phase(since_edit: f64) -> (bool, Duration) {
+    let since_edit = since_edit.max(0.0);
+    if since_edit < SOLID_SECS {
+        return (true, Duration::from_secs_f64(SOLID_SECS - since_edit));
+    }
+    let phase = (since_edit - SOLID_SECS) % (2.0 * HALF_BLINK_SECS);
+    if phase < HALF_BLINK_SECS {
+        (true, Duration::from_secs_f64(HALF_BLINK_SECS - phase))
+    } else {
+        (
+            false,
+            Duration::from_secs_f64(2.0 * HALF_BLINK_SECS - phase),
+        )
+    }
+}
 
 pub(super) fn field(
     ui: &mut egui::Ui,
     events: &mut Vec<Event>,
     value: &mut String,
     multiline: bool,
-) -> bool {
+) -> SecretInput {
     prepare(value);
     let masked: String = value
         .chars()
         .map(|c| if c == '\n' { '\n' } else { '•' })
         .collect();
-    let field = egui::Frame::group(ui.style()).show(ui, |ui| {
+    let font = egui::TextStyle::Monospace.resolve(ui.style());
+    let framed = egui::Frame::group(ui.style()).show(ui, |ui| {
         ui.set_min_size(egui::vec2(
             ui.available_width(),
             if multiline { 90.0 } else { 28.0 },
         ));
-        ui.label(egui::RichText::new(masked).monospace());
+        ui.label(egui::RichText::new(masked.as_str()).monospace())
+            .rect
     });
-    let response = ui.interact(
-        field.response.rect,
-        field.response.id.with("secret"),
-        egui::Sense::click(),
-    );
-    if ui.is_enabled() && (response.clicked() || ui.ctx().memory(|m| m.focused().is_none())) {
+    let (field, label_rect) = (framed.response, framed.inner);
+    let response = ui.interact(field.rect, field.id.with("secret"), egui::Sense::click());
+    let state_id = response.id.with("state");
+    let previous = ui.ctx().data(|d| d.get_temp::<FieldState>(state_id));
+    // The first frame the field is drawn it takes focus outright, even from
+    // another widget: a prompt window is opened to be typed into.
+    if ui.is_enabled()
+        && (previous.is_none() || response.clicked() || ui.ctx().memory(|m| m.focused().is_none()))
+    {
         response.request_focus();
     }
     let focused = ui.is_enabled() && response.has_focus();
-    let mut changed = false;
+    let mut outcome = SecretInput::default();
     ui.ctx().input_mut(|input| {
         for event in &mut input.events {
             match event {
@@ -44,7 +79,7 @@ pub(super) fn field(
                             .filter(|c| !c.is_control() || (*c == '\n' && multiline))
                         {
                             value.push(c);
-                            changed = true;
+                            outcome.changed = true;
                         }
                     }
                     text.zeroize();
@@ -59,16 +94,22 @@ pub(super) fn field(
                         let old = Zeroizing::new(value.clone());
                         value.zeroize();
                         value.push_str(&old[..index]);
-                        changed = true;
+                        outcome.changed = true;
                     }
                 }
                 egui::Event::Key {
                     key: egui::Key::Enter,
                     pressed: true,
+                    repeat,
+                    modifiers,
                     ..
-                } if focused && multiline && value.len() < LIMIT => {
-                    value.push('\n');
-                    changed = true;
+                } if focused => {
+                    if !multiline || modifiers.command || modifiers.ctrl || modifiers.mac_cmd {
+                        outcome.submitted |= !*repeat;
+                    } else if value.len() < LIMIT {
+                        value.push('\n');
+                        outcome.changed = true;
+                    }
                 }
                 _ => {}
             }
@@ -90,10 +131,68 @@ pub(super) fn field(
         }
     });
     scrub_facade(events);
-    if changed {
+    if outcome.changed {
         ui.ctx().request_repaint();
     }
-    changed
+    let since_edit = note_edit(ui.ctx(), state_id, previous, outcome.changed);
+    if focused {
+        paint_caret(ui, &masked, &font, label_rect, since_edit);
+    }
+    outcome
+}
+
+/// Record an edit (or the first draw) and return the seconds since the last one.
+fn note_edit(
+    ctx: &egui::Context,
+    id: egui::Id,
+    previous: Option<FieldState>,
+    changed: bool,
+) -> f64 {
+    let now = ctx.input(|i| i.time);
+    let last_edit = match previous {
+        Some(state) if !changed => state.last_edit,
+        _ => now,
+    };
+    ctx.data_mut(|d| d.insert_temp(id, FieldState { last_edit }));
+    now - last_edit
+}
+
+/// Draw the caret after the last masked character and schedule the repaint at
+/// which its visibility next flips.
+fn paint_caret(
+    ui: &egui::Ui,
+    masked: &str,
+    font: &egui::FontId,
+    label_rect: egui::Rect,
+    since_edit: f64,
+) {
+    let (visible, next) = caret_phase(since_edit);
+    ui.ctx().request_repaint_after(next);
+    if !visible {
+        return;
+    }
+    let color = ui.visuals().text_color();
+    let line_height = ui
+        .painter()
+        .layout_no_wrap("•".to_owned(), font.clone(), color)
+        .size()
+        .y;
+    let line_count = masked.split('\n').count();
+    let last = masked.rsplit('\n').next().unwrap_or("");
+    let width = if last.is_empty() {
+        0.0
+    } else {
+        ui.painter()
+            .layout_no_wrap(last.to_owned(), font.clone(), color)
+            .size()
+            .x
+    };
+    let x = label_rect.left() + width + 1.0;
+    let top = label_rect.top() + line_height * (line_count - 1) as f32;
+    ui.painter().line_segment(
+        [egui::pos2(x, top), egui::pos2(x, top + line_height)],
+        egui::Stroke::new(1.5, color),
+    );
 }
 
 // Move the old allocation into a zeroizing owner before growing a prefilled field.
@@ -120,5 +219,248 @@ fn scrub(event: &mut egui::Event) {
     | egui::Event::Ime(egui::ImeEvent::Preedit { text, .. }) = event
     {
         text.zeroize();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Run {
+        outcome: SecretInput,
+        repaint_after: Duration,
+        carets: usize,
+        escape_survived: bool,
+        space_survived: bool,
+    }
+
+    fn key(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    /// One headless frame at `time` over `events`, drawing a secret field.
+    fn run(
+        ctx: &egui::Context,
+        time: f64,
+        events: Vec<egui::Event>,
+        value: &mut String,
+        multiline: bool,
+        enabled: bool,
+    ) -> Run {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(400.0, 300.0),
+            )),
+            time: Some(time),
+            events,
+            ..egui::RawInput::default()
+        };
+        let mut outcome = SecretInput::default();
+        let mut escape_survived = false;
+        let mut space_survived = false;
+        let mut output = ctx.run_ui(input, |ui| {
+            ui.add_enabled_ui(enabled, |ui| {
+                outcome = field(ui, &mut Vec::new(), value, multiline);
+            });
+            ui.ctx().input(|i| {
+                for e in &i.events {
+                    match e {
+                        egui::Event::Key {
+                            key: egui::Key::Escape,
+                            ..
+                        } => escape_survived = true,
+                        egui::Event::Key {
+                            key: egui::Key::Space,
+                            ..
+                        } => space_survived = true,
+                        _ => {}
+                    }
+                }
+            });
+        });
+        output.textures_delta.clear();
+        let carets = output
+            .shapes
+            .iter()
+            .filter(|s| matches!(s.shape, egui::epaint::Shape::LineSegment { .. }))
+            .count();
+        let repaint_after = output
+            .viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .map_or(Duration::MAX, |v| v.repaint_delay);
+        Run {
+            outcome,
+            repaint_after,
+            carets,
+            escape_survived,
+            space_survived,
+        }
+    }
+
+    fn typed(text: &str) -> egui::Event {
+        egui::Event::Text(text.to_owned())
+    }
+
+    #[test]
+    fn caret_is_solid_after_an_edit_then_blinks_on_a_530ms_cycle() {
+        assert!(caret_phase(0.0).0);
+        assert!(caret_phase(0.49).0);
+        // Solid window ends at 0.5 s, then 530 ms on, 530 ms off.
+        assert!(caret_phase(0.6).0);
+        assert!(!caret_phase(0.5 + 0.54).0);
+        assert!(caret_phase(0.5 + 1.07).0);
+        let (_, next) = caret_phase(0.5 + 0.1);
+        assert!((next.as_secs_f64() - 0.43).abs() < 1e-6, "{next:?}");
+    }
+
+    #[test]
+    fn field_takes_focus_when_the_window_opens_and_typing_appends() {
+        let ctx = egui::Context::default();
+        let mut value = String::new();
+        // No click and no key: the very first frame must already own focus.
+        run(&ctx, 0.0, vec![], &mut value, false, true);
+        let r = run(&ctx, 0.1, vec![typed("hu")], &mut value, false, true);
+        assert!(r.outcome.changed && !r.outcome.submitted);
+        let r = run(&ctx, 0.2, vec![typed("nter2")], &mut value, false, true);
+        assert!(r.outcome.changed);
+        assert_eq!(value, "hunter2");
+    }
+
+    #[test]
+    fn field_steals_focus_from_another_widget_on_its_first_frame() {
+        let ctx = egui::Context::default();
+        ctx.memory_mut(|m| m.request_focus(egui::Id::unique("some button")));
+        let mut value = String::new();
+        run(&ctx, 0.0, vec![], &mut value, false, true);
+        run(&ctx, 0.1, vec![typed("x")], &mut value, false, true);
+        assert_eq!(value, "x");
+    }
+
+    #[test]
+    fn enter_submits_and_is_consumed_but_escape_is_left_for_the_caller() {
+        let ctx = egui::Context::default();
+        let mut value = String::new();
+        run(&ctx, 0.0, vec![], &mut value, false, true);
+        run(&ctx, 0.1, vec![typed("pw")], &mut value, false, true);
+        let r = run(
+            &ctx,
+            0.2,
+            vec![
+                key(egui::Key::Enter, egui::Modifiers::NONE),
+                key(egui::Key::Space, egui::Modifiers::NONE),
+                key(egui::Key::Escape, egui::Modifiers::NONE),
+            ],
+            &mut value,
+            false,
+            true,
+        );
+        assert!(r.outcome.submitted);
+        assert!(!r.outcome.changed);
+        assert_eq!(value, "pw", "Enter must not edit a single-line value");
+        assert!(r.escape_survived, "Escape must stay visible to the caller");
+        assert!(!r.space_survived, "Space must not reach a button");
+    }
+
+    #[test]
+    fn backspace_deletes_and_is_consumed() {
+        let ctx = egui::Context::default();
+        let mut value = String::new();
+        run(&ctx, 0.0, vec![], &mut value, false, true);
+        run(&ctx, 0.1, vec![typed("abc")], &mut value, false, true);
+        let r = run(
+            &ctx,
+            0.2,
+            vec![key(egui::Key::Backspace, egui::Modifiers::NONE)],
+            &mut value,
+            false,
+            true,
+        );
+        assert!(r.outcome.changed && !r.outcome.submitted);
+        assert_eq!(value, "ab");
+    }
+
+    #[test]
+    fn multiline_enter_adds_a_line_and_ctrl_enter_submits() {
+        let ctx = egui::Context::default();
+        let mut value = String::new();
+        run(&ctx, 0.0, vec![], &mut value, true, true);
+        let r = run(
+            &ctx,
+            0.1,
+            vec![
+                typed("a"),
+                key(egui::Key::Enter, egui::Modifiers::NONE),
+                egui::Event::Key {
+                    key: egui::Key::Enter,
+                    physical_key: None,
+                    pressed: false,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+                typed("b"),
+            ],
+            &mut value,
+            true,
+            true,
+        );
+        assert!(r.outcome.changed && !r.outcome.submitted);
+        assert_eq!(value, "a\nb");
+        let r = run(
+            &ctx,
+            0.2,
+            vec![key(egui::Key::Enter, egui::Modifiers::CTRL)],
+            &mut value,
+            true,
+            true,
+        );
+        assert!(r.outcome.submitted);
+        assert_eq!(value, "a\nb");
+    }
+
+    #[test]
+    fn a_disabled_field_ignores_input_and_never_submits() {
+        let ctx = egui::Context::default();
+        let mut value = String::new();
+        run(&ctx, 0.0, vec![], &mut value, false, false);
+        let r = run(
+            &ctx,
+            0.1,
+            vec![typed("no"), key(egui::Key::Enter, egui::Modifiers::NONE)],
+            &mut value,
+            false,
+            false,
+        );
+        assert!(!r.outcome.changed && !r.outcome.submitted);
+        assert!(value.is_empty());
+        assert_eq!(r.carets, 0);
+    }
+
+    #[test]
+    fn caret_blinks_through_request_repaint_after() {
+        let ctx = egui::Context::default();
+        let mut value = String::new();
+        let first = run(&ctx, 0.0, vec![], &mut value, false, true);
+        assert_eq!(first.carets, 1, "an empty focused field still has a caret");
+        assert!(
+            first.repaint_after <= Duration::from_millis(530),
+            "{:?}",
+            first.repaint_after
+        );
+        // Mid-blink with no edits since the first draw: 0.5 + 0.53 + 0.1 s.
+        let off = run(&ctx, 1.13, vec![], &mut value, false, true);
+        assert_eq!(off.carets, 0, "the caret must be hidden in the off phase");
+        assert!(off.repaint_after <= Duration::from_millis(530));
+        let on = run(&ctx, 1.7, vec![], &mut value, false, true);
+        assert_eq!(on.carets, 1, "and back on in the next on phase");
+        // A keystroke makes it solid again immediately.
+        let edit = run(&ctx, 1.13, vec![typed("a")], &mut value, false, true);
+        assert_eq!(edit.carets, 1);
     }
 }
