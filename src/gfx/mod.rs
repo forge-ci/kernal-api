@@ -21,7 +21,7 @@ mod window;
 pub use frame::Frame;
 pub use input::{Event, Key, Modifiers, PointerButton};
 pub use theme::{Color, Theme, ThemeMode};
-pub use widgets::{Column, ColumnAlign, Grid, TextRole, TextStyle};
+pub use widgets::{Column, ColumnAlign, Grid, SecretInput, TextRole, TextStyle};
 pub use window::{
     DockAlign, DockLength, Edge, Monitor, MonitorInfo, PanelOptions, Placement, WindowOptions,
 };
@@ -98,6 +98,9 @@ mod backend {
             match self.0 {}
         }
         pub(crate) fn secret_field(&mut self, _: &mut String, _: bool) -> bool {
+            match self.0 {}
+        }
+        pub(crate) fn secret_input(&mut self, _: &mut String, _: bool) -> super::SecretInput {
             match self.0 {}
         }
         pub(crate) fn text_area(&mut self, _: &mut String, _: usize) -> bool {

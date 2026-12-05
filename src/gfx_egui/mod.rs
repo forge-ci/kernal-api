@@ -443,6 +443,14 @@ impl FrameImp<'_> {
     }
 
     pub(crate) fn secret_field(&mut self, value: &mut String, multiline: bool) -> bool {
+        self.secret_input(value, multiline).changed
+    }
+
+    pub(crate) fn secret_input(
+        &mut self,
+        value: &mut String,
+        multiline: bool,
+    ) -> crate::gfx::SecretInput {
         secret::field(self.ui, &mut self.shared.events, value, multiline)
     }
 

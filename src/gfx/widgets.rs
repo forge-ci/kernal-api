@@ -1,6 +1,18 @@
 //! Portable utility-panel widgets and explicit column layout.
 use super::{Color, Frame, GfxError, GfxErrorKind, Theme, ThemeMode};
 
+/// What one frame of a secret field reported; see [`Frame::secret_input`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct SecretInput {
+    /// The value changed this frame (typing, paste, Backspace).
+    pub changed: bool,
+    /// The user pressed Enter in the focused field (Ctrl/Cmd+Enter when the
+    /// field is multiline, where plain Enter inserts a line break). Escape is
+    /// never consumed: read it from [`Frame::events`].
+    pub submitted: bool,
+}
+
 /// Meaning of text or a status indicator; resolved through the active theme.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
