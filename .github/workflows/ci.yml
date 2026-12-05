@@ -854,6 +854,8 @@ jobs:
       # tests/build-resources-consumer, checked natively in `linux` and for
       # each Windows target below. ci/native_proof.py reads the same variable,
       # so its `all` graph remains the one this job's archive already built.
+      - name: Restore native pkg-config search path
+        run: python3 ci/runner_setup.py pkg-config-path --target x86_64-unknown-linux-gnu
       - name: Validate this target
         run: uv run --no-project --python 3.12 python -m ci.compile_lane "${{ matrix.target }}"
 
