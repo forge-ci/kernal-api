@@ -83,6 +83,18 @@ class CrossLaneEnvTests(unittest.TestCase):
         for arguments, env in calls[1:]:
             self.assertIs(env, target_env, arguments)
 
+    def test_global_encoded_rustflags_are_dropped_but_target_scoped_kept(self):
+        from ci import gha
+
+        env = {
+            "CARGO_ENCODED_RUSTFLAGS": "-C\x1flinker-flavor=lld-link",
+            "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS": "-C linker-flavor=lld-link",
+        }
+        self.assertEqual(
+            gha.drop_global_target_rustflags(env),
+            {"CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS": "-C linker-flavor=lld-link"},
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

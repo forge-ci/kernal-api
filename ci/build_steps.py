@@ -138,6 +138,7 @@ def main() -> int:
     archive_parser.add_argument("--cross", default="")
     sub.add_parser("embed-resources").add_argument("--target", required=True)
     args = parser.parse_args(sys.argv[1:])
+    gha.drop_global_target_rustflags()
     if args.command == "archive":
         return archive(args.target, args.cross)
     return embed_resources(args.target)

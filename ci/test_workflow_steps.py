@@ -149,7 +149,12 @@ class BuildStepTests(unittest.TestCase):
             build_steps.archive_config("aarch64-pc-windows-msvc")
 
     def test_native_lanes_never_name_the_triple(self):
-        with patch.object(build_steps.gha, "run") as run, patch.dict(os.environ, {"KERNAL_TARGET_FEATURES": "a,b"}):
+        version = f"cargo-nextest 0\nrelease: {build_steps.NEXTEST_VERSION}"
+        with (
+            patch.object(build_steps.gha, "run") as run,
+            patch.object(build_steps.gha, "stdout_of", return_value=version),
+            patch.dict(os.environ, {"KERNAL_TARGET_FEATURES": "a,b"}),
+        ):
             build_steps.archive("aarch64-unknown-linux-gnu", "")
         (command,), _ = run.call_args
         self.assertNotIn("--target", command)
