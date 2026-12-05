@@ -51,7 +51,26 @@ def target_env(target: str) -> dict[str, str]:
     output = subprocess.run(
         ["soldr", "env", "--target", target, "--json"], cwd=ROOT, check=True, text=True, stdout=subprocess.PIPE
     ).stdout
-    return gha.drop_global_target_rustflags({**os.environ, **json.loads(output)["env"]})
+    env = gha.drop_global_target_rustflags({**os.environ, **json.loads(output)["env"]})
+    env.setdefault("SOLDR_DYLINT_TOOLCHAIN", dylint_channel())
+    return env
+
+
+def dylint_channel(root: Path = ROOT) -> str:
+    """The one nightly every lint library's rust-toolchain.toml declares.
+
+    `soldr cargo dylint` otherwise derived a nightly from the workspace's
+    stable pin (nightly-2026-05-28 for 1.98.1), which has no catalogued driver
+    and whose bare name the local driver build cannot parse (full CI
+    47508816819). Naming it explicitly selects the declared channel.
+    """
+    channels = {
+        tomllib.loads(path.read_text(encoding="utf-8"))["toolchain"]["channel"]
+        for path in sorted(root.glob("dylints/*/rust-toolchain.toml"))
+    }
+    if len(channels) != 1:
+        raise gha.StepError(f"lint libraries must declare exactly one nightly; found {sorted(channels)}")
+    return channels.pop()
 
 
 def cross(target: str) -> None:
