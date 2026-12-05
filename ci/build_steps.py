@@ -71,6 +71,10 @@ def archive(target: str, cross: str) -> int:
     target_args = ["--target", cross] if cross else []
     config_args: list[str] = []
     if target.endswith("-pc-windows-msvc"):
+        # soldr's managed-OpenSSL probe runs `cargo metadata` under a 60 s
+        # no-output deadline; on a cold registry it times out and openssl-src
+        # tries (and fails) to build OpenSSL for MSVC from Linux. Fetch first.
+        gha.run(["soldr", "cargo", "fetch", "--locked"])
         gha.run(["soldr", "cargo", "test", "--locked", "--features", features(), *target_args, "--no-run"])
         config_args = ["--config-file", str(archive_config(target))]
     gha.run(
