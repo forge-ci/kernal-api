@@ -82,15 +82,18 @@ def lanes_to_run() -> list[Lane]:
     selected = []
     if os.environ.get("RUN_LINT_LIBRARY_TESTS") == "true":
         # Run from each crate so its .cargo/config.toml applies (RUST-016).
+        # `soldr cargo +<nightly>`, not `soldr rustup run`: the latter can
+        # inherit a stable rustc through PATH (soldr#4601), so rustc-dev
+        # crates are not found (E0463 rustc_driver).
         selected += [
             Lane(
                 "facade-boundary-tests",
-                ("soldr", "rustup", "run", toolchain, "cargo", "test"),
+                ("soldr", "cargo", f"+{toolchain}", "test"),
                 "dylints/kernal_api_boundary",
             ),
             Lane(
                 "platform-boundary-tests",
-                ("soldr", "rustup", "run", toolchain, "cargo", "test"),
+                ("soldr", "cargo", f"+{toolchain}", "test"),
                 "dylints/kernal_api_platform_boundary",
             ),
         ]
