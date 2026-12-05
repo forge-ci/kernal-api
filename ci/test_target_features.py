@@ -85,7 +85,7 @@ class CrossLaneEnvTests(unittest.TestCase):
         for arguments, env in calls[1:]:
             if arguments[:3] == ["soldr", "cargo", "dylint"]:
                 # Only the Dylint pass names the lint libraries' nightly.
-                self.assertEqual(env, {**target_env, "SOLDR_DYLINT_TOOLCHAIN": compile_lane.dylint_channel()})
+                self.assertEqual(env, compile_lane.cross_dylint_env(target_env))
             else:
                 self.assertIs(env, target_env, arguments)
                 self.assertNotIn("SOLDR_DYLINT_TOOLCHAIN", env, arguments)
@@ -115,6 +115,16 @@ class CrossLaneEnvTests(unittest.TestCase):
             env = compile_lane.target_env("x86_64-apple-darwin")
         self.assertNotIn("RUSTUP_TOOLCHAIN", env)
         self.assertEqual(env["CC_x86_64_apple_darwin"], "clang")
+
+    def test_cross_dylint_env_names_the_nightly_and_drops_the_lower(self):
+        from ci import compile_lane
+
+        env = compile_lane.cross_dylint_env(
+            {"CC_x86_64_apple_darwin": "clang", "SOLDR_TOOLCHAIN_LOWER": "/opt/forge-cache/soldr-lower"}
+        )
+        self.assertEqual(
+            env, {"CC_x86_64_apple_darwin": "clang", "SOLDR_DYLINT_TOOLCHAIN": compile_lane.dylint_channel()}
+        )
 
     def test_dylint_channel_is_the_lint_libraries_declared_nightly(self):
         from ci import compile_lane
