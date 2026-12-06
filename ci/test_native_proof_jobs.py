@@ -117,7 +117,7 @@ class NativeProofJobsTests(unittest.TestCase):
     def test_cache_writers_are_push_only_and_build_only(self):
         """GEN-022 step 5: main's remote linux save comes from a writer that gates nothing."""
         head = self.job("linux-cache-writer").split("steps:", 1)[0]
-        self.assertIn("needs: verify", head)
+        self.assertIn("needs: [verify, pool]", head)
         self.assertIn("if: github.event_name == 'push'", head)
         self.assertRegex(head, r"(?m)^    timeout-minutes: \d+$")
         self.assertNotIn("actions: write", self.job("linux-cache-writer"))
@@ -177,7 +177,7 @@ class NativeProofJobsTests(unittest.TestCase):
         self.assertIn("needs: verify", self.job("pool"))
         self.assertIn("needs: linux", self.job("build"))
         # Unified lint starts beside Linux after the non-compiling verifier.
-        self.assertIn("needs: verify", self.job("lint").split("steps:", 1)[0])
+        self.assertIn("needs: [verify, pool]", self.job("lint").split("steps:", 1)[0])
         self.assertIn("needs: [linux, build]", self.job("test"))
 
     def test_routine_failure_cancels_but_full_mode_reports_every_leg(self):
@@ -458,7 +458,7 @@ class NativeProofJobsTests(unittest.TestCase):
     def test_lint_runs_one_unified_soldr_lint_pass_on_dell_pool(self):
         """One required unified lint pass uses the matching published nightly on Dell pool."""
         lint = self.job("lint")
-        self.assertIn("fromJSON(vars.FORGE_POOL_LABELS)", lint)
+        self.assertIn("fromJSON(needs.pool.outputs.lease_lint)", lint)  # RUN-007 leased Dell runner
         self.assertNotIn("matrix:", lint)
         self.assertRegex(
             lint,

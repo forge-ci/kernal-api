@@ -112,6 +112,20 @@
   the hosted native WebKitGTK environment. An attestation only skips the
   matching checks after the base trust policy accepts it.
 
+## CI runs forge-ci first (RUN-007)
+
+The forge-ci Dell fleet is the primary CI platform; GitHub-hosted runners are
+only the fallback. Heavy jobs (build, test, Clippy, Dylint, compiling lint)
+take their runner from a Signal-lease selector step in the `pool` job of
+`.github/workflows/ci.yml` (`forge-ci/ci.yml/actions/pool-select` with
+`source: lease`, one distinct `lease-job` per job) and use
+`runs-on: ${{ fromJSON(needs.pool.outputs.lease_<job>) }}`. Never give a heavy
+job a bare `fromJSON(vars.FORGE_POOL_LABELS)` / `[self-hosted, forge-pool]`
+`runs-on`: that is gh-runner's legacy JIT path (no lease, `internal` trust,
+read-only tenant caches, no repo-cache snapshot). Caching guards that exist to
+protect hosted runners must exempt forge-routed jobs explicitly. Fleet rule:
+forge-ci/ci.yml RUN-007 (docs/policy-general.md).
+
 ## Design principles (fleet directives, zackees/ci.yml#163)
 
 Agent and review guidance from zackees/ci.yml `docs/policy-rust.md` ("Design principles, narrowed"). Not enforced by ci-lint; no rule ID.
