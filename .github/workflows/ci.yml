@@ -221,7 +221,7 @@ jobs:
     steps:
       - name: Reserve a leased Dell runner or fall back
         id: select
-        if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')) }}
+        if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' }}
         uses: forge-ci/ci.yml/actions/pool-select@52f6ada3ed0cb8622e31f1a16d506fb853b731b0
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
@@ -336,7 +336,7 @@ jobs:
     steps:
       - name: Reserve a leased Dell runner or fall back
         id: select
-        if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && github.event_name == 'push' }}
+        if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' }}
         uses: forge-ci/ci.yml/actions/pool-select@52f6ada3ed0cb8622e31f1a16d506fb853b731b0
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
