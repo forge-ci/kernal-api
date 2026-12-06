@@ -155,7 +155,7 @@ setup-uv    = { require = { save-cache = "plan" } }
 # = the "Cancel the run" step (and cache-retention's deletes); the auto-release
 # `release` call passes both writes down to release.yml, whose release-assets job
 # creates the GitHub release; publish-crates mints crates.io's OIDC token.
-permissions = { "actions: write" = ["linux", "lockfiles", "wasm-guests", "desktop-status", "build", "test", "lint", "cache-retention", "cache-janitor", "release", "release-guard", "validate-and-package", "symbolizer-workers", "publish-pypi", "release-assets", "publish-crates"], "contents: write" = ["release", "release-assets"], "id-token: write" = ["publish-crates"], "pull-requests: read" = ["verify"] }
+permissions = { "actions: write" = ["linux", "lockfiles", "wasm-guests", "desktop-status", "build", "test", "lint", "cache-retention", "cache-janitor", "release", "release-guard", "validate-and-package", "symbolizer-workers", "publish-pypi", "release-assets", "publish-crates"], "contents: write" = ["release", "release-assets"], "id-token: write" = ["publish-crates", "pool-linux", "pool-host-checks", "pool-lockfiles", "pool-wasm-guests", "pool-desktop-status", "pool-lint", "pool-dylint-library-tests", "pool-linux-cache-writer"], "pull-requests: read" = ["verify"] }
 platform-selector = "src/lib.rs"
 # The CI host-facts facade owns Python host queries for GATE-011 fidelity;
 # callers consume its typed record. Production Rust selectors remain confined
@@ -178,6 +178,17 @@ path    = "ci/macos-x64/recovery-guest.sh"
 reason  = "executed inside a macOS Recovery guest (bash 3.2, no Python interpreter), not on a runner"
 issue   = "https://github.com/forge-ci/ci.yml/issues/94"
 expires = "2027-06-30"
+
+# -- SEC-002: RUN-007 pool-select lease selectors mint a GitHub OIDC token --
+# The pool-* jobs in ci.yml reserve a leased Dell runner through
+# forge-ci/ci.yml/actions/pool-select `source: lease`, which needs
+# `id-token: write`. SEC-002 does not yet recognise that consumer.
+[[exceptions]]
+rule    = "SEC-002"
+path    = ".github/workflows/ci.yml"
+reason  = "RUN-007 pool-select lease selectors (pool-*) need id-token: write to reserve a leased Dell runner"
+issue   = "https://github.com/forge-ci/ci.yml/issues/634"
+expires = "2027-03-31"
 
 # -- GEN-021: validation skips main pushes under a live merge queue -----------
 # GEN-022 step 6 (forge-ci/ci.yml#432). `fast`, `linux` and `dylints` carry
