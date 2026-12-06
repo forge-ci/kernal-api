@@ -31,6 +31,15 @@ EXPECTED_JOBS = {
     "verify",
     # Forge pool selector (pool-select on forge-quick): picks linux's runner.
     "pool",
+    # RUN-007: one Signal-lease selector per heavy job (forge-quick 120 s budget).
+    "pool-linux",
+    "pool-host-checks",
+    "pool-lockfiles",
+    "pool-wasm-guests",
+    "pool-desktop-status",
+    "pool-lint",
+    "pool-dylint-library-tests",
+    "pool-linux-cache-writer",
     # GEN-004 / GATE-020: Ruff + basedpyright over the Python sources; compiles nothing.
     "fast",
     "linux",
@@ -117,7 +126,7 @@ class NativeProofJobsTests(unittest.TestCase):
     def test_cache_writers_are_push_only_and_build_only(self):
         """GEN-022 step 5: main's remote linux save comes from a writer that gates nothing."""
         head = self.job("linux-cache-writer").split("steps:", 1)[0]
-        self.assertIn("needs: [verify, pool]", head)
+        self.assertIn("needs: [verify, pool-linux-cache-writer]", head)
         self.assertIn("if: github.event_name == 'push'", head)
         self.assertRegex(head, r"(?m)^    timeout-minutes: \d+$")
         self.assertNotIn("actions: write", self.job("linux-cache-writer"))
@@ -173,11 +182,11 @@ class NativeProofJobsTests(unittest.TestCase):
 
     def test_every_other_platform_waits_for_linux(self):
         """A red Linux run must not cost an Apple or Windows runner."""
-        self.assertIn("needs: [verify, pool]", self.job("linux").split("steps:", 1)[0])
+        self.assertIn("needs: [verify, pool, pool-linux]", self.job("linux").split("steps:", 1)[0])
         self.assertIn("needs: verify", self.job("pool"))
         self.assertIn("needs: linux", self.job("build"))
         # Unified lint starts beside Linux after the non-compiling verifier.
-        self.assertIn("needs: [verify, pool]", self.job("lint").split("steps:", 1)[0])
+        self.assertIn("needs: [verify, pool-lint]", self.job("lint").split("steps:", 1)[0])
         self.assertIn("needs: [linux, build]", self.job("test"))
 
     def test_routine_failure_cancels_but_full_mode_reports_every_leg(self):
@@ -458,7 +467,7 @@ class NativeProofJobsTests(unittest.TestCase):
     def test_lint_runs_one_unified_soldr_lint_pass_on_dell_pool(self):
         """One required unified lint pass uses the matching published nightly on Dell pool."""
         lint = self.job("lint")
-        self.assertIn("fromJSON(needs.pool.outputs.lease_lint)", lint)  # RUN-007 leased Dell runner
+        self.assertIn("fromJSON(needs.pool-lint.outputs.runs-on)", lint)  # RUN-007 leased Dell runner
         self.assertNotIn("matrix:", lint)
         self.assertRegex(
             lint,

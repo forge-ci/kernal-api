@@ -31,7 +31,7 @@ class ModeTests(unittest.TestCase):
             job = re.search(rf"(?ms)^  {key}:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
             condition = f"if: {QUEUE_TIER_IF}"
             self.assertIn(condition, job)
-            self.assertIn("needs: [verify, pool]\n", job.split("steps:", 1)[0])
+            self.assertIn("needs: [verify, pool-", job.split("steps:", 1)[0])
             self.assertIn(f"run: uv run --no-project ci/queue_gates.py {command}", job)
             self.assertNotIn("steps.mode.outputs.mode == 'full'", job.split("Cancel the run")[0])
             self.assertIn(key, summary.split("needs:", 1)[1].split("\n", 1)[0])
@@ -239,7 +239,7 @@ class FullCoverageTests(unittest.TestCase):
             set(re.findall(r"^            target: (\S+)$", test, re.MULTILINE)),
             set(full_coverage.TARGETS),
         )
-        self.assertIn("fromJSON(needs.pool.outputs.lease_lint)", lint_job)  # RUN-007 leased Dell runner
+        self.assertIn("fromJSON(needs.pool-lint.outputs.runs-on)", lint_job)  # RUN-007 leased Dell runner
         self.assertNotIn("matrix:", lint_job)
 
     def test_all_required_legs_and_sha(self):
