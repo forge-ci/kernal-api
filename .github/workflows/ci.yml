@@ -165,21 +165,118 @@ jobs:
   # `supported-targets` compiled the same all-feature graph `build` archives,
   # so only its ABI-generator cross-check survived, as a `build` step.
 
+  # RUN-007 "forge-ci first" (forge-ci/ci.yml#633, port of soldr#4651): a
+  # plain forge-pool `runs-on` takes gh-runner's legacy JIT path with no
+  # Signal lease, so trust falls back to `internal` (read-only tenant caches)
+  # and no repo-cache snapshot is attached. Reserve one leased Dell runner
+  # per heavy job here (distinct lease-job keys); each step falls back to
+  # hosted ubuntu-24.04 on forks, hosted mode, or a lease failure.
   pool:
     name: Select runner
     needs: verify
-    # Fast control job on Dell forge-quick, falling back to hosted ubuntu-24.04 on forks/hosted mode.
-    runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 2
-    permissions: {}
+    permissions:
+      id-token: write
     outputs:
       pool-unavailable: ${{ needs.verify.outputs.pool-unavailable }}
+      lease_linux: ${{ steps.lease_linux.outputs.runs-on || '"ubuntu-24.04"' }}
+      lease_host_checks: ${{ steps.lease_host_checks.outputs.runs-on || '"ubuntu-24.04"' }}
+      lease_lockfiles: ${{ steps.lease_lockfiles.outputs.runs-on || '"ubuntu-24.04"' }}
+      lease_wasm_guests: ${{ steps.lease_wasm_guests.outputs.runs-on || '"ubuntu-24.04"' }}
+      lease_desktop_status: ${{ steps.lease_desktop_status.outputs.runs-on || '"ubuntu-24.04"' }}
+      lease_lint: ${{ steps.lease_lint.outputs.runs-on || '"ubuntu-24.04"' }}
+      lease_dylint_library_tests: ${{ steps.lease_dylint_library_tests.outputs.runs-on || '"ubuntu-24.04"' }}
+      lease_linux_cache_writer: ${{ steps.lease_linux_cache_writer.outputs.runs-on || '"ubuntu-24.04"' }}
     steps:
-      - name: Select pool or hosted
-        env:
-          RUNS_ON: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && vars.FORGE_POOL_LABELS || '"ubuntu-24.04"' }}
-        run: echo "::notice::Eligible Linux jobs use $RUNS_ON"
-
+      - name: Reserve a leased Dell runner for linux or fall back to hosted
+        id: lease_linux
+        if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && needs.verify.outputs.pool-unavailable != 'true' && needs.verify.outputs.mode != 'full' }}
+        continue-on-error: true
+        uses: forge-ci/ci.yml/actions/pool-select@52f6ada3ed0cb8622e31f1a16d506fb853b731b0
+        with:
+          labels: ${{ vars.FORGE_POOL_LABELS }}
+          source: lease
+          lease-class: ${{ vars.FORGE_POOL_LEASE_CLASS }}
+          lease-job: linux
+          fallback: ubuntu-24.04
+      - name: Reserve a leased Dell runner for host_checks or fall back to hosted
+        id: lease_host_checks
+        if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && needs.verify.outputs.pool-unavailable != 'true' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')) }}
+        continue-on-error: true
+        uses: forge-ci/ci.yml/actions/pool-select@52f6ada3ed0cb8622e31f1a16d506fb853b731b0
+        with:
+          labels: ${{ vars.FORGE_POOL_LABELS }}
+          source: lease
+          lease-class: ${{ vars.FORGE_POOL_LEASE_CLASS }}
+          lease-job: host-checks
+          fallback: ubuntu-24.04
+      - name: Reserve a leased Dell runner for lockfiles or fall back to hosted
+        id: lease_lockfiles
+        if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && needs.verify.outputs.pool-unavailable != 'true' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')) }}
+        continue-on-error: true
+        uses: forge-ci/ci.yml/actions/pool-select@52f6ada3ed0cb8622e31f1a16d506fb853b731b0
+        with:
+          labels: ${{ vars.FORGE_POOL_LABELS }}
+          source: lease
+          lease-class: ${{ vars.FORGE_POOL_LEASE_CLASS }}
+          lease-job: lockfiles
+          fallback: ubuntu-24.04
+      - name: Reserve a leased Dell runner for wasm-guests or fall back to hosted
+        id: lease_wasm_guests
+        if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && needs.verify.outputs.pool-unavailable != 'true' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')) }}
+        continue-on-error: true
+        uses: forge-ci/ci.yml/actions/pool-select@52f6ada3ed0cb8622e31f1a16d506fb853b731b0
+        with:
+          labels: ${{ vars.FORGE_POOL_LABELS }}
+          source: lease
+          lease-class: ${{ vars.FORGE_POOL_LEASE_CLASS }}
+          lease-job: wasm-guests
+          fallback: ubuntu-24.04
+      - name: Reserve a leased Dell runner for desktop-status or fall back to hosted
+        id: lease_desktop_status
+        if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && needs.verify.outputs.pool-unavailable != 'true' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')) }}
+        continue-on-error: true
+        uses: forge-ci/ci.yml/actions/pool-select@52f6ada3ed0cb8622e31f1a16d506fb853b731b0
+        with:
+          labels: ${{ vars.FORGE_POOL_LABELS }}
+          source: lease
+          lease-class: ${{ vars.FORGE_POOL_LEASE_CLASS }}
+          lease-job: desktop-status
+          fallback: ubuntu-24.04
+      - name: Reserve a leased Dell runner for lint or fall back to hosted
+        id: lease_lint
+        if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && needs.verify.outputs.pool-unavailable != 'true' && needs.verify.outputs.skip_lint != 'true' }}
+        continue-on-error: true
+        uses: forge-ci/ci.yml/actions/pool-select@52f6ada3ed0cb8622e31f1a16d506fb853b731b0
+        with:
+          labels: ${{ vars.FORGE_POOL_LABELS }}
+          source: lease
+          lease-class: ${{ vars.FORGE_POOL_LEASE_CLASS }}
+          lease-job: lint
+          fallback: ubuntu-24.04
+      - name: Reserve a leased Dell runner for dylint_library_tests or fall back to hosted
+        id: lease_dylint_library_tests
+        if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && needs.verify.outputs.pool-unavailable != 'true' && github.event_name == 'push' }}
+        continue-on-error: true
+        uses: forge-ci/ci.yml/actions/pool-select@52f6ada3ed0cb8622e31f1a16d506fb853b731b0
+        with:
+          labels: ${{ vars.FORGE_POOL_LABELS }}
+          source: lease
+          lease-class: ${{ vars.FORGE_POOL_LEASE_CLASS }}
+          lease-job: dylint-library-tests
+          fallback: ubuntu-24.04
+      - name: Reserve a leased Dell runner for linux-cache-writer or fall back to hosted
+        id: lease_linux_cache_writer
+        if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && needs.verify.outputs.pool-unavailable != 'true' && github.event_name == 'push' }}
+        continue-on-error: true
+        uses: forge-ci/ci.yml/actions/pool-select@52f6ada3ed0cb8622e31f1a16d506fb853b731b0
+        with:
+          labels: ${{ vars.FORGE_POOL_LABELS }}
+          source: lease
+          lease-class: ${{ vars.FORGE_POOL_LEASE_CLASS }}
+          lease-job: linux-cache-writer
+          fallback: ubuntu-24.04
   # Linux goes first and gates every other target. It compiles the same
   # sources they do, so a failure here is a failure everywhere, and holding
   # Apple and Windows runners to rediscover it is the waste this ordering
@@ -192,7 +289,7 @@ jobs:
     # Minimal attestations omit dependency-boundary; the queue must execute it.
     if: ${{ !cancelled() && needs.verify.result == 'success' }}
     # Full mode can occupy a runner for up to two hours. Keep it on hosted Ubuntu.
-    runs-on: ${{ needs.verify.outputs.mode != 'full' && vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.pool.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    runs-on: ${{ fromJSON(needs.pool.outputs.lease_linux) }}
     timeout-minutes: 120
     # A newer main push supersedes this one's validation; other events keep
     # the run-level group above.
@@ -475,8 +572,8 @@ jobs:
   # `--locked` resolution of every manifest (compilation boundary, external facade consumers) and the release tooling (`cargo tree --locked`). Runs 41989719729, 41770081641.
   host_checks:
     name: Host compile and static checks
-    needs: verify
-    runs-on: ${{ needs.verify.outputs.mode != 'full' && vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    needs: [verify, pool]
+    runs-on: ${{ fromJSON(needs.pool.outputs.lease_host_checks) }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -587,13 +684,13 @@ jobs:
   lockfiles:
     name: Lockfiles and release tooling
     # Attested head only (GATE-002); reads nothing from verify (like `fast`).
-    needs: verify
+    needs: [verify, pool]
     # merge_group, push, dispatch and `ci-test` PRs, re-derived from the event
     # (ci/test_ci_modes.py pins it to ci_mode.select). A cheap deterministic
     # gate the merge queue must see (ci/queue_gates.py). A `ci-full` PR is
     # left to the queue: naming that label here trips GEN-031.
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')
-    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    runs-on: ${{ fromJSON(needs.pool.outputs.lease_lockfiles) }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -654,13 +751,13 @@ jobs:
   wasm-guests:
     name: Build Wasm guests
     # Attested head only (GATE-002); reads nothing from verify (like `fast`).
-    needs: verify
+    needs: [verify, pool]
     # merge_group, push, dispatch and `ci-test` PRs, re-derived from the event
     # (ci/test_ci_modes.py pins it to ci_mode.select). A cheap deterministic
     # gate the merge queue must see (ci/queue_gates.py). A `ci-full` PR is
     # left to the queue: naming that label here trips GEN-031.
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')
-    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    runs-on: ${{ fromJSON(needs.pool.outputs.lease_wasm_guests) }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -721,13 +818,13 @@ jobs:
   desktop-status:
     name: Desktop status (all features)
     # Attested head only (GATE-002); reads nothing from verify (like `fast`).
-    needs: verify
+    needs: [verify, pool]
     # merge_group, push, dispatch and `ci-test` PRs, re-derived from the event
     # (ci/test_ci_modes.py pins it to ci_mode.select). A cheap deterministic
     # gate the merge queue must see (ci/queue_gates.py). A `ci-full` PR is
     # left to the queue: naming that label here trips GEN-031.
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')
-    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    runs-on: ${{ fromJSON(needs.pool.outputs.lease_desktop_status) }}
     timeout-minutes: 45
     permissions:
       contents: read
@@ -1163,9 +1260,9 @@ jobs:
     # when client-attested (`skip_lint == 'true'`); runs warm on Dell when
     # unattested and saves the Dylint cache on main pushes (CACHE-016/CACHE-038).
     name: Lint
-    needs: verify
+    needs: [verify, pool]
     if: needs.verify.outputs.skip_lint != 'true'
-    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    runs-on: ${{ fromJSON(needs.pool.outputs.lease_lint) }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -1251,8 +1348,8 @@ jobs:
   # full/push/merge_group mode). Routed onto Dell FORGE_POOL_LABELS (#627).
   dylint_library_tests:
     name: Dylint library tests
-    needs: verify
-    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    needs: [verify, pool]
+    runs-on: ${{ fromJSON(needs.pool.outputs.lease_dylint_library_tests) }}
     timeout-minutes: 45
     permissions:
       contents: read
@@ -1333,9 +1430,9 @@ jobs:
   # never cancel (CACHE-016), so a writer's save is not lost to a newer push.
   linux-cache-writer:
     name: Cache writer (linux)
-    needs: verify
+    needs: [verify, pool]
     if: github.event_name == 'push'
-    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    runs-on: ${{ fromJSON(needs.pool.outputs.lease_linux_cache_writer) }}
     timeout-minutes: 60
     outputs:
       soldr_version: ${{ steps.setup_soldr.outputs.soldr-version }}
