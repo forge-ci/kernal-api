@@ -170,7 +170,7 @@ pub(super) fn configure_permissions(
         settings.set_enable_webaudio(true);
     }
     webview.connect_permission_request(|_, request| {
-        use gtk::glib::Cast as _;
+        use gtk::glib::object::Cast as _;
         if request
             .downcast_ref::<webkit2gtk::UserMediaPermissionRequest>()
             .is_some()
