@@ -37,7 +37,9 @@ struct WatchTable {
 }
 
 /// Watches filesystem paths for changes using Linux `inotify(7)`.
-pub struct Watcher {
+pub struct Watcher(std::panic::AssertUnwindSafe<WatcherInner>);
+
+struct WatcherInner {
     inotify_fd: Arc<OwnedFd>,
     wake_write: OwnedFd,
     table: Arc<Mutex<WatchTable>>,
@@ -90,13 +92,13 @@ impl Watcher {
                 );
             })?;
 
-        Ok(Self {
+        Ok(Self(std::panic::AssertUnwindSafe(WatcherInner {
             inotify_fd,
             wake_write,
             table,
             shutdown,
             worker: Some(worker),
-        })
+        })))
     }
 
     /// Begin watching `path`. See [`RecursiveMode`] for directory scope.
@@ -107,14 +109,15 @@ impl Watcher {
     pub fn watch(&mut self, path: &Path, mode: RecursiveMode) -> io::Result<()> {
         let meta = std::fs::metadata(path)?;
         let recursive = mode == RecursiveMode::Recursive;
-        let mut table = self
+        let inner = &self.0.0;
+        let mut table = inner
             .table
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        add_single_watch(self.inotify_fd.as_raw_fd(), &mut table, path, recursive)?;
+        add_single_watch(inner.inotify_fd.as_raw_fd(), &mut table, path, recursive)?;
         table.roots.insert(path.to_path_buf(), mode);
         if recursive && meta.is_dir() {
-            add_recursive_subdirs(self.inotify_fd.as_raw_fd(), &mut table, path);
+            add_recursive_subdirs(inner.inotify_fd.as_raw_fd(), &mut table, path);
         }
         Ok(())
     }
@@ -125,7 +128,8 @@ impl Watcher {
     ///
     /// Returns an error if `path` was not being watched, or if removing the watch fails.
     pub fn unwatch(&mut self, path: &Path) -> io::Result<()> {
-        let mut table = self
+        let inner = &self.0.0;
+        let mut table = inner
             .table
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -149,14 +153,14 @@ impl Watcher {
             if let Some(wd) = table.path_to_wd.remove(&target) {
                 table.wd_to_entry.remove(&wd);
                 // SAFETY: `inotify_fd` and `wd` are valid watch descriptors.
-                let _ = unsafe { libc::inotify_rm_watch(self.inotify_fd.as_raw_fd(), wd) };
+                let _ = unsafe { libc::inotify_rm_watch(inner.inotify_fd.as_raw_fd(), wd) };
             }
         }
         Ok(())
     }
 }
 
-impl Drop for Watcher {
+impl Drop for WatcherInner {
     fn drop(&mut self) {
         self.shutdown.store(true, Ordering::Release);
         let byte = 1u8;

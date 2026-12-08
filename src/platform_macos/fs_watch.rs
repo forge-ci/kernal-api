@@ -185,14 +185,16 @@ unsafe extern "C" fn fs_event_callback(
 }
 
 /// Watches filesystem paths for changes using macOS `FSEvents`.
-pub struct Watcher {
+pub struct Watcher(std::panic::AssertUnwindSafe<WatcherInner>);
+
+struct WatcherInner {
     state: Arc<CallbackState>,
     queue: DispatchQueueRef,
     stream: FSEventStreamRef,
 }
 
-// SAFETY: `queue` and `stream` are owned exclusively by `Watcher` and mutated only via `&mut self`.
-unsafe impl Send for Watcher {}
+// SAFETY: `queue` and `stream` are owned exclusively by `WatcherInner` and mutated only via `&mut self`.
+unsafe impl Send for WatcherInner {}
 
 impl Watcher {
     /// Create a watcher that delivers notifications to `handler`.
@@ -209,14 +211,14 @@ impl Watcher {
         if queue.is_null() {
             return Err(io::Error::other("dispatch_queue_create failed"));
         }
-        Ok(Self {
+        Ok(Self(std::panic::AssertUnwindSafe(WatcherInner {
             state: Arc::new(CallbackState {
                 handler: Mutex::new(Box::new(handler)),
                 roots: Mutex::new(HashMap::new()),
             }),
             queue,
             stream: std::ptr::null_mut(),
-        })
+        })))
     }
 
     /// Begin watching `path`. See [`RecursiveMode`] for directory scope.
@@ -226,12 +228,14 @@ impl Watcher {
     /// Returns an error if `path` does not exist or FSEvents fails to start.
     pub fn watch(&mut self, path: &Path, mode: RecursiveMode) -> io::Result<()> {
         let canonical = std::fs::canonicalize(path)?;
-        self.state
+        self.0
+            .0
+            .state
             .roots
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(canonical, mode);
-        self.rebuild_stream()
+        self.0.0.rebuild_stream()
     }
 
     /// Stop watching `path`.
@@ -242,6 +246,8 @@ impl Watcher {
     pub fn unwatch(&mut self, path: &Path) -> io::Result<()> {
         let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         let removed = self
+            .0
+            .0
             .state
             .roots
             .lock()
@@ -253,8 +259,11 @@ impl Watcher {
                 format!("path is not being watched: {}", path.display()),
             ));
         }
-        self.rebuild_stream()
+        self.0.0.rebuild_stream()
     }
+}
+
+impl WatcherInner {
 
     fn stop_stream(&mut self) {
         if !self.stream.is_null() {
@@ -346,7 +355,7 @@ impl Watcher {
     }
 }
 
-impl Drop for Watcher {
+impl Drop for WatcherInner {
     fn drop(&mut self) {
         self.stop_stream();
         if !self.queue.is_null() {

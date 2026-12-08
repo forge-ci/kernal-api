@@ -20,7 +20,7 @@ const REQ_IFACE: &str = "org.freedesktop.portal.Request";
 
 pub(crate) struct Handle {
     task: tokio::task::JoinHandle<()>,
-    bus: SessionBus,
+    bus: std::panic::AssertUnwindSafe<SessionBus>,
     active: Arc<AtomicBool>,
 }
 
@@ -34,7 +34,7 @@ impl Drop for Handle {
     // Closing the bus ends the portal session and releases the binding.
     fn drop(&mut self) {
         self.task.abort();
-        self.bus.close();
+        self.bus.0.close();
     }
 }
 
@@ -214,7 +214,11 @@ pub(crate) async fn register(
         }
         task_active.store(false, Ordering::Release);
     });
-    Ok(Handle { task, bus, active })
+    Ok(Handle {
+        task,
+        bus: std::panic::AssertUnwindSafe(bus),
+        active,
+    })
 }
 
 #[cfg(test)]
