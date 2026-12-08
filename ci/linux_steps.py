@@ -205,6 +205,24 @@ def dependency_boundary() -> int:
 
 def api_surface() -> int:
     """Verify the compiler-exact public API surface against committed baselines."""
+    text = (BOUNDARY_CRATE / "rust-toolchain.toml").read_text(encoding="utf-8")
+    match = re.search(r'(?m)^channel = "(.*)"$', text)
+    if not match:
+        raise gha.StepError("rust-toolchain.toml names no channel")
+    toolchain = match.group(1)
+    gha.run(
+        [
+            "soldr",
+            "rustup",
+            "toolchain",
+            "install",
+            toolchain,
+            "--profile",
+            "minimal",
+            "--component",
+            "rustdoc",
+        ]
+    )
     gha.run([*UV, "ci/check_api_surface.py"])
     return 0
 

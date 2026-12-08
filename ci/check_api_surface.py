@@ -52,6 +52,7 @@ def generate_rustdoc_json(feature_args: tuple[str, ...], toolchain: str) -> dict
         "cargo",
         f"+{toolchain}",
         "rustdoc",
+        "--locked",
         "--lib",
         *feature_args,
         "--",

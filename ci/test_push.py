@@ -1,101 +1,68 @@
-"""Unit tests for ./push Dell remote-gate offload and prooft handoff."""
+"""Unit tests for ./push GATE-014 thin delegate and paired remote attestation handoff."""
 
 from __future__ import annotations
 
-import importlib.machinery
-import importlib.util
+import os
+import runpy
 import tempfile
 import unittest
 from pathlib import Path
-from types import ModuleType
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
+PUSH_SCRIPT = ROOT / "push"
 
 
-def _load_push() -> ModuleType:
-    loader = importlib.machinery.SourceFileLoader("kernal_push_script", str(ROOT / "push"))
-    spec = importlib.util.spec_from_loader(loader.name, loader)
-    assert spec is not None
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-    return module
+class PushScriptTests(unittest.TestCase):
+    def test_gate_014_thin_delegate_line_budget(self):
+        lines = PUSH_SCRIPT.read_text(encoding="utf-8").splitlines()
+        self.assertLessEqual(len(lines), 25, f"./push must stay <= 25 LOC per GATE-014 (found {len(lines)})")
+        self.assertIn("a129070b29dfc05fddd4efe39fb151e584c03451", "\n".join(lines))
 
+    def _run_push(self, argv: list[str], env: dict[str, str]) -> tuple[str, list[str], dict[str, str]]:
+        captured: list[tuple[str, list[str], dict[str, str]]] = []
 
-push_mod = _load_push()
+        def fake_execvpe(file: str, args: list[str], child_env: dict[str, str]) -> None:
+            captured.append((file, list(args), dict(child_env)))
 
+        with (
+            patch.object(os, "execvpe", side_effect=fake_execvpe),
+            patch.dict(os.environ, env, clear=True),
+            patch("sys.argv", [str(PUSH_SCRIPT), *argv]),
+        ):
+            runpy.run_path(str(PUSH_SCRIPT), run_name="__main__")
+        self.assertEqual(len(captured), 1)
+        return captured[0]
 
-class PushOffloadTests(unittest.TestCase):
-    def _make_tree(self, tmp: str) -> tuple[Path, Path]:
-        base = Path(tmp)
-        repo = base / "kernal-api"
-        repo.mkdir()
-        gate = base / "gh-runner" / "scripts" / "remote-gate.py"
-        gate.parent.mkdir(parents=True)
-        gate.write_text("#!/usr/bin/env python3\n", encoding="utf-8")
-        return repo, gate
-
-    def test_offloads_to_remote_gate_then_hands_off_to_prooft(self):
+    def test_sets_soldr_remote_build_when_paired(self):
         with tempfile.TemporaryDirectory() as tmp:
-            repo, gate = self._make_tree(tmp)
-            ran: list[list[str]] = []
-            handed: list[list[str]] = []
-            code = push_mod.main(
+            soldr_home = Path(tmp)
+            (soldr_home / "forge-ci-registration").write_text("ok", encoding="utf-8")
+            exe, args, env = self._run_push(
                 ["--no-pr"],
-                env={},
-                repo_root=repo,
-                run_cmd=lambda cmd: (ran.append(cmd), 0)[1],
-                exec_prooft=lambda cmd: (handed.append(cmd), 0)[1],
+                {"SOLDR_HOME": str(soldr_home), "SOLDR_PORCELAIN": "1"},
             )
-            self.assertEqual(code, 0)
-            self.assertEqual(
-                ran,
-                [["uv", "run", "--no-project", "python", str(gate), "auto", str(repo), "--prooft"]],
-            )
-            self.assertEqual(handed, [["uvx", "--from", push_mod.PROOFT, "prooft", "--push", "--no-pr"]])
+            self.assertEqual(exe, "uvx")
+            self.assertEqual(args[3:], ["prooft", "--push", "--no-pr"])
+            self.assertEqual(env.get("SOLDR_REMOTE_BUILD"), "1")
+            self.assertNotIn("SOLDR_PORCELAIN", env)
 
-    def test_falls_back_locally_only_on_ex_tempfail(self):
+    def test_local_flag_bypasses_remote_build_and_is_stripped(self):
         with tempfile.TemporaryDirectory() as tmp:
-            repo, _ = self._make_tree(tmp)
-            handed: list[list[str]] = []
-            code = push_mod.main(
-                [],
-                env={},
-                repo_root=repo,
-                run_cmd=lambda _cmd: push_mod.EX_TEMPFAIL,
-                exec_prooft=lambda cmd: (handed.append(cmd), 0)[1],
-            )
-            self.assertEqual(code, 0)
-            self.assertEqual(len(handed), 1)
-
-    def test_propagates_non_tempfail_remote_error_without_local_fallback(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            repo, _ = self._make_tree(tmp)
-            handed: list[list[str]] = []
-            code = push_mod.main(
-                [],
-                env={},
-                repo_root=repo,
-                run_cmd=lambda _cmd: 2,
-                exec_prooft=lambda cmd: (handed.append(cmd), 0)[1],
-            )
-            self.assertEqual(code, 2)
-            self.assertEqual(handed, [])
-
-    def test_local_flag_strips_local_and_bypasses_remote(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            repo, _ = self._make_tree(tmp)
-            ran: list[list[str]] = []
-            handed: list[list[str]] = []
-            code = push_mod.main(
+            soldr_home = Path(tmp)
+            (soldr_home / "forge-ci-registration").write_text("ok", encoding="utf-8")
+            _, args, env = self._run_push(
                 ["--local", "--no-pr"],
-                env={},
-                repo_root=repo,
-                run_cmd=lambda cmd: (ran.append(cmd), 0)[1],
-                exec_prooft=lambda cmd: (handed.append(cmd), 0)[1],
+                {"SOLDR_HOME": str(soldr_home)},
             )
-            self.assertEqual(code, 0)
-            self.assertEqual(ran, [])
-            self.assertEqual(handed, [["uvx", "--from", push_mod.PROOFT, "prooft", "--push", "--no-pr"]])
+            self.assertEqual(args[3:], ["prooft", "--push", "--no-pr"])
+            self.assertNotIn("SOLDR_REMOTE_BUILD", env)
+
+    def test_unpaired_host_does_not_force_remote_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _, args, env = self._run_push([], {"SOLDR_HOME": tmp})
+            self.assertEqual(args[3:], ["prooft", "--push"])
+            self.assertNotIn("SOLDR_REMOTE_BUILD", env)
 
 
 if __name__ == "__main__":

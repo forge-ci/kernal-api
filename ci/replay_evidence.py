@@ -37,6 +37,7 @@ LINUX = ReplayJob(
         "Scan the repository against the platform boundary",
         "Test the default facade",
         "Test the Linux desktop status facade",
+        "Verify the public API surface",
     ),
 )
 
