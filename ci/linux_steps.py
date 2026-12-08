@@ -45,6 +45,7 @@ CI_GUARD_MODULES = (
     "ci.test_build_guest",
     "ci.test_workflow_steps",
     "ci.test_host_steps",
+    "ci.test_api_surface",
 )
 # Every feature checked in isolation.
 ISOLATED_FEATURES = (
@@ -198,6 +199,12 @@ def desktop_status(full: bool) -> int:
 def dependency_boundary() -> int:
     """Resolve dependency graphs without compiling, including in the merge queue."""
     gha.run([*UV, "ci/check_compilation_boundary_dependencies.py"])
+    return 0
+
+
+def api_surface() -> int:
+    """Verify the compiler-exact public API surface against committed baselines."""
+    gha.run([*UV, "ci/check_api_surface.py"])
     return 0
 
 
@@ -383,6 +390,7 @@ COMMANDS = {
     "boundary-scan": boundary_scan,
     "dylint-fmt": dylint_fmt,
     "dependency-boundary": dependency_boundary,
+    "api-surface": api_surface,
     "release-tooling": release_tooling,
     "python-package": python_package,
     "python-package-check": python_package_check,
