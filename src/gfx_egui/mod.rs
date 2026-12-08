@@ -1,8 +1,9 @@
-//! Private egui backend for [`crate::gfx`]. Every egui, wgpu and
-//! winit name stays inside this module tree.
+//! Private egui backend for [`crate::gfx`]. Every egui and winit name stays
+//! inside this module tree.
 
 pub(crate) mod input;
 pub(crate) mod offscreen;
+pub(crate) mod rasterizer;
 pub(crate) mod runner;
 mod secret;
 mod widgets;
@@ -109,7 +110,7 @@ pub(crate) fn apply_theme(ctx: &egui::Context, theme: Theme) {
         ThemeMode::Light => egui::ThemePreference::Light,
         ThemeMode::Dark => egui::ThemePreference::Dark,
     });
-    ctx.data_mut(|data| data.insert_temp(egui::Id::unique("kernal-theme"), theme));
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new("kernal-theme"), theme));
     let mut visuals = match mode {
         ThemeMode::Light => egui::Visuals::light(),
         ThemeMode::Dark | ThemeMode::FollowSystem => egui::Visuals::dark(),
@@ -204,7 +205,7 @@ pub(crate) fn draw(
     } else {
         panel
     };
-    panel.show(ui, |ui| {
+    panel.show_inside(ui, |ui| {
         let mut frame = crate::gfx::Frame {
             imp: FrameImp { ui, shared },
         };
@@ -251,9 +252,9 @@ impl Shared {
 
 /// A captured frame as a neutral event: straight-alpha sRGB bytes.
 pub(crate) fn screenshot_event(image: &egui::ColorImage) -> Event {
-    let [width, height] = image.resolution();
+    let [width, height] = image.size;
     let rgba: Vec<u8> = image
-        .pixels()
+        .pixels
         .iter()
         .flat_map(egui::Color32::to_srgba_unmultiplied)
         .collect();
@@ -866,7 +867,7 @@ mod tests {
         });
         assert_eq!(value, "é\n");
         value.clear(); // Simulate a rejected submission; production callers zeroize.
-        ctx.memory_mut(|m| m.request_focus(egui::Id::unique("store")));
+        ctx.memory_mut(|m| m.request_focus(egui::Id::new("store")));
         frame(&ctx, Vec::new(), |f| {
             f.clear_keyboard_focus();
             f.secret_field(&mut value, false);

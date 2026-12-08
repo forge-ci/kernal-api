@@ -1,4 +1,5 @@
-//! `gfx` docks on Linux: a wlr-layer-shell surface drawn by egui-wgpu.
+//! `gfx` docks on Linux: a wlr-layer-shell surface drawn by the software
+//! `egui` rasterizer into a `wl_shm` buffer.
 //!
 //! eframe cannot host a dock. winit 0.30 creates every Wayland window through
 //! `xdg_shell.create_window` (an `xdg_toplevel`), and a `wl_surface` that has
@@ -25,13 +26,9 @@
 //! start- or end-aligned one stays anchored across the edge and is shortened
 //! with a margin computed from the output's logical size.
 
-use std::ptr::NonNull;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use raw_window_handle::{
-    RawDisplayHandle, RawWindowHandle, WaylandDisplayHandle, WaylandWindowHandle,
-};
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState};
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
 use smithay_client_toolkit::reexports::calloop::EventLoop;
@@ -40,9 +37,9 @@ use smithay_client_toolkit::reexports::client::globals::{
     registry_queue_init, GlobalList, GlobalListContents,
 };
 use smithay_client_toolkit::reexports::client::protocol::{
-    wl_keyboard, wl_output, wl_pointer, wl_registry, wl_seat, wl_surface,
+    wl_keyboard, wl_output, wl_pointer, wl_registry, wl_seat, wl_shm, wl_surface,
 };
-use smithay_client_toolkit::reexports::client::{Connection, Dispatch, Proxy, QueueHandle};
+use smithay_client_toolkit::reexports::client::{Connection, Dispatch, QueueHandle};
 use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
 use smithay_client_toolkit::seat::pointer::{PointerEvent, PointerEventKind, PointerHandler};
 use smithay_client_toolkit::seat::{Capability, SeatHandler, SeatState};
@@ -51,16 +48,19 @@ use smithay_client_toolkit::shell::wlr_layer::{
     LayerSurfaceConfigure,
 };
 use smithay_client_toolkit::shell::WaylandSurface;
+use smithay_client_toolkit::shm::slot::SlotPool;
+use smithay_client_toolkit::shm::{Shm, ShmHandler};
 use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
 
 use smithay_client_toolkit::reexports::client::EventQueue;
 
 use crate::gfx::{
-    App, DockAlign, DockLength, Edge, Event, GfxError, GfxErrorKind, Monitor, MonitorInfo, PanelOptions, Support, Theme,
-    WindowOptions,
+    App, DockAlign, DockLength, Edge, Event, GfxError, GfxErrorKind, Monitor, MonitorInfo,
+    PanelOptions, Support, Theme, WindowOptions,
 };
 use super::gfx_keymap::Keymap;
-use crate::gfx_egui::offscreen::{block_on, read_back};
+use super::gfx_present::rgba_to_bgra;
+use crate::gfx_egui::rasterizer::SoftwareRenderer;
 use crate::gfx_egui::{apply_theme, clear_color, draw, input, screenshot_event, Shared};
 
 /// The layer-shell global a dock needs.
@@ -189,6 +189,7 @@ pub(crate) fn run(
     let (globals, queue) = registry_queue_init::<Dock>(&conn).map_err(backend_error)?;
     let qh = queue.handle();
     let compositor = CompositorState::bind(&globals, &qh).map_err(backend_error)?;
+    let shm = Shm::bind(&globals, &qh).map_err(backend_error)?;
     let layer_shell = LayerShell::bind(&globals, &qh).map_err(|error| {
         GfxError::new(GfxErrorKind::Unsupported, format!("{LAYER_SHELL}: {error}"))
     })?;
@@ -225,7 +226,7 @@ pub(crate) fn run(
     // configure that gives the edge length.
     layer.commit();
 
-    let (gpu, target) = Gpu::new(&conn, &surface, options.transparent)?;
+    let target = Target::new(&shm, options.transparent)?;
     let main = View::new(target, layer, surface, options.theme);
     if fallback {
         // Said once even if the compositor never reports an output.
@@ -236,7 +237,7 @@ pub(crate) fn run(
         main,
         shape,
         panel: None,
-        gpu,
+        shm,
         output,
         fallback,
         monitor: None,
@@ -503,207 +504,69 @@ fn panel_anchor(edge: Edge, offset: f32) -> (Anchor, (i32, i32, i32, i32)) {
     }
 }
 
-/// The adapter and device every surface of the dock renders with.
-struct Gpu {
-    state: egui_wgpu::RenderState,
-}
-
-/// One surface's swapchain and egui renderer.
+/// One surface's `wl_shm` buffer pool and software egui renderer.
 struct Target {
-    surface: wgpu::Surface<'static>,
-    config: wgpu::SurfaceConfiguration,
-    renderer: egui_wgpu::Renderer,
-}
-
-impl Gpu {
-    /// Pick an adapter that can present to `surface`, and its target.
-    fn new(
-        conn: &Connection,
-        surface: &wl_surface::WlSurface,
-        transparent: bool,
-    ) -> Result<(Self, Target), GfxError> {
-        let config = egui_wgpu::WgpuConfiguration::default();
-        let instance = block_on(config.wgpu_setup.new_instance());
-        let target = wgpu_surface(&instance, conn, surface)?;
-        let state = block_on(egui_wgpu::RenderState::create(
-            &config,
-            &instance,
-            Some(&target),
-            egui_wgpu::RendererOptions::default(),
-        ))
-        .map_err(backend_error)?;
-        let gpu = Self { state };
-        let target = gpu.target(target, transparent)?;
-        Ok((gpu, target))
-    }
-
-    /// A target for another surface of this connection, on the same device.
-    fn open(
-        &self,
-        conn: &Connection,
-        surface: &wl_surface::WlSurface,
-        transparent: bool,
-    ) -> Result<Target, GfxError> {
-        let target = wgpu_surface(&self.state.instance, conn, surface)?;
-        self.target(target, transparent)
-    }
-
-    fn target(
-        &self,
-        target: wgpu::Surface<'static>,
-        transparent: bool,
-    ) -> Result<Target, GfxError> {
-        let state = &self.state;
-        let caps = target.get_capabilities(&state.adapter);
-        let alpha_mode = if transparent
-            && caps
-                .alpha_modes
-                .contains(&wgpu::CompositeAlphaMode::PreMultiplied)
-        {
-            wgpu::CompositeAlphaMode::PreMultiplied
-        } else {
-            caps.alpha_modes
-                .first()
-                .copied()
-                .unwrap_or(wgpu::CompositeAlphaMode::Auto)
-        };
-        let format = if caps.formats.contains(&state.target_format) {
-            state.target_format
-        } else {
-            caps.formats
-                .first()
-                .copied()
-                .ok_or_else(|| backend_error("the GPU cannot present to this surface"))?
-        };
-        let mut usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
-        if caps.usages.contains(wgpu::TextureUsages::COPY_SRC) {
-            // Lets `Frame::request_screenshot` read the presented frame.
-            usage |= wgpu::TextureUsages::COPY_SRC;
-        }
-        let config = wgpu::SurfaceConfiguration {
-            usage,
-            format,
-            alpha_mode,
-            view_formats: vec![format],
-            ..target
-                .get_default_config(&state.adapter, 1, 1)
-                .ok_or_else(|| backend_error("the GPU cannot present to this surface"))?
-        };
-        let renderer = egui_wgpu::Renderer::new(
-            &state.device,
-            format,
-            egui_wgpu::RendererOptions::default(),
-        );
-        Ok(Target {
-            surface: target,
-            config,
-            renderer,
-        })
-    }
-}
-
-fn wgpu_surface(
-    instance: &wgpu::Instance,
-    conn: &Connection,
-    surface: &wl_surface::WlSurface,
-) -> Result<wgpu::Surface<'static>, GfxError> {
-    let display = NonNull::new(conn.backend().display_ptr().cast::<std::ffi::c_void>())
-        .ok_or_else(|| backend_error("null wl_display"))?;
-    let window = NonNull::new(surface.id().as_ptr().cast::<std::ffi::c_void>())
-        .ok_or_else(|| backend_error("null wl_surface"))?;
-    // SAFETY: both handles come from `conn` and `surface`. The `Target`
-    // holding this surface sits in a `View` beside the layer surface that
-    // owns `surface`, declared (and so dropped) before it, and every `View`
-    // is dropped before `Dock::_conn`.
-    unsafe {
-        instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
-            raw_display_handle: Some(RawDisplayHandle::Wayland(WaylandDisplayHandle::new(
-                display,
-            ))),
-            raw_window_handle: RawWindowHandle::Wayland(WaylandWindowHandle::new(window)),
-        })
-    }
-    .map_err(backend_error)
+    pool: SlotPool,
+    format: wl_shm::Format,
+    renderer: SoftwareRenderer,
+    bgra: Vec<u8>,
 }
 
 impl Target {
-    fn resize(&mut self, gpu: &Gpu, width: u32, height: u32) {
-        self.config.width = width.max(1);
-        self.config.height = height.max(1);
-        self.surface.configure(&gpu.state.device, &self.config);
+    fn new(shm: &Shm, transparent: bool) -> Result<Self, GfxError> {
+        let pool = SlotPool::new(4096, shm).map_err(backend_error)?;
+        let format = if transparent {
+            wl_shm::Format::Argb8888
+        } else {
+            wl_shm::Format::Xrgb8888
+        };
+        Ok(Self {
+            pool,
+            format,
+            renderer: SoftwareRenderer::new(),
+            bgra: Vec::new(),
+        })
     }
 
-    /// Paint `jobs` into `output`, present it, and read it back first when
-    /// `capture` is set and the surface allows copies.
+    /// Paint `jobs` into a `wl_shm` buffer, attach + commit it, and snapshot it
+    /// when `capture` is requested.
     #[allow(clippy::too_many_arguments, reason = "one paint's inputs")]
     fn paint(
         &mut self,
-        gpu: &Gpu,
-        output: wgpu::SurfaceTexture,
+        surface: &wl_surface::WlSurface,
+        px_w: u32,
+        px_h: u32,
+        pixels_per_point: f32,
         jobs: &[egui::ClippedPrimitive],
         textures: &mut egui::TexturesDelta,
-        screen: &egui_wgpu::ScreenDescriptor,
         clear: [f32; 4],
         capture: bool,
     ) -> Result<Option<egui::ColorImage>, GfxError> {
-        let state = &gpu.state;
-        let renderer = &mut self.renderer;
-        for (id, deltas) in &textures.set {
-            for delta in deltas {
-                renderer.update_texture(&state.device, &state.queue, *id, delta);
-            }
+        for (id, delta) in &textures.set {
+            self.renderer.update_texture(*id, delta);
         }
-        let mut encoder = state
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let user_buffers =
-            renderer.update_buffers(&state.device, &state.queue, &mut encoder, jobs, screen);
-        let view = output
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
-        {
-            let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("gfx dock"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: f64::from(clear[0]),
-                            g: f64::from(clear[1]),
-                            b: f64::from(clear[2]),
-                            a: f64::from(clear[3]),
-                        }),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..wgpu::RenderPassDescriptor::default()
-            });
-            renderer.render(&mut pass.forget_lifetime(), jobs, screen);
-        }
+        let rgba = self
+            .renderer
+            .paint(px_w, px_h, pixels_per_point, jobs, clear);
+        rgba_to_bgra(rgba, &mut self.bgra);
+        let w = i32::try_from(px_w.max(1)).map_err(backend_error)?;
+        let h = i32::try_from(px_h.max(1)).map_err(backend_error)?;
+        let stride = w.checked_mul(4).ok_or_else(|| backend_error("stride overflow"))?;
+        let (buffer, canvas) = self
+            .pool
+            .create_buffer(w, h, stride, self.format)
+            .map_err(backend_error)?;
+        let len = canvas.len().min(self.bgra.len());
+        canvas[..len].copy_from_slice(&self.bgra[..len]);
+        buffer.attach_to(surface).map_err(backend_error)?;
+        surface.damage_buffer(0, 0, w, h);
+        surface.commit();
+
+        let captured = capture.then(|| self.renderer.snapshot_image(px_w, px_h));
         for id in &textures.free {
-            renderer.free_texture(id);
+            self.renderer.free_texture(id);
         }
         textures.clear();
-
-        let readable = self.config.usage.contains(wgpu::TextureUsages::COPY_SRC);
-        let captured = if capture && readable {
-            let image = read_back(
-                &state.device,
-                &state.queue,
-                &output.texture,
-                encoder,
-                user_buffers,
-            )?;
-            Some(to_rgba(image, self.config.format))
-        } else {
-            state
-                .queue
-                .submit(user_buffers.into_iter().chain([encoder.finish()]));
-            None
-        };
-        state.queue.present(output);
         Ok(captured)
     }
 }
@@ -775,7 +638,6 @@ impl View {
     #[allow(clippy::cast_precision_loss, reason = "surface sizes are far below 2^24")]
     fn draw(
         &mut self,
-        gpu: &Gpu,
         qh: &QueueHandle<Dock>,
         start: Instant,
         transparent: bool,
@@ -786,19 +648,12 @@ impl View {
         let scale = u32::try_from(self.scale.max(1)).unwrap_or(1);
         let (px_w, px_h) = (width * scale, height * scale);
         if self.resized {
-            self.target.resize(gpu, px_w, px_h);
             self.surface.set_buffer_scale(self.scale.max(1));
             self.resized = false;
         }
-        let output = match self.target.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(frame)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                self.resized = true;
-                return Ok(None);
-            }
-            other => return Err(backend_error(format!("surface texture: {other:?}"))),
-        };
+        if px_w == 0 || px_h == 0 {
+            return Ok(None);
+        }
 
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
@@ -828,10 +683,6 @@ impl View {
             ..
         } = full;
         let jobs = self.ctx.tessellate(shapes, pixels_per_point);
-        let screen = egui_wgpu::ScreenDescriptor {
-            size_in_pixels: [px_w, px_h],
-            pixels_per_point,
-        };
         let clear = clear_color(&self.ctx, self.theme, transparent);
         // Ask for the next frame callback before the commit that present does.
         self.surface.frame(
@@ -840,11 +691,12 @@ impl View {
         );
         self.frame_pending = true;
         let captured = self.target.paint(
-            gpu,
-            output,
+            &self.surface,
+            px_w,
+            px_h,
+            pixels_per_point,
             &jobs,
             &mut textures_delta,
-            &screen,
             clear,
             shared.screenshot,
         )?;
@@ -884,7 +736,7 @@ struct Dock {
     /// The main surface's anchor, size and reserved space.
     shape: Shape,
     panel: Option<Panel>,
-    gpu: Gpu,
+    shm: Shm,
     /// The output asked for, which panels open on too; `None` is the
     /// compositor's choice.
     output: Option<wl_output::WlOutput>,
@@ -935,7 +787,6 @@ impl Dock {
             shared.monitors = self.monitor_list();
             let app = &mut *self.app;
             let drawn = self.main.draw(
-                &self.gpu,
                 &self.qh,
                 self.start,
                 self.transparent,
@@ -972,7 +823,6 @@ impl Dock {
             let had_input = !panel.view.egui_events.is_empty();
             let app = &mut *self.app;
             let drawn = panel.view.draw(
-                &self.gpu,
                 &self.qh,
                 self.start,
                 self.transparent,
@@ -1023,7 +873,7 @@ impl Dock {
         // Focus when the user clicks it or it maps; losing it closes it.
         layer.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
         layer.commit();
-        let target = self.gpu.open(&self._conn, &surface, self.transparent)?;
+        let target = Target::new(&self.shm, self.transparent)?;
         let mut view = View::new(target, layer, surface, self.theme.for_panel());
         view.scale = self.main.scale;
         self.panel = Some(Panel {
@@ -1097,17 +947,10 @@ impl Dock {
         self.shape.apply(&layer);
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
         layer.commit();
-        let mut target = self.gpu.open(&self._conn, &surface, self.transparent)?;
-        if target.config.format == self.main.target.config.format {
-            // The renderer holds the textures egui already uploaded (the
-            // font atlas); egui sends only deltas from here on.
-            std::mem::swap(&mut target.renderer, &mut self.main.target.renderer);
-        } else {
-            // A fresh context uploads every texture again.
-            self.main.ctx = egui::Context::default();
-            apply_theme(&self.main.ctx, self.main.theme);
-        }
-        // Field by field, in drop order: the old swapchain goes while its
+        let mut target = Target::new(&self.shm, self.transparent)?;
+        // Preserve uploaded textures (e.g. font atlas) across surface relocation.
+        std::mem::swap(&mut target.renderer, &mut self.main.target.renderer);
+        // Field by field, in drop order: the old pool goes while its
         // surface is still alive, then the old layer surface (destroying it
         // and its wl_surface), so the compositor releases the old zone.
         self.main.target = target;
@@ -1191,20 +1034,10 @@ fn configure_panel(layer: &LayerSurface, options: &PanelOptions, dock_start: f32
     layer.set_exclusive_zone(0);
 }
 
-/// The read-back bytes are in surface order; `screenshot_event` wants RGBA.
-fn to_rgba(image: egui::ColorImage, format: wgpu::TextureFormat) -> egui::ColorImage {
-    if !matches!(
-        format,
-        wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb
-    ) {
-        return image;
+impl ShmHandler for Dock {
+    fn shm_state(&mut self) -> &mut Shm {
+        &mut self.shm
     }
-    let pixels = image
-        .pixels()
-        .iter()
-        .map(|px| egui::Color32::from_rgba_premultiplied(px.b(), px.g(), px.r(), px.a()))
-        .collect();
-    egui::ColorImage::new(image.resolution(), pixels)
 }
 
 impl CompositorHandler for Dock {
@@ -1433,7 +1266,6 @@ impl PointerHandler for Dock {
                     delta: egui::vec2(-horizontal.absolute as f32, -vertical.absolute as f32),
                     modifiers: egui::Modifiers::NONE,
                     phase: egui::TouchPhase::Move,
-                    source: egui::MouseWheelSource::Unknown,
                 }),
             };
             if let Some(event) = translated {
@@ -1582,8 +1414,8 @@ delegate_registry!(Dock);
 #[cfg(test)]
 mod tests {
     use super::{
-        choose, logical_px, named_key, panel_anchor, repeats, to_rgba, Anchor, Choice, DockAlign, DockLength,
-        Repeat, Shape,
+        choose, logical_px, named_key, panel_anchor, repeats, Anchor, Choice, DockAlign,
+        DockLength, Repeat, Shape,
     };
     use std::time::Duration;
     use crate::gfx::{Edge, Monitor};
@@ -1676,15 +1508,10 @@ mod tests {
     }
 
     #[test]
-    fn bgra_surfaces_read_back_as_rgba() {
-        let bgra = egui::ColorImage::new(
-            [1, 1],
-            vec![egui::Color32::from_rgba_premultiplied(30, 20, 10, 255)],
-        );
-        let rgba = to_rgba(bgra.clone(), wgpu::TextureFormat::Bgra8Unorm);
-        assert_eq!(rgba.pixels()[0].to_array(), [10, 20, 30, 255]);
-        let same = to_rgba(bgra, wgpu::TextureFormat::Rgba8Unorm);
-        assert_eq!(same.pixels()[0].to_array(), [30, 20, 10, 255]);
+    fn bgra_conversion_swaps_red_and_blue_channels() {
+        let mut out = Vec::new();
+        super::rgba_to_bgra(&[10, 20, 30, 255], &mut out);
+        assert_eq!(out, vec![30, 20, 10, 255]);
     }
 
     /// A real eframe window (not a dock) on X11, kept with the Linux host

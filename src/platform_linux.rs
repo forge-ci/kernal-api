@@ -30,6 +30,9 @@ pub(crate) mod system_tray;
 #[path = "platform_linux/gfx_dock.rs"]
 pub(crate) mod gfx_dock;
 #[cfg(feature = "gfx-egui")]
+#[path = "platform_linux/gfx_present.rs"]
+pub(crate) mod gfx_present;
+#[cfg(feature = "gfx-egui")]
 #[path = "platform_linux/gfx_keymap.rs"]
 pub(crate) mod gfx_keymap;
 

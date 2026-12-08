@@ -1,9 +1,7 @@
-//! Direct `winit 0.31` + `egui` + `egui-wgpu` window runner.
+//! Direct `winit 0.31` + `egui` + pure-Rust software rasterizer window runner.
 //!
-//! Replaces `eframe` and `egui-winit` with a minimal event-loop and swapchain
-//! host so `gfx-egui` stays on `winit 0.31` / `objc2 0.6` / `rustix 1.1` /
-//! `thiserror 2` without dragging clipboard, OpenGL, or legacy `objc2 0.5`
-//! crates into the graph.
+//! Replaces `eframe`, `egui-winit`, `egui-wgpu`, and `wgpu` with a minimal
+//! event loop, software triangle rasterizer, and native framebuffer presenter.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -18,8 +16,9 @@ use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::{Theme as WinitTheme, Window, WindowAttributes, WindowId, WindowLevel};
 
 use crate::gfx::{App, Event, GfxError, GfxErrorKind, Theme, WindowOptions};
+use crate::native_gfx_present::SurfacePresenter;
 
-use super::offscreen::{block_on, read_back};
+use super::rasterizer::SoftwareRenderer;
 use super::{
     apply_theme, clear_color, draw, input, screenshot_event, widgets, window_dock, Shared,
 };
@@ -41,17 +40,15 @@ pub(crate) struct NativeWindowSpec {
     pub(crate) event_loop_builder: Option<EventLoopCustomizer>,
 }
 
-struct GpuSurface {
-    state: egui_wgpu::RenderState,
-    surface: wgpu::Surface<'static>,
-    config: wgpu::SurfaceConfiguration,
-    renderer: egui_wgpu::Renderer,
+struct SoftwareSurface {
+    presenter: SurfacePresenter,
+    renderer: SoftwareRenderer,
+    width: u32,
+    height: u32,
 }
 
-impl GpuSurface {
+impl SoftwareSurface {
     fn new(window: &dyn Window, transparent: bool) -> Result<Self, GfxError> {
-        let wgpu_config = egui_wgpu::WgpuConfiguration::default();
-        let instance = block_on(wgpu_config.wgpu_setup.new_instance());
         let raw_display_handle = window
             .rwh_06_display_handle()
             .display_handle()
@@ -62,75 +59,19 @@ impl GpuSurface {
             .window_handle()
             .map_err(|error| GfxError::new(GfxErrorKind::Backend, error.to_string()))?
             .as_raw();
-        let target = wgpu::SurfaceTargetUnsafe::RawHandle {
-            raw_display_handle: Some(raw_display_handle),
-            raw_window_handle,
-        };
-        // SAFETY: `window` is owned by `ActiveWindow` and dropped strictly
-        // after `GpuSurface` (`gpu` field precedes `window`).
-        let surface = unsafe { instance.create_surface_unsafe(target) }
-            .map_err(|error| GfxError::new(GfxErrorKind::Backend, error.to_string()))?;
-        let state = block_on(egui_wgpu::RenderState::create(
-            &wgpu_config,
-            &instance,
-            Some(&surface),
-            egui_wgpu::RendererOptions::default(),
-        ))
-        .map_err(|error| GfxError::new(GfxErrorKind::Backend, error.to_string()))?;
-        let caps = surface.get_capabilities(&state.adapter);
-        let alpha_mode = if transparent
-            && caps
-                .alpha_modes
-                .contains(&wgpu::CompositeAlphaMode::PreMultiplied)
-        {
-            wgpu::CompositeAlphaMode::PreMultiplied
-        } else {
-            caps.alpha_modes
-                .first()
-                .copied()
-                .unwrap_or(wgpu::CompositeAlphaMode::Auto)
-        };
-        let mut usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
-        if caps.usages.contains(wgpu::TextureUsages::COPY_SRC) {
-            usage |= wgpu::TextureUsages::COPY_SRC;
-        }
+        let presenter = SurfacePresenter::new(raw_display_handle, raw_window_handle, transparent)?;
         let size = window.surface_size();
-        let format = state.target_format;
-        let config = wgpu::SurfaceConfiguration {
-            usage,
-            format,
-            alpha_mode,
-            view_formats: vec![format],
-            ..surface
-                .get_default_config(&state.adapter, size.width.max(1), size.height.max(1))
-                .ok_or_else(|| {
-                    GfxError::new(
-                        GfxErrorKind::Backend,
-                        "the GPU cannot present to this surface",
-                    )
-                })?
-        };
-        surface.configure(&state.device, &config);
-        let renderer = egui_wgpu::Renderer::new(
-            &state.device,
-            config.format,
-            egui_wgpu::RendererOptions::default(),
-        );
         Ok(Self {
-            state,
-            surface,
-            config,
-            renderer,
+            presenter,
+            renderer: SoftwareRenderer::new(),
+            width: size.width.max(1),
+            height: size.height.max(1),
         })
     }
 
     fn resize(&mut self, width: u32, height: u32) {
-        let (width, height) = (width.max(1), height.max(1));
-        if self.config.width != width || self.config.height != height {
-            self.config.width = width;
-            self.config.height = height;
-            self.surface.configure(&self.state.device, &self.config);
-        }
+        self.width = width.max(1);
+        self.height = height.max(1);
     }
 
     fn paint(
@@ -141,67 +82,15 @@ impl GpuSurface {
         clear: [f32; 4],
         capture: bool,
     ) -> Result<Option<egui::ColorImage>, GfxError> {
-        let device = &self.state.device;
-        let queue = &self.state.queue;
-        for (id, deltas) in &full.textures_delta.set {
-            for delta in deltas {
-                self.renderer.update_texture(device, queue, *id, delta);
-            }
+        for (id, delta) in &full.textures_delta.set {
+            self.renderer.update_texture(*id, delta);
         }
-        let output = match self.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(frame)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                self.surface.configure(device, &self.config);
-                return Ok(None);
-            }
-            wgpu::CurrentSurfaceTexture::Timeout
-            | wgpu::CurrentSurfaceTexture::Occluded
-            | wgpu::CurrentSurfaceTexture::Validation => return Ok(None),
-        };
-        let screen = egui_wgpu::ScreenDescriptor {
-            size_in_pixels: [self.config.width, self.config.height],
-            pixels_per_point: full.pixels_per_point,
-        };
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
-        let user_buffers = self
+        let rgba = self
             .renderer
-            .update_buffers(device, queue, &mut encoder, jobs, &screen);
-        let view = output
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
-        {
-            let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("gfx egui pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    resolve_target: None,
-                    depth_slice: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: f64::from(clear[0]),
-                            g: f64::from(clear[1]),
-                            b: f64::from(clear[2]),
-                            a: f64::from(clear[3]),
-                        }),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..wgpu::RenderPassDescriptor::default()
-            });
-            let mut pass = pass.forget_lifetime();
-            self.renderer.render(&mut pass, jobs, &screen);
-        }
-        let readable = self.config.usage.contains(wgpu::TextureUsages::COPY_SRC);
-        let captured = if capture && readable {
-            let image = read_back(device, queue, &output.texture, encoder, user_buffers)?;
-            Some(to_rgba(image, self.config.format))
-        } else {
-            queue.submit(user_buffers.into_iter().chain([encoder.finish()]));
-            None
-        };
+            .paint(self.width, self.height, full.pixels_per_point, jobs, clear);
         window.pre_present_notify();
-        queue.present(output);
+        self.presenter.present(self.width, self.height, rgba)?;
+        let captured = capture.then(|| self.renderer.snapshot_image(self.width, self.height));
         for id in &full.textures_delta.free {
             self.renderer.free_texture(id);
         }
@@ -209,22 +98,9 @@ impl GpuSurface {
     }
 }
 
-fn to_rgba(mut image: egui::ColorImage, format: wgpu::TextureFormat) -> egui::ColorImage {
-    if matches!(
-        format,
-        wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb
-    ) {
-        for pixel in image.pixels_mut() {
-            let [b, g, r, a] = pixel.to_array();
-            *pixel = egui::Color32::from_rgba_premultiplied(r, g, b, a);
-        }
-    }
-    image
-}
-
 struct ActiveWindow {
-    // Dropped before `window` so the wgpu surface never outlives its window handle.
-    gpu: GpuSurface,
+    // Dropped before `window` so the native presenter never outlives its window handle.
+    surface: SoftwareSurface,
     window: Box<dyn Window>,
 }
 
@@ -307,7 +183,7 @@ impl Runner {
             dock.attach(handle.as_raw())?;
         }
         self.system_theme = window.theme().map(map_winit_theme);
-        let gpu = GpuSurface::new(&*window, self.transparent)?;
+        let surface = SoftwareSurface::new(&*window, self.transparent)?;
         let proxy = event_loop.create_proxy();
         let repaint_at = Arc::clone(&self.repaint_at);
         self.ctx.set_request_repaint_callback(move |info| {
@@ -321,7 +197,7 @@ impl Runner {
         widgets::observe_system_theme(&self.ctx);
         apply_theme(&self.ctx, self.theme);
         window.request_redraw();
-        self.active = Some(ActiveWindow { gpu, window });
+        self.active = Some(ActiveWindow { surface, window });
         Ok(())
     }
 
@@ -361,7 +237,7 @@ impl Runner {
                 1.0
             };
             let size: PhysicalSize<u32> = active.window.surface_size();
-            active.gpu.resize(size.width, size.height);
+            active.surface.resize(size.width, size.height);
             (ppp, size)
         };
         let raw_input = self.build_raw_input(ppp, size);
@@ -428,7 +304,7 @@ impl Runner {
                 return;
             };
             active
-                .gpu
+                .surface
                 .paint(&*active.window, full, &jobs, clear, requested_screenshot)
         };
         match paint_result {
@@ -485,7 +361,6 @@ impl Runner {
             delta,
             phase: map_touch_phase(phase),
             modifiers: self.modifiers,
-            source: egui::MouseWheelSource::Unknown,
         });
         true
     }
@@ -531,7 +406,7 @@ impl ApplicationHandler for Runner {
             }
             WindowEvent::SurfaceResized(size) => {
                 if let Some(active) = self.active.as_mut() {
-                    active.gpu.resize(size.width, size.height);
+                    active.surface.resize(size.width, size.height);
                 }
                 needs_redraw = true;
             }
