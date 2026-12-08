@@ -46,6 +46,7 @@ CI_GUARD_MODULES = (
     "ci.test_workflow_steps",
     "ci.test_host_steps",
     "ci.test_api_surface",
+    "ci.test_push",
 )
 # Every feature checked in isolation.
 ISOLATED_FEATURES = (
