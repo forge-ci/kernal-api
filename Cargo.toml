@@ -139,7 +139,7 @@ terminal-input = []
 # matching genuinely need a maintained backend -- there is no std equivalent,
 # and the on-disk correctness cost of a hand-rolled reflink ioctl is high --
 # so those three stay private dependencies behind this facade.
-fs = ["dep:dirs", "dep:globset", "dep:jwalk", "dep:reflink-copy", "dep:tempfile"]
+fs = ["dep:dirs", "dep:reflink-copy", "dep:tempfile"]
 # Native disk accounting without the general-purpose filesystem dependencies.
 fs-scan = []
 # Filesystem-change-notification primitive: watcher construction and event
@@ -415,10 +415,8 @@ toml = { version = "=1.1.8", optional = true }
 clap = { version = "=4.6.0", features = ["std", "string"], optional = true }
 tree-sitter = { version = "=0.26.11", optional = true }
 tree-sitter-cpp = { version = "=0.23.4", optional = true }
-globset = { version = "0.4.18", optional = true }
 interprocess = { version = "=2.4.3", optional = true }
 iroh = { version = "=1.4.2", default-features = false, features = ["tls-ring"], optional = true }
-jwalk = { version = "0.8.1", optional = true }
 lzma-rust2 = { version = "=0.21.0", default-features = false, features = ["std", "encoder", "optimization", "xz"], optional = true }
 mimalloc-pprof = { version = "=1.1.0", default-features = false, features = ["pprof"], optional = true }
 prost = { version = "=0.14.4", optional = true }
