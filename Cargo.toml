@@ -362,7 +362,7 @@ symbolize-worker = [
 wasm-sketch-host = ["dep:wasmtime", "dep:wasmparser", "fs"]
 # Private one-request worker protocol; the executable/supervisor follows in
 # phase B. Keeping this separate preserves default-feature isolation.
-wasm-sketch-worker = ["wasm-sketch-host", "dep:tempfile", "dep:cap-std"]
+wasm-sketch-worker = ["wasm-sketch-host", "dep:tempfile"]
 # Deliberately test-only: permits the private worker supervisor to publish an
 # exact native identity to an externally controlled containment harness.
 wasm-sketch-worker-test-support = ["wasm-sketch-worker"]
@@ -451,7 +451,6 @@ tar = { version = "=0.4.46", default-features = false, optional = true }
 zip = { version = "=9.0.3", default-features = false, features = ["deflate-flate2-zlib-rs"], optional = true }
 openssl = { version = "=0.10.81", features = ["vendored"], optional = true }
 tempfile = { version = "3.20.0", optional = true }
-cap-std = { version = "=4.0.3", optional = true }
 thiserror = "=2.0.20"
 # Private `gfx-egui` backend. eframe owns the winit event loop and the
 # egui-wgpu renderer; the other four are named so their versions are pinned

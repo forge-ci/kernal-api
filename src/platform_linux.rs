@@ -35,7 +35,7 @@ pub(crate) mod gfx_keymap;
 
 
 #[cfg(feature = "wasm-sketch-worker")]
-#[path = "platform/scratch_directory.rs"]
+#[path = "platform_linux/scratch_directory.rs"]
 pub(crate) mod scratch_directory;
 
 #[cfg(feature = "tauri-webview")]

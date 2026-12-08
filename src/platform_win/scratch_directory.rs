@@ -13,10 +13,11 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle};
 use std::path::{Path, PathBuf};
 use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
 use windows_sys::Win32::Storage::FileSystem::{
-    FileIdInfo, FileIdType, GetFileInformationByHandleEx, GetFinalPathNameByHandleW, OpenFileById,
-    FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-    FILE_ID_DESCRIPTOR, FILE_ID_DESCRIPTOR_0, FILE_ID_INFO, FILE_READ_ATTRIBUTES,
-    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    FileDispositionInfo, FileIdInfo, FileIdType, GetFileInformationByHandleEx,
+    GetFinalPathNameByHandleW, OpenFileById, SetFileInformationByHandle, DELETE,
+    FILE_ATTRIBUTE_REPARSE_POINT, FILE_DISPOSITION_INFO, FILE_FLAG_BACKUP_SEMANTICS,
+    FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_DESCRIPTOR, FILE_ID_DESCRIPTOR_0, FILE_ID_INFO,
+    FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
 };
 
 pub(crate) struct Anchor(File);
@@ -44,16 +45,72 @@ impl Anchor {
 
     pub(crate) fn remove(self) -> io::Result<()> {
         let current = current_path(&self.0)?;
-        let directory = cap_std::fs::Dir::open_ambient_dir(&current, cap_std::ambient_authority())?;
-        let file = directory.into_std_file();
-        require_same_directory(&self.0, &file)?;
-        // `file` was opened by cap-std, without FILE_SHARE_DELETE. Do not
-        // construct a Dir from the permissive metadata anchor: that would
-        // violate the backend's documented path-stability requirement.
-        let result = cap_std::fs::Dir::from_std_file(file).remove_open_dir_all();
+        // Open without FILE_SHARE_DELETE so this directory cannot be renamed
+        // or replaced while its contents are removed, then verify identity
+        // against the original ID-opened anchor before deleting anything.
+        let cleanup = OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES | DELETE)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(&current)?;
+        require_same_directory(&self.0, &cleanup)?;
+        remove_dir_contents_nofollow(&current)?;
+        let disposition = FILE_DISPOSITION_INFO { DeleteFile: 1 };
+        // SAFETY: cleanup is a live handle opened with DELETE access and disposition is valid.
+        let ok = unsafe {
+            SetFileInformationByHandle(
+                cleanup.as_raw_handle(),
+                FileDispositionInfo,
+                (&raw const disposition).cast(),
+                std::mem::size_of::<FILE_DISPOSITION_INFO>() as u32,
+            )
+        };
+        let result = if ok == 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
+        };
+        drop(cleanup);
         drop(self);
         result
     }
+}
+
+fn remove_dir_contents_nofollow(dir: &Path) -> io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+        let path = entry.path();
+        let meta = match std::fs::symlink_metadata(&path) {
+            Ok(meta) => meta,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+        let is_reparse = meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0;
+        let result = if meta.is_dir() && !is_reparse {
+            remove_dir_contents_nofollow(&path)?;
+            std::fs::remove_dir(&path)
+        } else if meta.is_dir() {
+            // Directory symlink or junction: remove the link without descending.
+            std::fs::remove_dir(&path)
+        } else {
+            let mut perms = meta.permissions();
+            if perms.readonly() {
+                perms.set_readonly(false);
+                let _ = std::fs::set_permissions(&path, perms);
+            }
+            std::fs::remove_file(&path)
+        };
+        if let Err(error) = result {
+            if error.kind() != io::ErrorKind::NotFound {
+                return Err(error);
+            }
+        }
+    }
+    Ok(())
 }
 
 fn reopen_by_id(original: &File) -> io::Result<File> {

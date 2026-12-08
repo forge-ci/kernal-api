@@ -32,7 +32,7 @@ pub(crate) mod gfx_dock;
 
 
 #[cfg(feature = "wasm-sketch-worker")]
-#[path = "platform/scratch_directory.rs"]
+#[path = "platform_macos/scratch_directory.rs"]
 pub(crate) mod scratch_directory;
 
 #[cfg(feature = "tauri-webview")]
