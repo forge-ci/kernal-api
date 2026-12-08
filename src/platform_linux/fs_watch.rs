@@ -1,144 +1,411 @@
-//! Linux filesystem-change-notification backend, adapted from the `notify`
-//! crate's `inotify` backend.
+//! Linux filesystem-change-notification backend via direct `inotify(7)`.
 //!
-//! `notify`'s Linux backend carries no divergence from the published
-//! `notify` 7.0.0 release -- the fork zccache and soldr vendored exists only
-//! for the two Windows fixes documented in `src/platform_win/fs_watch.rs` --
-//! so this backend depends on the exact upstream release directly rather
-//! than re-vendoring code with nothing to fix.
+//! Replaces the `notify` crate on Linux with direct `libc::inotify_init1`,
+//! `inotify_add_watch`, `inotify_rm_watch`, and `poll(2)` on a dedicated
+//! background thread with a shutdown wake pipe.
 
+use std::collections::HashMap;
+use std::ffi::{CStr, CString, OsStr};
 use std::io;
-use std::path::Path;
-
-use notify::Watcher as _;
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 
 use crate::platform::fs_watch::{
     ChangeEvent, ChangeKind, EntryKind, RecursiveMode, RenameSide, RescanRequired,
     WatchNotification,
 };
 
-/// Watches filesystem paths for changes using the host's recommended
-/// `notify` backend (inotify on Linux).
-pub struct Watcher(notify::RecommendedWatcher);
+const WATCH_MASK: u32 = libc::IN_CREATE
+    | libc::IN_DELETE
+    | libc::IN_DELETE_SELF
+    | libc::IN_MODIFY
+    | libc::IN_CLOSE_WRITE
+    | libc::IN_ATTRIB
+    | libc::IN_MOVED_FROM
+    | libc::IN_MOVED_TO
+    | libc::IN_MOVE_SELF;
+
+#[derive(Default)]
+struct WatchTable {
+    wd_to_entry: HashMap<i32, (PathBuf, bool)>,
+    path_to_wd: HashMap<PathBuf, i32>,
+    roots: HashMap<PathBuf, RecursiveMode>,
+}
+
+/// Watches filesystem paths for changes using Linux `inotify(7)`.
+pub struct Watcher {
+    inotify_fd: Arc<OwnedFd>,
+    wake_write: OwnedFd,
+    table: Arc<Mutex<WatchTable>>,
+    shutdown: Arc<AtomicBool>,
+    worker: Option<JoinHandle<()>>,
+}
 
 impl Watcher {
     /// Create a watcher that delivers notifications to `handler`.
     ///
-    /// `handler` runs on a dedicated background thread owned by the
-    /// backend, matching `notify::recommended_watcher`.
-    ///
     /// # Errors
     ///
-    /// Returns an error if the host watcher cannot be initialized.
-    pub fn new<F>(mut handler: F) -> io::Result<Self>
+    /// Returns an error if the host `inotify` instance or wake pipe cannot be created.
+    pub fn new<F>(handler: F) -> io::Result<Self>
     where
         F: FnMut(io::Result<WatchNotification>) + Send + 'static,
     {
-        let watcher = notify::recommended_watcher(move |result: notify::Result<notify::Event>| {
-            handler(translate(result));
+        // SAFETY: standard Linux syscall creating a non-blocking CLOEXEC inotify fd.
+        let raw_ifd = unsafe { libc::inotify_init1(libc::IN_NONBLOCK | libc::IN_CLOEXEC) };
+        if raw_ifd < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: `raw_ifd` is a freshly created valid fd.
+        let inotify_fd = Arc::new(unsafe { OwnedFd::from_raw_fd(raw_ifd) });
+
+        let mut pipe_fds = [0i32; 2];
+        // SAFETY: `pipe_fds` has length 2.
+        if unsafe { libc::pipe2(pipe_fds.as_mut_ptr(), libc::O_NONBLOCK | libc::O_CLOEXEC) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: `pipe2` succeeded and returned two valid fds.
+        let wake_read = unsafe { OwnedFd::from_raw_fd(pipe_fds[0]) };
+        let wake_write = unsafe { OwnedFd::from_raw_fd(pipe_fds[1]) };
+
+        let table = Arc::new(Mutex::new(WatchTable::default()));
+        let shutdown = Arc::new(AtomicBool::new(false));
+
+        let worker_ifd = Arc::clone(&inotify_fd);
+        let worker_table = Arc::clone(&table);
+        let worker_shutdown = Arc::clone(&shutdown);
+        let worker = std::thread::Builder::new()
+            .name("kernal-fs-watch".into())
+            .spawn(move || {
+                watch_loop(
+                    &worker_ifd,
+                    &wake_read,
+                    &worker_table,
+                    &worker_shutdown,
+                    handler,
+                );
+            })?;
+
+        Ok(Self {
+            inotify_fd,
+            wake_write,
+            table,
+            shutdown,
+            worker: Some(worker),
         })
-        .map_err(to_io_error)?;
-        Ok(Self(watcher))
     }
 
     /// Begin watching `path`. See [`RecursiveMode`] for directory scope.
     ///
     /// # Errors
     ///
-    /// Returns an error if the path cannot be watched.
+    /// Returns an error if the path does not exist or cannot be watched.
     pub fn watch(&mut self, path: &Path, mode: RecursiveMode) -> io::Result<()> {
-        self.0
-            .watch(path, translate_recursive_mode(mode))
-            .map_err(to_io_error)
+        let meta = std::fs::metadata(path)?;
+        let recursive = mode == RecursiveMode::Recursive;
+        let mut table = self
+            .table
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        add_single_watch(self.inotify_fd.as_raw_fd(), &mut table, path, recursive)?;
+        table.roots.insert(path.to_path_buf(), mode);
+        if recursive && meta.is_dir() {
+            add_recursive_subdirs(self.inotify_fd.as_raw_fd(), &mut table, path);
+        }
+        Ok(())
     }
 
     /// Stop watching `path`.
     ///
     /// # Errors
     ///
-    /// Returns an error if `path` was not being watched, or if removing the
-    /// watch fails.
+    /// Returns an error if `path` was not being watched, or if removing the watch fails.
     pub fn unwatch(&mut self, path: &Path) -> io::Result<()> {
-        self.0.unwatch(path).map_err(to_io_error)
-    }
-}
-
-fn translate_recursive_mode(mode: RecursiveMode) -> notify::RecursiveMode {
-    match mode {
-        RecursiveMode::Recursive => notify::RecursiveMode::Recursive,
-        RecursiveMode::NonRecursive => notify::RecursiveMode::NonRecursive,
-    }
-}
-
-fn to_io_error(error: notify::Error) -> io::Error {
-    match error.kind {
-        notify::ErrorKind::Io(io_error) => io_error,
-        notify::ErrorKind::PathNotFound => {
-            io::Error::new(io::ErrorKind::NotFound, error.to_string())
+        let mut table = self
+            .table
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(mode) = table.roots.remove(path) else {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("path is not being watched: {}", path.display()),
+            ));
+        };
+        let to_remove: Vec<PathBuf> = if mode == RecursiveMode::Recursive {
+            table
+                .path_to_wd
+                .keys()
+                .filter(|p| p.starts_with(path))
+                .cloned()
+                .collect()
+        } else {
+            vec![path.to_path_buf()]
+        };
+        for target in to_remove {
+            if let Some(wd) = table.path_to_wd.remove(&target) {
+                table.wd_to_entry.remove(&wd);
+                // SAFETY: `inotify_fd` and `wd` are valid watch descriptors.
+                let _ = unsafe { libc::inotify_rm_watch(self.inotify_fd.as_raw_fd(), wd) };
+            }
         }
-        _ => io::Error::other(error.to_string()),
+        Ok(())
     }
 }
 
-/// Translate one raw `notify` delivery into a facade notification.
-///
-/// `notify::Event::need_rescan` is how inotify's `IN_Q_OVERFLOW` (the queue
-/// filled and events were dropped) surfaces once it reaches the public API;
-/// the watch itself keeps running, so this is never a lost watch on Linux.
-fn translate(result: notify::Result<notify::Event>) -> io::Result<WatchNotification> {
-    let event = result.map_err(to_io_error)?;
-    if event.need_rescan() {
-        return Ok(WatchNotification::RescanRequired(RescanRequired::new(
+impl Drop for Watcher {
+    fn drop(&mut self) {
+        self.shutdown.store(true, Ordering::Release);
+        let byte = 1u8;
+        // SAFETY: writes 1 byte to wake the poll loop.
+        let _ = unsafe { libc::write(self.wake_write.as_raw_fd(), (&byte as *const u8).cast(), 1) };
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+    }
+}
+
+fn add_single_watch(
+    ifd: i32,
+    table: &mut WatchTable,
+    path: &Path,
+    recursive: bool,
+) -> io::Result<()> {
+    let c_path = CString::new(path.as_os_str().as_bytes())
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "path contains NUL byte"))?;
+    // SAFETY: `ifd` is valid and `c_path` is NUL-terminated.
+    let wd = unsafe { libc::inotify_add_watch(ifd, c_path.as_ptr(), WATCH_MASK) };
+    if wd < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    table.wd_to_entry.insert(wd, (path.to_path_buf(), recursive));
+    table.path_to_wd.insert(path.to_path_buf(), wd);
+    Ok(())
+}
+
+fn add_recursive_subdirs(ifd: i32, table: &mut WatchTable, root: &Path) {
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(ft) = entry.file_type() else {
+                continue;
+            };
+            if ft.is_dir() && !ft.is_symlink() {
+                let sub = entry.path();
+                if add_single_watch(ifd, table, &sub, true).is_ok() {
+                    stack.push(sub);
+                }
+            }
+        }
+    }
+}
+
+struct RawInotifyRecord {
+    wd: i32,
+    mask: u32,
+    cookie: u32,
+    name: Option<PathBuf>,
+}
+
+fn parse_inotify_buffer(buf: &[u8]) -> Vec<RawInotifyRecord> {
+    let mut records = Vec::new();
+    let header_size = std::mem::size_of::<libc::inotify_event>();
+    let mut offset = 0;
+    while offset + header_size <= buf.len() {
+        // SAFETY: `buf` is aligned via `[u64; 512]` and `offset` stays aligned to `inotify_event`.
+        let ev = unsafe { std::ptr::read_unaligned(buf.as_ptr().add(offset).cast::<libc::inotify_event>()) };
+        let name_len = ev.len as usize;
+        let next = offset.saturating_add(header_size).saturating_add(name_len);
+        if next > buf.len() {
+            break;
+        }
+        let name = if name_len > 0 {
+            let name_bytes = &buf[offset + header_size..next];
+            let nul = name_bytes.iter().position(|&b| b == 0).unwrap_or(name_bytes.len());
+            if nul > 0 {
+                let cstr = CStr::from_bytes_with_nul(&name_bytes[..=nul]).ok();
+                cstr.map(|c| PathBuf::from(OsStr::from_bytes(c.to_bytes())))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        records.push(RawInotifyRecord {
+            wd: ev.wd,
+            mask: ev.mask,
+            cookie: ev.cookie,
+            name,
+        });
+        offset = next;
+    }
+    records
+}
+
+fn classify_mask(mask: u32, path: PathBuf) -> Option<WatchNotification> {
+    if mask & libc::IN_Q_OVERFLOW != 0 {
+        return Some(WatchNotification::RescanRequired(RescanRequired::new(
             false,
-            event.paths.clone(),
+            Vec::new(),
         )));
     }
-    Ok(WatchNotification::Change(translate_change(event)))
-}
-
-fn translate_change(event: notify::Event) -> ChangeEvent {
-    use notify::event::ModifyKind;
-    use notify::EventKind;
-
-    let kind = match event.kind {
-        EventKind::Create(create_kind) => ChangeKind::Created(translate_create(create_kind)),
-        EventKind::Remove(remove_kind) => ChangeKind::Removed(translate_remove(remove_kind)),
-        EventKind::Modify(ModifyKind::Name(rename_mode)) => {
-            ChangeKind::NameModified(translate_rename(rename_mode))
-        }
-        EventKind::Modify(ModifyKind::Metadata(_)) => ChangeKind::MetadataModified,
-        EventKind::Modify(_) => ChangeKind::ContentModified,
-        EventKind::Access(_) => ChangeKind::Accessed,
-        EventKind::Any | EventKind::Other => ChangeKind::Other,
+    if mask & libc::IN_IGNORED != 0 {
+        return None;
+    }
+    let entry_kind = if mask & libc::IN_ISDIR != 0 {
+        EntryKind::Folder
+    } else {
+        EntryKind::File
     };
-    ChangeEvent::new(kind, event.paths)
+    let kind = if mask & libc::IN_CREATE != 0 {
+        ChangeKind::Created(entry_kind)
+    } else if mask & (libc::IN_DELETE | libc::IN_DELETE_SELF) != 0 {
+        ChangeKind::Removed(entry_kind)
+    } else if mask & libc::IN_MOVED_FROM != 0 {
+        ChangeKind::NameModified(RenameSide::From)
+    } else if mask & libc::IN_MOVED_TO != 0 {
+        ChangeKind::NameModified(RenameSide::To)
+    } else if mask & libc::IN_MOVE_SELF != 0 {
+        ChangeKind::NameModified(RenameSide::Unknown)
+    } else if mask & (libc::IN_MODIFY | libc::IN_CLOSE_WRITE) != 0 {
+        ChangeKind::ContentModified
+    } else if mask & libc::IN_ATTRIB != 0 {
+        ChangeKind::MetadataModified
+    } else if mask & libc::IN_ACCESS != 0 {
+        ChangeKind::Accessed
+    } else {
+        ChangeKind::Other
+    };
+    Some(WatchNotification::Change(ChangeEvent::new(kind, vec![path])))
 }
 
-fn translate_create(kind: notify::event::CreateKind) -> EntryKind {
-    use notify::event::CreateKind;
-    match kind {
-        CreateKind::File => EntryKind::File,
-        CreateKind::Folder => EntryKind::Folder,
-        CreateKind::Any | CreateKind::Other => EntryKind::Unknown,
+fn dispatch_records<F>(
+    ifd: i32,
+    table: &Mutex<WatchTable>,
+    records: &[RawInotifyRecord],
+    handler: &mut F,
+) where
+    F: FnMut(io::Result<WatchNotification>),
+{
+    let mut i = 0;
+    while i < records.len() {
+        let rec = &records[i];
+        if rec.mask & libc::IN_Q_OVERFLOW != 0 {
+            handler(Ok(WatchNotification::RescanRequired(RescanRequired::new(
+                false,
+                Vec::new(),
+            ))));
+            i += 1;
+            continue;
+        }
+        let resolved = {
+            let mut guard = table
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let Some((base, recursive)) = guard.wd_to_entry.get(&rec.wd).cloned() else {
+                i += 1;
+                continue;
+            };
+            let full = match &rec.name {
+                Some(name) => base.join(name),
+                None => base,
+            };
+            if recursive && (rec.mask & libc::IN_ISDIR != 0) && (rec.mask & (libc::IN_CREATE | libc::IN_MOVED_TO) != 0) {
+                let _ = add_single_watch(ifd, &mut guard, &full, true);
+                add_recursive_subdirs(ifd, &mut guard, &full);
+            }
+            full
+        };
+        if (rec.mask & libc::IN_MOVED_FROM != 0) && rec.cookie != 0 {
+            if let Some(next_rec) = records.get(i + 1) {
+                if (next_rec.mask & libc::IN_MOVED_TO != 0) && next_rec.cookie == rec.cookie {
+                    let dest = {
+                        let guard = table
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        guard.wd_to_entry.get(&next_rec.wd).map(|(b, _)| match &next_rec.name {
+                            Some(n) => b.join(n),
+                            None => b.clone(),
+                        })
+                    };
+                    if let Some(to_path) = dest {
+                        handler(Ok(WatchNotification::Change(ChangeEvent::new(
+                            ChangeKind::NameModified(RenameSide::Both),
+                            vec![resolved, to_path],
+                        ))));
+                        i += 2;
+                        continue;
+                    }
+                }
+            }
+        }
+        if let Some(notification) = classify_mask(rec.mask, resolved) {
+            handler(Ok(notification));
+        }
+        i += 1;
     }
 }
 
-fn translate_remove(kind: notify::event::RemoveKind) -> EntryKind {
-    use notify::event::RemoveKind;
-    match kind {
-        RemoveKind::File => EntryKind::File,
-        RemoveKind::Folder => EntryKind::Folder,
-        RemoveKind::Any | RemoveKind::Other => EntryKind::Unknown,
-    }
-}
-
-fn translate_rename(mode: notify::event::RenameMode) -> RenameSide {
-    use notify::event::RenameMode;
-    match mode {
-        RenameMode::To => RenameSide::To,
-        RenameMode::From => RenameSide::From,
-        RenameMode::Both => RenameSide::Both,
-        RenameMode::Any | RenameMode::Other => RenameSide::Unknown,
+fn watch_loop<F>(
+    inotify_fd: &OwnedFd,
+    wake_read: &OwnedFd,
+    table: &Mutex<WatchTable>,
+    shutdown: &AtomicBool,
+    mut handler: F,
+) where
+    F: FnMut(io::Result<WatchNotification>),
+{
+    let mut aligned_buf = [0u64; 512];
+    while !shutdown.load(Ordering::Acquire) {
+        let mut pfds = [
+            libc::pollfd {
+                fd: inotify_fd.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: wake_read.as_raw_fd(),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+        ];
+        // SAFETY: `pfds` has 2 valid pollfd entries.
+        let rc = unsafe { libc::poll(pfds.as_mut_ptr(), 2, -1) };
+        if rc < 0 {
+            let err = io::Error::last_os_error();
+            if err.kind() == io::ErrorKind::Interrupted {
+                continue;
+            }
+            handler(Err(err));
+            break;
+        }
+        if shutdown.load(Ordering::Acquire) {
+            break;
+        }
+        if pfds[0].revents & libc::POLLIN != 0 {
+            // SAFETY: reads into `aligned_buf` byte slice.
+            let n = unsafe {
+                libc::read(
+                    inotify_fd.as_raw_fd(),
+                    aligned_buf.as_mut_ptr().cast(),
+                    std::mem::size_of_val(&aligned_buf),
+                )
+            };
+            if n > 0 {
+                // SAFETY: `n` bytes were just read into `aligned_buf`.
+                let bytes = unsafe {
+                    std::slice::from_raw_parts(aligned_buf.as_ptr().cast::<u8>(), n as usize)
+                };
+                let records = parse_inotify_buffer(bytes);
+                dispatch_records(inotify_fd.as_raw_fd(), table, &records, &mut handler);
+            }
+        }
     }
 }
 
@@ -151,64 +418,76 @@ mod tests {
 
     #[test]
     fn create_event_classifies_as_created_file() {
-        let event = notify::Event::new(notify::EventKind::Create(notify::event::CreateKind::File))
-            .add_path(PathBuf::from("a.txt"));
-        let changed = translate_change(event);
+        let notif = classify_mask(libc::IN_CREATE, PathBuf::from("a.txt")).unwrap();
+        let WatchNotification::Change(changed) = notif else {
+            panic!("expected Change");
+        };
         assert_eq!(changed.kind(), ChangeKind::Created(EntryKind::File));
         assert_eq!(changed.paths(), &[PathBuf::from("a.txt")]);
     }
 
     #[test]
     fn remove_event_classifies_as_removed_folder() {
-        let event =
-            notify::Event::new(notify::EventKind::Remove(notify::event::RemoveKind::Folder))
-                .add_path(PathBuf::from("dir"));
-        let changed = translate_change(event);
+        let notif = classify_mask(libc::IN_DELETE | libc::IN_ISDIR, PathBuf::from("dir")).unwrap();
+        let WatchNotification::Change(changed) = notif else {
+            panic!("expected Change");
+        };
         assert_eq!(changed.kind(), ChangeKind::Removed(EntryKind::Folder));
     }
 
     #[test]
     fn data_modify_event_classifies_as_content_modified() {
-        let event = notify::Event::new(notify::EventKind::Modify(
-            notify::event::ModifyKind::Data(notify::event::DataChange::Content),
-        ))
-        .add_path(PathBuf::from("f"));
-        let changed = translate_change(event);
+        let notif = classify_mask(libc::IN_MODIFY, PathBuf::from("f")).unwrap();
+        let WatchNotification::Change(changed) = notif else {
+            panic!("expected Change");
+        };
         assert_eq!(changed.kind(), ChangeKind::ContentModified);
     }
 
     #[test]
     fn rename_both_carries_the_from_to_pair_in_order() {
-        let event = notify::Event::new(notify::EventKind::Modify(
-            notify::event::ModifyKind::Name(notify::event::RenameMode::Both),
-        ))
-        .add_path(PathBuf::from("old"))
-        .add_path(PathBuf::from("new"));
-        let changed = translate_change(event);
-        assert_eq!(
-            changed.kind(),
-            ChangeKind::NameModified(RenameSide::Both)
-        );
+        let table = Mutex::new(WatchTable::default());
+        table
+            .lock()
+            .unwrap()
+            .wd_to_entry
+            .insert(1, (PathBuf::from("."), false));
+        let records = vec![
+            RawInotifyRecord {
+                wd: 1,
+                mask: libc::IN_MOVED_FROM,
+                cookie: 42,
+                name: Some(PathBuf::from("old")),
+            },
+            RawInotifyRecord {
+                wd: 1,
+                mask: libc::IN_MOVED_TO,
+                cookie: 42,
+                name: Some(PathBuf::from("new")),
+            },
+        ];
+        let mut out = Vec::new();
+        dispatch_records(-1, &table, &records, &mut |r| out.push(r.unwrap()));
+        assert_eq!(out.len(), 1);
+        let WatchNotification::Change(changed) = &out[0] else {
+            panic!("expected Change");
+        };
+        assert_eq!(changed.kind(), ChangeKind::NameModified(RenameSide::Both));
         assert_eq!(
             changed.paths(),
-            &[PathBuf::from("old"), PathBuf::from("new")]
+            &[PathBuf::from("./old"), PathBuf::from("./new")]
         );
     }
 
     #[test]
-    fn rescan_flag_becomes_rescan_required_with_the_watch_still_alive() {
-        let event = notify::Event::new(notify::EventKind::Other)
-            .set_flag(notify::event::Flag::Rescan);
-        let notification = translate(Ok(event)).expect("translate never errors on Ok");
+    fn overflow_mask_becomes_rescan_required_with_the_watch_still_alive() {
+        let notification = classify_mask(libc::IN_Q_OVERFLOW, PathBuf::new()).unwrap();
         match notification {
             WatchNotification::RescanRequired(rescan) => assert!(!rescan.watch_lost()),
-            WatchNotification::Change(_) => panic!("rescan flag must not become a Change"),
+            WatchNotification::Change(_) => panic!("overflow must not become a Change"),
         }
     }
 
-    /// End-to-end: watch a temp directory, write a file, and observe a
-    /// `Change` notification. Polls with a bounded deadline instead of a
-    /// fixed sleep because inotify delivery timing is not guaranteed.
     #[test]
     fn watching_a_directory_reports_a_file_creation() {
         let directory = tempfile::tempdir().expect("temp directory");

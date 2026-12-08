@@ -24,7 +24,6 @@ CASES = (
     ("ipc", "interprocess"),
     ("tokio-console", "console-subscriber"),
     ("allocator", "mimalloc-pprof"),
-    ("fs-watch", "notify"),
     ("http-client", "hyper-tls"),
     ("http-client", "hyper"),
     ("http-client", "openssl-sys"),
@@ -100,8 +99,11 @@ def verify_lock_sync() -> None:
 # `gfx-egui`, or `websocket`.
 ELIDED_RUNTIME_CRATES = {
     "tauri-webview": {"tao", "wry", "tauri", "tauri-runtime", "tauri-runtime-wry", "gtk", "webkit2gtk"},
-    "gfx-egui": {"eframe", "egui-winit", "egui-wgpu", "wgpu"},
+    "gfx-egui": {"eframe", "egui-winit", "egui-wgpu", "wgpu", "winit", "xkbcommon-dl"},
     "websocket": {"tokio-tungstenite", "tungstenite"},
+    "audio-capture": {"cpal"},
+    "fs": {"jwalk", "globset"},
+    "fs-watch": {"notify"},
 }
 
 

@@ -1,145 +1,359 @@
-//! macOS filesystem-change-notification backend, adapted from the `notify`
-//! crate's `FSEvents` backend.
+//! macOS filesystem-change-notification backend via direct `FSEvents`.
 //!
-//! `notify`'s macOS backend carries no divergence from the published
-//! `notify` 7.0.0 release -- the fork zccache and soldr vendored exists only
-//! for the two Windows fixes documented in `src/platform_win/fs_watch.rs` --
-//! so this backend depends on the exact upstream release directly rather
-//! than re-vendoring code with nothing to fix.
+//! Replaces the `notify` crate and `objc2-core-services` on macOS with direct
+//! `CoreServices` `FSEventStream*` + GCD serial dispatch queue FFI.
 
+use std::collections::HashMap;
+use std::ffi::{c_char, c_void, CStr};
 use std::io;
-use std::path::Path;
-
-use notify::Watcher as _;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use crate::platform::fs_watch::{
     ChangeEvent, ChangeKind, EntryKind, RecursiveMode, RenameSide, RescanRequired,
     WatchNotification,
 };
 
-/// Watches filesystem paths for changes using the host's recommended
-/// `notify` backend (FSEvents on macOS).
-pub struct Watcher(notify::RecommendedWatcher);
+type FSEventStreamRef = *mut c_void;
+type CFArrayRef = *const c_void;
+type CFStringRef = *const c_void;
+type CFAllocatorRef = *const c_void;
+type DispatchQueueRef = *mut c_void;
+
+const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
+const K_FS_EVENT_STREAM_EVENT_ID_SINCE_NOW: u64 = 0xFFFF_FFFF_FFFF_FFFF;
+const K_FS_EVENT_STREAM_CREATE_FLAG_NO_DEFER: u32 = 0x0000_0002;
+const K_FS_EVENT_STREAM_CREATE_FLAG_FILE_EVENTS: u32 = 0x0000_0010;
+
+const FLAG_MUST_SCAN_SUB_DIRS: u32 = 0x0000_0001;
+const FLAG_USER_DROPPED: u32 = 0x0000_0002;
+const FLAG_KERNEL_DROPPED: u32 = 0x0000_0004;
+const FLAG_ITEM_CREATED: u32 = 0x0000_0100;
+const FLAG_ITEM_REMOVED: u32 = 0x0000_0200;
+const FLAG_ITEM_INODE_META_MOD: u32 = 0x0000_0400;
+const FLAG_ITEM_RENAMED: u32 = 0x0000_0800;
+const FLAG_ITEM_MODIFIED: u32 = 0x0000_1000;
+const FLAG_ITEM_XATTR_MOD: u32 = 0x0000_8000;
+const FLAG_ITEM_IS_FILE: u32 = 0x0001_0000;
+const FLAG_ITEM_IS_DIR: u32 = 0x0002_0000;
+
+#[repr(C)]
+struct FSEventStreamContext {
+    version: isize,
+    info: *mut c_void,
+    retain: Option<unsafe extern "C" fn(*const c_void) -> *const c_void>,
+    release: Option<unsafe extern "C" fn(*const c_void)>,
+    copy_description: Option<unsafe extern "C" fn(*const c_void) -> CFStringRef>,
+}
+
+type FSEventStreamCallback = unsafe extern "C" fn(
+    stream_ref: FSEventStreamRef,
+    client_callback_info: *mut c_void,
+    num_events: usize,
+    event_paths: *mut c_void,
+    event_flags: *const u32,
+    event_ids: *const u64,
+);
+
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    static kCFTypeArrayCallBacks: c_void;
+    fn CFStringCreateWithBytes(
+        alloc: CFAllocatorRef,
+        bytes: *const u8,
+        num_bytes: isize,
+        encoding: u32,
+        is_external_representation: u8,
+    ) -> CFStringRef;
+    fn CFArrayCreate(
+        allocator: CFAllocatorRef,
+        values: *const *const c_void,
+        num_values: isize,
+        callbacks: *const c_void,
+    ) -> CFArrayRef;
+    fn CFRelease(cf: *const c_void);
+}
+
+#[link(name = "CoreServices", kind = "framework")]
+unsafe extern "C" {
+    fn FSEventStreamCreate(
+        allocator: CFAllocatorRef,
+        callback: FSEventStreamCallback,
+        context: *mut FSEventStreamContext,
+        paths_to_watch: CFArrayRef,
+        since_when: u64,
+        latency: f64,
+        flags: u32,
+    ) -> FSEventStreamRef;
+    fn FSEventStreamSetDispatchQueue(stream_ref: FSEventStreamRef, q: DispatchQueueRef);
+    fn FSEventStreamStart(stream_ref: FSEventStreamRef) -> u8;
+    fn FSEventStreamStop(stream_ref: FSEventStreamRef);
+    fn FSEventStreamInvalidate(stream_ref: FSEventStreamRef);
+    fn FSEventStreamRelease(stream_ref: FSEventStreamRef);
+}
+
+unsafe extern "C" {
+    fn dispatch_queue_create(label: *const c_char, attr: *const c_void) -> DispatchQueueRef;
+    fn dispatch_release(object: *mut c_void);
+}
+
+type HandlerBox = Box<dyn FnMut(io::Result<WatchNotification>) + Send + 'static>;
+
+struct CallbackState {
+    handler: Mutex<HandlerBox>,
+    roots: Mutex<HashMap<PathBuf, RecursiveMode>>,
+}
+
+fn path_in_scope(roots: &HashMap<PathBuf, RecursiveMode>, path: &Path) -> bool {
+    for (root, mode) in roots {
+        if path == root {
+            return true;
+        }
+        match mode {
+            RecursiveMode::Recursive if path.starts_with(root) => return true,
+            RecursiveMode::NonRecursive if path.parent() == Some(root.as_path()) => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
+fn classify_fsevent(flags: u32, path: PathBuf) -> WatchNotification {
+    if flags & (FLAG_MUST_SCAN_SUB_DIRS | FLAG_USER_DROPPED | FLAG_KERNEL_DROPPED) != 0 {
+        return WatchNotification::RescanRequired(RescanRequired::new(false, vec![path]));
+    }
+    let entry_kind = if flags & FLAG_ITEM_IS_DIR != 0 {
+        EntryKind::Folder
+    } else if flags & FLAG_ITEM_IS_FILE != 0 {
+        EntryKind::File
+    } else {
+        EntryKind::Unknown
+    };
+    let kind = if flags & FLAG_ITEM_RENAMED != 0 {
+        ChangeKind::NameModified(RenameSide::Unknown)
+    } else if flags & FLAG_ITEM_REMOVED != 0 {
+        ChangeKind::Removed(entry_kind)
+    } else if flags & FLAG_ITEM_CREATED != 0 {
+        ChangeKind::Created(entry_kind)
+    } else if flags & FLAG_ITEM_MODIFIED != 0 {
+        ChangeKind::ContentModified
+    } else if flags & (FLAG_ITEM_INODE_META_MOD | FLAG_ITEM_XATTR_MOD) != 0 {
+        ChangeKind::MetadataModified
+    } else {
+        ChangeKind::Other
+    };
+    WatchNotification::Change(ChangeEvent::new(kind, vec![path]))
+}
+
+unsafe extern "C" fn fs_event_callback(
+    _stream_ref: FSEventStreamRef,
+    client_callback_info: *mut c_void,
+    num_events: usize,
+    event_paths: *mut c_void,
+    event_flags: *const u32,
+    _event_ids: *const u64,
+) {
+    if client_callback_info.is_null() || event_paths.is_null() || event_flags.is_null() {
+        return;
+    }
+    // SAFETY: `client_callback_info` is a borrowed pointer to `Arc<CallbackState>` kept alive by `Watcher`.
+    let state = unsafe { &*(client_callback_info as *const CallbackState) };
+    let paths_ptr = event_paths.cast::<*const c_char>();
+    let roots = state
+        .roots
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    let mut handler = state
+        .handler
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    for idx in 0..num_events {
+        // SAFETY: `event_paths` and `event_flags` have `num_events` elements.
+        let c_path = unsafe { *paths_ptr.add(idx) };
+        let flags = unsafe { *event_flags.add(idx) };
+        if c_path.is_null() {
+            continue;
+        }
+        let path_str = unsafe { CStr::from_ptr(c_path) }.to_string_lossy();
+        let path = PathBuf::from(path_str.as_ref());
+        if !path_in_scope(&roots, &path) {
+            continue;
+        }
+        handler(Ok(classify_fsevent(flags, path)));
+    }
+}
+
+/// Watches filesystem paths for changes using macOS `FSEvents`.
+pub struct Watcher {
+    state: Arc<CallbackState>,
+    queue: DispatchQueueRef,
+    stream: FSEventStreamRef,
+}
+
+// SAFETY: `queue` and `stream` are owned exclusively by `Watcher` and mutated only via `&mut self`.
+unsafe impl Send for Watcher {}
 
 impl Watcher {
     /// Create a watcher that delivers notifications to `handler`.
     ///
-    /// `handler` runs on a dedicated background thread owned by the
-    /// backend, matching `notify::recommended_watcher`.
-    ///
     /// # Errors
     ///
-    /// Returns an error if the host watcher cannot be initialized.
-    pub fn new<F>(mut handler: F) -> io::Result<Self>
+    /// Returns an error if the host dispatch queue cannot be initialized.
+    pub fn new<F>(handler: F) -> io::Result<Self>
     where
         F: FnMut(io::Result<WatchNotification>) + Send + 'static,
     {
-        let watcher = notify::recommended_watcher(move |result: notify::Result<notify::Event>| {
-            handler(translate(result));
+        // SAFETY: creates a serial GCD queue with a static C string label.
+        let queue = unsafe { dispatch_queue_create(c"kernal.fs_watch".as_ptr(), std::ptr::null()) };
+        if queue.is_null() {
+            return Err(io::Error::other("dispatch_queue_create failed"));
+        }
+        Ok(Self {
+            state: Arc::new(CallbackState {
+                handler: Mutex::new(Box::new(handler)),
+                roots: Mutex::new(HashMap::new()),
+            }),
+            queue,
+            stream: std::ptr::null_mut(),
         })
-        .map_err(to_io_error)?;
-        Ok(Self(watcher))
     }
 
     /// Begin watching `path`. See [`RecursiveMode`] for directory scope.
     ///
     /// # Errors
     ///
-    /// Returns an error if the path cannot be watched.
+    /// Returns an error if `path` does not exist or FSEvents fails to start.
     pub fn watch(&mut self, path: &Path, mode: RecursiveMode) -> io::Result<()> {
-        self.0
-            .watch(path, translate_recursive_mode(mode))
-            .map_err(to_io_error)
+        let canonical = std::fs::canonicalize(path)?;
+        self.state
+            .roots
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(canonical, mode);
+        self.rebuild_stream()
     }
 
     /// Stop watching `path`.
     ///
     /// # Errors
     ///
-    /// Returns an error if `path` was not being watched, or if removing the
-    /// watch fails.
+    /// Returns an error if `path` was not being watched.
     pub fn unwatch(&mut self, path: &Path) -> io::Result<()> {
-        self.0.unwatch(path).map_err(to_io_error)
-    }
-}
-
-fn translate_recursive_mode(mode: RecursiveMode) -> notify::RecursiveMode {
-    match mode {
-        RecursiveMode::Recursive => notify::RecursiveMode::Recursive,
-        RecursiveMode::NonRecursive => notify::RecursiveMode::NonRecursive,
-    }
-}
-
-fn to_io_error(error: notify::Error) -> io::Error {
-    match error.kind {
-        notify::ErrorKind::Io(io_error) => io_error,
-        notify::ErrorKind::PathNotFound => {
-            io::Error::new(io::ErrorKind::NotFound, error.to_string())
+        let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let removed = self
+            .state
+            .roots
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&key);
+        if removed.is_none() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("path is not being watched: {}", path.display()),
+            ));
         }
-        _ => io::Error::other(error.to_string()),
+        self.rebuild_stream()
     }
-}
 
-/// Translate one raw `notify` delivery into a facade notification.
-///
-/// `notify::Event::need_rescan` is how FSEvents' `MustScanSubDirs` (the
-/// kernel could not keep up and coalesced changes into "rescan this
-/// subtree") surfaces once it reaches the public API; the watch itself
-/// keeps running, so this is never a lost watch on macOS.
-fn translate(result: notify::Result<notify::Event>) -> io::Result<WatchNotification> {
-    let event = result.map_err(to_io_error)?;
-    if event.need_rescan() {
-        return Ok(WatchNotification::RescanRequired(RescanRequired::new(
-            false,
-            event.paths.clone(),
-        )));
-    }
-    Ok(WatchNotification::Change(translate_change(event)))
-}
-
-fn translate_change(event: notify::Event) -> ChangeEvent {
-    use notify::event::ModifyKind;
-    use notify::EventKind;
-
-    let kind = match event.kind {
-        EventKind::Create(create_kind) => ChangeKind::Created(translate_create(create_kind)),
-        EventKind::Remove(remove_kind) => ChangeKind::Removed(translate_remove(remove_kind)),
-        EventKind::Modify(ModifyKind::Name(rename_mode)) => {
-            ChangeKind::NameModified(translate_rename(rename_mode))
+    fn stop_stream(&mut self) {
+        if !self.stream.is_null() {
+            // SAFETY: `self.stream` was created by `FSEventStreamCreate`.
+            unsafe {
+                FSEventStreamStop(self.stream);
+                FSEventStreamInvalidate(self.stream);
+                FSEventStreamRelease(self.stream);
+            }
+            self.stream = std::ptr::null_mut();
         }
-        EventKind::Modify(ModifyKind::Metadata(_)) => ChangeKind::MetadataModified,
-        EventKind::Modify(_) => ChangeKind::ContentModified,
-        EventKind::Access(_) => ChangeKind::Accessed,
-        EventKind::Any | EventKind::Other => ChangeKind::Other,
-    };
-    ChangeEvent::new(kind, event.paths)
-}
+    }
 
-fn translate_create(kind: notify::event::CreateKind) -> EntryKind {
-    use notify::event::CreateKind;
-    match kind {
-        CreateKind::File => EntryKind::File,
-        CreateKind::Folder => EntryKind::Folder,
-        CreateKind::Any | CreateKind::Other => EntryKind::Unknown,
+    fn rebuild_stream(&mut self) -> io::Result<()> {
+        self.stop_stream();
+        let paths: Vec<PathBuf> = self
+            .state
+            .roots
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .keys()
+            .cloned()
+            .collect();
+        if paths.is_empty() {
+            return Ok(());
+        }
+        // SAFETY: constructs CFString/CFArray values, starts FSEventStream, and releases CF objects.
+        unsafe {
+            let mut cf_strings: Vec<CFStringRef> = Vec::with_capacity(paths.len());
+            for path in &paths {
+                let s = path.to_string_lossy();
+                let bytes = s.as_bytes();
+                let cf_str = CFStringCreateWithBytes(
+                    std::ptr::null(),
+                    bytes.as_ptr(),
+                    bytes.len() as isize,
+                    K_CF_STRING_ENCODING_UTF8,
+                    0,
+                );
+                if cf_str.is_null() {
+                    for prev in cf_strings {
+                        CFRelease(prev);
+                    }
+                    return Err(io::Error::other("CFStringCreateWithBytes failed"));
+                }
+                cf_strings.push(cf_str);
+            }
+            let cf_array = CFArrayCreate(
+                std::ptr::null(),
+                cf_strings.as_ptr(),
+                cf_strings.len() as isize,
+                std::ptr::addr_of!(kCFTypeArrayCallBacks),
+            );
+            for cf_str in cf_strings {
+                CFRelease(cf_str);
+            }
+            if cf_array.is_null() {
+                return Err(io::Error::other("CFArrayCreate failed"));
+            }
+            let mut ctx = FSEventStreamContext {
+                version: 0,
+                info: Arc::as_ptr(&self.state) as *mut c_void,
+                retain: None,
+                release: None,
+                copy_description: None,
+            };
+            let stream = FSEventStreamCreate(
+                std::ptr::null(),
+                fs_event_callback,
+                &mut ctx,
+                cf_array,
+                K_FS_EVENT_STREAM_EVENT_ID_SINCE_NOW,
+                0.05,
+                K_FS_EVENT_STREAM_CREATE_FLAG_FILE_EVENTS | K_FS_EVENT_STREAM_CREATE_FLAG_NO_DEFER,
+            );
+            CFRelease(cf_array);
+            if stream.is_null() {
+                return Err(io::Error::other("FSEventStreamCreate failed"));
+            }
+            FSEventStreamSetDispatchQueue(stream, self.queue);
+            if FSEventStreamStart(stream) == 0 {
+                FSEventStreamInvalidate(stream);
+                FSEventStreamRelease(stream);
+                return Err(io::Error::other("FSEventStreamStart failed"));
+            }
+            self.stream = stream;
+        }
+        Ok(())
     }
 }
 
-fn translate_remove(kind: notify::event::RemoveKind) -> EntryKind {
-    use notify::event::RemoveKind;
-    match kind {
-        RemoveKind::File => EntryKind::File,
-        RemoveKind::Folder => EntryKind::Folder,
-        RemoveKind::Any | RemoveKind::Other => EntryKind::Unknown,
-    }
-}
-
-fn translate_rename(mode: notify::event::RenameMode) -> RenameSide {
-    use notify::event::RenameMode;
-    match mode {
-        RenameMode::To => RenameSide::To,
-        RenameMode::From => RenameSide::From,
-        RenameMode::Both => RenameSide::Both,
-        RenameMode::Any | RenameMode::Other => RenameSide::Unknown,
+impl Drop for Watcher {
+    fn drop(&mut self) {
+        self.stop_stream();
+        if !self.queue.is_null() {
+            // SAFETY: `self.queue` was created by `dispatch_queue_create`.
+            unsafe { dispatch_release(self.queue) };
+            self.queue = std::ptr::null_mut();
+        }
     }
 }
 
@@ -152,72 +366,44 @@ mod tests {
 
     #[test]
     fn create_event_classifies_as_created_file() {
-        let event = notify::Event::new(notify::EventKind::Create(notify::event::CreateKind::File))
-            .add_path(PathBuf::from("a.txt"));
-        let changed = translate_change(event);
+        let notif = classify_fsevent(FLAG_ITEM_CREATED | FLAG_ITEM_IS_FILE, PathBuf::from("a.txt"));
+        let WatchNotification::Change(changed) = notif else {
+            panic!("expected Change");
+        };
         assert_eq!(changed.kind(), ChangeKind::Created(EntryKind::File));
         assert_eq!(changed.paths(), &[PathBuf::from("a.txt")]);
     }
 
     #[test]
     fn remove_event_classifies_as_removed_folder() {
-        let event =
-            notify::Event::new(notify::EventKind::Remove(notify::event::RemoveKind::Folder))
-                .add_path(PathBuf::from("dir"));
-        let changed = translate_change(event);
+        let notif = classify_fsevent(FLAG_ITEM_REMOVED | FLAG_ITEM_IS_DIR, PathBuf::from("dir"));
+        let WatchNotification::Change(changed) = notif else {
+            panic!("expected Change");
+        };
         assert_eq!(changed.kind(), ChangeKind::Removed(EntryKind::Folder));
     }
 
     #[test]
     fn data_modify_event_classifies_as_content_modified() {
-        let event = notify::Event::new(notify::EventKind::Modify(
-            notify::event::ModifyKind::Data(notify::event::DataChange::Content),
-        ))
-        .add_path(PathBuf::from("f"));
-        let changed = translate_change(event);
+        let notif = classify_fsevent(FLAG_ITEM_MODIFIED | FLAG_ITEM_IS_FILE, PathBuf::from("f"));
+        let WatchNotification::Change(changed) = notif else {
+            panic!("expected Change");
+        };
         assert_eq!(changed.kind(), ChangeKind::ContentModified);
     }
 
     #[test]
-    fn rename_both_carries_the_from_to_pair_in_order() {
-        let event = notify::Event::new(notify::EventKind::Modify(
-            notify::event::ModifyKind::Name(notify::event::RenameMode::Both),
-        ))
-        .add_path(PathBuf::from("old"))
-        .add_path(PathBuf::from("new"));
-        let changed = translate_change(event);
-        assert_eq!(
-            changed.kind(),
-            ChangeKind::NameModified(RenameSide::Both)
-        );
-        assert_eq!(
-            changed.paths(),
-            &[PathBuf::from("old"), PathBuf::from("new")]
-        );
-    }
-
-    #[test]
     fn rescan_flag_becomes_rescan_required_with_the_watch_still_alive() {
-        let event = notify::Event::new(notify::EventKind::Other)
-            .set_flag(notify::event::Flag::Rescan);
-        let notification = translate(Ok(event)).expect("translate never errors on Ok");
+        let notification = classify_fsevent(FLAG_MUST_SCAN_SUB_DIRS, PathBuf::from("root"));
         match notification {
             WatchNotification::RescanRequired(rescan) => assert!(!rescan.watch_lost()),
             WatchNotification::Change(_) => panic!("rescan flag must not become a Change"),
         }
     }
 
-    /// End-to-end: watch a temp directory, write a file, and observe a
-    /// `Change` notification. Polls with a bounded deadline instead of a
-    /// fixed sleep because FSEvents delivery timing and coalescing are not
-    /// guaranteed.
     #[test]
     fn watching_a_directory_reports_a_file_creation() {
         let directory = tempfile::tempdir().expect("temp directory");
-        // FSEvents reports paths under the root's canonical spelling (macOS
-        // temp directories are usually a symlink, e.g. `/var` -> `/private/var`),
-        // so watch and compare against the canonicalized root rather than the
-        // one `tempfile` handed back, or the paths will never match.
         let root = std::fs::canonicalize(directory.path()).expect("canonicalize temp directory");
         let (tx, rx) = std::sync::mpsc::channel();
         let mut watcher =

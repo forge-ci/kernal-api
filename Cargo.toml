@@ -148,7 +148,7 @@ fs-scan = []
 # Windows never depends on `notify` at all -- it privately implements
 # `ReadDirectoryChangesW` watching with two fixes upstream `notify` 7.0.0
 # does not have. See `src/platform_win/fs_watch.rs` for the rationale.
-fs-watch = ["dep:notify"]
+fs-watch = []
 ipc = ["dep:dirs", "dep:interprocess"]
 ipc-async = ["ipc", "interprocess/tokio", "tokio/net"]
 session-relay = ["ipc-async"]
@@ -483,12 +483,6 @@ tokio = { version = "=1.53.1", default-features = false, features = [
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 object = { version = "=0.39.1", default-features = false, features = ["read", "std"], optional = true }
-# Linux and macOS carry no divergence from the published release -- the fork
-# zccache and soldr vendored exists only for the Windows fixes this crate
-# implements privately in `src/platform_win/fs_watch.rs` -- so this depends
-# on the exact upstream `notify` release directly. Default features are kept
-# so macOS retains its `macos_fsevent` backend.
-notify = { version = "=8.2.1", optional = true }
 
 # A webview is a native desktop facility. Keeping these declarations target
 # scoped ensures enabling its feature for a Wasm guest never resolves a web
