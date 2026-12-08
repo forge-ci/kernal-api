@@ -5,11 +5,8 @@
 //! macOS `visibleFrame`, GDK's work area on X11), so this module only
 //! converts its physical rectangles. No backend type crosses the facade.
 
-use tauri_runtime::monitor::Monitor;
-use tauri_runtime::RuntimeHandle as _;
-
+use super::runtime::MonitorSnapshot;
 use super::{BestEffort, ExternalWebviewClient, WebviewError};
-use crate::async_engine;
 
 /// A rectangle in logical pixels on the virtual desktop; `(x, y)` is its
 /// top-left corner.
@@ -63,8 +60,8 @@ fn logical(x: i32, y: i32, width: u32, height: u32, scale: f64) -> WebviewLogica
 /// none, the first reported monitor is primary. A work area the toolkit
 /// leaves empty or outside its monitor is replaced by the bounds.
 pub(crate) fn convert(
-    monitors: &[Monitor],
-    primary: Option<&Monitor>,
+    monitors: &[MonitorSnapshot],
+    primary: Option<&MonitorSnapshot>,
 ) -> Result<Vec<WebviewMonitor>, WebviewError> {
     let primary_index = primary
         .and_then(|primary| {
@@ -90,12 +87,11 @@ pub(crate) fn convert(
                 monitor.size.height,
                 scale,
             );
-            let area = &monitor.work_area;
             let work_area = logical(
-                area.position.x,
-                area.position.y,
-                area.size.width,
-                area.size.height,
+                monitor.work_area_position.x,
+                monitor.work_area_position.y,
+                monitor.work_area_size.width,
+                monitor.work_area_size.height,
                 scale,
             );
             let work_area =
@@ -126,28 +122,16 @@ impl ExternalWebviewClient {
         if self.service.backend.support.position == BestEffort::Unsupported {
             return Ok(None);
         }
-        let (sender, receiver) = async_engine::oneshot_channel();
         let wry = self.service.backend.wry.clone();
-        let ui_wry = wry.clone();
-        wry.run_on_main_thread(move || {
-            // The toolkit's monitor getters read event-loop state; they are
-            // only sound on its own thread.
-            let host_failure = |error: tauri_runtime::Error| {
-                WebviewError::HostFailure(format!("monitor query failed: {error}"))
-            };
-            let result = ui_wry
-                .available_monitors()
-                .map_err(host_failure)
-                .and_then(|monitors| {
-                    let primary = ui_wry.primary_monitor().map_err(host_failure)?;
-                    convert(&monitors, primary.as_ref())
-                });
-            let _ = sender.send(result);
-        })
-        .map_err(|error| WebviewError::HostFailure(error.to_string()))?;
-        let monitors = receiver.await.map_err(|_| {
-            WebviewError::HostFailure("event loop stopped during monitor query".into())
-        })??;
+        let (raw_monitors, primary) = self
+            .service
+            .backend
+            .async_runtime
+            .launch_blocking(move || wry.request_monitors())
+            .await
+            .map_err(|_| WebviewError::HostFailure("monitor query worker failed".into()))?
+            .map_err(|error| WebviewError::HostFailure(format!("monitor query failed: {error}")))?;
+        let monitors = convert(&raw_monitors, primary.as_ref())?;
         if monitors.is_empty() {
             return Err(WebviewError::HostFailure(
                 "the toolkit reported no monitors".into(),
@@ -159,19 +143,16 @@ impl ExternalWebviewClient {
 
 #[cfg(test)]
 mod tests {
-    use tauri_runtime::dpi::{PhysicalPosition, PhysicalRect, PhysicalSize};
+    use tao::dpi::{PhysicalPosition, PhysicalSize};
 
     use super::*;
 
-    fn monitor(x: i32, width: u32, work_height: u32, scale: f64) -> Monitor {
-        Monitor {
-            name: None,
+    fn monitor(x: i32, width: u32, work_height: u32, scale: f64) -> MonitorSnapshot {
+        MonitorSnapshot {
             size: PhysicalSize::new(width, 1200),
             position: PhysicalPosition::new(x, 0),
-            work_area: PhysicalRect {
-                position: PhysicalPosition::new(x, 0),
-                size: PhysicalSize::new(width, work_height),
-            },
+            work_area_position: PhysicalPosition::new(x, 0),
+            work_area_size: PhysicalSize::new(width, work_height),
             scale_factor: scale,
         }
     }
@@ -220,7 +201,7 @@ mod tests {
     #[test]
     fn an_empty_or_escaping_work_area_falls_back_to_the_bounds() {
         let mut escaping = monitor(0, 800, 600, 1.0);
-        escaping.work_area.size = PhysicalSize::new(900, 600);
+        escaping.work_area_size = PhysicalSize::new(900, 600);
         let empty = monitor(800, 800, 0, 1.0);
         let converted = convert(&[escaping, empty], None).unwrap();
         assert!(converted

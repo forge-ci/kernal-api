@@ -94,7 +94,7 @@ pub(super) fn prepare_renderer_environment() {
 /// Published Wry installs an IPC script and endpoint even with no application
 /// handler. Remove both before installing any explicitly opted-in caller script.
 /// Called on the UI thread before the facade initiates the first navigation.
-pub(super) fn remove_host_bridge(
+pub(crate) fn remove_host_bridge(
     webview: &webkit2gtk::WebView,
 ) -> Result<(), super::NativeWebviewError> {
     let manager = webview.user_content_manager().ok_or_else(|| {
@@ -106,7 +106,7 @@ pub(super) fn remove_host_bridge(
 }
 
 /// Called after backend bridge removal and before the first navigation.
-pub(super) fn install_page_bootstrap(
+pub(crate) fn install_page_bootstrap(
     webview: &webkit2gtk::WebView,
     source: &str,
 ) -> Result<(), super::NativeWebviewError> {
@@ -127,7 +127,7 @@ pub(super) fn install_page_bootstrap(
 /// Correct page DPI on the GTK thread without repeatedly dividing our own
 /// previous write. A different observed setting becomes the new desktop input.
 /// An external reset exactly equal to our last write is indistinguishable.
-pub(super) fn ensure_font_dpi() {
+pub(crate) fn ensure_font_dpi() {
     let Some(settings) = gtk::Settings::default() else {
         return;
     };
@@ -158,7 +158,7 @@ pub(super) fn ensure_font_dpi() {
 }
 
 /// Installs the opt-in user-media policy on a just-created raw WebKit view.
-pub(super) fn configure_permissions(
+pub(crate) fn configure_permissions(
     webview: &webkit2gtk::WebView,
     permissions: WebviewPermissions,
 ) {

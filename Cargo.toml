@@ -215,9 +215,7 @@ window-icon = ["dep:png", "dep:x11rb"]
 # coherent set; ci/check_compilation_boundary_dependencies.py checks the lock
 # against those pins and tauri-runtime-wry's own requirements.
 tauri-webview = [
-  "dep:tauri-runtime",
-  "dep:tauri-runtime-wry",
-  "dep:tauri-utils",
+  "dep:tao",
   "dep:url",
   "dep:wry",
   "dep:webkit2gtk",
@@ -518,14 +516,10 @@ notify = { version = "=8.2.1", optional = true }
 # scoped ensures enabling its feature for a Wasm guest never resolves a web
 # runtime for that guest target.
 [target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
-tauri-runtime = { version = "=2.13.0", optional = true }
-tauri-runtime-wry = { version = "=2.13.0", default-features = false, optional = true }
-# Not named in code: pinned so a fresh consumer resolve selects the tauri-utils
-# that tauri-runtime-wry was tested with (checked for lock coherence in CI).
-tauri-utils = { version = "=2.11.0", optional = true }
-# 0.57+ makes the no-handler Windows/macOS IPC bridge conditional. The Tauri
-# runtime resolves this same Wry for its event-loop integration; only the
-# facade's direct use of it creates isolated external webviews.
+tao = { version = "=0.38.0", default-features = false, features = ["rwh_06"], optional = true }
+# 0.57+ makes the no-handler Windows/macOS IPC bridge conditional. The facade
+# drives Tao directly for its event loop and attaches isolated external Wry
+# webviews without pulling tauri-runtime, tauri-runtime-wry, or tauri-utils.
 wry = { version = "=0.58.2", default-features = false, features = ["os-webview"], optional = true }
 # `gfx-egui` docks reach the native window behind eframe (a Wayland surface
 # on Linux, the HWND an AppBar registers on Windows, the NSView whose window

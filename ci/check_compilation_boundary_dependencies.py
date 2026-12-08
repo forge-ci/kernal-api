@@ -47,7 +47,7 @@ CASES = (
     ("archive-xz", "lzma-rust2"),
     ("archive-bzip2", "bzip2"),
     ("archive-auth-test-support", "aes"),
-    ("tauri-webview", "tauri-runtime-wry"),
+    ("tauri-webview", "tao"),
     ("tauri-webview", "wry"),
     # The broker client adapter pulls running-process/client, whose CLI,
     # config, and IPC stack must stay out of every graph that does not ask.
@@ -102,10 +102,9 @@ def verify_lock_sync() -> None:
         raise SystemExit("\n".join(problems))
 
 
-# The webview runtime crates carry exact pins in Cargo.toml instead of being
-# anchored by a direct `tauri` dependency. Those pins must be one set that
-# Tauri's own crates accept, or a lock refresh could pair incompatible releases.
-TAURI_RUNTIME_SET = ("tauri-runtime", "tauri-runtime-wry", "tauri-utils", "wry")
+# The webview runtime crates carry exact pins in Cargo.toml. Those pins must
+# remain coherent and match the lockfile.
+TAURI_RUNTIME_SET = ("tao", "wry")
 
 
 def _version_key(text: str) -> tuple[int, int, int]:
@@ -174,17 +173,17 @@ def tauri_runtime_set_failures(
 
 def tauri_runtime_set_self_test() -> list[str]:
     """RED -> GREEN on a fixture so a vacuous checker cannot pass silently."""
-    pins = {"tauri-runtime": "=2.12.2", "tauri-runtime-wry": "=2.12.3", "tauri-utils": "=2.10.2", "wry": "=0.57.0"}
+    pins = {"tao": "=0.38.0", "wry": "=0.58.2"}
     resolved = {name: [pin[1:]] for name, pin in pins.items()}
-    needs = {"tauri-runtime-wry": {"tauri-runtime": "~2.12.2", "tauri-utils": "~2.10.2", "wry": "^0.57.0"}}
+    needs = {"wry": {"tao": "^0.38.0"}}
     failures = []
     if tauri_runtime_set_failures(pins, resolved, needs):
         failures.append("tauri runtime coherence self-test: GREEN fixture reported a failure")
     red_cases = {
-        "a requirement the lock does not meet": (pins, {**resolved, "wry": ["0.58.0"]}, needs),
-        "a lock that drifted from its pin": (pins, {**resolved, "tauri-utils": ["2.10.3"]}, {}),
-        "a non-exact pin": ({**pins, "tauri-runtime": "2.12.2"}, resolved, {}),
-        "a missing member": (pins, {k: v for k, v in resolved.items() if k != "tauri-runtime"}, {}),
+        "a requirement the lock does not meet": (pins, {**resolved, "tao": ["0.39.0"]}, needs),
+        "a lock that drifted from its pin": (pins, {**resolved, "wry": ["0.58.3"]}, {}),
+        "a non-exact pin": ({**pins, "tao": "0.38.0"}, resolved, {}),
+        "a missing member": (pins, {k: v for k, v in resolved.items() if k != "tao"}, {}),
     }
     for label, case in red_cases.items():
         if not tauri_runtime_set_failures(*case):
