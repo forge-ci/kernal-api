@@ -182,7 +182,7 @@ event-stream = ["dep:futures-core", "dep:tokio-stream", "tokio-stream/sync"]
 http-server = ["dep:hyper", "hyper/server", "hyper/http1", "hyper/http2", "dep:hyper-util", "hyper-util/http2", "hyper-util/server-auto", "dep:http-body-util", "dep:bytes", "dep:futures-core"]
 # HTTP/1 WebSocket upgrading remains part of the owned server surface: callers
 # exchange facade messages and never name Hyper or a WebSocket implementation.
-websocket = ["http-server", "dep:futures-util", "dep:tokio-tungstenite"]
+websocket = ["http-server"]
 p2p = ["dep:iroh", "dep:futures-util"]
 # Build-script helper: Windows executable resources (icon, version info,
 # Common-Controls v6 manifest) for an application's own `build.rs`, taken as a
@@ -442,7 +442,6 @@ thiserror = "=2.0.20"
 egui = { version = "=0.34.3", optional = true }
 winit = { version = "=0.31.0-beta.4", optional = true }
 tokio-stream = { version = "=0.1.19", optional = true }
-tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"], optional = true }
 tonic = { version = "=0.14.6", default-features = false, features = [
   "codegen",
   "transport",
