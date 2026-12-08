@@ -8,10 +8,9 @@
 //! reason. Native work is routed through the Wry window dispatcher, never a
 //! second event loop. Nothing here installs IPC or a custom scheme.
 
-use tao::dpi::{LogicalPosition, LogicalSize, Position, Size};
 use url::Url;
 
-use super::runtime::{RuntimeError, TaoWindowDispatcher};
+use super::runtime::{NativeWindowDispatcher, RuntimeError};
 
 use super::window_options::{validate_position, validate_size};
 use super::{
@@ -97,7 +96,7 @@ pub(crate) fn navigation_grant_target(
 }
 
 #[cfg(feature = "tauri-webview-test-support")]
-fn native_scale(window: &TaoWindowDispatcher) -> Result<f64, WebviewError> {
+fn native_scale(window: &NativeWindowDispatcher) -> Result<f64, WebviewError> {
     let scale = window
         .scale_factor()
         .map_err(|error| WebviewError::HostFailure(error.to_string()))?;
@@ -115,7 +114,7 @@ fn native_scale(window: &TaoWindowDispatcher) -> Result<f64, WebviewError> {
 /// stale (macOS: Wry replaces the content view tao measures); otherwise
 /// tao's inner size is used.
 #[cfg(feature = "tauri-webview-test-support")]
-fn logical_client_size(window: &TaoWindowDispatcher) -> Result<(f64, f64), WebviewError> {
+fn logical_client_size(window: &NativeWindowDispatcher) -> Result<(f64, f64), WebviewError> {
     let (sender, receiver) = std::sync::mpsc::channel();
     let ui_window = window.clone();
     window
@@ -155,7 +154,7 @@ impl ExternalWebviewClient {
 }
 
 impl WebviewHandle {
-    fn native_window(&self) -> Result<(TaoWindowDispatcher, u64), WebviewError> {
+    fn native_window(&self) -> Result<(NativeWindowDispatcher, u64), WebviewError> {
         // Clone the dispatcher before native synchronous queries: never hold
         // the backing-table lock while waiting for the UI thread.
         let native = self
@@ -259,13 +258,8 @@ impl WebviewHandle {
     /// handle returns [`WebviewError::WindowClosed`].
     pub async fn set_size(&self, width: u32, height: u32) -> Result<(), WebviewError> {
         validate_size(width, height).map_err(WebviewError::InvalidWindowOptions)?;
-        self.window_operation(move |window| {
-            window.set_size(Size::Logical(LogicalSize::new(
-                f64::from(width),
-                f64::from(height),
-            )))
-        })
-        .await
+        self.window_operation(move |window| window.set_size(f64::from(width), f64::from(height)))
+            .await
     }
 
     /// Best effort: move the window's outer top-left corner to logical
@@ -282,10 +276,7 @@ impl WebviewHandle {
         let support = self.service.backend.support.position;
         self.window_operation(move |window| match support {
             BestEffort::Unsupported => Ok(()),
-            BestEffort::Requested => window.set_position(Position::Logical(LogicalPosition::new(
-                f64::from(x),
-                f64::from(y),
-            ))),
+            BestEffort::Requested => window.set_position(f64::from(x), f64::from(y)),
         })
         .await?;
         Ok(support)
@@ -387,23 +378,17 @@ impl WebviewHandle {
 
     async fn window_operation(
         &self,
-        apply: impl FnOnce(&TaoWindowDispatcher) -> Result<(), RuntimeError>,
+        apply: impl FnOnce(&NativeWindowDispatcher) -> Result<(), RuntimeError>,
     ) -> Result<(), WebviewError> {
         self.native_operation(Authority::Window, apply, |_| Ok(()))
             .await
     }
 
-    // One hub-owned operation. Like `close`, the native work is routed
-    // through the Tao dispatcher; the hub owns the operation, and a
-    // concurrent revocation completes it with the revocation's terminal.
-    // `apply` dispatches through the window; `on_ui` then runs on the event
-    // loop thread after it, with the same window, so completion means the
-    // loop processed both.
     async fn native_operation(
         &self,
         authority: Authority,
-        apply: impl FnOnce(&TaoWindowDispatcher) -> Result<(), RuntimeError>,
-        on_ui: impl FnOnce(&TaoWindowDispatcher) -> Result<(), String> + Send + 'static,
+        apply: impl FnOnce(&NativeWindowDispatcher) -> Result<(), RuntimeError>,
+        on_ui: impl FnOnce(&NativeWindowDispatcher) -> Result<(), String> + Send + 'static,
     ) -> Result<(), WebviewError> {
         let operation = authority
             .begin(&self.service.hub, self.store, self.resource)

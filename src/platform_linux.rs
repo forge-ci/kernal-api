@@ -46,6 +46,9 @@ pub(crate) mod scratch_directory;
 pub(crate) mod viewport_capture;
 
 #[cfg(feature = "tauri-webview")]
+#[path = "platform_linux/gtk_ffi.rs"]
+pub(crate) mod gtk_ffi;
+#[cfg(feature = "tauri-webview")]
 #[path = "platform_linux/webview_window.rs"]
 pub(crate) mod webview_window;
 

@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 use windows::Win32::Foundation::{E_FAIL, E_INVALIDARG, E_NOTIMPL, E_POINTER, RECT, S_OK};
 use windows::Win32::System::Com::*;
 use windows_core::{implement, HRESULT};
-use wry::WebViewExtWindows as _;
 
+use super::webview_window::NativeWebviewHandle;
 use crate::operations::{HubError, NativeBlobEncoder, OpaqueToken, OperationHub};
 
 use crate::tauri::capture::{CaptureError, NativeCancellation};
@@ -202,7 +202,7 @@ fn map_hub(error: HubError) -> CaptureError {
 // WebView2 has no CapturePreview cancellation method. Late writes are rejected
 // by the revoked reservation and the eventual callback releases COM storage.
 pub(crate) fn capture(
-    view: &wry::WebView,
+    view: &NativeWebviewHandle,
     hub: Arc<OperationHub>,
     store: u64,
     operation: OpaqueToken,

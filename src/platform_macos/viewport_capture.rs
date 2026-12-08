@@ -11,8 +11,8 @@ use objc2_core_foundation::CFString;
 use objc2_core_graphics::{CGDataConsumer, CGDataConsumerCallbacks, CGImage};
 use objc2_foundation::NSError;
 use objc2_image_io::CGImageDestination;
-use wry::WebViewExtMacOS as _;
 
+use super::webview_window::NativeWebviewHandle;
 use crate::operations::{HubError, NativeBlobEncoder, OpaqueToken, OperationHub};
 
 use crate::tauri::capture::{CaptureError, NativeCancellation};
@@ -146,7 +146,7 @@ fn encode_image(
 // Service dispatch must call this on the AppKit thread. Revoking the hub
 // operation prevents publication; WKWebView supplies no snapshot cancel handle.
 pub(crate) fn capture(
-    view: &wry::WebView,
+    view: &NativeWebviewHandle,
     hub: Arc<OperationHub>,
     store: u64,
     operation: OpaqueToken,
@@ -154,7 +154,7 @@ pub(crate) fn capture(
     maximum_bytes: usize,
     completed: impl FnOnce(Result<OpaqueToken, CaptureError>) + 'static,
 ) -> Result<NativeCancellation, CaptureError> {
-    let native = view.webview();
+    let native = view.wk_webview();
     let bounds = native.bounds();
     let window = native.window().ok_or(CaptureError::NativeFailure)?;
     check_scaled_pixels(

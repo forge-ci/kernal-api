@@ -2,7 +2,7 @@
 # Fields (TAB-separated): repository-relative path, kind, normalized construct, ordinal.
 # New occurrences fail; stale, duplicate, or unsorted entries fail. No wildcard,
 # directory, crate, or file exemptions. The count only shrinks; at zero, delete this file.
-# total = 997
+# total = 968
 src/archive.rs	host_cfg	cfg!(windows)	0
 src/archive.rs	host_cfg	cfg(any(windows,test))	0
 src/archive.rs	host_cfg	cfg(unix)	0
@@ -532,35 +532,6 @@ src/symbolize/split.rs	host_cfg	cfg(target_os="macos")	1
 src/symbolize/split.rs	host_cfg	cfg(target_os="macos")	2
 src/symbolize/split.rs	host_cfg	cfg(windows)	0
 src/symbolize/split.rs	host_cfg	cfg(windows)	1
-src/tauri.rs	host_cfg	cfg(target_os="linux")	0
-src/tauri.rs	host_cfg	cfg(target_os="linux")	1
-src/tauri/linux_webkitgtk.rs	native_api	gtk	0
-src/tauri/linux_webkitgtk.rs	native_api	gtk	1
-src/tauri/linux_webkitgtk.rs	native_api	gtk	2
-src/tauri/linux_webkitgtk.rs	native_api	gtk	3
-src/tauri/linux_webkitgtk.rs	native_api	gtk	4
-src/tauri/linux_webkitgtk.rs	native_api	gtk	5
-src/tauri/linux_webkitgtk.rs	native_api	gtk	6
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	0
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	1
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	2
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	3
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	4
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	5
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	6
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	7
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	8
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	9
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	10
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	11
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	12
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	13
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	14
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	15
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	16
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	17
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	18
-src/tauri/linux_webkitgtk.rs	native_api	webkit2gtk	19
 src/terminal_style.rs	host_cfg	cfg(not(windows))	0
 src/terminal_style.rs	host_cfg	cfg(windows)	0
 src/terminal_style.rs	native_api	winapi	0

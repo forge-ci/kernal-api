@@ -143,7 +143,7 @@ impl ExternalWebviewClient {
 
 #[cfg(test)]
 mod tests {
-    use tao::dpi::{PhysicalPosition, PhysicalSize};
+    use super::super::runtime::{PhysicalPosition, PhysicalSize};
 
     use super::*;
 

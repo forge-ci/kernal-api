@@ -1,8 +1,8 @@
-//! Minimal Tao event-loop and window dispatcher backing `tauri-webview`.
+//! Neutral event-loop and window dispatcher backing `tauri-webview`.
 //!
-//! Replaces `tauri-runtime`, `tauri-runtime-wry`, and `tauri-utils` with a
-//! direct `tao` event loop so no Tauri plugin, schema, or IPC machinery enters
-//! the dependency graph.
+//! Replaces `tao` and `wry` with a thin neutral command layer over each
+//! concrete platform's native window and webview host
+//! (`src/platform_{linux,macos,win}/webview_window.rs`).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -11,16 +11,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::thread::ThreadId;
 
-use tao::dpi::{PhysicalPosition, PhysicalSize, Position, Size};
-use tao::event::{Event, WindowEvent};
-use tao::event_loop::{ControlFlow, EventLoop, EventLoopBuilder, EventLoopProxy};
-use tao::platform::run_return::EventLoopExtRunReturn as _;
-use tao::window::{Window, WindowBuilder, WindowId};
+use crate::native_webview_window::{NativeWindow, PlatformHandle, PlatformLoop};
+use crate::tauri::WebviewPermissions;
 
 static NEXT_WINDOW_KEY: AtomicU64 = AtomicU64::new(1);
 
+type DestroyHook = Box<dyn FnOnce() + Send>;
+
 thread_local! {
-    static UI_WINDOWS: RefCell<HashMap<u64, Window>> = RefCell::new(HashMap::new());
+    static UI_WINDOWS: RefCell<HashMap<u64, NativeWindow>> = RefCell::new(HashMap::new());
+    static DESTROY_HOOKS: RefCell<HashMap<u64, Vec<DestroyHook>>> = RefCell::new(HashMap::new());
 }
 
 #[derive(Clone, Debug)]
@@ -40,62 +40,79 @@ impl fmt::Display for RuntimeError {
 
 impl std::error::Error for RuntimeError {}
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PhysicalPosition {
+    pub(crate) x: i32,
+    pub(crate) y: i32,
+}
+
+impl PhysicalPosition {
+    pub(crate) const fn new(x: i32, y: i32) -> Self {
+        Self { x, y }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PhysicalSize {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+}
+
+impl PhysicalSize {
+    pub(crate) const fn new(width: u32, height: u32) -> Self {
+        Self { width, height }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct MonitorSnapshot {
-    pub(crate) position: PhysicalPosition<i32>,
-    pub(crate) size: PhysicalSize<u32>,
-    pub(crate) work_area_position: PhysicalPosition<i32>,
-    pub(crate) work_area_size: PhysicalSize<u32>,
+    pub(crate) position: PhysicalPosition,
+    pub(crate) size: PhysicalSize,
+    pub(crate) work_area_position: PhysicalPosition,
+    pub(crate) work_area_size: PhysicalSize,
     pub(crate) scale_factor: f64,
 }
 
-impl MonitorSnapshot {
-    fn from_handle(handle: &tao::monitor::MonitorHandle) -> Self {
-        let (work_area_position, work_area_size) =
-            crate::native_webview_window::monitor_work_area(handle);
-        Self {
-            position: handle.position(),
-            size: handle.size(),
-            work_area_position,
-            work_area_size,
-            scale_factor: handle.scale_factor(),
+#[derive(Clone, Debug)]
+pub(crate) struct WindowSpec {
+    pub(crate) title: String,
+    pub(crate) width: f64,
+    pub(crate) height: f64,
+    pub(crate) position: Option<(f64, f64)>,
+    pub(crate) decorations: bool,
+    pub(crate) always_on_top: bool,
+    pub(crate) skip_taskbar: bool,
+    pub(crate) transparent: bool,
+}
+
+pub(crate) struct WebviewConfig {
+    pub(crate) transparent: bool,
+    pub(crate) permissions: WebviewPermissions,
+    pub(crate) bootstrap_source: Option<String>,
+    pub(crate) on_navigate: Box<dyn Fn(String) -> bool + 'static>,
+    pub(crate) on_new_window: Box<dyn Fn(String) + 'static>,
+    pub(crate) on_page_load_finished: Box<dyn Fn(String) + 'static>,
+}
+
+/// Fire and clear all destroy hooks registered for `key` on the UI thread.
+pub(crate) fn notify_window_destroyed(key: u64) {
+    let removed = UI_WINDOWS.with(|windows| windows.borrow_mut().remove(&key));
+    drop(removed);
+    let hooks = DESTROY_HOOKS.with(|map| map.borrow_mut().remove(&key));
+    if let Some(hooks) = hooks {
+        for hook in hooks {
+            hook();
         }
     }
 }
 
-type WindowOpFn = Box<dyn FnOnce(Option<&Window>) + Send>;
-
-pub(crate) enum UiCommand {
-    RunOnMain(Box<dyn FnOnce() + Send>),
-    CreateWindow {
-        key: u64,
-        builder: Box<WindowBuilder>,
-        reply: mpsc::Sender<Result<(), RuntimeError>>,
-    },
-    RegisterDestroyed {
-        key: u64,
-        hook: Box<dyn FnOnce() + Send>,
-    },
-    CloseWindow {
-        key: u64,
-    },
-    WindowOp {
-        key: u64,
-        op: WindowOpFn,
-    },
-    Monitors {
-        reply: mpsc::Sender<(Vec<MonitorSnapshot>, Option<MonitorSnapshot>)>,
-    },
-    Exit(i32),
-}
-
-pub(crate) struct TaoRuntime {
-    event_loop: EventLoop<UiCommand>,
+pub(crate) struct NativeRuntime {
+    platform: PlatformLoop,
 }
 
 #[derive(Clone)]
-pub(crate) struct TaoHandle {
-    proxy: EventLoopProxy<UiCommand>,
+pub(crate) struct NativeHandle {
+    platform: PlatformHandle,
     ui_thread_id: ThreadId,
     // Preserve the exact `!UnwindSafe + !RefUnwindSafe` auto-traits of the
     // previous `tauri-runtime-wry` handle on `ExternalWebviewClient` / `WebviewHandle`.
@@ -103,141 +120,60 @@ pub(crate) struct TaoHandle {
 }
 
 #[derive(Clone)]
-pub(crate) struct TaoWindowDispatcher {
+pub(crate) struct NativeWindowDispatcher {
     key: u64,
-    proxy: EventLoopProxy<UiCommand>,
+    platform: PlatformHandle,
     ui_thread_id: ThreadId,
     _not_unwind_safe: std::marker::PhantomData<Box<dyn Fn() + Send + Sync>>,
 }
 
-impl TaoRuntime {
-    pub(crate) fn new(app_id: Option<&str>) -> Result<(Self, TaoHandle), RuntimeError> {
-        let mut builder = EventLoopBuilder::<UiCommand>::with_user_event();
-        crate::native_webview_window::configure_event_loop(&mut builder, app_id)
-            .map_err(RuntimeError::new)?;
-        let event_loop = builder.build();
-        let handle = TaoHandle {
-            proxy: event_loop.create_proxy(),
+impl NativeRuntime {
+    pub(crate) fn new(app_id: Option<&str>) -> Result<(Self, NativeHandle), RuntimeError> {
+        let (platform, handle) = PlatformLoop::new(app_id).map_err(RuntimeError::new)?;
+        let handle = NativeHandle {
+            platform: handle,
             ui_thread_id: std::thread::current().id(),
             _not_unwind_safe: std::marker::PhantomData,
         };
-        Ok((Self { event_loop }, handle))
+        Ok((Self { platform }, handle))
     }
 
-    pub(crate) fn run(mut self) -> i32 {
-        let mut tao_id_to_key: HashMap<WindowId, u64> = HashMap::new();
-        let mut destroy_hooks: HashMap<u64, Vec<Box<dyn FnOnce() + Send>>> = HashMap::new();
-        self.event_loop
-            .run_return(move |event, target, control_flow| {
-                *control_flow = ControlFlow::Wait;
-                match event {
-                    Event::UserEvent(command) => match command {
-                        UiCommand::RunOnMain(task) => task(),
-                        UiCommand::CreateWindow {
-                            key,
-                            builder,
-                            reply,
-                        } => {
-                            let result = builder.build(target).map_err(|error| {
-                                RuntimeError::new(format!("failed to create window: {error}"))
-                            });
-                            match result {
-                                Ok(window) => {
-                                    tao_id_to_key.insert(window.id(), key);
-                                    UI_WINDOWS.with(|windows| {
-                                        windows.borrow_mut().insert(key, window);
-                                    });
-                                    let _ = reply.send(Ok(()));
-                                }
-                                Err(error) => {
-                                    let _ = reply.send(Err(error));
-                                }
-                            }
-                        }
-                        UiCommand::RegisterDestroyed { key, hook } => {
-                            let alive =
-                                UI_WINDOWS.with(|windows| windows.borrow().contains_key(&key));
-                            if alive {
-                                destroy_hooks.entry(key).or_default().push(hook);
-                            } else {
-                                hook();
-                            }
-                        }
-                        UiCommand::CloseWindow { key } => {
-                            let removed =
-                                UI_WINDOWS.with(|windows| windows.borrow_mut().remove(&key));
-                            if let Some(window) = removed {
-                                tao_id_to_key.remove(&window.id());
-                                drop(window);
-                            }
-                            if let Some(hooks) = destroy_hooks.remove(&key) {
-                                for hook in hooks {
-                                    hook();
-                                }
-                            }
-                        }
-                        UiCommand::WindowOp { key, op } => {
-                            UI_WINDOWS.with(|windows| {
-                                let windows = windows.borrow();
-                                op(windows.get(&key));
-                            });
-                        }
-                        UiCommand::Monitors { reply } => {
-                            let monitors = target
-                                .available_monitors()
-                                .map(|handle| MonitorSnapshot::from_handle(&handle))
-                                .collect();
-                            let primary = target
-                                .primary_monitor()
-                                .map(|handle| MonitorSnapshot::from_handle(&handle));
-                            let _ = reply.send((monitors, primary));
-                        }
-                        UiCommand::Exit(code) => {
-                            *control_flow = ControlFlow::ExitWithCode(code);
-                        }
-                    },
-                    Event::WindowEvent {
-                        window_id,
-                        event: WindowEvent::CloseRequested | WindowEvent::Destroyed,
-                        ..
-                    } => {
-                        if let Some(key) = tao_id_to_key.remove(&window_id) {
-                            let removed =
-                                UI_WINDOWS.with(|windows| windows.borrow_mut().remove(&key));
-                            drop(removed);
-                            if let Some(hooks) = destroy_hooks.remove(&key) {
-                                for hook in hooks {
-                                    hook();
-                                }
-                            }
-                        }
-                    }
-                    _ => {}
-                }
-            })
+    pub(crate) fn run(self) -> i32 {
+        self.platform.run()
     }
 }
 
-impl TaoHandle {
+impl NativeHandle {
     pub(crate) fn create_window(
         &self,
-        builder: WindowBuilder,
-    ) -> Result<TaoWindowDispatcher, RuntimeError> {
+        spec: WindowSpec,
+    ) -> Result<NativeWindowDispatcher, RuntimeError> {
         let key = NEXT_WINDOW_KEY.fetch_add(1, Ordering::Relaxed);
         let (reply_tx, reply_rx) = mpsc::channel();
-        self.proxy
-            .send_event(UiCommand::CreateWindow {
-                key,
-                builder: Box::new(builder),
-                reply: reply_tx,
-            })
-            .map_err(|_| RuntimeError::new("event loop closed"))?;
+        self.platform
+            .post(Box::new(move || {
+                let result =
+                    NativeWindow::create(spec, Box::new(move || notify_window_destroyed(key)))
+                        .map_err(RuntimeError::new);
+                match result {
+                    Ok(window) => {
+                        UI_WINDOWS.with(|windows| {
+                            windows.borrow_mut().insert(key, window);
+                        });
+                        let _ = reply_tx.send(Ok(()));
+                    }
+                    Err(error) => {
+                        let _ = reply_tx.send(Err(error));
+                    }
+                }
+            }))
+            .map_err(RuntimeError::new)?;
         reply_rx
             .recv()
             .map_err(|_| RuntimeError::new("event loop stopped during window creation"))??;
-        Ok(TaoWindowDispatcher {
+        Ok(NativeWindowDispatcher {
             key,
-            proxy: self.proxy.clone(),
+            platform: self.platform.clone(),
             ui_thread_id: self.ui_thread_id,
             _not_unwind_safe: std::marker::PhantomData,
         })
@@ -247,48 +183,65 @@ impl TaoHandle {
         &self,
     ) -> Result<(Vec<MonitorSnapshot>, Option<MonitorSnapshot>), RuntimeError> {
         let (reply_tx, reply_rx) = mpsc::channel();
-        self.proxy
-            .send_event(UiCommand::Monitors { reply: reply_tx })
-            .map_err(|_| RuntimeError::new("event loop closed"))?;
+        self.platform
+            .post(Box::new(move || {
+                let _ = reply_tx.send(crate::native_webview_window::query_monitors());
+            }))
+            .map_err(RuntimeError::new)?;
         reply_rx
             .recv()
             .map_err(|_| RuntimeError::new("event loop stopped during monitor query"))
     }
 
     pub(crate) fn request_exit(&self, code: i32) -> Result<(), RuntimeError> {
-        self.proxy
-            .send_event(UiCommand::Exit(code))
-            .map_err(|_| RuntimeError::new("event loop closed"))
+        self.platform.request_exit(code).map_err(RuntimeError::new)
     }
 }
 
-impl TaoWindowDispatcher {
+impl NativeWindowDispatcher {
     pub(crate) fn run_on_main_thread(
         &self,
         task: impl FnOnce() + Send + 'static,
     ) -> Result<(), RuntimeError> {
-        self.proxy
-            .send_event(UiCommand::RunOnMain(Box::new(task)))
-            .map_err(|_| RuntimeError::new("event loop closed"))
+        self.platform
+            .post(Box::new(task))
+            .map_err(RuntimeError::new)
     }
 
     pub(crate) fn on_destroyed(&self, hook: impl FnOnce() + Send + 'static) {
-        let _ = self.proxy.send_event(UiCommand::RegisterDestroyed {
-            key: self.key,
-            hook: Box::new(hook),
-        });
+        let key = self.key;
+        let _ = self.platform.post(Box::new(move || {
+            let alive = UI_WINDOWS.with(|windows| windows.borrow().contains_key(&key));
+            if alive {
+                DESTROY_HOOKS.with(|map| {
+                    map.borrow_mut()
+                        .entry(key)
+                        .or_default()
+                        .push(Box::new(hook));
+                });
+            } else {
+                hook();
+            }
+        }));
     }
 
     pub(crate) fn close(&self) -> Result<(), RuntimeError> {
-        self.proxy
-            .send_event(UiCommand::CloseWindow { key: self.key })
-            .map_err(|_| RuntimeError::new("event loop closed"))
+        let key = self.key;
+        self.platform
+            .post(Box::new(move || {
+                let removed = UI_WINDOWS.with(|windows| windows.borrow_mut().remove(&key));
+                if let Some(window) = removed {
+                    window.close();
+                }
+                notify_window_destroyed(key);
+            }))
+            .map_err(RuntimeError::new)
     }
 
-    /// Borrow the live Tao window directly on the UI thread.
+    /// Borrow the live native window directly on the UI thread.
     pub(crate) fn with_ui_window<R>(
         &self,
-        f: impl FnOnce(&Window) -> Result<R, String>,
+        f: impl FnOnce(&NativeWindow) -> Result<R, String>,
     ) -> Result<R, String> {
         if std::thread::current().id() != self.ui_thread_id {
             return Err("with_ui_window called off the UI thread".into());
@@ -304,7 +257,7 @@ impl TaoWindowDispatcher {
 
     fn query<R: Send + 'static>(
         &self,
-        f: impl FnOnce(&Window) -> Result<R, RuntimeError> + Send + 'static,
+        f: impl FnOnce(&NativeWindow) -> Result<R, RuntimeError> + Send + 'static,
     ) -> Result<R, RuntimeError> {
         if std::thread::current().id() == self.ui_thread_id {
             return UI_WINDOWS.with(|windows| {
@@ -315,34 +268,35 @@ impl TaoWindowDispatcher {
                 f(window)
             });
         }
+        let key = self.key;
         let (tx, rx) = mpsc::channel();
-        self.proxy
-            .send_event(UiCommand::WindowOp {
-                key: self.key,
-                op: Box::new(move |window| {
-                    let result = match window {
+        self.platform
+            .post(Box::new(move || {
+                let result = UI_WINDOWS.with(|windows| {
+                    let windows = windows.borrow();
+                    match windows.get(&key) {
                         Some(window) => f(window),
                         None => Err(RuntimeError::new("the native window is closed")),
-                    };
-                    let _ = tx.send(result);
-                }),
-            })
-            .map_err(|_| RuntimeError::new("event loop closed"))?;
+                    }
+                });
+                let _ = tx.send(result);
+            }))
+            .map_err(RuntimeError::new)?;
         rx.recv()
             .map_err(|_| RuntimeError::new("event loop stopped during window query"))?
     }
 
-    fn dispatch(&self, f: impl FnOnce(&Window) + Send + 'static) -> Result<(), RuntimeError> {
-        self.proxy
-            .send_event(UiCommand::WindowOp {
-                key: self.key,
-                op: Box::new(move |window| {
-                    if let Some(window) = window {
+    fn dispatch(&self, f: impl FnOnce(&NativeWindow) + Send + 'static) -> Result<(), RuntimeError> {
+        let key = self.key;
+        self.platform
+            .post(Box::new(move || {
+                UI_WINDOWS.with(|windows| {
+                    if let Some(window) = windows.borrow().get(&key) {
                         f(window);
                     }
-                }),
-            })
-            .map_err(|_| RuntimeError::new("event loop closed"))
+                });
+            }))
+            .map_err(RuntimeError::new)
     }
 
     pub(crate) fn scale_factor(&self) -> Result<f64, RuntimeError> {
@@ -355,17 +309,13 @@ impl TaoWindowDispatcher {
     }
 
     #[cfg(feature = "tauri-webview-test-support")]
-    pub(crate) fn inner_size(&self) -> Result<PhysicalSize<u32>, RuntimeError> {
+    pub(crate) fn inner_size(&self) -> Result<PhysicalSize, RuntimeError> {
         self.query(|window| Ok(window.inner_size()))
     }
 
     #[cfg(feature = "tauri-webview-test-support")]
-    pub(crate) fn outer_position(&self) -> Result<PhysicalPosition<i32>, RuntimeError> {
-        self.query(|window| {
-            window
-                .outer_position()
-                .map_err(|error| RuntimeError::new(error.to_string()))
-        })
+    pub(crate) fn outer_position(&self) -> Result<PhysicalPosition, RuntimeError> {
+        self.query(|window| window.outer_position().map_err(RuntimeError::new))
     }
 
     #[cfg(feature = "tauri-webview-test-support")]
@@ -383,29 +333,27 @@ impl TaoWindowDispatcher {
         self.query(|window| Ok(window.is_always_on_top()))
     }
 
-    pub(crate) fn set_size(&self, size: Size) -> Result<(), RuntimeError> {
-        self.dispatch(move |window| window.set_inner_size(size))
+    pub(crate) fn set_size(&self, width: f64, height: f64) -> Result<(), RuntimeError> {
+        self.dispatch(move |window| window.set_size(width, height))
     }
 
-    pub(crate) fn set_position(&self, position: Position) -> Result<(), RuntimeError> {
-        self.dispatch(move |window| window.set_outer_position(position))
+    pub(crate) fn set_position(&self, x: f64, y: f64) -> Result<(), RuntimeError> {
+        self.dispatch(move |window| window.set_position(x, y))
     }
 
     pub(crate) fn show(&self) -> Result<(), RuntimeError> {
-        self.dispatch(|window| window.set_visible(true))
+        self.dispatch(NativeWindow::show)
     }
 
     pub(crate) fn hide(&self) -> Result<(), RuntimeError> {
-        self.dispatch(|window| window.set_visible(false))
+        self.dispatch(NativeWindow::hide)
     }
 
     pub(crate) fn set_focus(&self) -> Result<(), RuntimeError> {
-        self.dispatch(|window| window.set_focus())
+        self.dispatch(NativeWindow::set_focus)
     }
 
     pub(crate) fn set_skip_taskbar(&self, skip: bool) -> Result<(), RuntimeError> {
-        self.dispatch(move |window| {
-            let _ = crate::native_webview_window::set_window_skip_taskbar(window, skip);
-        })
+        self.dispatch(move |window| window.set_skip_taskbar(skip))
     }
 }

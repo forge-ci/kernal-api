@@ -19,18 +19,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use std::time::Instant;
 
-use tao::dpi::{LogicalPosition, LogicalSize};
-use tao::window::WindowBuilder;
 use url::Url;
-use wry::{NewWindowResponse, PageLoadEvent, WebView, WebViewBuilder};
 
-#[cfg(target_os = "linux")]
-#[path = "tauri/linux_webkitgtk.rs"]
-pub(crate) mod linux_webkitgtk;
 #[cfg(feature = "wasm-sketch-host")]
 pub(crate) mod sketch;
 
 use crate::async_engine::{self, OneshotReceiver, OneshotSender, RuntimeHandle};
+use crate::native_webview_window::NativeWebviewHandle;
 use crate::operations::{HubError, OpaqueToken, OperationHub, Terminal};
 
 pub(crate) mod capture;
@@ -42,7 +37,7 @@ mod window_control;
 mod window_options;
 pub use capture::{ViewportCaptureLimits, WebviewSnapshot, WebviewSnapshotChunk};
 pub use monitors::{WebviewLogicalRect, WebviewMonitor};
-use runtime::{TaoHandle, TaoRuntime, TaoWindowDispatcher};
+use runtime::{NativeHandle, NativeRuntime, NativeWindowDispatcher, WebviewConfig, WindowSpec};
 #[cfg(feature = "tauri-webview-test-support")]
 pub use trace::WebviewTestTraceEvent;
 #[cfg(test)]
@@ -61,10 +56,9 @@ pub use window_options::{
 static NEXT_LABEL: AtomicU64 = AtomicU64::new(1);
 static NEXT_WEBVIEW_STORE: AtomicU64 = AtomicU64::new(1);
 
-// Wry's WebView is deliberately !Send.  The Tao event-loop thread owns
-// this private retention map; commands only route closures to that thread.
+// Native webviews are !Send and live exclusively on the UI event-loop thread.
 thread_local! {
-    static UI_WEBVIEWS: RefCell<HashMap<u64, WebView>> = RefCell::new(HashMap::new());
+    static UI_WEBVIEWS: RefCell<HashMap<u64, NativeWebviewHandle>> = RefCell::new(HashMap::new());
 }
 
 /// Why native navigation could not continue.  This remains private until the
@@ -125,29 +119,27 @@ impl NativeWebviewRequest {
 /// run it there.  It intentionally does not create an async runtime: callers
 /// supply the one facade-owned [`RuntimeHandle`] that receives completions.
 pub(crate) struct NativeWebviewLoop {
-    runtime: TaoRuntime,
+    runtime: NativeRuntime,
 }
 
-/// Private command front-end tied to one raw Tao + Wry event loop.
+/// Private command front-end tied to one native webview event loop.
 #[derive(Clone)]
 pub(crate) struct NativeWebviewBackend {
     async_runtime: RuntimeHandle,
-    wry: TaoHandle,
+    wry: NativeHandle,
     // Decided once on the UI thread after the toolkit initialized.
     support: WebviewWindowSupport,
 }
 
 impl NativeWebviewLoop {
-    /// Initializes raw Tao + Wry without a Tauri application, plugins, commands,
-    /// capability files, or IPC.  This must execute on the platform's UI
-    /// thread; the caller subsequently drives [`Self::run`].
+    /// Initializes the native UI event loop without Tauri, plugins, commands,
+    /// capability files, or IPC.
     pub(crate) fn new(
         async_runtime: RuntimeHandle,
         app_id: Option<&str>,
     ) -> Result<(Self, NativeWebviewBackend), NativeWebviewError> {
-        #[cfg(target_os = "linux")]
-        linux_webkitgtk::prepare_renderer_environment();
-        let (runtime, handle) = TaoRuntime::new(app_id)
+        crate::native_webview_window::prepare_renderer_environment();
+        let (runtime, handle) = NativeRuntime::new(app_id)
             .map_err(|error| NativeWebviewError::HostFailure(error.to_string()))?;
         let backend = NativeWebviewBackend {
             async_runtime,
@@ -338,7 +330,7 @@ impl NativeWebviewBackend {
 /// Private native resource.  The generated resource table owns its public
 /// identity; this type owns only Wry dispatchers and one load completion.
 pub(crate) struct NativeWebview {
-    window: TaoWindowDispatcher,
+    window: NativeWindowDispatcher,
     native_id: u64,
     completion: Arc<LoadCompletion>,
     load_waiter: Option<OneshotReceiver<Result<Instant, NativeWebviewError>>>,
@@ -540,55 +532,55 @@ impl LoadCompletion {
 fn native_window_builder(
     options: Option<&WebviewWindowOptions>,
     support: WebviewWindowSupport,
-) -> WindowBuilder {
+) -> WindowSpec {
     let Some(options) = options else {
-        return WindowBuilder::new().with_title("kernal-api external-content proof");
+        return WindowSpec {
+            title: "kernal-api external-content proof".to_owned(),
+            width: 800.0,
+            height: 600.0,
+            position: None,
+            decorations: true,
+            always_on_top: false,
+            skip_taskbar: false,
+            transparent: false,
+        };
     };
-    let builder = WindowBuilder::new()
-        .with_title(options.title())
-        .with_inner_size(LogicalSize::new(
-            f64::from(options.width),
-            f64::from(options.height),
-        ))
-        .with_decorations(options.decorations)
-        .with_always_on_top(options.always_on_top);
-    let builder =
-        crate::native_webview_window::configure_skip_taskbar(builder, options.skip_taskbar);
-    let builder = match (options.position, support.position) {
-        (Some((x, y)), BestEffort::Requested) => {
-            builder.with_position(LogicalPosition::new(f64::from(x), f64::from(y)))
-        }
-        _ => builder,
+    let position = match (options.position, support.position) {
+        (Some((x, y)), BestEffort::Requested) => Some((f64::from(x), f64::from(y))),
+        _ => None,
     };
-    crate::native_webview_window::transparent_window(builder, options.transparent)
+    WindowSpec {
+        title: options.title().to_owned(),
+        width: f64::from(options.width),
+        height: f64::from(options.height),
+        position,
+        decorations: options.decorations,
+        always_on_top: options.always_on_top,
+        skip_taskbar: options.skip_taskbar,
+        transparent: options.transparent,
+    }
 }
 
 fn build_isolated_webview(
-    dispatcher: &TaoWindowDispatcher,
+    dispatcher: &NativeWindowDispatcher,
     target: Url,
     permissions: WebviewPermissions,
     transparent: bool,
     bootstrap_source: Option<String>,
     completion: Arc<LoadCompletion>,
     terminal: Arc<TerminalCompletion>,
-) -> Result<WebView, NativeWebviewError> {
+) -> Result<NativeWebviewHandle, NativeWebviewError> {
     let completion_for_navigation = Arc::clone(&completion);
     let terminal_for_navigation = Arc::clone(&terminal);
     let completion_for_popup = Arc::clone(&completion);
     let terminal_for_popup = Arc::clone(&terminal);
     let completion_for_load = Arc::clone(&completion);
     let bootstrap_origin = bootstrap_source.as_ref().map(|_| target.origin());
-    let builder = WebViewBuilder::new()
-        // Deliberately do not call `with_ipc_handler`: Wry documents that it
-        // exposes `window.ipc.postMessage` to page JavaScript.
-        // Do not navigate during construction. The Linux adapter must remove
-        // backend-injected scripts and endpoints before any external page runs.
-        .with_incognito(true)
-        .with_transparent(transparent)
-        .with_clipboard(false)
-        .with_devtools(false)
-        .with_general_autofill_enabled(false)
-        .with_navigation_handler(move |url| match Url::parse(&url) {
+    let config = WebviewConfig {
+        transparent,
+        permissions,
+        bootstrap_source,
+        on_navigate: Box::new(move |url| match Url::parse(&url) {
             Ok(url) if navigation_allowed(&url, bootstrap_origin.as_ref()) => true,
             Ok(url) => {
                 let reason = if is_allowed_url(&url) {
@@ -607,35 +599,26 @@ fn build_isolated_webview(
                 terminal_for_navigation.finish(Err(error));
                 false
             }
-        })
-        .with_new_window_req_handler(move |url, _| {
+        }),
+        on_new_window: Box::new(move |url| {
             let scheme = Url::parse(&url)
                 .map(|url| url.scheme().to_owned())
                 .unwrap_or_else(|_| "malformed URL".into());
             let error = NativeWebviewError::RejectedNavigation(format!("popup to {scheme}"));
             completion_for_popup.finish(Err(error.clone()));
             terminal_for_popup.finish(Err(error));
-            NewWindowResponse::Deny
-        })
-        .with_on_page_load_handler(move |event, loaded_url| {
-            // Finished is the requested lifecycle signal, not a claim that
-            // the network response was an HTTP success on every engine.
-            if matches!(event, PageLoadEvent::Finished)
-                && Url::parse(&loaded_url)
-                    .is_ok_and(|loaded| completion_for_load.matches_requested(&loaded))
+        }),
+        on_page_load_finished: Box::new(move |loaded_url| {
+            if Url::parse(&loaded_url)
+                .is_ok_and(|loaded| completion_for_load.matches_requested(&loaded))
             {
                 completion_for_load.finish(Ok(()));
             }
-        })
-        .with_download_started_handler(|_, _| false);
+        }),
+    };
 
-    let webview = crate::native_webview_window::build_webview(
-        dispatcher,
-        builder,
-        permissions,
-        bootstrap_source.as_deref(),
-    )
-    .map_err(host_failure)?;
+    let webview =
+        crate::native_webview_window::build_webview(dispatcher, config).map_err(host_failure)?;
     webview.load_url(target.as_str()).map_err(host_failure)?;
     Ok(webview)
 }
