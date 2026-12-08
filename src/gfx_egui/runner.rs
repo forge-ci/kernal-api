@@ -157,6 +157,7 @@ impl FrameHost {
         self.closed
     }
 
+    #[allow(dead_code, reason = "used by Linux and Windows window hosts")]
     pub(crate) fn request_close(&mut self) {
         self.closed = true;
     }

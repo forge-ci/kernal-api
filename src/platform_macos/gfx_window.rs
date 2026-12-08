@@ -140,6 +140,7 @@ fn forward_ns_event(event: &NSEvent, view: &NSView, host: &mut FrameHost) {
                     event.scrollingDeltaX() as f32,
                     event.scrollingDeltaY() as f32,
                 ),
+                phase: egui::TouchPhase::Move,
                 modifiers,
             });
         }
@@ -351,7 +352,7 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
                 &*app,
                 nextEventMatchingMask: mask,
                 untilDate: until_date,
-                inMode: &*mode,
+                inMode: mode,
                 dequeue: true
             ]
         };
