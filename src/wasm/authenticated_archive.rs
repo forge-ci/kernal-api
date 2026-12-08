@@ -434,8 +434,7 @@ fn authenticated_archive_registry_rejection_and_teardown_release_storage() {
     reason = "Existing function complexity measured at ratchet adoption"
 )]
 fn authenticated_archive_registry_extracts_large_zip_with_bounded_transfers() {
-    use crate::archive::authenticated_staging::StagingBudget;
-    use openssl::symm::{Cipher, Crypter, Mode};
+    use crate::archive::authenticated_staging::{Aes128GcmStream, StagingBudget};
     use std::io::{Read, Seek, Write};
 
     const CHUNK: usize = 64 * 1024;
@@ -467,9 +466,7 @@ fn authenticated_archive_registry_extracts_large_zip_with_bounded_transfers() {
         let operation = hub
             .begin_archive_authentication(1, &key, &nonce, aad, length)
             .unwrap();
-        let mut encoder =
-            Crypter::new(Cipher::aes_128_gcm(), Mode::Encrypt, &key, Some(&nonce)).unwrap();
-        encoder.aad_update(aad).unwrap();
+        let mut encoder = Aes128GcmStream::encrypt(&key, &nonce, aad);
         let root = tempfile::tempdir().unwrap();
         let output = root.path().join("output");
         let mut input = [0; CHUNK];
@@ -479,16 +476,14 @@ fn authenticated_archive_registry_extracts_large_zip_with_bounded_transfers() {
             if count == 0 {
                 break;
             }
-            let encrypted = encoder.update(&input[..count], &mut ciphertext).unwrap();
+            let encrypted = encoder.update(&input[..count], &mut ciphertext);
             hub.update_archive_authentication(1, operation, &ciphertext[..encrypted])
                 .unwrap();
             assert_eq!(hub.snapshot().live_resources, 0);
             assert_eq!(hub.staging_budget.used(), length);
             assert!(!output.exists());
         }
-        assert_eq!(encoder.finalize(&mut ciphertext).unwrap(), 0);
-        let mut tag = [0; 16];
-        encoder.get_tag(&mut tag).unwrap();
+        let mut tag = encoder.finish_encrypt();
         if case == 1 {
             tag[0] ^= 1;
         }

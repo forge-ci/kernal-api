@@ -6,7 +6,124 @@ use std::sync::{
     Arc,
 };
 
-use openssl::symm::{Cipher, Crypter, Mode};
+use aes::cipher::{BlockEncrypt as _, KeyInit as _};
+use aes::Aes128;
+use ghash::universal_hash::UniversalHash as _;
+use ghash::GHash;
+
+/// Streaming AES-128-GCM (NIST SP 800-38D) over audited RustCrypto primitives,
+/// avoiding a vendored OpenSSL C build for test-only staging experiments.
+pub(crate) struct Aes128GcmStream {
+    aes: Aes128,
+    ghash: GHash,
+    nonce: [u8; 12],
+    counter: u32,
+    tag_mask: [u8; 16],
+    keystream: [u8; 16],
+    keystream_pos: usize,
+    ct_buf: [u8; 16],
+    ct_buf_len: usize,
+    aad_len: u64,
+    ct_len: u64,
+    encrypting: bool,
+}
+
+impl Aes128GcmStream {
+    pub(crate) fn encrypt(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8]) -> Self {
+        Self::new(key, nonce, aad, true)
+    }
+
+    pub(crate) fn decrypt(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8]) -> Self {
+        Self::new(key, nonce, aad, false)
+    }
+
+    fn new(key: &[u8; 16], nonce: &[u8; 12], aad: &[u8], encrypting: bool) -> Self {
+        let aes = Aes128::new(key.into());
+        let mut h = [0u8; 16];
+        aes.encrypt_block((&mut h).into());
+        let mut ghash = GHash::new(&h.into());
+        ghash.update_padded(aad);
+
+        let mut j0 = [0u8; 16];
+        j0[..12].copy_from_slice(nonce);
+        j0[12..].copy_from_slice(&1u32.to_be_bytes());
+        let mut tag_mask = j0;
+        aes.encrypt_block((&mut tag_mask).into());
+
+        Self {
+            aes,
+            ghash,
+            nonce: *nonce,
+            counter: 2,
+            tag_mask,
+            keystream: [0u8; 16],
+            keystream_pos: 16,
+            ct_buf: [0u8; 16],
+            ct_buf_len: 0,
+            aad_len: aad.len() as u64,
+            ct_len: 0,
+            encrypting,
+        }
+    }
+
+    pub(crate) fn update(&mut self, input: &[u8], output: &mut [u8]) -> usize {
+        assert!(output.len() >= input.len());
+        for (idx, &byte) in input.iter().enumerate() {
+            if self.keystream_pos == 16 {
+                let mut block = [0u8; 16];
+                block[..12].copy_from_slice(&self.nonce);
+                block[12..].copy_from_slice(&self.counter.to_be_bytes());
+                self.counter = self.counter.wrapping_add(1);
+                self.aes.encrypt_block((&mut block).into());
+                self.keystream = block;
+                self.keystream_pos = 0;
+            }
+            let out_byte = byte ^ self.keystream[self.keystream_pos];
+            self.keystream_pos += 1;
+            output[idx] = out_byte;
+            let ct_byte = if self.encrypting { out_byte } else { byte };
+            self.ct_buf[self.ct_buf_len] = ct_byte;
+            self.ct_buf_len += 1;
+            if self.ct_buf_len == 16 {
+                let block = self.ct_buf;
+                self.ghash.update(&[block.into()]);
+                self.ct_buf_len = 0;
+            }
+        }
+        self.ct_len = self.ct_len.saturating_add(input.len() as u64);
+        input.len()
+    }
+
+    fn compute_tag(mut self) -> [u8; 16] {
+        if self.ct_buf_len > 0 {
+            self.ct_buf[self.ct_buf_len..].fill(0);
+            let block = self.ct_buf;
+            self.ghash.update(&[block.into()]);
+        }
+        let mut lengths = [0u8; 16];
+        lengths[..8].copy_from_slice(&(self.aad_len * 8).to_be_bytes());
+        lengths[8..].copy_from_slice(&(self.ct_len * 8).to_be_bytes());
+        self.ghash.update(&[lengths.into()]);
+        let mut tag: [u8; 16] = self.ghash.finalize().into();
+        for (byte, mask) in tag.iter_mut().zip(self.tag_mask) {
+            *byte ^= mask;
+        }
+        tag
+    }
+
+    pub(crate) fn finish_encrypt(self) -> [u8; 16] {
+        self.compute_tag()
+    }
+
+    pub(crate) fn verify_tag(self, expected: &[u8; 16]) -> bool {
+        let computed = self.compute_tag();
+        let diff = computed
+            .iter()
+            .zip(expected)
+            .fold(0u8, |acc, (lhs, rhs)| acc | (lhs ^ rhs));
+        diff == 0
+    }
+}
 
 const CHUNK: usize = 64 * 1024;
 
@@ -124,9 +241,7 @@ fn encrypted_large_zip_reuses_bounded_extractor_only_after_authentication() {
         let nonce = [17; 12];
         let aad = b"synthetic ZIP envelope";
         let mut pending = Authentication::begin(&key, &nonce, aad, length, &used).unwrap();
-        let mut encoder =
-            Crypter::new(Cipher::aes_128_gcm(), Mode::Encrypt, &key, Some(&nonce)).unwrap();
-        encoder.aad_update(aad).unwrap();
+        let mut encoder = Aes128GcmStream::encrypt(&key, &nonce, aad);
         let root = tempfile::tempdir().unwrap();
         let output = root.path().join("output");
         let mut input = [0; CHUNK];
@@ -136,14 +251,12 @@ fn encrypted_large_zip_reuses_bounded_extractor_only_after_authentication() {
             if read == 0 {
                 break;
             }
-            let count = encoder.update(&input[..read], &mut ciphertext).unwrap();
+            let count = encoder.update(&input[..read], &mut ciphertext);
             pending.update(&ciphertext[..count]).unwrap();
             assert!(!output.exists());
             assert_eq!(used.used(), length);
         }
-        assert_eq!(encoder.finalize(&mut ciphertext).unwrap(), 0);
-        let mut tag = [0; 16];
-        encoder.get_tag(&mut tag).unwrap();
+        let mut tag = encoder.finish_encrypt();
         if case == 1 {
             tag[0] ^= 1;
         }
@@ -257,7 +370,7 @@ impl AuthenticatedReader {
 
 struct Pending {
     file: File,
-    cipher: Crypter,
+    cipher: Aes128GcmStream,
     expected: u64,
     written: u64,
     reservation: Reservation,
@@ -280,9 +393,7 @@ impl Authentication {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         let reservation = budget.reserve(expected)?;
-        let mut cipher = Crypter::new(Cipher::aes_128_gcm(), Mode::Decrypt, key, Some(nonce))
-            .map_err(io::Error::other)?;
-        cipher.aad_update(aad).map_err(io::Error::other)?;
+        let cipher = Aes128GcmStream::decrypt(key, nonce, aad);
         Ok(Self {
             pending: Some(Pending {
                 file: tempfile::tempfile()?,
@@ -302,10 +413,7 @@ impl Authentication {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         let mut plaintext = [0; CHUNK + 16];
-        let count = state
-            .cipher
-            .update(ciphertext, &mut plaintext)
-            .map_err(io::Error::other)?;
+        let count = state.cipher.update(ciphertext, &mut plaintext);
         if count != ciphertext.len() {
             return Err(io::Error::other("unexpected GCM output length"));
         }
@@ -320,14 +428,11 @@ impl Authentication {
         if state.written != state.expected {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
-        state.cipher.set_tag(tag).map_err(io::Error::other)?;
-        let mut tail = [0; 16];
-        let count = state
-            .cipher
-            .finalize(&mut tail)
-            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "authentication failed"))?;
-        if count != 0 {
-            return Err(io::Error::other("unexpected GCM final output"));
+        if !state.cipher.verify_tag(tag) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "authentication failed",
+            ));
         }
         state.file.flush()?;
         state.file.rewind()?;
@@ -407,22 +512,18 @@ fn large_single_message_authenticates_aad_ciphertext_and_tag_with_bounded_update
             aad
         };
         let mut pending = Authentication::begin(&key, &nonce, supplied_aad, LENGTH, &used).unwrap();
-        let mut encoder =
-            Crypter::new(Cipher::aes_128_gcm(), Mode::Encrypt, &key, Some(&nonce)).unwrap();
-        encoder.aad_update(aad).unwrap();
+        let mut encoder = Aes128GcmStream::encrypt(&key, &nonce, aad);
         let plain = [0x5a; CHUNK];
         let mut encrypted = [0; CHUNK + 16];
         for index in 0..LENGTH / CHUNK as u64 {
-            let count = encoder.update(&plain, &mut encrypted).unwrap();
+            let count = encoder.update(&plain, &mut encrypted);
             if mutation == 2 && index == 0 {
                 encrypted[0] ^= 1;
             }
             pending.update(&encrypted[..count]).unwrap();
             assert_eq!(used.used(), LENGTH);
         }
-        assert_eq!(encoder.finalize(&mut encrypted).unwrap(), 0);
-        let mut tag = [0; 16];
-        encoder.get_tag(&mut tag).unwrap();
+        let mut tag = encoder.finish_encrypt();
         if mutation == 3 {
             tag[0] ^= 1;
         }

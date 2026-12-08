@@ -46,7 +46,7 @@ CASES = (
     ("archive", "zstd"),
     ("archive-xz", "lzma-rust2"),
     ("archive-bzip2", "bzip2"),
-    ("archive-auth-test-support", "openssl"),
+    ("archive-auth-test-support", "aes"),
     ("tauri-webview", "tauri-runtime-wry"),
     ("tauri-webview", "wry"),
     # The broker client adapter pulls running-process/client, whose CLI,

@@ -52,7 +52,7 @@ fn build_resources_is_an_opt_in_feature_of_the_one_package() {
         "build-resources must own exactly the resource compiler"
     );
     assert!(
-        manifest.contains("embed-resource = { version = \"=3.0.11\", optional = true }"),
+        manifest.contains("embed-resource = { version = \"=3.0.12\", optional = true }"),
         "the resource compiler must be an optional, exact-pinned dependency"
     );
     assert!(
