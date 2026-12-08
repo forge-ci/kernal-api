@@ -1073,7 +1073,7 @@ fn window_icon_stays_an_opt_in_gui_capability() {
     );
     for optional in [
         r#"png = { version = "=0.18.1", optional = true }"#,
-        r#"x11rb = { version = "=0.13.2", optional = true }"#,
+        r#"x11rb = { version = "=0.14.0", optional = true }"#,
     ] {
         assert!(
             manifest.contains(optional),

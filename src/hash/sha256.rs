@@ -84,16 +84,15 @@ impl fmt::Display for Sha256Digest {
     }
 }
 
-/// Constant-memory incremental SHA-256 state (FIPS 180-4).
 #[derive(Clone)]
-pub struct Sha256Hasher {
+struct Sha256State {
     state: [u32; 8],
     buffer: [u8; 64],
     buffered: usize,
     total_bytes: u64,
 }
 
-impl Default for Sha256Hasher {
+impl Default for Sha256State {
     fn default() -> Self {
         Self {
             state: SHA256_IV,
@@ -104,6 +103,10 @@ impl Default for Sha256Hasher {
     }
 }
 
+/// Constant-memory incremental SHA-256 state (FIPS 180-4).
+#[derive(Clone, Default)]
+pub struct Sha256Hasher(Sha256State);
+
 impl Sha256Hasher {
     /// Start an empty message.
     pub fn new() -> Self {
@@ -113,48 +116,48 @@ impl Sha256Hasher {
     /// Add bytes without retaining the input.
     pub fn update(&mut self, bytes: impl AsRef<[u8]>) {
         let mut slice = bytes.as_ref();
-        self.total_bytes = self.total_bytes.wrapping_add(slice.len() as u64);
-        if self.buffered > 0 {
-            let needed = 64 - self.buffered;
+        self.0.total_bytes = self.0.total_bytes.wrapping_add(slice.len() as u64);
+        if self.0.buffered > 0 {
+            let needed = 64 - self.0.buffered;
             let take = needed.min(slice.len());
-            self.buffer[self.buffered..self.buffered + take].copy_from_slice(&slice[..take]);
-            self.buffered += take;
+            self.0.buffer[self.0.buffered..self.0.buffered + take].copy_from_slice(&slice[..take]);
+            self.0.buffered += take;
             slice = &slice[take..];
-            if self.buffered == 64 {
-                let block = self.buffer;
-                compress_block(&mut self.state, &block);
-                self.buffered = 0;
+            if self.0.buffered == 64 {
+                let block = self.0.buffer;
+                compress_block(&mut self.0.state, &block);
+                self.0.buffered = 0;
             }
         }
         while slice.len() >= 64 {
             let block: &[u8; 64] = slice[..64].try_into().expect("64-byte chunk");
-            compress_block(&mut self.state, block);
+            compress_block(&mut self.0.state, block);
             slice = &slice[64..];
         }
         if !slice.is_empty() {
-            self.buffer[..slice.len()].copy_from_slice(slice);
-            self.buffered = slice.len();
+            self.0.buffer[..slice.len()].copy_from_slice(slice);
+            self.0.buffered = slice.len();
         }
     }
 
     /// Finish this message and consume the state.
     pub fn finalize(mut self) -> Sha256Digest {
-        let bit_len = self.total_bytes.wrapping_mul(8);
-        self.buffer[self.buffered] = 0x80;
-        self.buffered += 1;
-        if self.buffered > 56 {
-            self.buffer[self.buffered..64].fill(0);
-            let block = self.buffer;
-            compress_block(&mut self.state, &block);
-            self.buffer.fill(0);
+        let bit_len = self.0.total_bytes.wrapping_mul(8);
+        self.0.buffer[self.0.buffered] = 0x80;
+        self.0.buffered += 1;
+        if self.0.buffered > 56 {
+            self.0.buffer[self.0.buffered..64].fill(0);
+            let block = self.0.buffer;
+            compress_block(&mut self.0.state, &block);
+            self.0.buffer.fill(0);
         } else {
-            self.buffer[self.buffered..56].fill(0);
+            self.0.buffer[self.0.buffered..56].fill(0);
         }
-        self.buffer[56..64].copy_from_slice(&bit_len.to_be_bytes());
-        let block = self.buffer;
-        compress_block(&mut self.state, &block);
+        self.0.buffer[56..64].copy_from_slice(&bit_len.to_be_bytes());
+        let block = self.0.buffer;
+        compress_block(&mut self.0.state, &block);
         let mut out = [0u8; 32];
-        for (i, word) in self.state.iter().enumerate() {
+        for (i, word) in self.0.state.iter().enumerate() {
             out[i * 4..i * 4 + 4].copy_from_slice(&word.to_be_bytes());
         }
         Sha256Digest(out)
