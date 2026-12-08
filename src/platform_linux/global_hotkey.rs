@@ -1,23 +1,26 @@
 //! XDG `GlobalShortcuts` portal backend (KDE Plasma 6, GNOME 48+, wlroots portals).
 //!
-//! Works on Wayland and X11 sessions alike; the desktop may ask the user to confirm the chord.
-use crate::global_hotkey::{Chord, HotkeyError, HotkeyEvent, HotkeyOptions, Key};
-use futures_util::StreamExt as _;
+//! Works on Wayland and X11 sessions alike via direct D-Bus 1.0 session socket
+//! framing (`super::dbus`), eliminating `zbus`.
+
 use std::collections::HashMap;
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, AtomicU32, Ordering},
-};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::Arc;
+
 use tokio::sync::mpsc::Sender;
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
-use zbus::{Connection, Proxy};
+
+use crate::global_hotkey::{Chord, HotkeyError, HotkeyEvent, HotkeyOptions, Key};
+
+use super::dbus::{Decoder, Encoder, SessionBus, Value};
 
 const DEST: &str = "org.freedesktop.portal.Desktop";
 const PATH: &str = "/org/freedesktop/portal/desktop";
 const IFACE: &str = "org.freedesktop.portal.GlobalShortcuts";
+const REQ_IFACE: &str = "org.freedesktop.portal.Request";
 
 pub(crate) struct Handle {
     task: tokio::task::JoinHandle<()>,
+    bus: SessionBus,
     active: Arc<AtomicBool>,
 }
 
@@ -28,9 +31,10 @@ impl Handle {
 }
 
 impl Drop for Handle {
-    // The task owns the only connection; closing it ends the portal session and the binding.
+    // Closing the bus ends the portal session and releases the binding.
     fn drop(&mut self) {
         self.task.abort();
+        self.bus.close();
     }
 }
 
@@ -67,133 +71,150 @@ pub(crate) fn trigger(chord: &Chord) -> String {
     out
 }
 
-/// Call a portal method that answers through an `org.freedesktop.portal.Request` object.
-async fn request<B>(
-    conn: &Connection,
-    portal: &Proxy<'_>,
+/// Call a portal method that answers through an `org.freedesktop.portal.Request` signal.
+async fn portal_request(
+    bus: &SessionBus,
     method: &str,
     handle_token: &str,
-    body: &B,
-) -> Result<HashMap<String, OwnedValue>, HotkeyError>
-where
-    B: serde::Serialize + zbus::zvariant::DynamicType,
-{
-    let sender = conn
+    signature: &str,
+    body: &[u8],
+) -> Result<HashMap<String, Value>, HotkeyError> {
+    let sender = bus
         .unique_name()
-        .ok_or(HotkeyError::Unavailable)?
         .trim_start_matches(':')
         .replace('.', "_");
-    let path = format!("{PATH}/request/{sender}/{handle_token}");
-    let req = Proxy::new(conn, DEST, path, "org.freedesktop.portal.Request")
+    let req_path = format!("{PATH}/request/{sender}/{handle_token}");
+    let rule = format!(
+        "type='signal',interface='{REQ_IFACE}',member='Response',path='{req_path}'"
+    );
+    let mut signals = bus.subscribe_signals();
+    bus.add_match(&rule)
         .await
         .map_err(|_| HotkeyError::Unavailable)?;
-    let mut responses = req
-        .receive_signal("Response")
+    bus.call(DEST, PATH, IFACE, method, signature, body)
         .await
         .map_err(|_| HotkeyError::Unavailable)?;
-    portal
-        .call_method(method, body)
-        .await
-        .map_err(|_| HotkeyError::Unavailable)?;
-    let msg = responses.next().await.ok_or(HotkeyError::Unavailable)?;
-    let (code, results): (u32, HashMap<String, OwnedValue>) = msg
-        .body()
-        .deserialize()
-        .map_err(|_| HotkeyError::Unavailable)?;
-    match code {
-        0 => Ok(results),
-        1 => Err(HotkeyError::Conflict),
-        _ => Err(HotkeyError::Unavailable),
+    while let Some(msg) = signals.recv().await {
+        if msg.path.as_deref() == Some(req_path.as_str())
+            && msg.interface.as_deref() == Some(REQ_IFACE)
+            && msg.member.as_deref() == Some("Response")
+        {
+            let mut dec = Decoder::new(&msg.body, msg.endian);
+            let code = dec.read_u32().map_err(|_| HotkeyError::Unavailable)?;
+            let results = dec.read_dict_sv().map_err(|_| HotkeyError::Unavailable)?;
+            return match code {
+                0 => Ok(results),
+                1 => Err(HotkeyError::Conflict),
+                _ => Err(HotkeyError::Unavailable),
+            };
+        }
     }
+    Err(HotkeyError::Unavailable)
 }
 
 pub(crate) async fn register(
     options: HotkeyOptions,
     events: Sender<HotkeyEvent>,
 ) -> Result<Handle, HotkeyError> {
-    let conn = Connection::session()
-        .await
-        .map_err(|_| HotkeyError::Unavailable)?;
-    let portal = Proxy::new(&conn, DEST, PATH, IFACE)
+    let bus = SessionBus::connect(None)
         .await
         .map_err(|_| HotkeyError::Unavailable)?;
 
     let create_token = token();
     // KDE files the binding under this token, so it must be stable across runs to persist.
     let session_token = options.id.replace(['.', '-'], "_");
-    let created = request(
-        &conn,
-        &portal,
+    let mut create_enc = Encoder::new();
+    let ct_ref = create_token.as_str();
+    let st_ref = session_token.as_str();
+    let write_ct = |e: &mut Encoder| e.push_str(ct_ref);
+    let write_st = |e: &mut Encoder| e.push_str(st_ref);
+    create_enc.push_dict_sv(&[
+        ("handle_token", "s", &write_ct),
+        ("session_handle_token", "s", &write_st),
+    ]);
+    let created = portal_request(
+        &bus,
         "CreateSession",
         &create_token,
-        &(HashMap::from([
-            ("handle_token", Value::from(create_token.as_str())),
-            ("session_handle_token", Value::from(session_token.as_str())),
-        ]),),
+        "a{sv}",
+        &create_enc.into_bytes(),
     )
     .await?;
-    let session = match created.get("session_handle").map(|v| &**v) {
-        Some(Value::Str(s)) => s.to_string(),
-        Some(Value::ObjectPath(p)) => p.to_string(),
+    let session = match created.get("session_handle") {
+        Some(Value::Str(s) | Value::ObjectPath(s)) => s.clone(),
         _ => return Err(HotkeyError::Unavailable),
     };
-    let session_path = ObjectPath::try_from(session.as_str()).map_err(|_| HotkeyError::Unavailable)?;
 
-    let trigger = trigger(&options.chord);
+    let trig = trigger(&options.chord);
     let bind_token = token();
-    let shortcut = HashMap::from([
-        ("description", Value::from(options.description.as_str())),
-        ("preferred_trigger", Value::from(trigger.as_str())),
-    ]);
-    let bound = request(
-        &conn,
-        &portal,
+    let mut bind_enc = Encoder::new();
+    bind_enc.push_str(&session);
+    bind_enc.push_array(8, |arr| {
+        arr.push_struct(|pair| {
+            pair.push_str(&options.id);
+            let desc = options.description.as_str();
+            let trig_ref = trig.as_str();
+            let write_desc = |e: &mut Encoder| e.push_str(desc);
+            let write_trig = |e: &mut Encoder| e.push_str(trig_ref);
+            pair.push_dict_sv(&[
+                ("description", "s", &write_desc),
+                ("preferred_trigger", "s", &write_trig),
+            ]);
+        });
+    });
+    bind_enc.push_str(""); // parent_window
+    let bt_ref = bind_token.as_str();
+    let write_bt = |e: &mut Encoder| e.push_str(bt_ref);
+    bind_enc.push_dict_sv(&[("handle_token", "s", &write_bt)]);
+
+    let bound = portal_request(
+        &bus,
         "BindShortcuts",
         &bind_token,
-        &(
-            &session_path,
-            vec![(options.id.as_str(), shortcut)],
-            "",
-            HashMap::from([("handle_token", Value::from(bind_token.as_str()))]),
-        ),
+        "oa(sa{sv})sa{sv}",
+        &bind_enc.into_bytes(),
     )
     .await?;
-    if let Some(Value::Array(granted)) = bound.get("shortcuts").map(|v| &**v) {
+    if let Some(Value::Array(granted)) = bound.get("shortcuts") {
         if granted.is_empty() {
             return Err(HotkeyError::Conflict);
         }
     }
 
-    let mut activated = portal
-        .receive_signal("Activated")
+    let mut signals = bus.subscribe_signals();
+    bus.add_match(&format!("type='signal',interface='{IFACE}',path='{PATH}'"))
         .await
         .map_err(|_| HotkeyError::Unavailable)?;
-    let mut deactivated = portal
-        .receive_signal("Deactivated")
-        .await
-        .map_err(|_| HotkeyError::Unavailable)?;
+
     let active = Arc::new(AtomicBool::new(true));
     let task_active = Arc::clone(&active);
     let id = options.id;
+    let task_bus = bus.clone();
     let task = tokio::spawn(async move {
-        let _conn = conn;
-        loop {
-            let (msg, event) = tokio::select! {
-                Some(m) = activated.next() => (m, HotkeyEvent::Pressed),
-                Some(m) = deactivated.next() => (m, HotkeyEvent::Released),
-                else => break,
+        let _keep = task_bus;
+        while let Some(msg) = signals.recv().await {
+            if msg.interface.as_deref() != Some(IFACE) {
+                continue;
+            }
+            let event = match msg.member.as_deref() {
+                Some("Activated") => HotkeyEvent::Pressed,
+                Some("Deactivated") => HotkeyEvent::Released,
+                _ => continue,
             };
-            let ours = msg
-                .body()
-                .deserialize::<(OwnedObjectPath, String, u64, HashMap<String, OwnedValue>)>()
-                .is_ok_and(|(s, shortcut, _, _)| s.as_str() == session && shortcut == id);
-            if ours {
+            let mut dec = Decoder::new(&msg.body, msg.endian);
+            let Ok(sig_session) = dec.read_str() else {
+                continue;
+            };
+            let Ok(sig_id) = dec.read_str() else {
+                continue;
+            };
+            if sig_session == session && sig_id == id {
                 let _ = events.try_send(event);
             }
         }
         task_active.store(false, Ordering::Release);
     });
-    Ok(Handle { task, active })
+    Ok(Handle { task, bus, active })
 }
 
 #[cfg(test)]

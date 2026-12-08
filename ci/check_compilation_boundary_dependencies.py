@@ -104,6 +104,8 @@ ELIDED_RUNTIME_CRATES = {
     "audio-capture": {"cpal"},
     "fs": {"jwalk", "globset"},
     "fs-watch": {"notify"},
+    "system-tray": {"ksni", "zbus"},
+    "global-hotkey": {"zbus"},
 }
 
 

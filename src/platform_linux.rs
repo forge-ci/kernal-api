@@ -26,6 +26,9 @@ pub(crate) mod control_signal;
 #[path = "platform_linux/process_signal.rs"]
 pub(crate) mod process_signal;
 
+#[cfg(any(feature = "global-hotkey", feature = "system-tray"))]
+#[path = "platform_linux/dbus.rs"]
+pub(crate) mod dbus;
 #[cfg(feature = "system-tray")]
 #[path = "platform_linux/system_tray.rs"]
 pub(crate) mod system_tray;
