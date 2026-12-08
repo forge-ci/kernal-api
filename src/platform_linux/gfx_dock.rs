@@ -51,10 +51,7 @@ use smithay_client_toolkit::shell::wlr_layer::{
     LayerSurfaceConfigure,
 };
 use smithay_client_toolkit::shell::WaylandSurface;
-use smithay_client_toolkit::{
-    delegate_compositor, delegate_layer, delegate_output, delegate_pointer, delegate_registry,
-    delegate_seat, registry_handlers,
-};
+use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
 
 use smithay_client_toolkit::reexports::client::EventQueue;
 
@@ -379,7 +376,7 @@ impl ProvidesRegistryState for Outputs {
     registry_handlers![OutputState];
 }
 
-delegate_output!(Outputs);
+delegate_dispatch2!(Outputs);
 delegate_registry!(Outputs);
 
 /// Logical pixels to a whole, non-zero protocol size.
@@ -837,7 +834,10 @@ impl View {
         };
         let clear = clear_color(&self.ctx, self.theme, transparent);
         // Ask for the next frame callback before the commit that present does.
-        self.surface.frame(qh, self.surface.clone());
+        self.surface.frame(
+            qh,
+            smithay_client_toolkit::compositor::FrameCallbackData(self.surface.clone()),
+        );
         self.frame_pending = true;
         let captured = self.target.paint(
             gpu,
@@ -1200,11 +1200,11 @@ fn to_rgba(image: egui::ColorImage, format: wgpu::TextureFormat) -> egui::ColorI
         return image;
     }
     let pixels = image
-        .pixels
+        .pixels()
         .iter()
         .map(|px| egui::Color32::from_rgba_premultiplied(px.b(), px.g(), px.r(), px.a()))
         .collect();
-    egui::ColorImage::new(image.size, pixels)
+    egui::ColorImage::new(image.resolution(), pixels)
 }
 
 impl CompositorHandler for Dock {
@@ -1576,11 +1576,7 @@ impl ProvidesRegistryState for Dock {
     registry_handlers![OutputState, SeatState];
 }
 
-delegate_compositor!(Dock);
-delegate_output!(Dock);
-delegate_seat!(Dock);
-delegate_pointer!(Dock);
-delegate_layer!(Dock);
+delegate_dispatch2!(Dock);
 delegate_registry!(Dock);
 
 #[cfg(test)]
@@ -1686,9 +1682,9 @@ mod tests {
             vec![egui::Color32::from_rgba_premultiplied(30, 20, 10, 255)],
         );
         let rgba = to_rgba(bgra.clone(), wgpu::TextureFormat::Bgra8Unorm);
-        assert_eq!(rgba.pixels[0].to_array(), [10, 20, 30, 255]);
+        assert_eq!(rgba.pixels()[0].to_array(), [10, 20, 30, 255]);
         let same = to_rgba(bgra, wgpu::TextureFormat::Rgba8Unorm);
-        assert_eq!(same.pixels[0].to_array(), [30, 20, 10, 255]);
+        assert_eq!(same.pixels()[0].to_array(), [30, 20, 10, 255]);
     }
 
     /// A real eframe window (not a dock) on X11, kept with the Linux host

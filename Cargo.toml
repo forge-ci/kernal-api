@@ -240,9 +240,9 @@ system-tray = ["dep:ksni"]
 # Backend-neutral GUI facade (`kernal_api::gfx`): vocabulary only, no deps.
 # Without a backend feature `gfx::run` returns `GfxErrorKind::NoBackend`.
 gfx = []
-# egui immediate-mode backend for `gfx`: eframe glue over egui, egui-wgpu,
-# wgpu and winit, all private (see docs/gfx-backend.md).
-gfx-egui = ["gfx", "dep:zeroize", "dep:eframe", "dep:egui", "dep:egui-wgpu", "dep:wgpu", "dep:winit", "dep:smithay-client-toolkit", "dep:raw-window-handle", "dep:xkbcommon-dl", "dep:windows", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation"]
+# egui immediate-mode backend for `gfx`: direct winit + egui + egui-wgpu + wgpu
+# runner, all private (see docs/gfx-backend.md).
+gfx-egui = ["gfx", "dep:zeroize", "dep:egui", "dep:egui-wgpu", "dep:wgpu", "dep:winit", "dep:smithay-client-toolkit", "dep:raw-window-handle", "dep:xkbcommon-dl", "dep:windows", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation"]
 # Desktop-wide key chords: XDG GlobalShortcuts portal, Win32 RegisterHotKey, Carbon RegisterEventHotKey.
 global-hotkey = ["dep:zbus", "dep:futures-util", "dep:serde"]
 # Installed applications, launch, and default-handler URI opening.
@@ -450,14 +450,13 @@ aes = { version = "=0.8.4", optional = true }
 ghash = { version = "=0.5.1", optional = true }
 tempfile = { version = "3.20.0", optional = true }
 thiserror = "=2.0.20"
-# Private `gfx-egui` backend. eframe owns the winit event loop and the
-# egui-wgpu renderer; the other four are named so their versions are pinned
-# with eframe's and the boundary lint knows every crate a client must not name.
-eframe = { version = "=0.37.0", default-features = false, features = ["wgpu", "default_fonts", "wayland", "x11"], optional = true }
-egui = { version = "=0.37.0", optional = true }
-egui-wgpu = { version = "=0.37.0", optional = true }
+# Private `gfx-egui` backend. Driven directly over winit + egui + egui-wgpu + wgpu
+# without eframe/egui-winit; all four are pinned and named so the boundary lint
+# knows every crate a client must not name.
+egui = { version = "=0.38.0", optional = true }
+egui-wgpu = { version = "=0.38.0", optional = true }
 wgpu = { version = "=30.0.1", optional = true }
-winit = { version = "=0.30.13", optional = true }
+winit = { version = "=0.31.0-beta.4", optional = true }
 tokio-stream = { version = "=0.1.19", optional = true }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"], optional = true }
 tonic = { version = "=0.14.6", default-features = false, features = [
@@ -530,7 +529,7 @@ raw-window-handle = { version = "=0.6.2", optional = true }
 # `gfx-egui` docks: a wlr-layer-shell surface beside eframe, since winit only
 # makes xdg_toplevel windows. Both are already in the tree under winit, pinned
 # to the versions winit resolves (see docs/gfx-backend.md, "Docks").
-smithay-client-toolkit = { version = "=0.19.2", default-features = false, features = ["calloop"], optional = true }
+smithay-client-toolkit = { version = "=0.21.1", default-features = false, features = ["calloop"], optional = true }
 # Dock panels' text input: the compositor's keymap, loaded at run time. Pinned
 # to the version winit already resolves.
 xkbcommon-dl = { version = "=0.4.2", optional = true }
@@ -539,7 +538,7 @@ zbus = { version = "=5.19.0", default-features = false, features = ["tokio"], op
 gio = { version = "=0.22.11", optional = true }
 cairo-rs = { version = "=0.22.11", features = ["png"], optional = true }
 addr2line = { version = "=0.26.1", default-features = false, features = ["std", "loader"], optional = true }
-x11rb = { version = "=0.13.2", optional = true }
+x11rb = { version = "=0.14.0", optional = true }
 # These are the exact GTK/WebKitGTK bindings linked privately by the pinned
 # Wry/Tauri runtime. The facade uses them only for WebKitGTK host setup and
 # permission signals; neither crate crosses the public webview boundary.

@@ -1,8 +1,9 @@
-//! Private egui backend for [`crate::gfx`]. Every egui, eframe, wgpu and
+//! Private egui backend for [`crate::gfx`]. Every egui, wgpu and
 //! winit name stays inside this module tree.
 
 pub(crate) mod input;
 pub(crate) mod offscreen;
+pub(crate) mod runner;
 mod secret;
 mod widgets;
 pub(crate) mod window_dock;
@@ -11,7 +12,6 @@ pub(crate) use offscreen::snapshot;
 pub(crate) use widgets::system_theme;
 
 use std::ops::RangeInclusive;
-use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::gfx::{
     App, BackendKind, Capabilities, Color, DockLength, Event, GfxError, GfxErrorKind, Monitor,
@@ -55,69 +55,38 @@ pub(crate) fn run(options: WindowOptions, app: Box<dyn App>) -> Result<(), GfxEr
     run_eframe_with(&options, native, app, None)
 }
 
-/// Drive `app` in an eframe window; `dock` turns the window into a dock
-/// through its host once the window exists.
+/// Drive `app` in a native winit + egui-wgpu window; `dock` turns the window
+/// into a dock through its host once the window exists.
 pub(crate) fn run_eframe_with(
     options: &WindowOptions,
-    native: eframe::NativeOptions,
+    native: runner::NativeWindowSpec,
     app: Box<dyn App>,
     dock: Option<window_dock::WindowDock>,
 ) -> Result<(), GfxError> {
-    let title = options.title.clone();
-    let theme = options.theme;
-    let transparent = options.transparent;
-    eframe::run_native(
-        &title,
-        native,
-        Box::new(move |cc| {
-            widgets::observe_system_theme(&cc.egui_ctx);
-            apply_theme(&cc.egui_ctx, theme);
-            let mut dock = dock;
-            if let Some(dock) = dock.as_mut() {
-                use raw_window_handle::HasWindowHandle as _;
-                let handle = cc
-                    .window_handle()
-                    .map_err(|error| GfxError::new(GfxErrorKind::Backend, error.to_string()))?;
-                dock.attach(handle.as_raw())?;
-            }
-            Ok(Box::new(Adapter {
-                dock,
-                app,
-                theme,
-                pending_theme: None,
-                transparent,
-                events: Vec::new(),
-                screenshots: Arc::default(),
-            }))
-        }),
-    )
-    .map_err(|error| GfxError::new(GfxErrorKind::Backend, error.to_string()))
+    runner::run_window(options, native, app, dock)
 }
 
-pub(crate) fn native_options(options: &WindowOptions) -> eframe::NativeOptions {
-    let (width, height) = options.size;
-    let mut viewport = egui::ViewportBuilder::default()
-        .with_title(options.title.clone())
-        .with_inner_size([width, height])
-        .with_resizable(options.resizable)
-        .with_decorations(options.decorations)
-        .with_transparent(options.transparent)
-        .with_mouse_passthrough(options.click_through);
-    if options.always_on_top {
-        viewport = viewport.with_window_level(egui::WindowLevel::AlwaysOnTop);
-    }
+pub(crate) fn native_options(options: &WindowOptions) -> runner::NativeWindowSpec {
+    let mut position = None;
     let mut centered = false;
     match options.placement {
-        Placement::At { x, y } => viewport = viewport.with_position([x, y]),
+        Placement::At { x, y } => position = Some((x, y)),
         Placement::Centered => centered = true,
         // Rejected by `WindowOptions::validate` before reaching here.
         Placement::Default | Placement::Monitor { .. } | Placement::Dock { .. } => {}
     }
-    eframe::NativeOptions {
-        viewport,
+    runner::NativeWindowSpec {
+        title: options.title.clone(),
+        size: options.size,
+        position,
         centered,
-        renderer: eframe::Renderer::Wgpu,
-        ..eframe::NativeOptions::default()
+        resizable: options.resizable,
+        decorations: options.decorations,
+        transparent: options.transparent,
+        click_through: options.click_through,
+        always_on_top: options.always_on_top,
+        active: true,
+        event_loop_builder: None,
     }
 }
 
@@ -202,98 +171,6 @@ fn corner(radius: f32) -> u8 {
     }
 }
 
-struct Adapter {
-    app: Box<dyn App>,
-    /// Set when this window is a dock (see `window_dock`).
-    dock: Option<window_dock::WindowDock>,
-    theme: Theme,
-    pending_theme: Option<Theme>,
-    transparent: bool,
-    events: Vec<Event>,
-    /// Captures completed by the renderer, delivered as events next frame.
-    screenshots: Arc<Mutex<Vec<Event>>>,
-}
-
-impl eframe::App for Adapter {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let ctx = ui.ctx().clone();
-        widgets::observe_system_theme(&ctx);
-        if let Some(theme) = self.pending_theme.take() {
-            self.theme = theme;
-            apply_theme(&ctx, theme);
-        }
-        self.events.clear();
-        ctx.input(|input| input::translate(&input.events, &mut self.events));
-        self.events.append(
-            &mut self
-                .screenshots
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner),
-        );
-        if ctx.input(|input| input.viewport().close_requested()) && !self.app.close_requested() {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-        }
-        if let Some(event) = self
-            .dock
-            .as_mut()
-            .and_then(window_dock::WindowDock::take_event)
-        {
-            self.events.insert(0, event);
-        }
-        let mut shared = Shared::new(std::mem::take(&mut self.events));
-        if let Some(dock) = self.dock.as_mut() {
-            shared.dock = true;
-            shared.monitors = dock.monitors();
-        }
-        let app = &mut *self.app;
-        draw(ui, self.transparent, &mut shared, &mut |frame| {
-            app.frame(frame)
-        });
-        if let Some(dock) = self.dock.as_mut() {
-            let moved = shared.monitor.is_some();
-            dock.update(shared.monitor.take(), shared.dock_length.take());
-            if moved {
-                ctx.request_repaint();
-            }
-        }
-        self.events = shared.events;
-        self.pending_theme = shared.theme;
-        if self.pending_theme.is_some() {
-            ctx.request_repaint();
-        }
-        if shared.screenshot {
-            let sink = Arc::clone(&self.screenshots);
-            let waker = ctx.clone();
-            ctx.request_screenshot(move |image| {
-                sink.lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .push(screenshot_event(&image));
-                waker.request_repaint();
-            });
-            ctx.request_repaint();
-        }
-        if shared.close {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        }
-    }
-
-    fn on_exit(&mut self) {
-        if let Some(dock) = self.dock.as_mut() {
-            dock.detach();
-        }
-    }
-
-    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
-        if self.transparent {
-            self.theme.background.map_or([0.0; 4], |background| {
-                color32(background).to_normalized_gamma_f32()
-            })
-        } else {
-            visuals.panel_fill.to_normalized_gamma_f32()
-        }
-    }
-}
-
 /// The colour a surface is cleared to, premultiplied, in the components
 /// egui paints with. Opaque windows clear to the panel fill (alpha is
 /// ignored by an opaque swapchain). Transparent ones clear to the theme's
@@ -374,9 +251,9 @@ impl Shared {
 
 /// A captured frame as a neutral event: straight-alpha sRGB bytes.
 pub(crate) fn screenshot_event(image: &egui::ColorImage) -> Event {
-    let [width, height] = image.size;
+    let [width, height] = image.resolution();
     let rgba: Vec<u8> = image
-        .pixels
+        .pixels()
         .iter()
         .flat_map(egui::Color32::to_srgba_unmultiplied)
         .collect();

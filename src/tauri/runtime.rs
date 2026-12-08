@@ -97,6 +97,9 @@ pub(crate) struct TaoRuntime {
 pub(crate) struct TaoHandle {
     proxy: EventLoopProxy<UiCommand>,
     ui_thread_id: ThreadId,
+    // Preserve the exact `!UnwindSafe + !RefUnwindSafe` auto-traits of the
+    // previous `tauri-runtime-wry` handle on `ExternalWebviewClient` / `WebviewHandle`.
+    _not_unwind_safe: std::marker::PhantomData<Box<dyn Fn() + Send + Sync>>,
 }
 
 #[derive(Clone)]
@@ -104,6 +107,7 @@ pub(crate) struct TaoWindowDispatcher {
     key: u64,
     proxy: EventLoopProxy<UiCommand>,
     ui_thread_id: ThreadId,
+    _not_unwind_safe: std::marker::PhantomData<Box<dyn Fn() + Send + Sync>>,
 }
 
 impl TaoRuntime {
@@ -115,6 +119,7 @@ impl TaoRuntime {
         let handle = TaoHandle {
             proxy: event_loop.create_proxy(),
             ui_thread_id: std::thread::current().id(),
+            _not_unwind_safe: std::marker::PhantomData,
         };
         Ok((Self { event_loop }, handle))
     }
@@ -234,6 +239,7 @@ impl TaoHandle {
             key,
             proxy: self.proxy.clone(),
             ui_thread_id: self.ui_thread_id,
+            _not_unwind_safe: std::marker::PhantomData,
         })
     }
 

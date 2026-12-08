@@ -242,21 +242,18 @@ pub(crate) fn run(
         clippy::cast_possible_truncation,
         reason = "screen coordinates fit an f32"
     )]
-    let viewport = egui::ViewportBuilder::default()
-        .with_title(options.title.clone())
-        .with_position([start.x as f32, start.y as f32])
-        .with_inner_size([start.width as f32, start.height as f32])
-        .with_decorations(false)
-        .with_resizable(false)
-        .with_transparent(options.transparent)
-        .with_mouse_passthrough(options.click_through)
-        .with_window_level(egui::WindowLevel::AlwaysOnTop)
-        .with_taskbar(false)
-        .with_active(false);
-    let native = eframe::NativeOptions {
-        viewport,
-        renderer: eframe::Renderer::Wgpu,
-        ..eframe::NativeOptions::default()
+    let native = super::runner::NativeWindowSpec {
+        title: options.title.clone(),
+        size: (start.width as f32, start.height as f32),
+        position: Some((start.x as f32, start.y as f32)),
+        centered: false,
+        resizable: false,
+        decorations: false,
+        transparent: options.transparent,
+        click_through: options.click_through,
+        always_on_top: true,
+        active: false,
+        event_loop_builder: None,
     };
     let dock = WindowDock {
         host,
