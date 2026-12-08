@@ -380,8 +380,7 @@ define_class!(
             navigation_action: &WKNavigationAction,
             decision_handler: &Block<dyn Fn(WKNavigationActionPolicy)>,
         ) {
-            let url = navigation_action
-                .request()
+            let url = unsafe { navigation_action.request() }
                 .URL()
                 .and_then(|u| u.absoluteString())
                 .map(|s| s.to_string())
@@ -396,7 +395,7 @@ define_class!(
 
         #[unsafe(method(webView:didFinishNavigation:))]
         fn did_finish(&self, web_view: &WKWebView, _navigation: Option<&WKNavigation>) {
-            if let Some(url) = web_view.URL().and_then(|u| u.absoluteString()) {
+            if let Some(url) = unsafe { web_view.URL() }.and_then(|u| u.absoluteString()) {
                 (self.ivars().on_page_load_finished)(url.to_string());
             }
         }
@@ -411,8 +410,7 @@ define_class!(
             navigation_action: &WKNavigationAction,
             _window_features: &WKWindowFeatures,
         ) -> *mut WKWebView {
-            let url = navigation_action
-                .request()
+            let url = unsafe { navigation_action.request() }
                 .URL()
                 .and_then(|u| u.absoluteString())
                 .map(|s| s.to_string())

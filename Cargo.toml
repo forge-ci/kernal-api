@@ -524,7 +524,7 @@ objc2-foundation = { version = "=0.3.2", optional = true, default-features = fal
 objc2-core-foundation = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "CFData", "CFString"] }
 objc2-core-graphics = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "CGColorSpace", "CGDataConsumer", "CGDataProvider", "CGImage"] }
 objc2-image-io = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "CGImageDestination", "objc2-core-graphics"] }
-objc2-web-kit = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKSnapshotConfiguration", "WKUIDelegate", "WKUserContentController", "WKUserScript", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKWindowFeatures", "block2"] }
+objc2-web-kit = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKSnapshotConfiguration", "WKUIDelegate", "WKUserContentController", "WKUserScript", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKWindowFeatures", "block2", "objc2-app-kit", "objc2-core-foundation"] }
 addr2line = { version = "=0.26.1", default-features = false, features = ["std", "loader"], optional = true }
 mach2 = "=0.6.0"
 

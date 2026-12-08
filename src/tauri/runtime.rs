@@ -73,6 +73,10 @@ pub(crate) struct MonitorSnapshot {
     pub(crate) scale_factor: f64,
 }
 
+#[allow(
+    dead_code,
+    reason = "some fields are read only by specific platform hosts"
+)]
 #[derive(Clone, Debug)]
 pub(crate) struct WindowSpec {
     pub(crate) title: String,
@@ -85,6 +89,10 @@ pub(crate) struct WindowSpec {
     pub(crate) transparent: bool,
 }
 
+#[allow(
+    dead_code,
+    reason = "permissions are consumed by the Linux WebKitGTK host"
+)]
 pub(crate) struct WebviewConfig {
     pub(crate) transparent: bool,
     pub(crate) permissions: WebviewPermissions,
@@ -96,8 +104,7 @@ pub(crate) struct WebviewConfig {
 
 /// Fire and clear all destroy hooks registered for `key` on the UI thread.
 pub(crate) fn notify_window_destroyed(key: u64) {
-    let removed = UI_WINDOWS.with(|windows| windows.borrow_mut().remove(&key));
-    drop(removed);
+    let _ = UI_WINDOWS.with(|windows| windows.borrow_mut().remove(&key));
     let hooks = DESTROY_HOOKS.with(|map| map.borrow_mut().remove(&key));
     if let Some(hooks) = hooks {
         for hook in hooks {

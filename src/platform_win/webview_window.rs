@@ -4,7 +4,7 @@
 //! top-level `HWND`, and WebView2 controller directly through `windows` and
 //! `webview2-com`.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,15 +13,15 @@ use std::sync::Arc;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2, ICoreWebView2Controller,
     ICoreWebView2Controller2, ICoreWebView2Environment10, ICoreWebView2Settings4,
-    COREWEBVIEW2_COLOR,
+    ICoreWebView2_4, COREWEBVIEW2_COLOR,
 };
 use webview2_com::{
     CreateCoreWebView2ControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler,
     DownloadStartingEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
     NewWindowRequestedEventHandler,
 };
-use windows::core::{w, Interface, HSTRING, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{BOOL, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::core::{w, Interface, BOOL, HSTRING, PCWSTR, PWSTR};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
 };
@@ -526,64 +526,129 @@ fn pwstr_to_string(ptr: PWSTR) -> String {
     text
 }
 
+fn create_controller(hwnd: HWND) -> Result<(ICoreWebView2Controller, ICoreWebView2), String> {
+    let env_slot = Rc::new(RefCell::new(None));
+    let env_slot_cb = Rc::clone(&env_slot);
+    let env_handler = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(
+        move |hr, env| {
+            let res = hr
+                .map_err(|e| format!("WebView2 environment error: {e}"))
+                .and_then(|()| env.ok_or_else(|| "null WebView2 environment".to_owned()));
+            *env_slot_cb.borrow_mut() = Some(res);
+            Ok(())
+        },
+    ));
+    unsafe {
+        CreateCoreWebView2EnvironmentWithOptions(
+            PCWSTR::null(),
+            PCWSTR::null(),
+            None,
+            &env_handler,
+        )
+    }
+    .map_err(|error| format!("CreateCoreWebView2EnvironmentWithOptions failed: {error}"))?;
+    let env = pump_until(&env_slot)??;
+
+    let ctrl_slot = Rc::new(RefCell::new(None));
+    let ctrl_slot_cb = Rc::clone(&ctrl_slot);
+    let ctrl_handler = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(
+        move |hr, ctrl| {
+            let res = hr
+                .map_err(|e| format!("WebView2 controller error: {e}"))
+                .and_then(|()| ctrl.ok_or_else(|| "null WebView2 controller".to_owned()));
+            *ctrl_slot_cb.borrow_mut() = Some(res);
+            Ok(())
+        },
+    ));
+    if let Ok(env10) = env.cast::<ICoreWebView2Environment10>() {
+        if let Ok(options) = unsafe { env10.CreateCoreWebView2ControllerOptions() } {
+            let _ = unsafe { options.SetIsInPrivateModeEnabled(true) };
+            unsafe {
+                env10.CreateCoreWebView2ControllerWithOptions(hwnd, &options, &ctrl_handler)
+            }
+            .map_err(|error| format!("CreateCoreWebView2ControllerWithOptions failed: {error}"))?;
+        } else {
+            unsafe { env.CreateCoreWebView2Controller(hwnd, &ctrl_handler) }
+                .map_err(|error| format!("CreateCoreWebView2Controller failed: {error}"))?;
+        }
+    } else {
+        unsafe { env.CreateCoreWebView2Controller(hwnd, &ctrl_handler) }
+            .map_err(|error| format!("CreateCoreWebView2Controller failed: {error}"))?;
+    }
+    let controller = pump_until(&ctrl_slot)??;
+    let webview = unsafe { controller.CoreWebView2() }
+        .map_err(|error| format!("CoreWebView2 failed: {error}"))?;
+    Ok((controller, webview))
+}
+
+fn wire_handlers(webview: &ICoreWebView2, config: WebviewConfig) {
+    if let Some(source) = config.bootstrap_source.as_deref() {
+        let _ = unsafe {
+            webview.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(source), None)
+        };
+    }
+    let on_navigate = config.on_navigate;
+    let mut token = 0i64;
+    let nav_handler = NavigationStartingEventHandler::create(Box::new(move |_, args| {
+        if let Some(args) = args {
+            let mut uri = PWSTR::null();
+            if unsafe { args.Uri(&mut uri) }.is_ok() {
+                let url = pwstr_to_string(uri);
+                if !on_navigate(url) {
+                    let _ = unsafe { args.SetCancel(true) };
+                }
+            }
+        }
+        Ok(())
+    }));
+    let _ = unsafe { webview.add_NavigationStarting(&nav_handler, &mut token) };
+
+    let on_new_window = config.on_new_window;
+    let popup_handler = NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
+        if let Some(args) = args {
+            let mut uri = PWSTR::null();
+            let url = if unsafe { args.Uri(&mut uri) }.is_ok() {
+                pwstr_to_string(uri)
+            } else {
+                String::new()
+            };
+            on_new_window(url);
+            let _ = unsafe { args.SetHandled(true) };
+        }
+        Ok(())
+    }));
+    let _ = unsafe { webview.add_NewWindowRequested(&popup_handler, &mut token) };
+
+    let on_finished = config.on_page_load_finished;
+    let completed_handler = NavigationCompletedEventHandler::create(Box::new(move |wv, _| {
+        if let Some(wv) = wv {
+            let mut uri = PWSTR::null();
+            if unsafe { wv.Source(&mut uri) }.is_ok() {
+                on_finished(pwstr_to_string(uri));
+            }
+        }
+        Ok(())
+    }));
+    let _ = unsafe { webview.add_NavigationCompleted(&completed_handler, &mut token) };
+
+    if let Ok(webview4) = webview.cast::<ICoreWebView2_4>() {
+        let download_handler = DownloadStartingEventHandler::create(Box::new(move |_, args| {
+            if let Some(args) = args {
+                let _ = unsafe { args.SetCancel(true) };
+            }
+            Ok(())
+        }));
+        let _ = unsafe { webview4.add_DownloadStarting(&download_handler, &mut token) };
+    }
+}
+
 pub(crate) fn build_webview(
     window: &NativeWindowDispatcher,
     config: WebviewConfig,
 ) -> Result<NativeWebviewHandle, String> {
     window.with_ui_window(|native_win| {
         let hwnd = native_win.hwnd;
-        let env_slot = Rc::new(RefCell::new(None));
-        let env_slot_cb = Rc::clone(&env_slot);
-        let env_handler = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(
-            move |hr, env| {
-                let res = hr
-                    .map_err(|e| format!("WebView2 environment error: {e}"))
-                    .and_then(|()| env.ok_or_else(|| "null WebView2 environment".to_owned()));
-                *env_slot_cb.borrow_mut() = Some(res);
-                Ok(())
-            },
-        ));
-        unsafe {
-            CreateCoreWebView2EnvironmentWithOptions(
-                PCWSTR::null(),
-                PCWSTR::null(),
-                None,
-                &env_handler,
-            )
-        }
-        .map_err(|error| format!("CreateCoreWebView2EnvironmentWithOptions failed: {error}"))?;
-        let env = pump_until(&env_slot)??;
-
-        let ctrl_slot = Rc::new(RefCell::new(None));
-        let ctrl_slot_cb = Rc::clone(&ctrl_slot);
-        let ctrl_handler = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(
-            move |hr, ctrl| {
-                let res = hr
-                    .map_err(|e| format!("WebView2 controller error: {e}"))
-                    .and_then(|()| ctrl.ok_or_else(|| "null WebView2 controller".to_owned()));
-                *ctrl_slot_cb.borrow_mut() = Some(res);
-                Ok(())
-            },
-        ));
-        if let Ok(env10) = env.cast::<ICoreWebView2Environment10>() {
-            if let Ok(options) = unsafe { env10.CreateCoreWebView2ControllerOptions() } {
-                let _ = unsafe { options.SetIsInPrivateModeEnabled(true) };
-                unsafe {
-                    env10.CreateCoreWebView2ControllerWithOptions(hwnd, &options, &ctrl_handler)
-                }
-                .map_err(|error| format!("CreateCoreWebView2ControllerWithOptions failed: {error}"))?;
-            } else {
-                unsafe { env.CreateCoreWebView2Controller(hwnd, &ctrl_handler) }
-                    .map_err(|error| format!("CreateCoreWebView2Controller failed: {error}"))?;
-            }
-        } else {
-            unsafe { env.CreateCoreWebView2Controller(hwnd, &ctrl_handler) }
-                .map_err(|error| format!("CreateCoreWebView2Controller failed: {error}"))?;
-        }
-        let controller = pump_until(&ctrl_slot)??;
-        let webview = unsafe { controller.CoreWebView2() }
-            .map_err(|error| format!("CoreWebView2 failed: {error}"))?;
-
+        let (controller, webview) = create_controller(hwnd)?;
         if let Ok(settings) = unsafe { webview.Settings() } {
             let _ = unsafe { settings.SetAreDevToolsEnabled(false) };
             let _ = unsafe { settings.SetIsWebMessageEnabled(false) };
@@ -603,64 +668,7 @@ pub(crate) fn build_webview(
                 };
             }
         }
-        if let Some(source) = config.bootstrap_source.as_deref() {
-            let _ = unsafe {
-                webview.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(source), None)
-            };
-        }
-
-        let on_navigate = config.on_navigate;
-        let mut token = 0i64;
-        let nav_handler = NavigationStartingEventHandler::create(Box::new(move |_, args| {
-            if let Some(args) = args {
-                let mut uri = PWSTR::null();
-                if unsafe { args.Uri(&mut uri) }.is_ok() {
-                    let url = pwstr_to_string(uri);
-                    if !on_navigate(url) {
-                        let _ = unsafe { args.SetCancel(true) };
-                    }
-                }
-            }
-            Ok(())
-        }));
-        let _ = unsafe { webview.add_NavigationStarting(&nav_handler, &mut token) };
-
-        let on_new_window = config.on_new_window;
-        let popup_handler = NewWindowRequestedEventHandler::create(Box::new(move |_, args| {
-            if let Some(args) = args {
-                let mut uri = PWSTR::null();
-                let url = if unsafe { args.Uri(&mut uri) }.is_ok() {
-                    pwstr_to_string(uri)
-                } else {
-                    String::new()
-                };
-                on_new_window(url);
-                let _ = unsafe { args.SetHandled(true) };
-            }
-            Ok(())
-        }));
-        let _ = unsafe { webview.add_NewWindowRequested(&popup_handler, &mut token) };
-
-        let on_finished = config.on_page_load_finished;
-        let completed_handler = NavigationCompletedEventHandler::create(Box::new(move |wv, _| {
-            if let Some(wv) = wv {
-                let mut uri = PWSTR::null();
-                if unsafe { wv.Source(&mut uri) }.is_ok() {
-                    on_finished(pwstr_to_string(uri));
-                }
-            }
-            Ok(())
-        }));
-        let _ = unsafe { webview.add_NavigationCompleted(&completed_handler, &mut token) };
-
-        let download_handler = DownloadStartingEventHandler::create(Box::new(move |_, args| {
-            if let Some(args) = args {
-                let _ = unsafe { args.SetCancel(true) };
-            }
-            Ok(())
-        }));
-        let _ = unsafe { webview.add_DownloadStarting(&download_handler, &mut token) };
-
+        wire_handlers(&webview, config);
         let mut rect = RECT::default();
         if unsafe { GetClientRect(hwnd, &mut rect) }.is_ok() {
             let _ = unsafe { controller.SetBounds(rect) };
