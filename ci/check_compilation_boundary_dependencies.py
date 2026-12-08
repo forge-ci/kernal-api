@@ -19,8 +19,6 @@ from pathlib import Path
 import tomllib
 
 CASES = (
-    ("text-similarity", "strsim"),
-    ("command-arguments", "shell-words"),
     ("json", "serde_json"),
     ("source-cpp", "tree-sitter"),
     ("source-cpp", "tree-sitter-cpp"),
@@ -29,7 +27,6 @@ CASES = (
     ("tokio-console", "console-subscriber"),
     ("allocator", "mimalloc-pprof"),
     ("fs-watch", "notify"),
-    ("hash-sha256", "sha2"),
     ("http-client", "hyper-tls"),
     ("http-client", "hyper"),
     ("http-client", "openssl-sys"),
@@ -345,8 +342,9 @@ def main() -> int:  # noqa: C901 -- Existing dependency-boundary checks; ratchet
         if unexpected:
             failures.append(f"{label} graph unexpectedly contains {', '.join(unexpected)}")
     failures.extend(fs_scan_failures(default_graph))
-    if tree("pty") != default_graph:
-        failures.append("pty unexpectedly changes the default dependency graph")
+    for zero_dep in ("pty", "text-similarity", "command-arguments", "hash-sha256"):
+        if tree(zero_dep) != default_graph:
+            failures.append(f"{zero_dep} unexpectedly changes the default dependency graph")
     if "portable-pty" in tree("terminal-input"):
         failures.append("terminal-input unexpectedly enables PTY process spawning")
     enabled_graphs: dict[str, set[str]] = {}

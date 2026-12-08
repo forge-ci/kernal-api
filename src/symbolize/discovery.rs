@@ -712,12 +712,12 @@ fn parse_path_list(raw: Option<std::ffi::OsString>) -> Vec<PathBuf> {
 }
 
 fn snapshot_candidate(candidate: &Candidate) -> Option<tempfile::NamedTempFile> {
-    use sha2::{Digest as _, Sha256};
+    use kernal_api::hash::Sha256Hasher;
     use std::io::{Read as _, Write as _};
 
     let mut source = std::fs::File::open(&candidate.path).ok()?;
     let mut snapshot = tempfile::NamedTempFile::new().ok()?;
-    let mut hasher = Sha256::new();
+    let mut hasher = Sha256Hasher::new();
     let mut buffer = [0_u8; 64 * 1024];
     let mut total = 0u64;
     loop {
@@ -738,11 +738,7 @@ fn snapshot_candidate(candidate: &Candidate) -> Option<tempfile::NamedTempFile> 
     {
         return None;
     }
-    let actual = hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
+    let actual = hasher.finalize().to_hex();
     if candidate
         .sha256
         .as_deref()
@@ -761,7 +757,7 @@ fn snapshot_candidate(candidate: &Candidate) -> Option<tempfile::NamedTempFile> 
 /// was replaced between capture and worker execution, symbolization degrades
 /// rather than deriving an identity from a different build.
 pub fn captured_image_still_matches(module: &ModuleRef) -> bool {
-    use sha2::{Digest as _, Sha256};
+    use kernal_api::hash::Sha256Hasher;
     use std::io::Read as _;
 
     let Some(expected) = module
@@ -786,7 +782,7 @@ pub fn captured_image_still_matches(module: &ModuleRef) -> bool {
     let Ok(mut file) = std::fs::File::open(path) else {
         return false;
     };
-    let mut hasher = Sha256::new();
+    let mut hasher = Sha256Hasher::new();
     let mut buffer = [0_u8; 64 * 1024];
     loop {
         let Ok(read) = file.read(&mut buffer) else {
@@ -797,11 +793,7 @@ pub fn captured_image_still_matches(module: &ModuleRef) -> bool {
         }
         hasher.update(&buffer[..read]);
     }
-    let actual = hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
+    let actual = hasher.finalize().to_hex();
     actual.eq_ignore_ascii_case(expected)
 }
 
@@ -1911,20 +1903,12 @@ mod tests {
 
     #[test]
     fn capture_identity_rejects_a_replaced_module_image() {
-        use sha2::{Digest as _, Sha256};
-
         let temp = TempDir::new().unwrap();
         let image = temp.path().join("app.exe");
         std::fs::write(&image, b"loaded build").unwrap();
-        let digest = Sha256::digest(b"loaded build");
+        let digest = kernal_api::hash::sha256_bytes(b"loaded build").to_hex();
         let mut input = module(&image);
-        input.code_id = Some(format!(
-            "sha256:{}",
-            digest
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect::<String>()
-        ));
+        input.code_id = Some(format!("sha256:{digest}"));
         assert!(captured_image_still_matches(&input));
 
         std::fs::write(&image, b"replacement build").unwrap();
