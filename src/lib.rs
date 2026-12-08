@@ -61,6 +61,8 @@ use platform_imp::input_daemon as native_input_daemon;
 /// Microphone capture as mono 16 kHz chunks.
 #[cfg(feature = "audio-capture")]
 pub mod audio_capture;
+#[cfg(feature = "audio-capture")]
+use platform_imp::audio_capture as native_audio_capture;
 /// Daemon control signals: SIGUSR1/SIGUSR2/SIGTERM and their Windows equivalents.
 #[cfg(feature = "control-signal")]
 pub mod control_signal;

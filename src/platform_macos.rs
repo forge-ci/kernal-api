@@ -6,6 +6,9 @@ pub(crate) mod global_hotkey;
 #[cfg(feature = "app-catalog")]
 #[path = "platform_macos/app_catalog.rs"]
 pub(crate) mod app_catalog;
+#[cfg(feature = "audio-capture")]
+#[path = "platform_macos/audio_capture.rs"]
+pub(crate) mod audio_capture;
 #[cfg(feature = "desktop-input")]
 #[path = "platform_macos/desktop_input.rs"]
 pub(crate) mod desktop_input;

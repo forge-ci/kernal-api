@@ -240,8 +240,8 @@ app-catalog = []
 desktop-input = []
 # The Linux kernal-inputd daemon that owns /dev/uinput.
 desktop-input-daemon = ["desktop-input"]
-# Microphone capture: ALSA, WASAPI, CoreAudio through a private cpal backend.
-audio-capture = ["dep:cpal"]
+# Microphone capture: direct ALSA (`libasound.so.2`), WASAPI, CoreAudio AudioQueue.
+audio-capture = ["dep:windows"]
 # Daemon control signals (start/stop/terminate): POSIX signals on Unix,
 # per-PID named events plus console close/shutdown on Windows.
 control-signal = []
@@ -371,7 +371,6 @@ full = [
 
 [dependencies]
 zeroize = { version = "=1.9.0", optional = true }
-cpal = { version = "=0.18.2", optional = true }
 # Portable decoding is opt-in for native screenshot proofs and window icons.
 png = { version = "=0.18.1", optional = true }
 rusqlite = { version = "=0.40.2", default-features = false, features = ["bundled", "backup"], optional = true }
@@ -530,7 +529,7 @@ mach2 = "=0.6.0"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = { version = "=0.39.1", optional = true }
-windows = { version = "=0.62.2", optional = true, features = ["Win32_System_Com", "Win32_System_LibraryLoader", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "=0.62.2", optional = true, features = ["Win32_Media_Audio", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 windows-core = { version = "=0.62.2", optional = true }
 libc = "=0.2.190"
 object = { version = "=0.39.1", default-features = false, features = ["read", "std"], optional = true }

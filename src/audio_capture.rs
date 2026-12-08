@@ -7,7 +7,6 @@ use std::sync::mpsc as std_mpsc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use cpal::traits::{DeviceTrait as _, HostTrait as _, StreamTrait as _};
 use tokio::sync::mpsc;
 
 /// Output rate: what speech models such as Whisper consume.
@@ -73,7 +72,7 @@ impl Resampler {
 }
 
 /// Downmix one device callback's interleaved frames and resample them to [`SAMPLE_RATE`].
-fn to_output_chunk(
+pub(crate) fn to_output_chunk(
     data: &[f32],
     channels: usize,
     resampler: &mut Resampler,
@@ -138,7 +137,7 @@ impl Capture {
         let (stop, stop_rx) = std_mpsc::channel::<()>();
         let thread = std::thread::Builder::new()
             .name("kernal-api-audio".into())
-            .spawn(move || run_device(chunk_tx, ready_tx, stop_rx))
+            .spawn(move || crate::native_audio_capture::run_device(chunk_tx, ready_tx, stop_rx))
             .map_err(|_| AudioError::Unavailable)?;
         let device_rate = tokio::task::spawn_blocking(move || ready_rx.recv())
             .await
@@ -214,56 +213,6 @@ impl Drop for Capture {
         self.chunks.close();
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
-        }
-    }
-}
-
-fn open_error(err: &dyn std::fmt::Display) -> AudioError {
-    let text = err.to_string().to_ascii_lowercase();
-    if text.contains("permission") || text.contains("denied") || text.contains("access") {
-        AudioError::Denied
-    } else {
-        AudioError::Unavailable
-    }
-}
-
-fn run_device(
-    chunks: mpsc::Sender<Vec<f32>>,
-    ready: std_mpsc::SyncSender<Result<u32, AudioError>>,
-    stop: std_mpsc::Receiver<()>,
-) {
-    let started = (|| {
-        let device = cpal::default_host()
-            .default_input_device()
-            .ok_or(AudioError::NoDevice)?;
-        let config = device.default_input_config().map_err(|e| open_error(&e))?;
-        let rate = config.sample_rate();
-        let channels = usize::from(config.channels());
-        let mut resampler = Resampler::new(rate, SAMPLE_RATE);
-        let mut mono = Vec::new();
-        let stream = device
-            .build_input_stream(
-                config.config(),
-                move |data: &[f32], _: &cpal::InputCallbackInfo| {
-                    let out = to_output_chunk(data, channels, &mut resampler, &mut mono);
-                    let _ = chunks.try_send(out);
-                },
-                |_err| {},
-                None,
-            )
-            .map_err(|e| open_error(&e))?;
-        stream.play().map_err(|e| open_error(&e))?;
-        Ok((stream, rate))
-    })();
-    match started {
-        Ok((stream, rate)) => {
-            let _ = ready.send(Ok(rate));
-            // Blocks until `Capture` drops its sender; the stream lives on this thread.
-            let _ = stop.recv();
-            drop(stream);
-        }
-        Err(err) => {
-            let _ = ready.send(Err(err));
         }
     }
 }
