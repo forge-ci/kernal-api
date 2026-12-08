@@ -80,7 +80,7 @@ mod gfx_egui;
 #[cfg(feature = "gfx-egui")]
 use platform_imp::gfx_dock as native_gfx_dock;
 #[cfg(feature = "gfx-egui")]
-use platform_imp::gfx_present as native_gfx_present;
+use platform_imp::gfx_window as native_gfx_window;
 #[cfg(feature = "system-tray")]
 pub mod system_tray;
 #[cfg(feature = "system-tray")]

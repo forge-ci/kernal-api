@@ -59,7 +59,7 @@ use crate::gfx::{
     PanelOptions, Support, Theme, WindowOptions,
 };
 use super::gfx_keymap::Keymap;
-use super::gfx_present::rgba_to_bgra;
+use super::gfx_window::rgba_to_bgra;
 use crate::gfx_egui::rasterizer::SoftwareRenderer;
 use crate::gfx_egui::{apply_theme, clear_color, draw, input, screenshot_event, Shared};
 
@@ -1526,7 +1526,6 @@ mod tests {
 
         use crate::gfx::{App, WindowOptions};
         use std::time::{Duration, Instant};
-        use winit::platform::x11::EventLoopBuilderExtX11;
 
         if std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_none()
         {
@@ -1553,10 +1552,7 @@ mod tests {
         }
         let frames = Arc::new(AtomicU32::new(0));
         let options = WindowOptions::new("repaint-after").size(160.0, 60.0);
-        let mut native = crate::gfx_egui::native_options(&options);
-        native.event_loop_builder = Some(Box::new(|builder| {
-            builder.with_x11().with_any_thread(true);
-        }));
+        let native = crate::gfx_egui::native_options(&options);
         let app = Ticker {
             frames: Arc::clone(&frames),
             start: Instant::now(),

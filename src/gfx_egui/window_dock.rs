@@ -253,7 +253,6 @@ pub(crate) fn run(
         click_through: options.click_through,
         always_on_top: true,
         active: false,
-        event_loop_builder: None,
     };
     let dock = WindowDock {
         host,

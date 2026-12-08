@@ -87,7 +87,6 @@ pub(crate) fn native_options(options: &WindowOptions) -> runner::NativeWindowSpe
         click_through: options.click_through,
         always_on_top: options.always_on_top,
         active: true,
-        event_loop_builder: None,
     }
 }
 

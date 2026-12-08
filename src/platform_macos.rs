@@ -33,8 +33,8 @@ pub(crate) mod system_tray;
 #[path = "platform_macos/gfx_dock.rs"]
 pub(crate) mod gfx_dock;
 #[cfg(feature = "gfx-egui")]
-#[path = "platform_macos/gfx_present.rs"]
-pub(crate) mod gfx_present;
+#[path = "platform_macos/gfx_window.rs"]
+pub(crate) mod gfx_window;
 
 
 #[cfg(feature = "wasm-sketch-worker")]

@@ -1,31 +1,23 @@
-//! Direct `winit 0.31` + `egui` + pure-Rust software rasterizer window runner.
+//! Neutral `egui` frame host driving platform-native `gfx-egui` windows.
 //!
-//! Replaces `eframe`, `egui-winit`, `egui-wgpu`, and `wgpu` with a minimal
-//! event loop, software triangle rasterizer, and native framebuffer presenter.
+//! Replaces `eframe`, `egui-winit`, `egui-wgpu`, `wgpu`, and `winit` with a
+//! thin neutral state machine paired with each platform's concrete native
+//! window host (`src/platform_{linux,macos,win}/gfx_window.rs`).
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use winit::application::ApplicationHandler;
-use winit::dpi::{LogicalPosition, LogicalSize, PhysicalSize};
-use winit::event::{
-    ElementState, KeyEvent, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent,
-};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopBuilder};
-use winit::keyboard::{Key, ModifiersState, NamedKey};
-use winit::window::{Theme as WinitTheme, Window, WindowAttributes, WindowId, WindowLevel};
+use raw_window_handle::RawWindowHandle;
 
-use crate::gfx::{App, Event, GfxError, GfxErrorKind, Theme, WindowOptions};
-use crate::native_gfx_present::SurfacePresenter;
+use crate::gfx::{App, Event, GfxError, Theme, WindowOptions};
 
 use super::rasterizer::SoftwareRenderer;
 use super::{
     apply_theme, clear_color, draw, input, screenshot_event, widgets, window_dock, Shared,
 };
 
-pub(crate) type EventLoopCustomizer = Box<dyn FnOnce(&mut EventLoopBuilder)>;
-
 /// Native window specification passed to [`run_window`].
+#[allow(dead_code, reason = "some hints are platform-specific")]
 pub(crate) struct NativeWindowSpec {
     pub(crate) title: String,
     pub(crate) size: (f32, f32),
@@ -37,96 +29,99 @@ pub(crate) struct NativeWindowSpec {
     pub(crate) click_through: bool,
     pub(crate) always_on_top: bool,
     pub(crate) active: bool,
-    pub(crate) event_loop_builder: Option<EventLoopCustomizer>,
 }
 
-struct SoftwareSurface {
-    presenter: SurfacePresenter,
-    renderer: SoftwareRenderer,
-    width: u32,
-    height: u32,
-}
-
-impl SoftwareSurface {
-    fn new(window: &dyn Window, transparent: bool) -> Result<Self, GfxError> {
-        let raw_display_handle = window
-            .rwh_06_display_handle()
-            .display_handle()
-            .map_err(|error| GfxError::new(GfxErrorKind::Backend, error.to_string()))?
-            .as_raw();
-        let raw_window_handle = window
-            .rwh_06_window_handle()
-            .window_handle()
-            .map_err(|error| GfxError::new(GfxErrorKind::Backend, error.to_string()))?
-            .as_raw();
-        let presenter = SurfacePresenter::new(raw_display_handle, raw_window_handle, transparent)?;
-        let size = window.surface_size();
-        Ok(Self {
-            presenter,
-            renderer: SoftwareRenderer::new(),
-            width: size.width.max(1),
-            height: size.height.max(1),
-        })
-    }
-
-    fn resize(&mut self, width: u32, height: u32) {
-        self.width = width.max(1);
-        self.height = height.max(1);
-    }
-
-    fn paint(
-        &mut self,
-        window: &dyn Window,
-        full: egui::FullOutput,
-        jobs: &[egui::ClippedPrimitive],
-        clear: [f32; 4],
-        capture: bool,
-    ) -> Result<Option<egui::ColorImage>, GfxError> {
-        for (id, delta) in &full.textures_delta.set {
-            self.renderer.update_texture(*id, delta);
-        }
-        let rgba = self
-            .renderer
-            .paint(self.width, self.height, full.pixels_per_point, jobs, clear);
-        window.pre_present_notify();
-        self.presenter.present(self.width, self.height, rgba)?;
-        let captured = capture.then(|| self.renderer.snapshot_image(self.width, self.height));
-        for id in &full.textures_delta.free {
-            self.renderer.free_texture(id);
-        }
-        Ok(captured)
-    }
-}
-
-struct ActiveWindow {
-    // Dropped before `window` so the native presenter never outlives its window handle.
-    surface: SoftwareSurface,
-    window: Box<dyn Window>,
-}
-
-struct Runner {
-    spec: NativeWindowSpec,
+/// Neutral per-window `egui` + software rasterizer state driven by a concrete
+/// platform window loop.
+pub(crate) struct FrameHost {
     app: Box<dyn App>,
     dock: Option<window_dock::WindowDock>,
     theme: Theme,
     pending_theme: Option<Theme>,
     transparent: bool,
     ctx: egui::Context,
-    active: Option<ActiveWindow>,
+    renderer: SoftwareRenderer,
     start: Instant,
     raw_events: Vec<egui::Event>,
     events: Vec<Event>,
     screenshots: Vec<Event>,
-    modifiers: egui::Modifiers,
-    pointer_pos: egui::Pos2,
     focused: bool,
     system_theme: Option<egui::Theme>,
     repaint_at: Arc<Mutex<Option<Instant>>>,
-    error: Option<GfxError>,
+    closed: bool,
 }
 
-impl Runner {
-    fn schedule_repaint(&self, delay: Duration) {
+impl FrameHost {
+    pub(crate) fn new(
+        options: &WindowOptions,
+        app: Box<dyn App>,
+        dock: Option<window_dock::WindowDock>,
+    ) -> Self {
+        let ctx = egui::Context::default();
+        widgets::observe_system_theme(&ctx);
+        apply_theme(&ctx, options.theme);
+        Self {
+            app,
+            dock,
+            theme: options.theme,
+            pending_theme: None,
+            transparent: options.transparent,
+            ctx,
+            renderer: SoftwareRenderer::new(),
+            start: Instant::now(),
+            raw_events: Vec::new(),
+            events: Vec::new(),
+            screenshots: Vec::new(),
+            focused: true,
+            system_theme: None,
+            repaint_at: Arc::new(Mutex::new(Some(Instant::now()))),
+            closed: false,
+        }
+    }
+
+    pub(crate) fn set_wake_callback(&mut self, wake: impl Fn() + Send + Sync + 'static) {
+        let repaint_at = Arc::clone(&self.repaint_at);
+        self.ctx.set_request_repaint_callback(move |info| {
+            let target = Instant::now()
+                .checked_add(info.delay)
+                .unwrap_or_else(Instant::now);
+            let mut slot = repaint_at.lock().unwrap_or_else(PoisonError::into_inner);
+            *slot = Some(slot.map_or(target, |existing| existing.min(target)));
+            wake();
+        });
+    }
+
+    #[allow(dead_code, reason = "used by Windows and macOS window-dock hosts")]
+    pub(crate) fn attach_dock(&mut self, handle: RawWindowHandle) -> Result<(), GfxError> {
+        if let Some(dock) = self.dock.as_mut() {
+            dock.attach(handle)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn detach_dock(&mut self) {
+        if let Some(dock) = self.dock.as_mut() {
+            dock.detach();
+        }
+    }
+
+    pub(crate) fn push_event(&mut self, event: egui::Event) {
+        self.raw_events.push(event);
+        self.schedule_repaint(Duration::ZERO);
+    }
+
+    pub(crate) fn set_focused(&mut self, focused: bool) {
+        self.focused = focused;
+        self.push_event(egui::Event::WindowFocused(focused));
+    }
+
+    #[allow(dead_code, reason = "used on platforms with live theme notifications")]
+    pub(crate) fn set_system_theme(&mut self, theme: Option<egui::Theme>) {
+        self.system_theme = theme;
+        self.schedule_repaint(Duration::ZERO);
+    }
+
+    pub(crate) fn schedule_repaint(&self, delay: Duration) {
         let target = Instant::now()
             .checked_add(delay)
             .unwrap_or_else(Instant::now);
@@ -137,78 +132,49 @@ impl Runner {
         *slot = Some(slot.map_or(target, |existing| existing.min(target)));
     }
 
-    fn init_window(&mut self, event_loop: &dyn ActiveEventLoop) -> Result<(), GfxError> {
-        let mut attrs = WindowAttributes::default()
-            .with_title(self.spec.title.clone())
-            .with_surface_size(LogicalSize::new(
-                f64::from(self.spec.size.0),
-                f64::from(self.spec.size.1),
-            ))
-            .with_resizable(self.spec.resizable)
-            .with_decorations(self.spec.decorations)
-            .with_transparent(self.spec.transparent)
-            .with_active(self.spec.active);
-        if self.spec.always_on_top {
-            attrs = attrs.with_window_level(WindowLevel::AlwaysOnTop);
-        }
-        if let Some((x, y)) = self.spec.position {
-            attrs = attrs.with_position(LogicalPosition::new(f64::from(x), f64::from(y)));
-        } else if self.spec.centered {
-            if let Some(monitor) = event_loop.primary_monitor() {
-                if let Some(pos) = monitor.position() {
-                    if let Some(mode) = monitor.current_video_mode() {
-                        let scale = monitor.scale_factor();
-                        let mon_w = f64::from(mode.size().width) / scale;
-                        let mon_h = f64::from(mode.size().height) / scale;
-                        let x =
-                            f64::from(pos.x) / scale + (mon_w - f64::from(self.spec.size.0)) / 2.0;
-                        let y =
-                            f64::from(pos.y) / scale + (mon_h - f64::from(self.spec.size.1)) / 2.0;
-                        attrs = attrs.with_position(LogicalPosition::new(x, y));
-                    }
-                }
-            }
-        }
-        let window = event_loop
-            .create_window(attrs)
-            .map_err(|error| GfxError::new(GfxErrorKind::Backend, error.to_string()))?;
-        if self.spec.click_through {
-            let _ = window.set_cursor_hittest(false);
-        }
-        if let Some(dock) = self.dock.as_mut() {
-            let handle = window
-                .rwh_06_window_handle()
-                .window_handle()
-                .map_err(|error| GfxError::new(GfxErrorKind::Backend, error.to_string()))?;
-            dock.attach(handle.as_raw())?;
-        }
-        self.system_theme = window.theme().map(map_winit_theme);
-        let surface = SoftwareSurface::new(&*window, self.transparent)?;
-        let proxy = event_loop.create_proxy();
-        let repaint_at = Arc::clone(&self.repaint_at);
-        self.ctx.set_request_repaint_callback(move |info| {
-            let target = Instant::now()
-                .checked_add(info.delay)
-                .unwrap_or_else(Instant::now);
-            let mut slot = repaint_at.lock().unwrap_or_else(PoisonError::into_inner);
-            *slot = Some(slot.map_or(target, |existing| existing.min(target)));
-            proxy.wake_up();
-        });
-        widgets::observe_system_theme(&self.ctx);
-        apply_theme(&self.ctx, self.theme);
-        window.request_redraw();
-        self.active = Some(ActiveWindow { surface, window });
-        Ok(())
+    pub(crate) fn next_repaint_delay(&self) -> Option<Duration> {
+        let slot = self
+            .repaint_at
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        slot.map(|at| at.saturating_duration_since(Instant::now()))
     }
 
-    fn detach_dock(&mut self) {
-        if let Some(dock) = self.dock.as_mut() {
-            dock.detach();
+    pub(crate) fn repaint_due(&self) -> bool {
+        let mut slot = self
+            .repaint_at
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if slot.is_some_and(|at| at <= Instant::now()) {
+            *slot = None;
+            true
+        } else {
+            false
         }
     }
 
-    fn build_raw_input(&mut self, ppp: f32, size: PhysicalSize<u32>) -> egui::RawInput {
-        let logical = egui::vec2(size.width as f32 / ppp, size.height as f32 / ppp);
+    pub(crate) fn should_close(&self) -> bool {
+        self.closed
+    }
+
+    pub(crate) fn request_close(&mut self) {
+        self.closed = true;
+    }
+
+    /// Run one `egui` layout/paint pass and rasterize it into an internal
+    /// premultiplied RGBA8 framebuffer of size `width x height`.
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "window sizes are well below 2^24"
+    )]
+    pub(crate) fn render(&mut self, width: u32, height: u32, ppp: f32) -> &[u8] {
+        let (w, h) = (width.max(1), height.max(1));
+        let ppp = if ppp.is_finite() && ppp > 0.0 {
+            ppp
+        } else {
+            1.0
+        };
+        let logical = egui::vec2(w as f32 / ppp, h as f32 / ppp);
         let mut raw_input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, logical)),
             time: Some(self.start.elapsed().as_secs_f64()),
@@ -222,25 +188,6 @@ impl Runner {
             .entry(egui::ViewportId::ROOT)
             .or_default()
             .native_pixels_per_point = Some(ppp);
-        raw_input
-    }
-
-    fn render_frame(&mut self, event_loop: &dyn ActiveEventLoop) {
-        let (ppp, size) = {
-            let Some(active) = self.active.as_mut() else {
-                return;
-            };
-            let scale = active.window.scale_factor() as f32;
-            let ppp = if scale.is_finite() && scale > 0.0 {
-                scale
-            } else {
-                1.0
-            };
-            let size: PhysicalSize<u32> = active.window.surface_size();
-            active.surface.resize(size.width, size.height);
-            (ppp, size)
-        };
-        let raw_input = self.build_raw_input(ppp, size);
 
         if let Some(theme) = self.pending_theme.take() {
             self.theme = theme;
@@ -295,342 +242,36 @@ impl Runner {
                 self.schedule_repaint(viewport.repaint_delay);
             }
         }
-        let clear = clear_color(&self.ctx, self.theme, self.transparent);
-        let jobs = self
-            .ctx
-            .tessellate(full.shapes.clone(), full.pixels_per_point);
-        let paint_result = {
-            let Some(active) = self.active.as_mut() else {
-                return;
-            };
-            active
-                .surface
-                .paint(&*active.window, full, &jobs, clear, requested_screenshot)
-        };
-        match paint_result {
-            Ok(Some(image)) => {
-                self.screenshots.push(screenshot_event(&image));
-                self.schedule_repaint(Duration::ZERO);
-            }
-            Ok(None) => {}
-            Err(error) => {
-                self.error = Some(error);
-                self.detach_dock();
-                event_loop.exit();
-                return;
-            }
-        }
         if requested_close {
-            self.detach_dock();
-            event_loop.exit();
+            self.closed = true;
         }
-    }
-
-    fn handle_key_event(&mut self, event: &KeyEvent) {
-        let pressed = event.state == ElementState::Pressed;
-        if let Some(key) = map_winit_key(&event.logical_key) {
-            self.raw_events.push(egui::Event::Key {
-                key,
-                physical_key: None,
-                pressed,
-                repeat: event.repeat,
-                modifiers: self.modifiers,
-            });
+        let clear = clear_color(&self.ctx, self.theme, self.transparent);
+        let jobs = self.ctx.tessellate(full.shapes, full.pixels_per_point);
+        for (id, delta) in &full.textures_delta.set {
+            self.renderer.update_texture(*id, delta);
         }
-        if pressed && !self.modifiers.ctrl && !self.modifiers.alt && !self.modifiers.mac_cmd {
-            if let Some(text) = &event.text {
-                let text = text.as_str();
-                if !text.is_empty() && !text.chars().all(is_control_char) {
-                    self.raw_events.push(egui::Event::Text(text.to_owned()));
-                }
-            }
+        let _ = self
+            .renderer
+            .paint(w, h, full.pixels_per_point, &jobs, clear);
+        if requested_screenshot {
+            let image = self.renderer.snapshot_image(w, h);
+            self.screenshots.push(screenshot_event(&image));
+            self.schedule_repaint(Duration::ZERO);
         }
-    }
-
-    fn handle_wheel_event(&mut self, delta: MouseScrollDelta, phase: TouchPhase, ppp: f32) -> bool {
-        let (unit, delta) = match delta {
-            MouseScrollDelta::LineDelta(x, y) => (egui::MouseWheelUnit::Line, egui::vec2(x, y)),
-            MouseScrollDelta::PixelDelta(pos) => (
-                egui::MouseWheelUnit::Point,
-                egui::vec2(pos.x as f32 / ppp, pos.y as f32 / ppp),
-            ),
-            _ => return false,
-        };
-        self.raw_events.push(egui::Event::MouseWheel {
-            unit,
-            delta,
-            phase: map_touch_phase(phase),
-            modifiers: self.modifiers,
-        });
-        true
+        for id in &full.textures_delta.free {
+            self.renderer.free_texture(id);
+        }
+        self.renderer.rgba()
     }
 }
 
-impl ApplicationHandler for Runner {
-    fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
-        if self.active.is_none() {
-            if let Err(error) = self.init_window(event_loop) {
-                self.error = Some(error);
-                event_loop.exit();
-            }
-        }
-    }
-
-    fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
-        let _ = event_loop;
-        self.about_to_wait(event_loop);
-    }
-
-    fn window_event(
-        &mut self,
-        event_loop: &dyn ActiveEventLoop,
-        _window_id: WindowId,
-        event: WindowEvent,
-    ) {
-        let ppp = self
-            .active
-            .as_ref()
-            .map_or(1.0, |active| active.window.scale_factor() as f32)
-            .max(f32::EPSILON);
-        let mut needs_redraw = false;
-        match event {
-            WindowEvent::CloseRequested => {
-                if self.app.close_requested() {
-                    self.detach_dock();
-                    event_loop.exit();
-                }
-            }
-            WindowEvent::Destroyed => {
-                self.detach_dock();
-                event_loop.exit();
-            }
-            WindowEvent::SurfaceResized(size) => {
-                if let Some(active) = self.active.as_mut() {
-                    active.surface.resize(size.width, size.height);
-                }
-                needs_redraw = true;
-            }
-            WindowEvent::ScaleFactorChanged { .. } => {
-                needs_redraw = true;
-            }
-            WindowEvent::ThemeChanged(theme) => {
-                self.system_theme = Some(map_winit_theme(theme));
-                needs_redraw = true;
-            }
-            WindowEvent::Focused(focused) => {
-                self.focused = focused;
-                self.raw_events.push(egui::Event::WindowFocused(focused));
-                needs_redraw = true;
-            }
-            WindowEvent::ModifiersChanged(mods) => {
-                self.modifiers = map_modifiers(mods.state());
-            }
-            WindowEvent::KeyboardInput {
-                event,
-                is_synthetic: false,
-                ..
-            } => {
-                self.handle_key_event(&event);
-                needs_redraw = true;
-            }
-            WindowEvent::PointerMoved { position, .. } => {
-                self.pointer_pos = egui::pos2(position.x as f32 / ppp, position.y as f32 / ppp);
-                self.raw_events
-                    .push(egui::Event::PointerMoved(self.pointer_pos));
-                needs_redraw = true;
-            }
-            WindowEvent::PointerLeft { .. } => {
-                self.raw_events.push(egui::Event::PointerGone);
-                needs_redraw = true;
-            }
-            WindowEvent::PointerButton {
-                state,
-                position,
-                button,
-                ..
-            } => {
-                self.pointer_pos = egui::pos2(position.x as f32 / ppp, position.y as f32 / ppp);
-                if let Some(button) = button.mouse_button().and_then(map_mouse_button) {
-                    self.raw_events.push(egui::Event::PointerButton {
-                        pos: self.pointer_pos,
-                        button,
-                        pressed: state == ElementState::Pressed,
-                        modifiers: self.modifiers,
-                    });
-                    needs_redraw = true;
-                }
-            }
-            WindowEvent::MouseWheel { delta, phase, .. } => {
-                needs_redraw = self.handle_wheel_event(delta, phase, ppp);
-            }
-            WindowEvent::RedrawRequested => {
-                self.render_frame(event_loop);
-            }
-            _ => {}
-        }
-        if needs_redraw {
-            if let Some(active) = self.active.as_ref() {
-                active.window.request_redraw();
-            }
-        }
-    }
-
-    fn about_to_wait(&mut self, event_loop: &dyn ActiveEventLoop) {
-        if event_loop.exiting() {
-            return;
-        }
-        let deadline = *self
-            .repaint_at
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        match deadline {
-            Some(at) if at <= Instant::now() => {
-                *self
-                    .repaint_at
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner) = None;
-                if let Some(active) = self.active.as_ref() {
-                    active.window.request_redraw();
-                }
-                event_loop.set_control_flow(ControlFlow::Wait);
-            }
-            Some(at) => {
-                event_loop.set_control_flow(ControlFlow::WaitUntil(at));
-            }
-            None => {
-                event_loop.set_control_flow(ControlFlow::Wait);
-            }
-        }
-    }
-}
-
+/// Run `app` in a native platform window driven by `egui` + software rasterizer.
 pub(crate) fn run_window(
     options: &WindowOptions,
-    mut spec: NativeWindowSpec,
+    spec: NativeWindowSpec,
     app: Box<dyn App>,
     dock: Option<window_dock::WindowDock>,
 ) -> Result<(), GfxError> {
-    use winit::event_loop::run_on_demand::EventLoopExtRunOnDemand as _;
-
-    let mut builder = EventLoop::builder();
-    if let Some(customize) = spec.event_loop_builder.take() {
-        customize(&mut builder);
-    }
-    let mut event_loop = builder
-        .build()
-        .map_err(|error| GfxError::new(GfxErrorKind::Backend, error.to_string()))?;
-    let mut runner = Runner {
-        spec,
-        app,
-        dock,
-        theme: options.theme,
-        pending_theme: None,
-        transparent: options.transparent,
-        ctx: egui::Context::default(),
-        active: None,
-        start: Instant::now(),
-        raw_events: Vec::new(),
-        events: Vec::new(),
-        screenshots: Vec::new(),
-        modifiers: egui::Modifiers::NONE,
-        pointer_pos: egui::Pos2::ZERO,
-        focused: true,
-        system_theme: None,
-        repaint_at: Arc::new(Mutex::new(None)),
-        error: None,
-    };
-    event_loop
-        .run_app_on_demand(&mut runner)
-        .map_err(|error| GfxError::new(GfxErrorKind::Backend, error.to_string()))?;
-    runner.detach_dock();
-    if let Some(error) = runner.error {
-        return Err(error);
-    }
-    Ok(())
-}
-
-fn map_winit_theme(theme: WinitTheme) -> egui::Theme {
-    match theme {
-        WinitTheme::Light => egui::Theme::Light,
-        WinitTheme::Dark => egui::Theme::Dark,
-    }
-}
-
-fn map_modifiers(state: ModifiersState) -> egui::Modifiers {
-    let ctrl = state.control_key();
-    let mac_cmd = state.meta_key();
-    egui::Modifiers {
-        alt: state.alt_key(),
-        ctrl,
-        shift: state.shift_key(),
-        mac_cmd,
-        command: ctrl || mac_cmd,
-    }
-}
-
-fn map_mouse_button(button: MouseButton) -> Option<egui::PointerButton> {
-    match button {
-        MouseButton::Left => Some(egui::PointerButton::Primary),
-        MouseButton::Right => Some(egui::PointerButton::Secondary),
-        MouseButton::Middle => Some(egui::PointerButton::Middle),
-        MouseButton::Back => Some(egui::PointerButton::Extra1),
-        MouseButton::Forward => Some(egui::PointerButton::Extra2),
-        _ => None,
-    }
-}
-
-fn map_touch_phase(phase: TouchPhase) -> egui::TouchPhase {
-    match phase {
-        TouchPhase::Started => egui::TouchPhase::Start,
-        TouchPhase::Moved => egui::TouchPhase::Move,
-        TouchPhase::Ended => egui::TouchPhase::End,
-        TouchPhase::Cancelled => egui::TouchPhase::Cancel,
-    }
-}
-
-fn is_control_char(ch: char) -> bool {
-    ch.is_control() || ('\u{e000}'..='\u{f8ff}').contains(&ch)
-}
-
-fn map_winit_key(key: &Key) -> Option<egui::Key> {
-    match key {
-        Key::Named(named) => map_named_key(*named),
-        Key::Character(text) if text.as_str() == " " => Some(egui::Key::Space),
-        Key::Character(text) => egui::Key::from_name(text.as_str()),
-        _ => None,
-    }
-}
-
-fn map_named_key(named: NamedKey) -> Option<egui::Key> {
-    use egui::Key as E;
-    use NamedKey as N;
-    Some(match named {
-        N::Enter => E::Enter,
-        N::Escape => E::Escape,
-        N::Tab => E::Tab,
-        N::Backspace => E::Backspace,
-        N::Delete => E::Delete,
-        N::ArrowUp => E::ArrowUp,
-        N::ArrowDown => E::ArrowDown,
-        N::ArrowLeft => E::ArrowLeft,
-        N::ArrowRight => E::ArrowRight,
-        N::Home => E::Home,
-        N::End => E::End,
-        N::PageUp => E::PageUp,
-        N::PageDown => E::PageDown,
-        N::Insert => E::Insert,
-        N::F1 => E::F1,
-        N::F2 => E::F2,
-        N::F3 => E::F3,
-        N::F4 => E::F4,
-        N::F5 => E::F5,
-        N::F6 => E::F6,
-        N::F7 => E::F7,
-        N::F8 => E::F8,
-        N::F9 => E::F9,
-        N::F10 => E::F10,
-        N::F11 => E::F11,
-        N::F12 => E::F12,
-        _ => return None,
-    })
+    let host = FrameHost::new(options, app, dock);
+    crate::native_gfx_window::run(spec, host)
 }

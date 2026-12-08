@@ -216,6 +216,10 @@ impl SoftwareRenderer {
         &self.rgba
     }
 
+    pub(crate) fn rgba(&self) -> &[u8] {
+        &self.rgba
+    }
+
     /// Convert the most recently painted framebuffer into an `egui::ColorImage`.
     pub(crate) fn snapshot_image(&self, width: u32, height: u32) -> ColorImage {
         let pixels = self
