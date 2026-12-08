@@ -333,13 +333,25 @@ symbolize-split = [
 symbolize-worker = [
   "symbolize",
   "dep:addr2line",
-  "dep:lzma-rs",
+  "dep:lzma-rust2",
   "dep:object",
   "dep:pdb-addr2line",
   "hash-sha256",
   "dep:tempfile",
   "dep:url",
-  "dep:ureq",
+  "dep:bytes",
+  "dep:hyper",
+  "hyper/client",
+  "hyper/http1",
+  "hyper/http2",
+  "dep:hyper-util",
+  "hyper-util/client-legacy",
+  "hyper-util/http1",
+  "hyper-util/http2",
+  "dep:http-body-util",
+  "dep:hyper-rustls",
+  "dep:rustls",
+  "dep:webpki-roots",
   # REL-009 release sidecars (#649).
   "dep:tar",
   "dep:zstd",
@@ -457,7 +469,6 @@ tonic = { version = "=0.14.6", default-features = false, features = [
 ], optional = true }
 tracing = { version = "=0.1.44", optional = true }
 tracing-subscriber = { version = "=0.3.23", optional = true }
-ureq = { version = "=2.12.1", default-features = false, features = ["tls"], optional = true }
 url = { version = "=2.5.8", optional = true }
 wasmtime = { version = "=45.0.0", default-features = false, features = [
   "async",
@@ -535,7 +546,6 @@ zbus = { version = "=5.19.0", default-features = false, features = ["tokio"], op
 gio = { version = "=0.18.4", optional = true }
 cairo-rs = { version = "=0.18.5", features = ["png"], optional = true }
 addr2line = { version = "=0.26.1", default-features = false, features = ["std", "loader"], optional = true }
-lzma-rs = { version = "=0.3.0", optional = true }
 x11rb = { version = "=0.13.2", optional = true }
 # These are the exact GTK/WebKitGTK bindings linked privately by the pinned
 # Wry/Tauri runtime. The facade uses them only for WebKitGTK host setup and
@@ -553,7 +563,6 @@ objc2-core-graphics = { version = "=0.3.2", optional = true, default-features = 
 objc2-image-io = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "CGImageDestination", "objc2-core-graphics"] }
 objc2-web-kit = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "WKWebView", "WKSnapshotConfiguration", "block2"] }
 addr2line = { version = "=0.26.1", default-features = false, features = ["std", "loader"], optional = true }
-lzma-rs = { version = "=0.3.0", optional = true }
 mach2 = "=0.4.3"
 
 [target.'cfg(windows)'.dependencies]
