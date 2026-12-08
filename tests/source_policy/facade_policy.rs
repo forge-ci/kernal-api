@@ -36,7 +36,7 @@ fn crash_handler_is_locked_at_exactly_one_version() {
                 .find_map(|line| line.trim_end().strip_prefix("version = "))
         })
         .collect();
-    assert_eq!(versions, ["\"0.7.0\""]);
+    assert_eq!(versions, ["\"0.8.1\""]);
 }
 
 /// Build-script resource embedding is a feature of this one package, not a

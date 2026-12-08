@@ -408,7 +408,7 @@ http-body-util = { version = "=0.1.5", optional = true }
 bytes = { version = "=1.12.1", optional = true }
 console-api = { version = "=0.9.0", optional = true }
 console-subscriber = { version = "=0.5.0", optional = true }
-crash-handler = { version = "=0.7.0", optional = true }
+crash-handler = { version = "=0.8.1", optional = true }
 # Resource-compiler driver for `build-resources`; runs in the application's
 # build script and picks rc.exe/llvm-rc from that script's environment.
 embed-resource = { version = "=3.0.11", optional = true }
@@ -468,13 +468,13 @@ tonic = { version = "=0.14.6", default-features = false, features = [
 tracing = { version = "=0.1.44", optional = true }
 tracing-subscriber = { version = "=0.3.23", optional = true }
 url = { version = "=2.5.8", optional = true }
-wasmtime = { version = "=45.0.0", default-features = false, features = [
+wasmtime = { version = "=48.0.11", default-features = false, features = [
   "async",
   "cranelift",
   "runtime",
   "threads",
 ], optional = true }
-wasmparser = { version = "=0.248.0", default-features = false, optional = true }
+wasmparser = { version = "=0.254.2", default-features = false, optional = true }
 zstd = { version = "=0.14.2", default-features = false, optional = true }
 
 [target.'cfg(unix)'.dependencies]
@@ -483,7 +483,7 @@ libc = "=0.2.190"
 signal-hook-registry = { version = "=1.4.8", optional = true }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
-wit-bindgen = { version = "=0.58.0", default-features = false, features = ["macros", "realloc", "std"], optional = true }
+wit-bindgen = { version = "=0.60.0", default-features = false, features = ["macros", "realloc", "std"], optional = true }
 
 # The guest uses the generated kernel ABI, not a native runtime or OS substrate.
 # These remain mandatory (not feature-optional) for every native consumer.
@@ -561,7 +561,7 @@ objc2-core-graphics = { version = "=0.3.2", optional = true, default-features = 
 objc2-image-io = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "CGImageDestination", "objc2-core-graphics"] }
 objc2-web-kit = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "WKWebView", "WKSnapshotConfiguration", "block2"] }
 addr2line = { version = "=0.26.1", default-features = false, features = ["std", "loader"], optional = true }
-mach2 = "=0.4.3"
+mach2 = "=0.6.0"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = { version = "=0.39.1", optional = true }

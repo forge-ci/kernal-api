@@ -72,7 +72,7 @@ fn verify_wasm_feature_isolation(path: &Path) -> Result<(), Box<dyn std::error::
         .get("wasmtime")
         .and_then(toml::Value::as_table)
         .ok_or("wasmtime must be an optional table dependency")?;
-    if wasmtime.get("version").and_then(toml::Value::as_str) != Some("=45.0.0")
+    if wasmtime.get("version").and_then(toml::Value::as_str) != Some("=48.0.11")
         || wasmtime
             .get("default-features")
             .and_then(toml::Value::as_bool)
