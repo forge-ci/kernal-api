@@ -30,18 +30,21 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{
     GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI,
 };
-use windows::Win32::UI::Shell::{
-    GetCurrentProcessExplicitAppUserModelID, SetCurrentProcessExplicitAppUserModelID,
+#[cfg(feature = "tauri-webview-test-support")]
+use windows::Win32::UI::Shell::GetCurrentProcessExplicitAppUserModelID;
+use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
+#[cfg(feature = "tauri-webview-test-support")]
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetWindowRect, GetWindowTextLengthW, GetWindowTextW, IsWindowVisible, WS_CAPTION,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRectEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
-    GetClientRect, GetMessageW, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW,
-    GetWindowTextW, IsWindowVisible, PostMessageW, PostQuitMessage, RegisterClassW,
+    GetClientRect, GetMessageW, GetWindowLongPtrW, PostMessageW, PostQuitMessage, RegisterClassW,
     SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage,
     GWL_EXSTYLE, GWL_STYLE, HWND_NOTOPMOST, HWND_TOPMOST, MONITORINFOF_PRIMARY, MSG, SWP_NOACTIVATE,
     SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOW, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WM_APP, WM_DESTROY, WM_SIZE, WNDCLASSW, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_THICKFRAME,
+    WM_APP, WM_DESTROY, WM_SIZE, WNDCLASSW, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_OVERLAPPEDWINDOW, WS_POPUP, WS_THICKFRAME,
 };
 
 use crate::tauri::runtime::{

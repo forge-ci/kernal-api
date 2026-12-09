@@ -220,6 +220,7 @@ unsafe extern "C" fn drop_destroy_hook(data: *mut c_void) {
 
 pub(crate) struct NativeWindow {
     gtk_window: *mut c_void,
+    #[allow(dead_code, reason = "read under tauri-webview-test-support")]
     always_on_top: Cell<bool>,
 }
 

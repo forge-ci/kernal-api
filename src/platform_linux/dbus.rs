@@ -612,6 +612,7 @@ pub(crate) struct SessionBus {
     reader_task: Arc<tokio::task::JoinHandle<()>>,
 }
 
+#[allow(dead_code, reason = "methods shared between system-tray and global-hotkey")]
 impl SessionBus {
     pub(crate) async fn connect(
         incoming_calls: Option<mpsc::UnboundedSender<Message>>,

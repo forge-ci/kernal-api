@@ -211,7 +211,9 @@ impl CloseDelegate {
 pub(crate) struct NativeWindow {
     window: Retained<NSWindow>,
     _delegate: Retained<CloseDelegate>,
+    #[allow(dead_code, reason = "read under tauri-webview-test-support")]
     decorated: bool,
+    #[allow(dead_code, reason = "read under tauri-webview-test-support")]
     always_on_top: bool,
 }
 

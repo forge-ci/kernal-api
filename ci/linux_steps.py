@@ -219,8 +219,6 @@ def api_surface() -> int:
             toolchain,
             "--profile",
             "minimal",
-            "--component",
-            "rustdoc",
         ]
     )
     gha.run([*UV, "ci/check_api_surface.py"])
