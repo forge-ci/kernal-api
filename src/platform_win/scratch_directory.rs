@@ -55,7 +55,7 @@ impl Anchor {
             .open(&current)?;
         require_same_directory(&self.0, &cleanup)?;
         remove_dir_contents_nofollow(&current)?;
-        let disposition = FILE_DISPOSITION_INFO { DeleteFile: 1 };
+        let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
         // SAFETY: cleanup is a live handle opened with DELETE access and disposition is valid.
         let ok = unsafe {
             SetFileInformationByHandle(
@@ -99,6 +99,10 @@ fn remove_dir_contents_nofollow(dir: &Path) -> io::Result<()> {
         } else {
             let mut perms = meta.permissions();
             if perms.readonly() {
+                #[allow(
+                    clippy::permissions_set_readonly_false,
+                    reason = "Windows-only: clears FILE_ATTRIBUTE_READONLY before removal, not Unix mode bits"
+                )]
                 perms.set_readonly(false);
                 let _ = std::fs::set_permissions(&path, perms);
             }
