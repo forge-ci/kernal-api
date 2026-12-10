@@ -126,52 +126,238 @@ fn workflow_job<'a>(workflow: &'a str, name: &str) -> &'a str {
     body
 }
 
+/// Extract every declared dependency crate identifier (`-` -> `_`) from
+/// `[dependencies]` and `[target.*.dependencies]` in `Cargo.toml`.
+fn manifest_dependency_idents(manifest: &str) -> Vec<String> {
+    let mut in_deps = false;
+    let mut names = Vec::new();
+    for raw_line in manifest.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            in_deps = line == "[dependencies]"
+                || (line.starts_with("[target.") && line.ends_with(".dependencies]"));
+            continue;
+        }
+        if !in_deps {
+            continue;
+        }
+        let Some((lhs, rhs)) = line.split_once('=') else {
+            continue;
+        };
+        let key = lhs.trim().trim_matches('"');
+        if !key.is_empty()
+            && key
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        {
+            names.push(key.replace('-', "_"));
+        }
+        if let Some(rest) = rhs.split("package = \"").nth(1) {
+            if let Some(pkg) = rest.split('"').next() {
+                names.push(pkg.replace('-', "_"));
+            }
+        }
+    }
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// Extract the top-level root crate/module identifiers referenced by every
+/// `pub use ...;` statement in `source`, including brace-grouped forms like
+/// `pub use { bytes, futures_util, tokio };`.
+fn pub_use_roots(source: &str) -> Vec<(usize, String, String)> {
+    let mut findings = Vec::new();
+    let lines: Vec<&str> = source.lines().collect();
+    let mut idx = 0;
+    while idx < lines.len() {
+        let trimmed = lines[idx].trim_start();
+        if !trimmed.starts_with("pub use ") {
+            idx += 1;
+            continue;
+        }
+        let start_line = idx + 1;
+        let mut stmt = trimmed["pub use ".len()..].to_owned();
+        while !stmt.contains(';') && idx + 1 < lines.len() {
+            idx += 1;
+            stmt.push(' ');
+            stmt.push_str(lines[idx].trim());
+        }
+        let body = stmt.split(';').next().unwrap_or("").trim();
+        let raw_items: Vec<&str> =
+            if let Some(inner) = body.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+                inner.split(',').collect()
+            } else {
+                vec![body]
+            };
+        for item in raw_items {
+            let clean = item.trim().trim_start_matches("::");
+            let root: String = clean
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            if !root.is_empty() {
+                findings.push((start_line, root, body.to_owned()));
+            }
+        }
+        idx += 1;
+    }
+    findings
+}
+
 #[test]
 fn implementation_crates_are_not_publicly_reexported() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    // The raw platform crates are listed beside the backends: #77 collapsed
-    // the per-host bindings into this crate's private HAL, so re-exporting one
-    // hands a client the host vocabulary the facade exists to absorb. This
-    // scan is text, so it covers the `cfg`-elided hosts the Linux lint job
-    // never compiles.
-    let forbidden = [
-        "pub use addr2line",
-        "pub use blake3",
-        "pub use console_api",
-        "pub use console_subscriber",
-        "pub use crash_handler",
-        "pub use framehop",
-        "pub use globset",
-        "pub use interprocess",
-        "pub use iroh",
-        "pub use jwalk",
-        "pub use libc",
-        "pub use libsqlite3_sys",
-        "pub use mach2",
-        "pub use memmap2",
-        "pub use mimalloc_pprof",
-        "pub use notify",
-        "pub use pdb_addr2line",
-        "pub use portable_pty",
-        "pub use reflink_copy",
-        "pub use running_process",
-        "pub use rusqlite",
-        "pub use sysinfo",
-        "pub use tokio",
-        "pub use widestring",
-        "pub use winapi",
-        "pub use windows_sys",
-    ];
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = manifest_dir.join("src");
+    let manifest =
+        std::fs::read_to_string(manifest_dir.join("Cargo.toml")).expect("read Cargo.toml");
+    // Every declared dependency crate plus historically elided backend crates:
+    // future WASM / no_std guests bind exclusively to `kernal-api`, so no
+    // third-party crate may be publicly re-exported — directly, renamed, or
+    // inside a `pub use { ... }` group.
+    let mut forbidden = manifest_dependency_idents(&manifest);
+    forbidden.extend(
+        [
+            "addr2line",
+            "blake3",
+            "bzip2",
+            "bytes",
+            "cap_fs_ext",
+            "cap_std",
+            "console_api",
+            "console_subscriber",
+            "cpal",
+            "crash_handler",
+            "eframe",
+            "flate2",
+            "framehop",
+            "futures_util",
+            "globset",
+            "gtk",
+            "interprocess",
+            "iroh",
+            "jwalk",
+            "ksni",
+            "libc",
+            "libsqlite3_sys",
+            "mach2",
+            "memmap2",
+            "mimalloc_pprof",
+            "notify",
+            "pdb_addr2line",
+            "portable_pty",
+            "reflink_copy",
+            "running_process",
+            "rusqlite",
+            "shell_words",
+            "strsim",
+            "sysinfo",
+            "tao",
+            "tar",
+            "tokio",
+            "tokio_tungstenite",
+            "tracing",
+            "tracing_appender",
+            "tracing_subscriber",
+            "webkit2gtk",
+            "wgpu",
+            "widestring",
+            "winapi",
+            "windows_sys",
+            "winit",
+            "wry",
+            "xz2",
+            "zbus",
+            "zip",
+            "zstd",
+        ]
+        .into_iter()
+        .map(str::to_owned),
+    );
+    forbidden.sort();
+    forbidden.dedup();
     for path in rust_sources(&root) {
         let source = std::fs::read_to_string(&path).expect("read Rust source");
-        for spelling in forbidden {
+        for (line, crate_root, stmt) in pub_use_roots(&source) {
             assert!(
-                !source.contains(spelling),
-                "{} exposes forbidden backend spelling {spelling:?}",
+                forbidden.binary_search(&crate_root).is_err(),
+                "{}:{line} publicly re-exports backend crate {crate_root:?} (`pub use {stmt};`); \
+                 all public symbols must be kernal-api-owned for the single-namespace WASM contract",
                 path.display()
             );
         }
     }
+}
+
+/// Nobody may suppress `kernal_api_boundary` inside `src/` to smuggle a raw
+/// backend re-export past the Dylint.
+#[test]
+fn no_boundary_lint_exemptions_in_facade() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    for path in rust_sources(&root) {
+        let source = std::fs::read_to_string(&path).expect("read Rust source");
+        assert!(
+            !source.contains("kernal_api_boundary"),
+            "{} must not suppress or reference `kernal_api_boundary`; there are no re-export exemptions",
+            path.display()
+        );
+    }
+}
+
+/// Future WASM / no_std guests bind exclusively to `kernal-api`, not `std`.
+/// Freeze existing `pub use std::` re-exports to the one grandfathered file
+/// handle (`src/platform/fs.rs: pub use std::fs::File;`) so no new `std`,
+/// `core`, or `alloc` re-export can be added.
+#[test]
+fn no_new_std_reexports_in_facade() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let grandfathered_fs = root.join("platform").join("fs.rs");
+    for path in rust_sources(&root) {
+        let source = std::fs::read_to_string(&path).expect("read Rust source");
+        for (line, crate_root, stmt) in pub_use_roots(&source) {
+            if !matches!(crate_root.as_str(), "std" | "core" | "alloc") {
+                continue;
+            }
+            if path == grandfathered_fs && stmt == "std::fs::File" {
+                continue;
+            }
+            panic!(
+                "{}:{line} adds a new `{crate_root}` re-export (`pub use {stmt};`); \
+                 expose a kernal-api-owned wrapper type instead so future WASM / no_std targets \
+                 bind exclusively to kernal-api",
+                path.display()
+            );
+        }
+    }
+}
+
+#[test]
+fn public_reexport_scanner_catches_grouped_and_renamed_reexports() {
+    let sample = "\
+pub use {bytes, futures_util, tokio};\n\
+pub use tar::Archive as TarArchive;\n\
+pub use ::tracing;\n\
+pub use std::process::{Child, Command, ExitStatus};\n\
+pub use crate::platform::fs;\n";
+    let roots: Vec<String> = pub_use_roots(sample)
+        .into_iter()
+        .map(|(_, root, _)| root)
+        .collect();
+    assert_eq!(
+        roots,
+        [
+            "bytes",
+            "futures_util",
+            "tokio",
+            "tar",
+            "tracing",
+            "std",
+            "crate"
+        ]
+    );
 }
 
 #[test]
