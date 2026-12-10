@@ -66,8 +66,7 @@ impl Aes128GcmStream {
         }
     }
 
-    pub(crate) fn update(&mut self, input: &[u8], output: &mut [u8]) -> usize {
-        assert!(output.len() >= input.len());
+    fn update_bytes(&mut self, input: &[u8], output: &mut [u8]) {
         for (idx, &byte) in input.iter().enumerate() {
             if self.keystream_pos == 16 {
                 let mut block = [0u8; 16];
@@ -89,6 +88,74 @@ impl Aes128GcmStream {
                 self.ghash.update(&[block.into()]);
                 self.ct_buf_len = 0;
             }
+        }
+    }
+
+    pub(crate) fn update(&mut self, input: &[u8], output: &mut [u8]) -> usize {
+        assert!(output.len() >= input.len());
+        let mut offset = 0;
+
+        // Finish any partial leading block so the fast path starts block-aligned.
+        if (self.keystream_pos != 16 || self.ct_buf_len != 0) && offset < input.len() {
+            let align = (16 - self.ct_buf_len).min(input.len() - offset);
+            self.update_bytes(
+                &input[offset..offset + align],
+                &mut output[offset..offset + align],
+            );
+            offset += align;
+        }
+
+        // Block-batched fast path when both keystream and GHASH buffers are aligned.
+        if self.keystream_pos == 16 && self.ct_buf_len == 0 {
+            const BATCH: usize = 8;
+            let mut ks_blocks = [aes::Block::default(); BATCH];
+            let mut ct_blocks = [ghash::Block::default(); BATCH];
+            while input.len() - offset >= BATCH * 16 {
+                for slot in &mut ks_blocks {
+                    slot[..12].copy_from_slice(&self.nonce);
+                    slot[12..].copy_from_slice(&self.counter.to_be_bytes());
+                    self.counter = self.counter.wrapping_add(1);
+                }
+                self.aes.encrypt_blocks(&mut ks_blocks);
+                for (lane, ks) in ks_blocks.iter().enumerate() {
+                    let start = offset + lane * 16;
+                    let in_word = u128::from_ne_bytes(
+                        input[start..start + 16].try_into().expect("16-byte chunk"),
+                    );
+                    let ks_word = u128::from_ne_bytes((*ks).into());
+                    let out_bytes = (in_word ^ ks_word).to_ne_bytes();
+                    output[start..start + 16].copy_from_slice(&out_bytes);
+                    ct_blocks[lane] = if self.encrypting {
+                        out_bytes.into()
+                    } else {
+                        let in_arr: [u8; 16] =
+                            input[start..start + 16].try_into().expect("16-byte chunk");
+                        in_arr.into()
+                    };
+                }
+                self.ghash.update(&ct_blocks);
+                offset += BATCH * 16;
+            }
+            while input.len() - offset >= 16 {
+                let mut ks = [0u8; 16];
+                ks[..12].copy_from_slice(&self.nonce);
+                ks[12..].copy_from_slice(&self.counter.to_be_bytes());
+                self.counter = self.counter.wrapping_add(1);
+                self.aes.encrypt_block((&mut ks).into());
+                let in_arr: [u8; 16] = input[offset..offset + 16]
+                    .try_into()
+                    .expect("16-byte chunk");
+                let out_bytes =
+                    (u128::from_ne_bytes(in_arr) ^ u128::from_ne_bytes(ks)).to_ne_bytes();
+                output[offset..offset + 16].copy_from_slice(&out_bytes);
+                let ct_block = if self.encrypting { out_bytes } else { in_arr };
+                self.ghash.update(&[ct_block.into()]);
+                offset += 16;
+            }
+        }
+
+        if offset < input.len() {
+            self.update_bytes(&input[offset..], &mut output[offset..]);
         }
         self.ct_len = self.ct_len.saturating_add(input.len() as u64);
         input.len()

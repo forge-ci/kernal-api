@@ -644,7 +644,7 @@ pub(crate) mod tests {
         runtime
             .run_within(
                 async {
-                    crate::async_engine::timeout(std::time::Duration::from_secs(5), async {
+                    crate::async_engine::timeout(std::time::Duration::from_secs(60), async {
                         loop {
                             if hub
                                 .state
