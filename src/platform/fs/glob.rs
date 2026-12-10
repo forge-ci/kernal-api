@@ -41,11 +41,11 @@ pub(super) struct CompiledPatternSet {
 }
 
 impl CompiledPatternSet {
-    pub(super) fn compile(patterns: &[String]) -> io::Result<Self> {
+    pub(super) fn compile(patterns: &[String], literal_separator: bool) -> io::Result<Self> {
         let mut globs = Vec::new();
         for pattern in patterns {
             for expanded in expand_braces(pattern)? {
-                globs.push(compile_glob(&expanded)?);
+                globs.push(compile_glob(&expanded, literal_separator)?);
             }
         }
         Ok(Self {
@@ -195,7 +195,7 @@ fn split_brace_alternatives(inner: &str) -> io::Result<Vec<String>> {
     Ok(alts)
 }
 
-fn compile_glob(pattern: &str) -> io::Result<CompiledGlob> {
+fn compile_glob(pattern: &str, literal_separator: bool) -> io::Result<CompiledGlob> {
     let normalized = pattern.replace('\\', "/");
     // Preserve backslash escapes when splitting on '/' by walking the raw pattern.
     let mut raw_segments = Vec::new();
@@ -235,7 +235,8 @@ fn compile_glob(pattern: &str) -> io::Result<CompiledGlob> {
             segments.push(Segment::Single(compile_atoms(seg)?));
         }
     }
-    let basename_only = !has_slash && !matches!(segments.as_slice(), [Segment::AnyDirs]);
+    let basename_only =
+        !literal_separator && !has_slash && !matches!(segments.as_slice(), [Segment::AnyDirs]);
     Ok(CompiledGlob {
         basename_only,
         segments,
