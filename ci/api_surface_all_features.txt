@@ -8,6 +8,8 @@ auto impl !RefUnwindSafe for kernal_api::SpawnSpec
 auto impl !RefUnwindSafe for kernal_api::async_engine::OwnedNotified
 auto impl !RefUnwindSafe for kernal_api::async_engine::PeriodicTimer
 auto impl !RefUnwindSafe for kernal_api::async_engine::RuntimeBuilder
+auto impl !RefUnwindSafe for kernal_api::async_engine::Semaphore
+auto impl !RefUnwindSafe for kernal_api::async_engine::SemaphorePermit
 auto impl !RefUnwindSafe for kernal_api::async_engine::TaskError
 auto impl !RefUnwindSafe for kernal_api::async_engine::TerminationSignal
 auto impl !RefUnwindSafe for kernal_api::audio_capture::Capture
@@ -21,6 +23,7 @@ auto impl !RefUnwindSafe for kernal_api::crypto::minisign::Error
 auto impl !RefUnwindSafe for kernal_api::daemon_identity::DaemonVerifyError
 auto impl !RefUnwindSafe for kernal_api::daemon_registration::DaemonRegistrationError
 auto impl !RefUnwindSafe for kernal_api::daemon_registration_v2::DaemonRegistrationV2Error
+auto impl !RefUnwindSafe for kernal_api::fs::AsyncFileIo
 auto impl !RefUnwindSafe for kernal_api::fs::DirectoryWalk
 auto impl !RefUnwindSafe for kernal_api::fs::DirectoryWalkIter
 auto impl !RefUnwindSafe for kernal_api::fs::TemporaryFilePersistError
@@ -30,12 +33,16 @@ auto impl !RefUnwindSafe for kernal_api::hash::Blake3HashError
 auto impl !RefUnwindSafe for kernal_api::http::Client
 auto impl !RefUnwindSafe for kernal_api::http::Response
 auto impl !RefUnwindSafe for kernal_api::http_server::ConnectionStream
+auto impl !RefUnwindSafe for kernal_api::http_server::FileResponses
 auto impl !RefUnwindSafe for kernal_api::http_server::Request
 auto impl !RefUnwindSafe for kernal_api::http_server::Response
+auto impl !RefUnwindSafe for kernal_api::http_server::Server
 auto impl !RefUnwindSafe for kernal_api::http_server::WebSocket
+auto impl !RefUnwindSafe for kernal_api::p2p::Connection
 auto impl !RefUnwindSafe for kernal_api::p2p::Endpoint
 auto impl !RefUnwindSafe for kernal_api::p2p::Incoming
 auto impl !RefUnwindSafe for kernal_api::platform::autostart::AutostartError
+auto impl !RefUnwindSafe for kernal_api::platform::fs::AsyncFileIo
 auto impl !RefUnwindSafe for kernal_api::platform::fs::DirectoryWalk
 auto impl !RefUnwindSafe for kernal_api::platform::fs::DirectoryWalkIter
 auto impl !RefUnwindSafe for kernal_api::platform::fs::TemporaryFilePersistError
@@ -56,6 +63,7 @@ auto impl !RefUnwindSafe for kernal_api::platform::terminal::input::TerminalInpu
 auto impl !RefUnwindSafe for kernal_api::platform::terminal_input::TerminalInputError
 auto impl !RefUnwindSafe for kernal_api::platform::window_icon::IconError
 auto impl !RefUnwindSafe for kernal_api::pty::PtySession
+auto impl !RefUnwindSafe for kernal_api::random::SecureRandom
 auto impl !RefUnwindSafe for kernal_api::snapshot::SnapshotError
 auto impl !RefUnwindSafe for kernal_api::sqlite::Connection
 auto impl !RefUnwindSafe for kernal_api::sqlite::Error
@@ -69,6 +77,7 @@ auto impl !RefUnwindSafe for kernal_api::wasm::SketchCompiler
 auto impl !RefUnwindSafe for kernal_api::webview::ExternalWebviewClient
 auto impl !RefUnwindSafe for kernal_api::webview::ExternalWebviewHost
 auto impl !RefUnwindSafe for kernal_api::webview::WebviewHandle
+auto impl !RefUnwindSafe for kernal_api::webview::WebviewSnapshot
 auto impl !Send for kernal_api::ape::ForkGuard
 auto impl !Send for kernal_api::webview::ExternalWebviewHost
 auto impl !Sync for kernal_api::fs::DirectoryWalkIter
@@ -91,6 +100,8 @@ auto impl !UnwindSafe for kernal_api::SpawnSpec
 auto impl !UnwindSafe for kernal_api::async_engine::OwnedNotified
 auto impl !UnwindSafe for kernal_api::async_engine::PeriodicTimer
 auto impl !UnwindSafe for kernal_api::async_engine::RuntimeBuilder
+auto impl !UnwindSafe for kernal_api::async_engine::Semaphore
+auto impl !UnwindSafe for kernal_api::async_engine::SemaphorePermit
 auto impl !UnwindSafe for kernal_api::async_engine::TaskError
 auto impl !UnwindSafe for kernal_api::async_engine::TerminationSignal
 auto impl !UnwindSafe for kernal_api::audio_capture::Capture
@@ -104,6 +115,7 @@ auto impl !UnwindSafe for kernal_api::crypto::minisign::Error
 auto impl !UnwindSafe for kernal_api::daemon_identity::DaemonVerifyError
 auto impl !UnwindSafe for kernal_api::daemon_registration::DaemonRegistrationError
 auto impl !UnwindSafe for kernal_api::daemon_registration_v2::DaemonRegistrationV2Error
+auto impl !UnwindSafe for kernal_api::fs::AsyncFileIo
 auto impl !UnwindSafe for kernal_api::fs::DirectoryWalk
 auto impl !UnwindSafe for kernal_api::fs::DirectoryWalkIter
 auto impl !UnwindSafe for kernal_api::fs::TemporaryFilePersistError
@@ -113,12 +125,16 @@ auto impl !UnwindSafe for kernal_api::hash::Blake3HashError
 auto impl !UnwindSafe for kernal_api::http::Client
 auto impl !UnwindSafe for kernal_api::http::Response
 auto impl !UnwindSafe for kernal_api::http_server::ConnectionStream
+auto impl !UnwindSafe for kernal_api::http_server::FileResponses
 auto impl !UnwindSafe for kernal_api::http_server::Request
 auto impl !UnwindSafe for kernal_api::http_server::Response
+auto impl !UnwindSafe for kernal_api::http_server::Server
 auto impl !UnwindSafe for kernal_api::http_server::WebSocket
+auto impl !UnwindSafe for kernal_api::p2p::Connection
 auto impl !UnwindSafe for kernal_api::p2p::Endpoint
 auto impl !UnwindSafe for kernal_api::p2p::Incoming
 auto impl !UnwindSafe for kernal_api::platform::autostart::AutostartError
+auto impl !UnwindSafe for kernal_api::platform::fs::AsyncFileIo
 auto impl !UnwindSafe for kernal_api::platform::fs::DirectoryWalk
 auto impl !UnwindSafe for kernal_api::platform::fs::DirectoryWalkIter
 auto impl !UnwindSafe for kernal_api::platform::fs::TemporaryFilePersistError
@@ -139,6 +155,7 @@ auto impl !UnwindSafe for kernal_api::platform::terminal::input::TerminalInputEr
 auto impl !UnwindSafe for kernal_api::platform::terminal_input::TerminalInputError
 auto impl !UnwindSafe for kernal_api::platform::window_icon::IconError
 auto impl !UnwindSafe for kernal_api::pty::PtySession
+auto impl !UnwindSafe for kernal_api::random::SecureRandom
 auto impl !UnwindSafe for kernal_api::snapshot::SnapshotError
 auto impl !UnwindSafe for kernal_api::sqlite::Error
 auto impl !UnwindSafe for kernal_api::symbolize::DebugSplitError
@@ -151,6 +168,7 @@ auto impl !UnwindSafe for kernal_api::wasm::SketchCompiler
 auto impl !UnwindSafe for kernal_api::webview::ExternalWebviewClient
 auto impl !UnwindSafe for kernal_api::webview::ExternalWebviewHost
 auto impl !UnwindSafe for kernal_api::webview::WebviewHandle
+auto impl !UnwindSafe for kernal_api::webview::WebviewSnapshot
 auto impl RefUnwindSafe for kernal_api::BoundedProcessExit
 auto impl RefUnwindSafe for kernal_api::BoundedProcessOutput
 auto impl RefUnwindSafe for kernal_api::CaptureCancellation
@@ -244,9 +262,7 @@ auto impl RefUnwindSafe for kernal_api::async_engine::RecvTimeoutError
 auto impl RefUnwindSafe for kernal_api::async_engine::Runtime
 auto impl RefUnwindSafe for kernal_api::async_engine::RuntimeHandle
 auto impl RefUnwindSafe for kernal_api::async_engine::RwLockTryLockError
-auto impl RefUnwindSafe for kernal_api::async_engine::Semaphore
 auto impl RefUnwindSafe for kernal_api::async_engine::SemaphoreAcquireTimedOut
-auto impl RefUnwindSafe for kernal_api::async_engine::SemaphorePermit
 auto impl RefUnwindSafe for kernal_api::async_engine::TaskLocalAccessError
 auto impl RefUnwindSafe for kernal_api::async_engine::TryRecvError
 auto impl RefUnwindSafe for kernal_api::audio_capture::AudioError
@@ -317,7 +333,6 @@ auto impl RefUnwindSafe for kernal_api::daemon_registration_v2::ServiceDefinitio
 auto impl RefUnwindSafe for kernal_api::desktop_input::InputError
 auto impl RefUnwindSafe for kernal_api::desktop_input::MouseButton
 auto impl RefUnwindSafe for kernal_api::encoding::Base64DecodeError
-auto impl RefUnwindSafe for kernal_api::fs::AsyncFileIo
 auto impl RefUnwindSafe for kernal_api::fs::ContextFileObservation
 auto impl RefUnwindSafe for kernal_api::fs::ContextPathKind
 auto impl RefUnwindSafe for kernal_api::fs::ContextPathMetadata
@@ -400,14 +415,34 @@ auto impl RefUnwindSafe for kernal_api::http::Limits
 auto impl RefUnwindSafe for kernal_api::http::Method
 auto impl RefUnwindSafe for kernal_api::http::Version
 auto impl RefUnwindSafe for kernal_api::http_server::Diagnostics
-auto impl RefUnwindSafe for kernal_api::http_server::FileResponses
 auto impl RefUnwindSafe for kernal_api::http_server::Limits
-auto impl RefUnwindSafe for kernal_api::http_server::Server
 auto impl RefUnwindSafe for kernal_api::http_server::Snapshot
 auto impl RefUnwindSafe for kernal_api::http_server::SseEvent
 auto impl RefUnwindSafe for kernal_api::http_server::WebSocketLimits
 auto impl RefUnwindSafe for kernal_api::http_server::WebSocketMessage
 auto impl RefUnwindSafe for kernal_api::http_server::WebSocketUpgrade
+auto impl RefUnwindSafe for kernal_api::ipc::AsyncListener
+auto impl RefUnwindSafe for kernal_api::ipc::AsyncReadHalf
+auto impl RefUnwindSafe for kernal_api::ipc::AsyncStream
+auto impl RefUnwindSafe for kernal_api::ipc::AsyncWriteHalf
+auto impl RefUnwindSafe for kernal_api::ipc::Endpoint
+auto impl RefUnwindSafe for kernal_api::ipc::EndpointAddressCandidates
+auto impl RefUnwindSafe for kernal_api::ipc::EndpointNameLimit
+auto impl RefUnwindSafe for kernal_api::ipc::EndpointNameTooLong
+auto impl RefUnwindSafe for kernal_api::ipc::HandoffAttachment
+auto impl RefUnwindSafe for kernal_api::ipc::HandoffTransferError
+auto impl RefUnwindSafe for kernal_api::ipc::HandoffTransferErrorKind
+auto impl RefUnwindSafe for kernal_api::ipc::InheritedListener
+auto impl RefUnwindSafe for kernal_api::ipc::Listener
+auto impl RefUnwindSafe for kernal_api::ipc::ListenerNonblockingMode
+auto impl RefUnwindSafe for kernal_api::ipc::LocalPipeClient
+auto impl RefUnwindSafe for kernal_api::ipc::LocalSocketListener
+auto impl RefUnwindSafe for kernal_api::ipc::LocalSocketStream
+auto impl RefUnwindSafe for kernal_api::ipc::OwnerOnlyPipeInstance
+auto impl RefUnwindSafe for kernal_api::ipc::OwnerPrivateDirectoryOutcome
+auto impl RefUnwindSafe for kernal_api::ipc::PeerIdentity
+auto impl RefUnwindSafe for kernal_api::ipc::SocketPeerCredentials
+auto impl RefUnwindSafe for kernal_api::ipc::Stream
 auto impl RefUnwindSafe for kernal_api::json::Error
 auto impl RefUnwindSafe for kernal_api::json::Layout
 auto impl RefUnwindSafe for kernal_api::json::Value
@@ -416,7 +451,6 @@ auto impl RefUnwindSafe for kernal_api::keys::KeyDecoder
 auto impl RefUnwindSafe for kernal_api::keys::KeyEvent
 auto impl RefUnwindSafe for kernal_api::keys::KeyModifiers
 auto impl RefUnwindSafe for kernal_api::keys::TerminalKeys
-auto impl RefUnwindSafe for kernal_api::p2p::Connection
 auto impl RefUnwindSafe for kernal_api::p2p::Path
 auto impl RefUnwindSafe for kernal_api::p2p::PeerId
 auto impl RefUnwindSafe for kernal_api::p2p::RecvStream
@@ -425,7 +459,6 @@ auto impl RefUnwindSafe for kernal_api::p2p::SecretKey
 auto impl RefUnwindSafe for kernal_api::p2p::SendStream
 auto impl RefUnwindSafe for kernal_api::p2p::TransportConfig
 auto impl RefUnwindSafe for kernal_api::platform::dylib::Library
-auto impl RefUnwindSafe for kernal_api::platform::fs::AsyncFileIo
 auto impl RefUnwindSafe for kernal_api::platform::fs::ContextFileObservation
 auto impl RefUnwindSafe for kernal_api::platform::fs::ContextPathKind
 auto impl RefUnwindSafe for kernal_api::platform::fs::ContextPathMetadata
@@ -596,7 +629,6 @@ auto impl RefUnwindSafe for kernal_api::profile::symbolize::ModuleResolver
 auto impl RefUnwindSafe for kernal_api::profile::symbolize::TableResolver
 auto impl RefUnwindSafe for kernal_api::pty::PtyCommand
 auto impl RefUnwindSafe for kernal_api::random::RandomError
-auto impl RefUnwindSafe for kernal_api::random::SecureRandom
 auto impl RefUnwindSafe for kernal_api::snapshot::CaptureKind
 auto impl RefUnwindSafe for kernal_api::snapshot::SessionResolver
 auto impl RefUnwindSafe for kernal_api::snapshot::Snapshot
@@ -684,7 +716,6 @@ auto impl RefUnwindSafe for kernal_api::webview::WebviewLogicalRect
 auto impl RefUnwindSafe for kernal_api::webview::WebviewMonitor
 auto impl RefUnwindSafe for kernal_api::webview::WebviewPageBootstrap
 auto impl RefUnwindSafe for kernal_api::webview::WebviewPermissions
-auto impl RefUnwindSafe for kernal_api::webview::WebviewSnapshot
 auto impl RefUnwindSafe for kernal_api::webview::WebviewTestObservation
 auto impl RefUnwindSafe for kernal_api::webview::WebviewTestPresentation
 auto impl RefUnwindSafe for kernal_api::webview::WebviewTestTraceEvent
@@ -984,6 +1015,28 @@ auto impl Send for kernal_api::http_server::WebSocket
 auto impl Send for kernal_api::http_server::WebSocketLimits
 auto impl Send for kernal_api::http_server::WebSocketMessage
 auto impl Send for kernal_api::http_server::WebSocketUpgrade
+auto impl Send for kernal_api::ipc::AsyncListener
+auto impl Send for kernal_api::ipc::AsyncReadHalf
+auto impl Send for kernal_api::ipc::AsyncStream
+auto impl Send for kernal_api::ipc::AsyncWriteHalf
+auto impl Send for kernal_api::ipc::Endpoint
+auto impl Send for kernal_api::ipc::EndpointAddressCandidates
+auto impl Send for kernal_api::ipc::EndpointNameLimit
+auto impl Send for kernal_api::ipc::EndpointNameTooLong
+auto impl Send for kernal_api::ipc::HandoffAttachment
+auto impl Send for kernal_api::ipc::HandoffTransferError
+auto impl Send for kernal_api::ipc::HandoffTransferErrorKind
+auto impl Send for kernal_api::ipc::InheritedListener
+auto impl Send for kernal_api::ipc::Listener
+auto impl Send for kernal_api::ipc::ListenerNonblockingMode
+auto impl Send for kernal_api::ipc::LocalPipeClient
+auto impl Send for kernal_api::ipc::LocalSocketListener
+auto impl Send for kernal_api::ipc::LocalSocketStream
+auto impl Send for kernal_api::ipc::OwnerOnlyPipeInstance
+auto impl Send for kernal_api::ipc::OwnerPrivateDirectoryOutcome
+auto impl Send for kernal_api::ipc::PeerIdentity
+auto impl Send for kernal_api::ipc::SocketPeerCredentials
+auto impl Send for kernal_api::ipc::Stream
 auto impl Send for kernal_api::json::Error
 auto impl Send for kernal_api::json::Layout
 auto impl Send for kernal_api::json::Value
@@ -1592,6 +1645,28 @@ auto impl Sync for kernal_api::http_server::SseEvent
 auto impl Sync for kernal_api::http_server::WebSocketLimits
 auto impl Sync for kernal_api::http_server::WebSocketMessage
 auto impl Sync for kernal_api::http_server::WebSocketUpgrade
+auto impl Sync for kernal_api::ipc::AsyncListener
+auto impl Sync for kernal_api::ipc::AsyncReadHalf
+auto impl Sync for kernal_api::ipc::AsyncStream
+auto impl Sync for kernal_api::ipc::AsyncWriteHalf
+auto impl Sync for kernal_api::ipc::Endpoint
+auto impl Sync for kernal_api::ipc::EndpointAddressCandidates
+auto impl Sync for kernal_api::ipc::EndpointNameLimit
+auto impl Sync for kernal_api::ipc::EndpointNameTooLong
+auto impl Sync for kernal_api::ipc::HandoffAttachment
+auto impl Sync for kernal_api::ipc::HandoffTransferError
+auto impl Sync for kernal_api::ipc::HandoffTransferErrorKind
+auto impl Sync for kernal_api::ipc::InheritedListener
+auto impl Sync for kernal_api::ipc::Listener
+auto impl Sync for kernal_api::ipc::ListenerNonblockingMode
+auto impl Sync for kernal_api::ipc::LocalPipeClient
+auto impl Sync for kernal_api::ipc::LocalSocketListener
+auto impl Sync for kernal_api::ipc::LocalSocketStream
+auto impl Sync for kernal_api::ipc::OwnerOnlyPipeInstance
+auto impl Sync for kernal_api::ipc::OwnerPrivateDirectoryOutcome
+auto impl Sync for kernal_api::ipc::PeerIdentity
+auto impl Sync for kernal_api::ipc::SocketPeerCredentials
+auto impl Sync for kernal_api::ipc::Stream
 auto impl Sync for kernal_api::json::Error
 auto impl Sync for kernal_api::json::Layout
 auto impl Sync for kernal_api::json::Value
@@ -2199,6 +2274,28 @@ auto impl Unpin for kernal_api::http_server::WebSocket
 auto impl Unpin for kernal_api::http_server::WebSocketLimits
 auto impl Unpin for kernal_api::http_server::WebSocketMessage
 auto impl Unpin for kernal_api::http_server::WebSocketUpgrade
+auto impl Unpin for kernal_api::ipc::AsyncListener
+auto impl Unpin for kernal_api::ipc::AsyncReadHalf
+auto impl Unpin for kernal_api::ipc::AsyncStream
+auto impl Unpin for kernal_api::ipc::AsyncWriteHalf
+auto impl Unpin for kernal_api::ipc::Endpoint
+auto impl Unpin for kernal_api::ipc::EndpointAddressCandidates
+auto impl Unpin for kernal_api::ipc::EndpointNameLimit
+auto impl Unpin for kernal_api::ipc::EndpointNameTooLong
+auto impl Unpin for kernal_api::ipc::HandoffAttachment
+auto impl Unpin for kernal_api::ipc::HandoffTransferError
+auto impl Unpin for kernal_api::ipc::HandoffTransferErrorKind
+auto impl Unpin for kernal_api::ipc::InheritedListener
+auto impl Unpin for kernal_api::ipc::Listener
+auto impl Unpin for kernal_api::ipc::ListenerNonblockingMode
+auto impl Unpin for kernal_api::ipc::LocalPipeClient
+auto impl Unpin for kernal_api::ipc::LocalSocketListener
+auto impl Unpin for kernal_api::ipc::LocalSocketStream
+auto impl Unpin for kernal_api::ipc::OwnerOnlyPipeInstance
+auto impl Unpin for kernal_api::ipc::OwnerPrivateDirectoryOutcome
+auto impl Unpin for kernal_api::ipc::PeerIdentity
+auto impl Unpin for kernal_api::ipc::SocketPeerCredentials
+auto impl Unpin for kernal_api::ipc::Stream
 auto impl Unpin for kernal_api::json::Error
 auto impl Unpin for kernal_api::json::Layout
 auto impl Unpin for kernal_api::json::Value
@@ -2613,9 +2710,7 @@ auto impl UnwindSafe for kernal_api::async_engine::RecvTimeoutError
 auto impl UnwindSafe for kernal_api::async_engine::Runtime
 auto impl UnwindSafe for kernal_api::async_engine::RuntimeHandle
 auto impl UnwindSafe for kernal_api::async_engine::RwLockTryLockError
-auto impl UnwindSafe for kernal_api::async_engine::Semaphore
 auto impl UnwindSafe for kernal_api::async_engine::SemaphoreAcquireTimedOut
-auto impl UnwindSafe for kernal_api::async_engine::SemaphorePermit
 auto impl UnwindSafe for kernal_api::async_engine::TaskLocalAccessError
 auto impl UnwindSafe for kernal_api::async_engine::TryRecvError
 auto impl UnwindSafe for kernal_api::audio_capture::AudioError
@@ -2686,7 +2781,6 @@ auto impl UnwindSafe for kernal_api::daemon_registration_v2::ServiceDefinitionBu
 auto impl UnwindSafe for kernal_api::desktop_input::InputError
 auto impl UnwindSafe for kernal_api::desktop_input::MouseButton
 auto impl UnwindSafe for kernal_api::encoding::Base64DecodeError
-auto impl UnwindSafe for kernal_api::fs::AsyncFileIo
 auto impl UnwindSafe for kernal_api::fs::ContextFileObservation
 auto impl UnwindSafe for kernal_api::fs::ContextPathKind
 auto impl UnwindSafe for kernal_api::fs::ContextPathMetadata
@@ -2769,14 +2863,34 @@ auto impl UnwindSafe for kernal_api::http::Limits
 auto impl UnwindSafe for kernal_api::http::Method
 auto impl UnwindSafe for kernal_api::http::Version
 auto impl UnwindSafe for kernal_api::http_server::Diagnostics
-auto impl UnwindSafe for kernal_api::http_server::FileResponses
 auto impl UnwindSafe for kernal_api::http_server::Limits
-auto impl UnwindSafe for kernal_api::http_server::Server
 auto impl UnwindSafe for kernal_api::http_server::Snapshot
 auto impl UnwindSafe for kernal_api::http_server::SseEvent
 auto impl UnwindSafe for kernal_api::http_server::WebSocketLimits
 auto impl UnwindSafe for kernal_api::http_server::WebSocketMessage
 auto impl UnwindSafe for kernal_api::http_server::WebSocketUpgrade
+auto impl UnwindSafe for kernal_api::ipc::AsyncListener
+auto impl UnwindSafe for kernal_api::ipc::AsyncReadHalf
+auto impl UnwindSafe for kernal_api::ipc::AsyncStream
+auto impl UnwindSafe for kernal_api::ipc::AsyncWriteHalf
+auto impl UnwindSafe for kernal_api::ipc::Endpoint
+auto impl UnwindSafe for kernal_api::ipc::EndpointAddressCandidates
+auto impl UnwindSafe for kernal_api::ipc::EndpointNameLimit
+auto impl UnwindSafe for kernal_api::ipc::EndpointNameTooLong
+auto impl UnwindSafe for kernal_api::ipc::HandoffAttachment
+auto impl UnwindSafe for kernal_api::ipc::HandoffTransferError
+auto impl UnwindSafe for kernal_api::ipc::HandoffTransferErrorKind
+auto impl UnwindSafe for kernal_api::ipc::InheritedListener
+auto impl UnwindSafe for kernal_api::ipc::Listener
+auto impl UnwindSafe for kernal_api::ipc::ListenerNonblockingMode
+auto impl UnwindSafe for kernal_api::ipc::LocalPipeClient
+auto impl UnwindSafe for kernal_api::ipc::LocalSocketListener
+auto impl UnwindSafe for kernal_api::ipc::LocalSocketStream
+auto impl UnwindSafe for kernal_api::ipc::OwnerOnlyPipeInstance
+auto impl UnwindSafe for kernal_api::ipc::OwnerPrivateDirectoryOutcome
+auto impl UnwindSafe for kernal_api::ipc::PeerIdentity
+auto impl UnwindSafe for kernal_api::ipc::SocketPeerCredentials
+auto impl UnwindSafe for kernal_api::ipc::Stream
 auto impl UnwindSafe for kernal_api::json::Error
 auto impl UnwindSafe for kernal_api::json::Layout
 auto impl UnwindSafe for kernal_api::json::Value
@@ -2785,7 +2899,6 @@ auto impl UnwindSafe for kernal_api::keys::KeyDecoder
 auto impl UnwindSafe for kernal_api::keys::KeyEvent
 auto impl UnwindSafe for kernal_api::keys::KeyModifiers
 auto impl UnwindSafe for kernal_api::keys::TerminalKeys
-auto impl UnwindSafe for kernal_api::p2p::Connection
 auto impl UnwindSafe for kernal_api::p2p::Path
 auto impl UnwindSafe for kernal_api::p2p::PeerId
 auto impl UnwindSafe for kernal_api::p2p::RecvStream
@@ -2794,7 +2907,6 @@ auto impl UnwindSafe for kernal_api::p2p::SecretKey
 auto impl UnwindSafe for kernal_api::p2p::SendStream
 auto impl UnwindSafe for kernal_api::p2p::TransportConfig
 auto impl UnwindSafe for kernal_api::platform::dylib::Library
-auto impl UnwindSafe for kernal_api::platform::fs::AsyncFileIo
 auto impl UnwindSafe for kernal_api::platform::fs::ContextFileObservation
 auto impl UnwindSafe for kernal_api::platform::fs::ContextPathKind
 auto impl UnwindSafe for kernal_api::platform::fs::ContextPathMetadata
@@ -2965,7 +3077,6 @@ auto impl UnwindSafe for kernal_api::profile::symbolize::ModuleResolver
 auto impl UnwindSafe for kernal_api::profile::symbolize::TableResolver
 auto impl UnwindSafe for kernal_api::pty::PtyCommand
 auto impl UnwindSafe for kernal_api::random::RandomError
-auto impl UnwindSafe for kernal_api::random::SecureRandom
 auto impl UnwindSafe for kernal_api::snapshot::CaptureKind
 auto impl UnwindSafe for kernal_api::snapshot::SessionResolver
 auto impl UnwindSafe for kernal_api::snapshot::Snapshot
@@ -3054,7 +3165,6 @@ auto impl UnwindSafe for kernal_api::webview::WebviewLogicalRect
 auto impl UnwindSafe for kernal_api::webview::WebviewMonitor
 auto impl UnwindSafe for kernal_api::webview::WebviewPageBootstrap
 auto impl UnwindSafe for kernal_api::webview::WebviewPermissions
-auto impl UnwindSafe for kernal_api::webview::WebviewSnapshot
 auto impl UnwindSafe for kernal_api::webview::WebviewTestObservation
 auto impl UnwindSafe for kernal_api::webview::WebviewTestPresentation
 auto impl UnwindSafe for kernal_api::webview::WebviewTestTraceEvent
@@ -3064,10 +3174,11 @@ auto impl UnwindSafe for kernal_api::webview::WebviewWindowOptions
 auto impl UnwindSafe for kernal_api::webview::WebviewWindowSupport
 auto impl UnwindSafe for kernal_api::webview::WindowOptionsError
 auto impl<'a, T> !RefUnwindSafe for kernal_api::async_engine::MutexGuard
+auto impl<'a, T> !RefUnwindSafe for kernal_api::async_engine::RwLockReadGuard
+auto impl<'a, T> !RefUnwindSafe for kernal_api::async_engine::RwLockWriteGuard
 auto impl<'a, T> !UnwindSafe for kernal_api::async_engine::MutexGuard
+auto impl<'a, T> !UnwindSafe for kernal_api::async_engine::RwLockReadGuard
 auto impl<'a, T> !UnwindSafe for kernal_api::async_engine::RwLockWriteGuard
-auto impl<'a, T> RefUnwindSafe for kernal_api::async_engine::RwLockReadGuard where T: core::panic::unwind_safe::RefUnwindSafe
-auto impl<'a, T> RefUnwindSafe for kernal_api::async_engine::RwLockWriteGuard where T: core::panic::unwind_safe::RefUnwindSafe
 auto impl<'a, T> Send for kernal_api::async_engine::MutexGuard where T: core::marker::Send
 auto impl<'a, T> Send for kernal_api::async_engine::RwLockReadGuard where T: core::marker::Sync
 auto impl<'a, T> Send for kernal_api::async_engine::RwLockWriteGuard where T: core::marker::Send + core::marker::Sync
@@ -3077,12 +3188,12 @@ auto impl<'a, T> Sync for kernal_api::async_engine::RwLockWriteGuard where T: co
 auto impl<'a, T> Unpin for kernal_api::async_engine::MutexGuard
 auto impl<'a, T> Unpin for kernal_api::async_engine::RwLockReadGuard
 auto impl<'a, T> Unpin for kernal_api::async_engine::RwLockWriteGuard
-auto impl<'a, T> UnwindSafe for kernal_api::async_engine::RwLockReadGuard where T: core::panic::unwind_safe::RefUnwindSafe
 auto impl<'a> !RefUnwindSafe for kernal_api::archive::TarReader
 auto impl<'a> !RefUnwindSafe for kernal_api::async_engine::Notified
 auto impl<'a> !RefUnwindSafe for kernal_api::gfx::Frame
 auto impl<'a> !RefUnwindSafe for kernal_api::gfx::Grid
 auto impl<'a> !RefUnwindSafe for kernal_api::p2p::PathObserver
+auto impl<'a> !RefUnwindSafe for kernal_api::webview::WebviewSnapshotChunk
 auto impl<'a> !Send for kernal_api::archive::TarReader
 auto impl<'a> !Sync for kernal_api::archive::TarReader
 auto impl<'a> !Unpin for kernal_api::async_engine::Notified
@@ -3091,6 +3202,7 @@ auto impl<'a> !UnwindSafe for kernal_api::async_engine::Notified
 auto impl<'a> !UnwindSafe for kernal_api::gfx::Frame
 auto impl<'a> !UnwindSafe for kernal_api::gfx::Grid
 auto impl<'a> !UnwindSafe for kernal_api::p2p::PathObserver
+auto impl<'a> !UnwindSafe for kernal_api::webview::WebviewSnapshotChunk
 auto impl<'a> RefUnwindSafe for kernal_api::crypto::minisign::StreamVerifier
 auto impl<'a> RefUnwindSafe for kernal_api::daemon_registration::CacheRoot
 auto impl<'a> RefUnwindSafe for kernal_api::fs_scan::ScanEntry
@@ -3103,7 +3215,6 @@ auto impl<'a> RefUnwindSafe for kernal_api::platform::process::DaemonStdioSource
 auto impl<'a> RefUnwindSafe for kernal_api::platform::process::SpawnStdio
 auto impl<'a> RefUnwindSafe for kernal_api::platform::process::StdioSource
 auto impl<'a> RefUnwindSafe for kernal_api::terminal_style::StyledText
-auto impl<'a> RefUnwindSafe for kernal_api::webview::WebviewSnapshotChunk
 auto impl<'a> Send for kernal_api::async_engine::Notified
 auto impl<'a> Send for kernal_api::crypto::minisign::StreamVerifier
 auto impl<'a> Send for kernal_api::daemon_registration::CacheRoot
@@ -3167,7 +3278,6 @@ auto impl<'a> UnwindSafe for kernal_api::platform::process::DaemonStdioSource
 auto impl<'a> UnwindSafe for kernal_api::platform::process::SpawnStdio
 auto impl<'a> UnwindSafe for kernal_api::platform::process::StdioSource
 auto impl<'a> UnwindSafe for kernal_api::terminal_style::StyledText
-auto impl<'a> UnwindSafe for kernal_api::webview::WebviewSnapshotChunk
 auto impl<'connection> !RefUnwindSafe for kernal_api::sqlite::Transaction
 auto impl<'connection> !Send for kernal_api::sqlite::Transaction
 auto impl<'connection> !Sync for kernal_api::sqlite::Transaction
@@ -3257,6 +3367,8 @@ auto impl<T, F> Sync for kernal_api::async_engine::BroadcastStream where F: core
 auto impl<T, F> Sync for kernal_api::async_engine::TaskLocalScope where T: core::marker::Sync, F: core::marker::Sync
 auto impl<T, F> Unpin for kernal_api::async_engine::BroadcastStream where F: core::marker::Unpin
 auto impl<T, F> UnwindSafe for kernal_api::async_engine::TaskLocalScope where T: core::panic::unwind_safe::UnwindSafe, F: core::panic::unwind_safe::UnwindSafe
+auto impl<T> !RefUnwindSafe for kernal_api::async_engine::BroadcastReceiver
+auto impl<T> !RefUnwindSafe for kernal_api::async_engine::BroadcastSender
 auto impl<T> !RefUnwindSafe for kernal_api::async_engine::Mutex
 auto impl<T> !RefUnwindSafe for kernal_api::async_engine::OneshotReceiver
 auto impl<T> !RefUnwindSafe for kernal_api::async_engine::OneshotSender
@@ -3264,6 +3376,9 @@ auto impl<T> !RefUnwindSafe for kernal_api::async_engine::OwnedMutexGuard
 auto impl<T> !RefUnwindSafe for kernal_api::async_engine::OwnedRwLockReadGuard
 auto impl<T> !RefUnwindSafe for kernal_api::async_engine::OwnedRwLockWriteGuard
 auto impl<T> !RefUnwindSafe for kernal_api::async_engine::RwLock
+auto impl<T> !RefUnwindSafe for kernal_api::async_engine::TaskGroup
+auto impl<T> !UnwindSafe for kernal_api::async_engine::BroadcastReceiver
+auto impl<T> !UnwindSafe for kernal_api::async_engine::BroadcastSender
 auto impl<T> !UnwindSafe for kernal_api::async_engine::Mutex
 auto impl<T> !UnwindSafe for kernal_api::async_engine::OneshotReceiver
 auto impl<T> !UnwindSafe for kernal_api::async_engine::OneshotSender
@@ -3271,15 +3386,13 @@ auto impl<T> !UnwindSafe for kernal_api::async_engine::OwnedMutexGuard
 auto impl<T> !UnwindSafe for kernal_api::async_engine::OwnedRwLockReadGuard
 auto impl<T> !UnwindSafe for kernal_api::async_engine::OwnedRwLockWriteGuard
 auto impl<T> !UnwindSafe for kernal_api::async_engine::RwLock
+auto impl<T> !UnwindSafe for kernal_api::async_engine::TaskGroup
 auto impl<T> RefUnwindSafe for kernal_api::async_engine::BlockingSendError where T: core::panic::unwind_safe::RefUnwindSafe
-auto impl<T> RefUnwindSafe for kernal_api::async_engine::BroadcastReceiver
-auto impl<T> RefUnwindSafe for kernal_api::async_engine::BroadcastSender
 auto impl<T> RefUnwindSafe for kernal_api::async_engine::Receiver
 auto impl<T> RefUnwindSafe for kernal_api::async_engine::SendError where T: core::panic::unwind_safe::RefUnwindSafe
 auto impl<T> RefUnwindSafe for kernal_api::async_engine::SendTimeoutError where T: core::panic::unwind_safe::RefUnwindSafe
 auto impl<T> RefUnwindSafe for kernal_api::async_engine::Sender
 auto impl<T> RefUnwindSafe for kernal_api::async_engine::Task
-auto impl<T> RefUnwindSafe for kernal_api::async_engine::TaskGroup
 auto impl<T> RefUnwindSafe for kernal_api::async_engine::TaskLocal
 auto impl<T> RefUnwindSafe for kernal_api::async_engine::TrySendError where T: core::panic::unwind_safe::RefUnwindSafe
 auto impl<T> RefUnwindSafe for kernal_api::async_engine::UnboundedReceiver
@@ -3349,14 +3462,11 @@ auto impl<T> Unpin for kernal_api::async_engine::UnboundedReceiver
 auto impl<T> Unpin for kernal_api::async_engine::UnboundedSender
 auto impl<T> Unpin for kernal_api::snapshot::stream::SampleSink
 auto impl<T> UnwindSafe for kernal_api::async_engine::BlockingSendError where T: core::panic::unwind_safe::UnwindSafe
-auto impl<T> UnwindSafe for kernal_api::async_engine::BroadcastReceiver
-auto impl<T> UnwindSafe for kernal_api::async_engine::BroadcastSender
 auto impl<T> UnwindSafe for kernal_api::async_engine::Receiver
 auto impl<T> UnwindSafe for kernal_api::async_engine::SendError where T: core::panic::unwind_safe::UnwindSafe
 auto impl<T> UnwindSafe for kernal_api::async_engine::SendTimeoutError where T: core::panic::unwind_safe::UnwindSafe
 auto impl<T> UnwindSafe for kernal_api::async_engine::Sender
 auto impl<T> UnwindSafe for kernal_api::async_engine::Task
-auto impl<T> UnwindSafe for kernal_api::async_engine::TaskGroup
 auto impl<T> UnwindSafe for kernal_api::async_engine::TaskLocal
 auto impl<T> UnwindSafe for kernal_api::async_engine::TrySendError where T: core::panic::unwind_safe::UnwindSafe
 auto impl<T> UnwindSafe for kernal_api::async_engine::UnboundedReceiver
@@ -3589,6 +3699,14 @@ impl core::clone::Clone for kernal_api::http_server::Snapshot
 impl core::clone::Clone for kernal_api::http_server::SseEvent
 impl core::clone::Clone for kernal_api::http_server::WebSocketLimits
 impl core::clone::Clone for kernal_api::http_server::WebSocketMessage
+impl core::clone::Clone for kernal_api::ipc::EndpointAddressCandidates
+impl core::clone::Clone for kernal_api::ipc::EndpointNameLimit
+impl core::clone::Clone for kernal_api::ipc::EndpointNameTooLong
+impl core::clone::Clone for kernal_api::ipc::HandoffAttachment
+impl core::clone::Clone for kernal_api::ipc::HandoffTransferError
+impl core::clone::Clone for kernal_api::ipc::HandoffTransferErrorKind
+impl core::clone::Clone for kernal_api::ipc::OwnerPrivateDirectoryOutcome
+impl core::clone::Clone for kernal_api::ipc::SocketPeerCredentials
 impl core::clone::Clone for kernal_api::json::Error
 impl core::clone::Clone for kernal_api::json::Layout
 impl core::clone::Clone for kernal_api::json::Value
@@ -3611,14 +3729,6 @@ impl core::clone::Clone for kernal_api::platform::fs_watch::RescanRequired
 impl core::clone::Clone for kernal_api::platform::fs_watch::WatchNotification
 impl core::clone::Clone for kernal_api::platform::host::ProcessTarget
 impl core::clone::Clone for kernal_api::platform::host_processes::ProcessSummary
-impl core::clone::Clone for kernal_api::platform::ipc::EndpointAddressCandidates
-impl core::clone::Clone for kernal_api::platform::ipc::EndpointNameLimit
-impl core::clone::Clone for kernal_api::platform::ipc::EndpointNameTooLong
-impl core::clone::Clone for kernal_api::platform::ipc::HandoffAttachment
-impl core::clone::Clone for kernal_api::platform::ipc::HandoffTransferError
-impl core::clone::Clone for kernal_api::platform::ipc::HandoffTransferErrorKind
-impl core::clone::Clone for kernal_api::platform::ipc::OwnerPrivateDirectoryOutcome
-impl core::clone::Clone for kernal_api::platform::ipc::SocketPeerCredentials
 impl core::clone::Clone for kernal_api::platform::process::CaptureStream
 impl core::clone::Clone for kernal_api::platform::process::ConsoleWindowInfo
 impl core::clone::Clone for kernal_api::platform::process::DescendantEvent
@@ -3915,6 +4025,14 @@ impl core::cmp::Eq for kernal_api::http_server::Snapshot
 impl core::cmp::Eq for kernal_api::http_server::SseEvent
 impl core::cmp::Eq for kernal_api::http_server::WebSocketLimits
 impl core::cmp::Eq for kernal_api::http_server::WebSocketMessage
+impl core::cmp::Eq for kernal_api::ipc::EndpointAddressCandidates
+impl core::cmp::Eq for kernal_api::ipc::EndpointNameLimit
+impl core::cmp::Eq for kernal_api::ipc::EndpointNameTooLong
+impl core::cmp::Eq for kernal_api::ipc::HandoffAttachment
+impl core::cmp::Eq for kernal_api::ipc::HandoffTransferError
+impl core::cmp::Eq for kernal_api::ipc::HandoffTransferErrorKind
+impl core::cmp::Eq for kernal_api::ipc::OwnerPrivateDirectoryOutcome
+impl core::cmp::Eq for kernal_api::ipc::SocketPeerCredentials
 impl core::cmp::Eq for kernal_api::json::Error
 impl core::cmp::Eq for kernal_api::json::Layout
 impl core::cmp::Eq for kernal_api::keys::Key
@@ -3932,14 +4050,6 @@ impl core::cmp::Eq for kernal_api::platform::fs_watch::RenameSide
 impl core::cmp::Eq for kernal_api::platform::fs_watch::RescanRequired
 impl core::cmp::Eq for kernal_api::platform::fs_watch::WatchNotification
 impl core::cmp::Eq for kernal_api::platform::host::ProcessTarget
-impl core::cmp::Eq for kernal_api::platform::ipc::EndpointAddressCandidates
-impl core::cmp::Eq for kernal_api::platform::ipc::EndpointNameLimit
-impl core::cmp::Eq for kernal_api::platform::ipc::EndpointNameTooLong
-impl core::cmp::Eq for kernal_api::platform::ipc::HandoffAttachment
-impl core::cmp::Eq for kernal_api::platform::ipc::HandoffTransferError
-impl core::cmp::Eq for kernal_api::platform::ipc::HandoffTransferErrorKind
-impl core::cmp::Eq for kernal_api::platform::ipc::OwnerPrivateDirectoryOutcome
-impl core::cmp::Eq for kernal_api::platform::ipc::SocketPeerCredentials
 impl core::cmp::Eq for kernal_api::platform::process::DescendantEvent
 impl core::cmp::Eq for kernal_api::platform::process::ExactTraceCapability
 impl core::cmp::Eq for kernal_api::platform::process::ExactTraceEvent
@@ -4223,6 +4333,14 @@ impl core::cmp::PartialEq for kernal_api::http_server::Snapshot
 impl core::cmp::PartialEq for kernal_api::http_server::SseEvent
 impl core::cmp::PartialEq for kernal_api::http_server::WebSocketLimits
 impl core::cmp::PartialEq for kernal_api::http_server::WebSocketMessage
+impl core::cmp::PartialEq for kernal_api::ipc::EndpointAddressCandidates
+impl core::cmp::PartialEq for kernal_api::ipc::EndpointNameLimit
+impl core::cmp::PartialEq for kernal_api::ipc::EndpointNameTooLong
+impl core::cmp::PartialEq for kernal_api::ipc::HandoffAttachment
+impl core::cmp::PartialEq for kernal_api::ipc::HandoffTransferError
+impl core::cmp::PartialEq for kernal_api::ipc::HandoffTransferErrorKind
+impl core::cmp::PartialEq for kernal_api::ipc::OwnerPrivateDirectoryOutcome
+impl core::cmp::PartialEq for kernal_api::ipc::SocketPeerCredentials
 impl core::cmp::PartialEq for kernal_api::json::Error
 impl core::cmp::PartialEq for kernal_api::json::Layout
 impl core::cmp::PartialEq for kernal_api::json::Value
@@ -4242,14 +4360,6 @@ impl core::cmp::PartialEq for kernal_api::platform::fs_watch::RescanRequired
 impl core::cmp::PartialEq for kernal_api::platform::fs_watch::WatchNotification
 impl core::cmp::PartialEq for kernal_api::platform::host::ProcessTarget
 impl core::cmp::PartialEq for kernal_api::platform::host_processes::ProcessSummary
-impl core::cmp::PartialEq for kernal_api::platform::ipc::EndpointAddressCandidates
-impl core::cmp::PartialEq for kernal_api::platform::ipc::EndpointNameLimit
-impl core::cmp::PartialEq for kernal_api::platform::ipc::EndpointNameTooLong
-impl core::cmp::PartialEq for kernal_api::platform::ipc::HandoffAttachment
-impl core::cmp::PartialEq for kernal_api::platform::ipc::HandoffTransferError
-impl core::cmp::PartialEq for kernal_api::platform::ipc::HandoffTransferErrorKind
-impl core::cmp::PartialEq for kernal_api::platform::ipc::OwnerPrivateDirectoryOutcome
-impl core::cmp::PartialEq for kernal_api::platform::ipc::SocketPeerCredentials
 impl core::cmp::PartialEq for kernal_api::platform::process::DescendantEvent
 impl core::cmp::PartialEq for kernal_api::platform::process::ExactTraceCapability
 impl core::cmp::PartialEq for kernal_api::platform::process::ExactTraceEvent
@@ -4460,12 +4570,12 @@ impl core::default::Default for kernal_api::http_server::Limits
 impl core::default::Default for kernal_api::http_server::Response
 impl core::default::Default for kernal_api::http_server::Snapshot
 impl core::default::Default for kernal_api::http_server::WebSocketLimits
+impl core::default::Default for kernal_api::ipc::EndpointAddressCandidates
 impl core::default::Default for kernal_api::keys::KeyDecoder
 impl core::default::Default for kernal_api::keys::KeyModifiers
 impl core::default::Default for kernal_api::p2p::RelayMode
 impl core::default::Default for kernal_api::p2p::TransportConfig
 impl core::default::Default for kernal_api::platform::host_processes::CpuSampler
-impl core::default::Default for kernal_api::platform::ipc::EndpointAddressCandidates
 impl core::default::Default for kernal_api::platform::process::DaemonStdio<'_>
 impl core::default::Default for kernal_api::platform::process::DescendantMonitorStop
 impl core::default::Default for kernal_api::platform::process::ProcessCommandConfig
@@ -4569,9 +4679,9 @@ impl core::error::Error for kernal_api::fs_scan::ScanError
 impl core::error::Error for kernal_api::gfx::GfxError
 impl core::error::Error for kernal_api::hash::Blake3HashError
 impl core::error::Error for kernal_api::hash::Blake3HexDecodeError
+impl core::error::Error for kernal_api::ipc::HandoffTransferError
 impl core::error::Error for kernal_api::json::Error
 impl core::error::Error for kernal_api::platform::autostart::AutostartError
-impl core::error::Error for kernal_api::platform::ipc::HandoffTransferError
 impl core::error::Error for kernal_api::platform::process::OwnerDeathCleanupError
 impl core::error::Error for kernal_api::platform::process::ProcessIdentityActionError
 impl core::error::Error for kernal_api::platform::process::ProcessInspectError
@@ -4842,6 +4952,14 @@ impl core::fmt::Debug for kernal_api::http_server::Snapshot
 impl core::fmt::Debug for kernal_api::http_server::SseEvent
 impl core::fmt::Debug for kernal_api::http_server::WebSocketLimits
 impl core::fmt::Debug for kernal_api::http_server::WebSocketMessage
+impl core::fmt::Debug for kernal_api::ipc::EndpointAddressCandidates
+impl core::fmt::Debug for kernal_api::ipc::EndpointNameLimit
+impl core::fmt::Debug for kernal_api::ipc::EndpointNameTooLong
+impl core::fmt::Debug for kernal_api::ipc::HandoffAttachment
+impl core::fmt::Debug for kernal_api::ipc::HandoffTransferError
+impl core::fmt::Debug for kernal_api::ipc::HandoffTransferErrorKind
+impl core::fmt::Debug for kernal_api::ipc::OwnerPrivateDirectoryOutcome
+impl core::fmt::Debug for kernal_api::ipc::SocketPeerCredentials
 impl core::fmt::Debug for kernal_api::json::Error
 impl core::fmt::Debug for kernal_api::json::Layout
 impl core::fmt::Debug for kernal_api::json::Value
@@ -4868,14 +4986,6 @@ impl core::fmt::Debug for kernal_api::platform::fs_watch::WatchNotification
 impl core::fmt::Debug for kernal_api::platform::host::ProcessTarget
 impl core::fmt::Debug for kernal_api::platform::host_processes::CpuSampler
 impl core::fmt::Debug for kernal_api::platform::host_processes::ProcessSummary
-impl core::fmt::Debug for kernal_api::platform::ipc::EndpointAddressCandidates
-impl core::fmt::Debug for kernal_api::platform::ipc::EndpointNameLimit
-impl core::fmt::Debug for kernal_api::platform::ipc::EndpointNameTooLong
-impl core::fmt::Debug for kernal_api::platform::ipc::HandoffAttachment
-impl core::fmt::Debug for kernal_api::platform::ipc::HandoffTransferError
-impl core::fmt::Debug for kernal_api::platform::ipc::HandoffTransferErrorKind
-impl core::fmt::Debug for kernal_api::platform::ipc::OwnerPrivateDirectoryOutcome
-impl core::fmt::Debug for kernal_api::platform::ipc::SocketPeerCredentials
 impl core::fmt::Debug for kernal_api::platform::process::ConsoleWindowInfo
 impl core::fmt::Debug for kernal_api::platform::process::DescendantEvent
 impl core::fmt::Debug for kernal_api::platform::process::ExactTraceCapability
@@ -5083,10 +5193,10 @@ impl core::fmt::Display for kernal_api::hash::Blake3Digest
 impl core::fmt::Display for kernal_api::hash::Blake3HashError
 impl core::fmt::Display for kernal_api::hash::Blake3HexDecodeError
 impl core::fmt::Display for kernal_api::hash::Sha256Digest
+impl core::fmt::Display for kernal_api::ipc::HandoffTransferError
 impl core::fmt::Display for kernal_api::json::Error
 impl core::fmt::Display for kernal_api::p2p::PeerId
 impl core::fmt::Display for kernal_api::platform::autostart::AutostartError
-impl core::fmt::Display for kernal_api::platform::ipc::HandoffTransferError
 impl core::fmt::Display for kernal_api::platform::process::OwnerDeathCleanupError
 impl core::fmt::Display for kernal_api::platform::process::ProcessId
 impl core::fmt::Display for kernal_api::platform::process::ProcessIdentityActionError
@@ -5277,6 +5387,12 @@ impl core::marker::Copy for kernal_api::http::Version
 impl core::marker::Copy for kernal_api::http_server::Limits
 impl core::marker::Copy for kernal_api::http_server::Snapshot
 impl core::marker::Copy for kernal_api::http_server::WebSocketLimits
+impl core::marker::Copy for kernal_api::ipc::EndpointNameLimit
+impl core::marker::Copy for kernal_api::ipc::EndpointNameTooLong
+impl core::marker::Copy for kernal_api::ipc::HandoffAttachment
+impl core::marker::Copy for kernal_api::ipc::HandoffTransferErrorKind
+impl core::marker::Copy for kernal_api::ipc::OwnerPrivateDirectoryOutcome
+impl core::marker::Copy for kernal_api::ipc::SocketPeerCredentials
 impl core::marker::Copy for kernal_api::json::Error
 impl core::marker::Copy for kernal_api::json::Layout
 impl core::marker::Copy for kernal_api::keys::Key
@@ -5291,12 +5407,6 @@ impl core::marker::Copy for kernal_api::platform::fs_watch::EntryKind
 impl core::marker::Copy for kernal_api::platform::fs_watch::RecursiveMode
 impl core::marker::Copy for kernal_api::platform::fs_watch::RenameSide
 impl core::marker::Copy for kernal_api::platform::host::ProcessTarget
-impl core::marker::Copy for kernal_api::platform::ipc::EndpointNameLimit
-impl core::marker::Copy for kernal_api::platform::ipc::EndpointNameTooLong
-impl core::marker::Copy for kernal_api::platform::ipc::HandoffAttachment
-impl core::marker::Copy for kernal_api::platform::ipc::HandoffTransferErrorKind
-impl core::marker::Copy for kernal_api::platform::ipc::OwnerPrivateDirectoryOutcome
-impl core::marker::Copy for kernal_api::platform::ipc::SocketPeerCredentials
 impl core::marker::Copy for kernal_api::platform::process::CaptureStream
 impl core::marker::Copy for kernal_api::platform::process::DescendantEvent
 impl core::marker::Copy for kernal_api::platform::process::LifetimeEnforcement
@@ -5544,6 +5654,14 @@ impl core::marker::StructuralPartialEq for kernal_api::http_server::Snapshot
 impl core::marker::StructuralPartialEq for kernal_api::http_server::SseEvent
 impl core::marker::StructuralPartialEq for kernal_api::http_server::WebSocketLimits
 impl core::marker::StructuralPartialEq for kernal_api::http_server::WebSocketMessage
+impl core::marker::StructuralPartialEq for kernal_api::ipc::EndpointAddressCandidates
+impl core::marker::StructuralPartialEq for kernal_api::ipc::EndpointNameLimit
+impl core::marker::StructuralPartialEq for kernal_api::ipc::EndpointNameTooLong
+impl core::marker::StructuralPartialEq for kernal_api::ipc::HandoffAttachment
+impl core::marker::StructuralPartialEq for kernal_api::ipc::HandoffTransferError
+impl core::marker::StructuralPartialEq for kernal_api::ipc::HandoffTransferErrorKind
+impl core::marker::StructuralPartialEq for kernal_api::ipc::OwnerPrivateDirectoryOutcome
+impl core::marker::StructuralPartialEq for kernal_api::ipc::SocketPeerCredentials
 impl core::marker::StructuralPartialEq for kernal_api::json::Error
 impl core::marker::StructuralPartialEq for kernal_api::json::Layout
 impl core::marker::StructuralPartialEq for kernal_api::json::Value
@@ -5563,14 +5681,6 @@ impl core::marker::StructuralPartialEq for kernal_api::platform::fs_watch::Resca
 impl core::marker::StructuralPartialEq for kernal_api::platform::fs_watch::WatchNotification
 impl core::marker::StructuralPartialEq for kernal_api::platform::host::ProcessTarget
 impl core::marker::StructuralPartialEq for kernal_api::platform::host_processes::ProcessSummary
-impl core::marker::StructuralPartialEq for kernal_api::platform::ipc::EndpointAddressCandidates
-impl core::marker::StructuralPartialEq for kernal_api::platform::ipc::EndpointNameLimit
-impl core::marker::StructuralPartialEq for kernal_api::platform::ipc::EndpointNameTooLong
-impl core::marker::StructuralPartialEq for kernal_api::platform::ipc::HandoffAttachment
-impl core::marker::StructuralPartialEq for kernal_api::platform::ipc::HandoffTransferError
-impl core::marker::StructuralPartialEq for kernal_api::platform::ipc::HandoffTransferErrorKind
-impl core::marker::StructuralPartialEq for kernal_api::platform::ipc::OwnerPrivateDirectoryOutcome
-impl core::marker::StructuralPartialEq for kernal_api::platform::ipc::SocketPeerCredentials
 impl core::marker::StructuralPartialEq for kernal_api::platform::process::DescendantEvent
 impl core::marker::StructuralPartialEq for kernal_api::platform::process::ExactTraceCapability
 impl core::marker::StructuralPartialEq for kernal_api::platform::process::ExactTraceEvent
@@ -5878,7 +5988,7 @@ pub async fn kernal_api::IpcAsyncWriteHalf::shutdown(self: &mut Self) -> core::i
 pub async fn kernal_api::IpcAsyncWriteHalf::shutdown_within(self: &mut Self, timeout: core::time::Duration) -> core::io::error::Result<()>
 pub async fn kernal_api::IpcAsyncWriteHalf::write_all(self: &mut Self, bytes: &[u8]) -> core::io::error::Result<()>
 pub async fn kernal_api::IpcAsyncWriteHalf::write_all_within(self: &mut Self, bytes: &[u8], timeout: core::time::Duration) -> core::io::error::Result<()>
-pub async fn kernal_api::IpcLocalSocketListener::accept(self: &Self) -> core::io::error::Result<(kernal_api::IpcLocalSocketStream, kernal_api::platform::ipc::SocketPeerCredentials)>
+pub async fn kernal_api::IpcLocalSocketListener::accept(self: &Self) -> core::io::error::Result<(kernal_api::IpcLocalSocketStream, kernal_api::ipc::SocketPeerCredentials)>
 pub async fn kernal_api::IpcLocalSocketStream::connect(path: &std::path::Path) -> core::io::error::Result<Self>
 pub async fn kernal_api::IpcOwnerOnlyPipeInstance::connect(self: &Self) -> core::io::error::Result<()>
 pub async fn kernal_api::PlatformChild::close_stdin(self: &mut Self) -> core::io::error::Result<()>
@@ -5976,6 +6086,32 @@ pub async fn kernal_api::http_server::Server::serve_with<M, H, F>(self: Self, ma
 pub async fn kernal_api::http_server::WebSocket::receive(self: &mut Self) -> core::io::error::Result<core::option::Option<kernal_api::http_server::WebSocketMessage>>
 pub async fn kernal_api::http_server::WebSocket::send(self: &mut Self, message: kernal_api::http_server::WebSocketMessage) -> core::io::error::Result<()>
 pub async fn kernal_api::http_server::serve_connection<S, H, F>(stream: S, limits: kernal_api::http_server::Limits, handler: H) -> core::io::error::Result<()> where S: core::convert::Into<kernal_api::http_server::ConnectionStream> + core::marker::Send, H: core::ops::function::Fn(kernal_api::http_server::Request) -> F + core::marker::Send + core::marker::Sync + 'static, F: core::future::future::Future<Output = kernal_api::http_server::Response> + core::marker::Send + 'static
+pub async fn kernal_api::ipc::AsyncListener::accept(self: &Self) -> core::io::error::Result<kernal_api::IpcAsyncStream>
+pub async fn kernal_api::ipc::AsyncReadHalf::read(self: &mut Self, buffer: &mut [u8]) -> core::io::error::Result<usize>
+pub async fn kernal_api::ipc::AsyncReadHalf::read_exact(self: &mut Self, buffer: &mut [u8]) -> core::io::error::Result<usize>
+pub async fn kernal_api::ipc::AsyncReadHalf::read_exact_within(self: &mut Self, buffer: &mut [u8], timeout: core::time::Duration) -> core::io::error::Result<usize>
+pub async fn kernal_api::ipc::AsyncReadHalf::read_within(self: &mut Self, buffer: &mut [u8], timeout: core::time::Duration) -> core::io::error::Result<usize>
+pub async fn kernal_api::ipc::AsyncStream::connect(endpoint: &kernal_api::IpcEndpoint) -> core::io::error::Result<Self>
+pub async fn kernal_api::ipc::AsyncStream::connect_within(endpoint: &kernal_api::IpcEndpoint, timeout: core::time::Duration) -> core::io::error::Result<Self>
+pub async fn kernal_api::ipc::AsyncStream::flush(self: &mut Self) -> core::io::error::Result<()>
+pub async fn kernal_api::ipc::AsyncStream::flush_within(self: &mut Self, timeout: core::time::Duration) -> core::io::error::Result<()>
+pub async fn kernal_api::ipc::AsyncStream::read(self: &mut Self, buffer: &mut [u8]) -> core::io::error::Result<usize>
+pub async fn kernal_api::ipc::AsyncStream::read_exact(self: &mut Self, buffer: &mut [u8]) -> core::io::error::Result<usize>
+pub async fn kernal_api::ipc::AsyncStream::read_exact_within(self: &mut Self, buffer: &mut [u8], timeout: core::time::Duration) -> core::io::error::Result<usize>
+pub async fn kernal_api::ipc::AsyncStream::read_within(self: &mut Self, buffer: &mut [u8], timeout: core::time::Duration) -> core::io::error::Result<usize>
+pub async fn kernal_api::ipc::AsyncStream::shutdown(self: &mut Self) -> core::io::error::Result<()>
+pub async fn kernal_api::ipc::AsyncStream::shutdown_within(self: &mut Self, timeout: core::time::Duration) -> core::io::error::Result<()>
+pub async fn kernal_api::ipc::AsyncStream::write_all(self: &mut Self, bytes: &[u8]) -> core::io::error::Result<()>
+pub async fn kernal_api::ipc::AsyncStream::write_all_within(self: &mut Self, bytes: &[u8], timeout: core::time::Duration) -> core::io::error::Result<()>
+pub async fn kernal_api::ipc::AsyncWriteHalf::flush(self: &mut Self) -> core::io::error::Result<()>
+pub async fn kernal_api::ipc::AsyncWriteHalf::flush_within(self: &mut Self, timeout: core::time::Duration) -> core::io::error::Result<()>
+pub async fn kernal_api::ipc::AsyncWriteHalf::shutdown(self: &mut Self) -> core::io::error::Result<()>
+pub async fn kernal_api::ipc::AsyncWriteHalf::shutdown_within(self: &mut Self, timeout: core::time::Duration) -> core::io::error::Result<()>
+pub async fn kernal_api::ipc::AsyncWriteHalf::write_all(self: &mut Self, bytes: &[u8]) -> core::io::error::Result<()>
+pub async fn kernal_api::ipc::AsyncWriteHalf::write_all_within(self: &mut Self, bytes: &[u8], timeout: core::time::Duration) -> core::io::error::Result<()>
+pub async fn kernal_api::ipc::LocalSocketListener::accept(self: &Self) -> core::io::error::Result<(kernal_api::IpcLocalSocketStream, kernal_api::ipc::SocketPeerCredentials)>
+pub async fn kernal_api::ipc::LocalSocketStream::connect(path: &std::path::Path) -> core::io::error::Result<Self>
+pub async fn kernal_api::ipc::OwnerOnlyPipeInstance::connect(self: &Self) -> core::io::error::Result<()>
 pub async fn kernal_api::p2p::Connection::accept_bi(self: &Self) -> core::io::error::Result<(kernal_api::p2p::SendStream, kernal_api::p2p::RecvStream)>
 pub async fn kernal_api::p2p::Connection::accept_uni(self: &Self) -> core::io::error::Result<kernal_api::p2p::RecvStream>
 pub async fn kernal_api::p2p::Connection::closed(self: &Self)
@@ -6018,7 +6154,7 @@ pub async fn kernal_api::platform::ipc::AsyncWriteHalf::shutdown(self: &mut Self
 pub async fn kernal_api::platform::ipc::AsyncWriteHalf::shutdown_within(self: &mut Self, timeout: core::time::Duration) -> core::io::error::Result<()>
 pub async fn kernal_api::platform::ipc::AsyncWriteHalf::write_all(self: &mut Self, bytes: &[u8]) -> core::io::error::Result<()>
 pub async fn kernal_api::platform::ipc::AsyncWriteHalf::write_all_within(self: &mut Self, bytes: &[u8], timeout: core::time::Duration) -> core::io::error::Result<()>
-pub async fn kernal_api::platform::ipc::LocalSocketListener::accept(self: &Self) -> core::io::error::Result<(kernal_api::IpcLocalSocketStream, kernal_api::platform::ipc::SocketPeerCredentials)>
+pub async fn kernal_api::platform::ipc::LocalSocketListener::accept(self: &Self) -> core::io::error::Result<(kernal_api::IpcLocalSocketStream, kernal_api::ipc::SocketPeerCredentials)>
 pub async fn kernal_api::platform::ipc::LocalSocketStream::connect(path: &std::path::Path) -> core::io::error::Result<Self>
 pub async fn kernal_api::platform::ipc::OwnerOnlyPipeInstance::connect(self: &Self) -> core::io::error::Result<()>
 pub async fn kernal_api::platform::process::PlatformChild::close_stdin(self: &mut Self) -> core::io::error::Result<()>
@@ -6319,6 +6455,9 @@ pub enum kernal_api::http::ErrorKind #[non_exhaustive]
 pub enum kernal_api::http::Method
 pub enum kernal_api::http::Version
 pub enum kernal_api::http_server::WebSocketMessage
+pub enum kernal_api::ipc::HandoffTransferErrorKind
+pub enum kernal_api::ipc::ListenerNonblockingMode
+pub enum kernal_api::ipc::OwnerPrivateDirectoryOutcome
 pub enum kernal_api::json::Error
 pub enum kernal_api::json::Layout
 pub enum kernal_api::json::Value
@@ -6639,6 +6778,13 @@ pub field kernal_api::http_server::SseEvent.event: core::option::Option<alloc::s
 pub field kernal_api::http_server::SseEvent.id: core::option::Option<alloc::string::String>
 pub field kernal_api::http_server::WebSocketLimits.max_frame_bytes: usize
 pub field kernal_api::http_server::WebSocketLimits.max_message_bytes: usize
+pub field kernal_api::ipc::EndpointNameLimit.label: &'static str
+pub field kernal_api::ipc::EndpointNameLimit.max_bytes: usize
+pub field kernal_api::ipc::EndpointNameTooLong.len: usize
+pub field kernal_api::ipc::EndpointNameTooLong.limit_label: &'static str
+pub field kernal_api::ipc::EndpointNameTooLong.max: usize
+pub field kernal_api::ipc::PeerIdentity.pid: u32
+pub field kernal_api::ipc::PeerIdentity.user_id: alloc::string::String
 pub field kernal_api::keys::KeyEvent.key: kernal_api::keys::Key
 pub field kernal_api::keys::KeyEvent.modifiers: kernal_api::keys::KeyModifiers
 pub field kernal_api::keys::KeyModifiers.alt: bool
@@ -7094,7 +7240,7 @@ pub fn kernal_api::IpcStream::peer_identity(self: &Self) -> core::io::error::Res
 pub fn kernal_api::IpcStream::set_nonblocking(self: &Self, nonblocking: bool) -> core::io::error::Result<()>
 pub fn kernal_api::IpcStream::set_recv_timeout(self: &Self, timeout: core::option::Option<core::time::Duration>) -> core::io::error::Result<()>
 pub fn kernal_api::IpcStream::set_send_timeout(self: &Self, timeout: core::option::Option<core::time::Duration>) -> core::io::error::Result<()>
-pub fn kernal_api::IpcStream::transfer_to_backend(self: &Self, backend_control: &Self, _backend_endpoint: &kernal_api::IpcEndpoint, _backend_pid: u32, sideband_payload: &[u8]) -> core::result::Result<kernal_api::platform::ipc::HandoffAttachment, kernal_api::platform::ipc::HandoffTransferError>
+pub fn kernal_api::IpcStream::transfer_to_backend(self: &Self, backend_control: &Self, _backend_endpoint: &kernal_api::IpcEndpoint, _backend_pid: u32, sideband_payload: &[u8]) -> core::result::Result<kernal_api::ipc::HandoffAttachment, kernal_api::ipc::HandoffTransferError>
 pub fn kernal_api::IpcStream::try_clone(self: &Self) -> core::io::error::Result<Self>
 pub fn kernal_api::NativeJobserver::auth_string(self: &Self) -> alloc::string::String
 pub fn kernal_api::NativeJobserver::create(capacity: usize) -> core::io::error::Result<Self>
@@ -7982,12 +8128,80 @@ pub fn kernal_api::http_server::Server::with_streaming_requests(self: Self) -> S
 pub fn kernal_api::http_server::WebSocket::split(self: Self) -> (kernal_api::http_server::websocket::WebSocketSender, kernal_api::http_server::websocket::WebSocketReceiver)
 pub fn kernal_api::http_server::WebSocketUpgrade::on_upgrade<F, Fut>(self: Self, limits: kernal_api::http_server::WebSocketLimits, callback: F) -> core::io::error::Result<kernal_api::http_server::Response> where F: core::ops::function::FnOnce(kernal_api::http_server::WebSocket) -> Fut + core::marker::Send + 'static, Fut: core::future::future::Future<Output = ()> + core::marker::Send + 'static
 pub fn kernal_api::input_payload(data: &[u8]) -> alloc::vec::Vec<u8>
-pub fn kernal_api::ipc_broker_v1_endpoint_path(bare_name: &str) -> core::result::Result<alloc::string::String, kernal_api::platform::ipc::EndpointNameTooLong>
+pub fn kernal_api::ipc::AsyncListener::bind(endpoint: &kernal_api::IpcEndpoint) -> core::io::error::Result<Self>
+pub fn kernal_api::ipc::AsyncListener::bind_owner_only(endpoint: &kernal_api::IpcEndpoint) -> core::io::error::Result<Self>
+pub fn kernal_api::ipc::AsyncListener::do_not_reclaim_name_on_drop(self: &mut Self)
+pub fn kernal_api::ipc::AsyncStream::into_split(self: Self) -> (kernal_api::IpcAsyncReadHalf, kernal_api::IpcAsyncWriteHalf)
+pub fn kernal_api::ipc::AsyncStream::peer_identity(self: &Self) -> core::io::error::Result<kernal_api::IpcPeerIdentity>
+pub fn kernal_api::ipc::Endpoint::display(self: &Self) -> &str
+pub fn kernal_api::ipc::Endpoint::ensure_owner_private_parent(self: &Self) -> core::io::error::Result<()>
+pub fn kernal_api::ipc::Endpoint::ensure_parent_exists(self: &Self) -> core::io::error::Result<()>
+pub fn kernal_api::ipc::Endpoint::is_stale(self: &Self) -> bool
+pub fn kernal_api::ipc::Endpoint::new(path: impl core::convert::Into<alloc::string::String>) -> core::io::error::Result<Self>
+pub fn kernal_api::ipc::Endpoint::retire(self: &Self) -> core::io::error::Result<()>
+pub fn kernal_api::ipc::Endpoint::target_exists(self: &Self) -> core::io::error::Result<bool>
+pub fn kernal_api::ipc::Endpoint::test(label: &str) -> core::io::error::Result<Self>
+pub fn kernal_api::ipc::EndpointAddressCandidates::new(kernel_namespace: core::option::Option<alloc::string::String>, filesystem: core::option::Option<std::path::PathBuf>) -> Self
+pub fn kernal_api::ipc::EndpointAddressCandidates::select(self: Self) -> core::option::Option<alloc::string::String>
+pub fn kernal_api::ipc::HandoffAttachment::append_unsigned_varint(self: Self, output: &mut alloc::vec::Vec<u8>)
+pub fn kernal_api::ipc::HandoffAttachment::backend_may_adopt_before_offer(self: Self) -> bool
+pub fn kernal_api::ipc::HandoffTransferError::kind(self: &Self) -> kernal_api::ipc::HandoffTransferErrorKind
+pub fn kernal_api::ipc::HandoffTransferError::may_have_reached_backend(self: &Self) -> bool
+pub fn kernal_api::ipc::InheritedListener::bind(endpoint: &kernal_api::IpcEndpoint) -> core::io::error::Result<Self>
+pub fn kernal_api::ipc::InheritedListener::disown_endpoint(self: &mut Self)
+pub fn kernal_api::ipc::InheritedListener::prepare(self: &Self, command: &mut std::process::Command, env_key: &str) -> core::io::error::Result<()>
+pub fn kernal_api::ipc::InheritedListener::recover_from_env(env_key: &str) -> core::io::error::Result<core::option::Option<kernal_api::IpcListener>>
+pub fn kernal_api::ipc::InheritedListener::supported() -> bool
+pub fn kernal_api::ipc::Listener::accept(self: &Self) -> core::io::error::Result<kernal_api::IpcStream>
+pub fn kernal_api::ipc::Listener::bind(endpoint: &kernal_api::IpcEndpoint) -> core::io::error::Result<Self>
+pub fn kernal_api::ipc::Listener::bind_owner_only(endpoint: &kernal_api::IpcEndpoint) -> core::io::error::Result<Self>
+pub fn kernal_api::ipc::Listener::bind_with_options(endpoint: &kernal_api::IpcEndpoint, reclaim_name: bool, nonblocking: kernal_api::IpcListenerNonblockingMode) -> core::io::error::Result<Self>
+pub fn kernal_api::ipc::Listener::do_not_reclaim_name_on_drop(self: &mut Self)
+pub fn kernal_api::ipc::Listener::set_nonblocking(self: &Self, mode: kernal_api::IpcListenerNonblockingMode) -> core::io::error::Result<()>
+pub fn kernal_api::ipc::LocalPipeClient::open(endpoint: &str) -> core::io::error::Result<Self>
+pub fn kernal_api::ipc::LocalPipeClient::poll_flush(self: &mut Self, cx: &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::io::error::Result<()>>
+pub fn kernal_api::ipc::LocalPipeClient::poll_read(self: &mut Self, cx: &mut core::task::wake::Context<'_>, bytes: &mut [u8]) -> core::task::poll::Poll<core::io::error::Result<usize>>
+pub fn kernal_api::ipc::LocalPipeClient::poll_shutdown(self: &mut Self, cx: &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::io::error::Result<()>>
+pub fn kernal_api::ipc::LocalPipeClient::poll_write(self: &mut Self, cx: &mut core::task::wake::Context<'_>, bytes: &[u8]) -> core::task::poll::Poll<core::io::error::Result<usize>>
+pub fn kernal_api::ipc::LocalSocketListener::bind_owner_only(path: &std::path::Path) -> core::io::error::Result<Self>
+pub fn kernal_api::ipc::LocalSocketStream::poll_flush(self: &mut Self, cx: &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::io::error::Result<()>>
+pub fn kernal_api::ipc::LocalSocketStream::poll_read(self: &mut Self, cx: &mut core::task::wake::Context<'_>, bytes: &mut [u8]) -> core::task::poll::Poll<core::io::error::Result<usize>>
+pub fn kernal_api::ipc::LocalSocketStream::poll_shutdown(self: &mut Self, cx: &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::io::error::Result<()>>
+pub fn kernal_api::ipc::LocalSocketStream::poll_write(self: &mut Self, cx: &mut core::task::wake::Context<'_>, bytes: &[u8]) -> core::task::poll::Poll<core::io::error::Result<usize>>
+pub fn kernal_api::ipc::OwnerOnlyPipeInstance::create(endpoint: &str, first: bool) -> core::io::error::Result<Self>
+pub fn kernal_api::ipc::OwnerOnlyPipeInstance::poll_flush(self: &mut Self, cx: &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::io::error::Result<()>>
+pub fn kernal_api::ipc::OwnerOnlyPipeInstance::poll_read(self: &mut Self, cx: &mut core::task::wake::Context<'_>, bytes: &mut [u8]) -> core::task::poll::Poll<core::io::error::Result<usize>>
+pub fn kernal_api::ipc::OwnerOnlyPipeInstance::poll_shutdown(self: &mut Self, cx: &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::io::error::Result<()>>
+pub fn kernal_api::ipc::OwnerOnlyPipeInstance::poll_write(self: &mut Self, cx: &mut core::task::wake::Context<'_>, bytes: &[u8]) -> core::task::poll::Poll<core::io::error::Result<usize>>
+pub fn kernal_api::ipc::SocketPeerCredentials::credentials_available(self: &Self) -> bool
+pub fn kernal_api::ipc::SocketPeerCredentials::is_current_user(self: &Self) -> bool
+pub fn kernal_api::ipc::SocketPeerCredentials::pid(self: &Self) -> core::option::Option<u32>
+pub fn kernal_api::ipc::Stream::connect(endpoint: &kernal_api::IpcEndpoint) -> core::io::error::Result<Self>
+pub fn kernal_api::ipc::Stream::connect_within(endpoint: &kernal_api::IpcEndpoint, timeout: core::time::Duration) -> core::io::error::Result<Self>
+pub fn kernal_api::ipc::Stream::into_owned_fd(self: Self) -> std::os::fd::owned::OwnedFd
+pub fn kernal_api::ipc::Stream::peer_identity(self: &Self) -> core::io::error::Result<kernal_api::IpcPeerIdentity>
+pub fn kernal_api::ipc::Stream::set_nonblocking(self: &Self, nonblocking: bool) -> core::io::error::Result<()>
+pub fn kernal_api::ipc::Stream::set_recv_timeout(self: &Self, timeout: core::option::Option<core::time::Duration>) -> core::io::error::Result<()>
+pub fn kernal_api::ipc::Stream::set_send_timeout(self: &Self, timeout: core::option::Option<core::time::Duration>) -> core::io::error::Result<()>
+pub fn kernal_api::ipc::Stream::transfer_to_backend(self: &Self, backend_control: &Self, _backend_endpoint: &kernal_api::IpcEndpoint, _backend_pid: u32, sideband_payload: &[u8]) -> core::result::Result<kernal_api::ipc::HandoffAttachment, kernal_api::ipc::HandoffTransferError>
+pub fn kernal_api::ipc::Stream::try_clone(self: &Self) -> core::io::error::Result<Self>
+pub fn kernal_api::ipc::broker_endpoint_name(bare_name: &str, path_scoped: bool) -> core::io::error::Result<alloc::string::String>
+pub fn kernal_api::ipc::broker_v1_endpoint_path(bare_name: &str) -> core::result::Result<alloc::string::String, kernal_api::ipc::EndpointNameTooLong>
+pub fn kernal_api::ipc::broker_v2_runtime_dir() -> std::path::PathBuf
+pub fn kernal_api::ipc::current_user_id() -> core::io::error::Result<alloc::string::String>
+pub fn kernal_api::ipc::endpoint_is_filesystem_backed() -> bool
+pub fn kernal_api::ipc::endpoint_name_limit() -> kernal_api::ipc::EndpointNameLimit
+pub fn kernal_api::ipc::endpoint_scope_bytes(path: &std::path::Path) -> alloc::vec::Vec<u8>
+pub fn kernal_api::ipc::ensure_owner_private_directory(path: &std::path::Path) -> core::io::error::Result<kernal_api::ipc::OwnerPrivateDirectoryOutcome>
+pub fn kernal_api::ipc::nonblocking_zero_read_is_pending() -> bool
+pub fn kernal_api::ipc::owner_private_directory(path: &std::path::Path) -> core::io::error::Result<bool>
+pub fn kernal_api::ipc::retire_socket_endpoint(path: &std::path::Path) -> core::io::error::Result<()>
+pub fn kernal_api::ipc_broker_v1_endpoint_path(bare_name: &str) -> core::result::Result<alloc::string::String, kernal_api::ipc::EndpointNameTooLong>
 pub fn kernal_api::ipc_broker_v2_runtime_dir() -> std::path::PathBuf
 pub fn kernal_api::ipc_current_user_id() -> core::io::error::Result<alloc::string::String>
-pub fn kernal_api::ipc_endpoint_name_limit() -> kernal_api::platform::ipc::EndpointNameLimit
+pub fn kernal_api::ipc_endpoint_name_limit() -> kernal_api::ipc::EndpointNameLimit
 pub fn kernal_api::ipc_endpoint_scope_bytes(path: &std::path::Path) -> alloc::vec::Vec<u8>
-pub fn kernal_api::ipc_ensure_owner_private_directory(path: &std::path::Path) -> core::io::error::Result<kernal_api::platform::ipc::OwnerPrivateDirectoryOutcome>
+pub fn kernal_api::ipc_ensure_owner_private_directory(path: &std::path::Path) -> core::io::error::Result<kernal_api::ipc::OwnerPrivateDirectoryOutcome>
 pub fn kernal_api::ipc_owner_private_directory(path: &std::path::Path) -> core::io::error::Result<bool>
 pub fn kernal_api::ipc_retire_socket_endpoint(path: &std::path::Path) -> core::io::error::Result<()>
 pub fn kernal_api::ipc_select_endpoint_address(_kernel_namespace: core::option::Option<alloc::string::String>, filesystem: core::option::Option<std::path::PathBuf>) -> core::option::Option<alloc::string::String>
@@ -8279,7 +8493,7 @@ pub fn kernal_api::platform::ipc::EndpointAddressCandidates::new(kernel_namespac
 pub fn kernal_api::platform::ipc::EndpointAddressCandidates::select(self: Self) -> core::option::Option<alloc::string::String>
 pub fn kernal_api::platform::ipc::HandoffAttachment::append_unsigned_varint(self: Self, output: &mut alloc::vec::Vec<u8>)
 pub fn kernal_api::platform::ipc::HandoffAttachment::backend_may_adopt_before_offer(self: Self) -> bool
-pub fn kernal_api::platform::ipc::HandoffTransferError::kind(self: &Self) -> kernal_api::platform::ipc::HandoffTransferErrorKind
+pub fn kernal_api::platform::ipc::HandoffTransferError::kind(self: &Self) -> kernal_api::ipc::HandoffTransferErrorKind
 pub fn kernal_api::platform::ipc::HandoffTransferError::may_have_reached_backend(self: &Self) -> bool
 pub fn kernal_api::platform::ipc::InheritedListener::bind(endpoint: &kernal_api::IpcEndpoint) -> core::io::error::Result<Self>
 pub fn kernal_api::platform::ipc::InheritedListener::disown_endpoint(self: &mut Self)
@@ -8317,16 +8531,16 @@ pub fn kernal_api::platform::ipc::Stream::peer_identity(self: &Self) -> core::io
 pub fn kernal_api::platform::ipc::Stream::set_nonblocking(self: &Self, nonblocking: bool) -> core::io::error::Result<()>
 pub fn kernal_api::platform::ipc::Stream::set_recv_timeout(self: &Self, timeout: core::option::Option<core::time::Duration>) -> core::io::error::Result<()>
 pub fn kernal_api::platform::ipc::Stream::set_send_timeout(self: &Self, timeout: core::option::Option<core::time::Duration>) -> core::io::error::Result<()>
-pub fn kernal_api::platform::ipc::Stream::transfer_to_backend(self: &Self, backend_control: &Self, _backend_endpoint: &kernal_api::IpcEndpoint, _backend_pid: u32, sideband_payload: &[u8]) -> core::result::Result<kernal_api::platform::ipc::HandoffAttachment, kernal_api::platform::ipc::HandoffTransferError>
+pub fn kernal_api::platform::ipc::Stream::transfer_to_backend(self: &Self, backend_control: &Self, _backend_endpoint: &kernal_api::IpcEndpoint, _backend_pid: u32, sideband_payload: &[u8]) -> core::result::Result<kernal_api::ipc::HandoffAttachment, kernal_api::ipc::HandoffTransferError>
 pub fn kernal_api::platform::ipc::Stream::try_clone(self: &Self) -> core::io::error::Result<Self>
 pub fn kernal_api::platform::ipc::broker_endpoint_name(bare_name: &str, path_scoped: bool) -> core::io::error::Result<alloc::string::String>
-pub fn kernal_api::platform::ipc::broker_v1_endpoint_path(bare_name: &str) -> core::result::Result<alloc::string::String, kernal_api::platform::ipc::EndpointNameTooLong>
+pub fn kernal_api::platform::ipc::broker_v1_endpoint_path(bare_name: &str) -> core::result::Result<alloc::string::String, kernal_api::ipc::EndpointNameTooLong>
 pub fn kernal_api::platform::ipc::broker_v2_runtime_dir() -> std::path::PathBuf
 pub fn kernal_api::platform::ipc::current_user_id() -> core::io::error::Result<alloc::string::String>
 pub fn kernal_api::platform::ipc::endpoint_is_filesystem_backed() -> bool
-pub fn kernal_api::platform::ipc::endpoint_name_limit() -> kernal_api::platform::ipc::EndpointNameLimit
+pub fn kernal_api::platform::ipc::endpoint_name_limit() -> kernal_api::ipc::EndpointNameLimit
 pub fn kernal_api::platform::ipc::endpoint_scope_bytes(path: &std::path::Path) -> alloc::vec::Vec<u8>
-pub fn kernal_api::platform::ipc::ensure_owner_private_directory(path: &std::path::Path) -> core::io::error::Result<kernal_api::platform::ipc::OwnerPrivateDirectoryOutcome>
+pub fn kernal_api::platform::ipc::ensure_owner_private_directory(path: &std::path::Path) -> core::io::error::Result<kernal_api::ipc::OwnerPrivateDirectoryOutcome>
 pub fn kernal_api::platform::ipc::nonblocking_zero_read_is_pending() -> bool
 pub fn kernal_api::platform::ipc::owner_private_directory(path: &std::path::Path) -> core::io::error::Result<bool>
 pub fn kernal_api::platform::ipc::retire_socket_endpoint(path: &std::path::Path) -> core::io::error::Result<()>
@@ -8876,6 +9090,8 @@ pub mod kernal_api::global_hotkey
 pub mod kernal_api::hash
 pub mod kernal_api::http
 pub mod kernal_api::http_server
+pub mod kernal_api::ipc
+pub mod kernal_api::ipc::raw
 pub mod kernal_api::json
 pub mod kernal_api::keys
 pub mod kernal_api::p2p
@@ -8891,6 +9107,7 @@ pub mod kernal_api::platform::fs_watch
 pub mod kernal_api::platform::host
 pub mod kernal_api::platform::host_processes
 pub mod kernal_api::platform::ipc
+pub mod kernal_api::platform::ipc::raw
 pub mod kernal_api::platform::process
 pub mod kernal_api::platform::resources
 pub mod kernal_api::platform::terminal
@@ -8911,6 +9128,7 @@ pub mod kernal_api::profile::session
 pub mod kernal_api::profile::symbolize
 pub mod kernal_api::pty
 pub mod kernal_api::random
+pub mod kernal_api::rt
 pub mod kernal_api::snapshot
 pub mod kernal_api::snapshot::attribute
 pub mod kernal_api::snapshot::modules
@@ -9164,6 +9382,25 @@ pub struct kernal_api::http_server::SseEvent
 pub struct kernal_api::http_server::WebSocket /* private fields */
 pub struct kernal_api::http_server::WebSocketLimits
 pub struct kernal_api::http_server::WebSocketUpgrade /* private fields */
+pub struct kernal_api::ipc::AsyncListener(_)
+pub struct kernal_api::ipc::AsyncReadHalf(_)
+pub struct kernal_api::ipc::AsyncStream(_)
+pub struct kernal_api::ipc::AsyncWriteHalf(_)
+pub struct kernal_api::ipc::Endpoint(_)
+pub struct kernal_api::ipc::EndpointAddressCandidates /* private fields */
+pub struct kernal_api::ipc::EndpointNameLimit
+pub struct kernal_api::ipc::EndpointNameTooLong
+pub struct kernal_api::ipc::HandoffAttachment /* private fields */
+pub struct kernal_api::ipc::HandoffTransferError /* private fields */
+pub struct kernal_api::ipc::InheritedListener /* private fields */
+pub struct kernal_api::ipc::Listener(_)
+pub struct kernal_api::ipc::LocalPipeClient /* private fields */
+pub struct kernal_api::ipc::LocalSocketListener /* private fields */
+pub struct kernal_api::ipc::LocalSocketStream /* private fields */
+pub struct kernal_api::ipc::OwnerOnlyPipeInstance /* private fields */
+pub struct kernal_api::ipc::PeerIdentity
+pub struct kernal_api::ipc::SocketPeerCredentials /* private fields */
+pub struct kernal_api::ipc::Stream(_)
 pub struct kernal_api::keys::KeyDecoder /* private fields */
 pub struct kernal_api::keys::KeyEvent
 pub struct kernal_api::keys::KeyModifiers
@@ -9400,6 +9637,9 @@ pub trait kernal_api::IpcIntoAsyncStream
 pub trait kernal_api::IpcPeerIdentitySource
 pub trait kernal_api::error::Context<T>
 pub trait kernal_api::gfx::App
+pub trait kernal_api::ipc::IntoAsyncListener
+pub trait kernal_api::ipc::IntoAsyncStream
+pub trait kernal_api::ipc::PeerIdentitySource
 pub trait kernal_api::platform::ipc::IntoAsyncListener
 pub trait kernal_api::platform::ipc::IntoAsyncStream
 pub trait kernal_api::platform::ipc::PeerIdentitySource
@@ -9424,12 +9664,14 @@ pub unsafe fn kernal_api::platform::fs::windows_strings::decode_lossy(text: *con
 pub unsafe fn kernal_api::platform::process::unix_mark_extra_fds_close_on_exec()
 pub unsafe fn kernal_api::process_signal::register_raw<F>(signal: kernal_api::process_signal::ProcessSignal, action: F) -> core::io::error::Result<kernal_api::process_signal::RawRegistration> where F: core::ops::function::Fn(&kernal_api::process_signal::SignalInfo) + core::marker::Send + core::marker::Sync + 'static
 pub unsafe fn kernal_api::unix_mark_extra_fds_close_on_exec()
+pub use bytes as kernal_api::rt::bytes
 pub use bzip2::Compression as kernal_api::archive::streaming::Bzip2Compression
 pub use bzip2::write::BzEncoder as kernal_api::archive::streaming::BzEncoder
 pub use crate::runtime::DiagnosticsConfig as kernal_api::async_engine::DiagnosticsConfig
 pub use crate::runtime::DiagnosticsInstallError as kernal_api::async_engine::DiagnosticsInstallError
 pub use flate2::Compression as kernal_api::archive::streaming::GzipCompression
 pub use flate2::write::GzEncoder as kernal_api::archive::streaming::GzEncoder
+pub use futures_util as kernal_api::rt::futures_util
 pub use std::fs::File as kernal_api::fs::File
 pub use std::fs::File as kernal_api::platform::fs::File
 pub use tar::Archive as kernal_api::archive::streaming::TarArchive
@@ -9438,6 +9680,7 @@ pub use tar::Entry as kernal_api::archive::streaming::TarEntry
 pub use tar::EntryType as kernal_api::archive::streaming::TarEntryType
 pub use tar::Header as kernal_api::archive::streaming::TarHeader
 pub use tar::HeaderMode as kernal_api::archive::streaming::TarHeaderMode
+pub use tokio as kernal_api::rt::tokio
 pub use xz2::write::XzEncoder as kernal_api::archive::streaming::XzEncoder
 pub use zip::CompressionMethod as kernal_api::archive::streaming::CompressionMethod
 pub use zip::ZipArchive as kernal_api::archive::streaming::ZipArchive
@@ -9864,6 +10107,17 @@ pub variant kernal_api::http_server::WebSocketMessage::Close
 pub variant kernal_api::http_server::WebSocketMessage::Ping(alloc::vec::Vec<u8>)
 pub variant kernal_api::http_server::WebSocketMessage::Pong(alloc::vec::Vec<u8>)
 pub variant kernal_api::http_server::WebSocketMessage::Text(alloc::string::String)
+pub variant kernal_api::ipc::HandoffTransferErrorKind::BackendUnavailable
+pub variant kernal_api::ipc::HandoffTransferErrorKind::Failed
+pub variant kernal_api::ipc::HandoffTransferErrorKind::PermissionDenied
+pub variant kernal_api::ipc::HandoffTransferErrorKind::Unsupported
+pub variant kernal_api::ipc::HandoffTransferErrorKind::WouldBlock
+pub variant kernal_api::ipc::ListenerNonblockingMode::Accept
+pub variant kernal_api::ipc::ListenerNonblockingMode::Both
+pub variant kernal_api::ipc::ListenerNonblockingMode::Neither
+pub variant kernal_api::ipc::ListenerNonblockingMode::Stream
+pub variant kernal_api::ipc::OwnerPrivateDirectoryOutcome::AlreadyPrivate
+pub variant kernal_api::ipc::OwnerPrivateDirectoryOutcome::Hardened
 pub variant kernal_api::json::Error::EncodingFailed
 pub variant kernal_api::json::Error::InputTooLarge
 pub variant kernal_api::json::Error::InvalidSyntax
@@ -10341,6 +10595,9 @@ trait_item fn kernal_api::error::Context::with_context<F, M>(self: Self, message
 trait_item fn kernal_api::gfx::App::close_requested(self: &mut Self) -> bool
 trait_item fn kernal_api::gfx::App::frame(self: &mut Self, frame: &mut kernal_api::gfx::Frame<'_>)
 trait_item fn kernal_api::gfx::App::panel(self: &mut Self, frame: &mut kernal_api::gfx::Frame<'_>)
+trait_item fn kernal_api::ipc::IntoAsyncListener::into_async_listener(self: Self) -> kernal_api::IpcAsyncListener
+trait_item fn kernal_api::ipc::IntoAsyncStream::into_async_stream(self: Self) -> kernal_api::IpcAsyncStream
+trait_item fn kernal_api::ipc::PeerIdentitySource::ipc_peer_identity(self: &Self) -> core::io::error::Result<kernal_api::IpcPeerIdentity>
 trait_item fn kernal_api::platform::ipc::IntoAsyncListener::into_async_listener(self: Self) -> kernal_api::IpcAsyncListener
 trait_item fn kernal_api::platform::ipc::IntoAsyncStream::into_async_stream(self: Self) -> kernal_api::IpcAsyncStream
 trait_item fn kernal_api::platform::ipc::PeerIdentitySource::ipc_peer_identity(self: &Self) -> core::io::error::Result<kernal_api::IpcPeerIdentity>

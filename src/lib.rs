@@ -316,6 +316,12 @@ pub mod platform;
 #[cfg(feature = "fs")]
 pub use platform::fs;
 
+#[cfg(feature = "ipc")]
+pub use platform::ipc;
+
+#[cfg(feature = "rt")]
+pub mod rt;
+
 #[cfg(feature = "fs-scan")]
 pub mod fs_scan;
 #[cfg(feature = "fs-scan")]

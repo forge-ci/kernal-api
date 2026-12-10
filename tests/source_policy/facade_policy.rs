@@ -162,9 +162,18 @@ fn implementation_crates_are_not_publicly_reexported() {
         "pub use winapi",
         "pub use windows_sys",
     ];
+    let ipc_raw_interop = root.join("platform").join("ipc.rs");
     for path in rust_sources(&root) {
         let source = std::fs::read_to_string(&path).expect("read Rust source");
         for spelling in forbidden {
+            if path == ipc_raw_interop
+                && spelling == "pub use interprocess"
+                && source.contains("#[cfg(feature = \"ipc-raw\")]")
+                && source.matches(spelling).count() == 1
+                && source.contains("pub use interprocess::*;")
+            {
+                continue;
+            }
             assert!(
                 !source.contains(spelling),
                 "{} exposes forbidden backend spelling {spelling:?}",
@@ -813,9 +822,13 @@ fn the_dylint_job_lints_every_feature_gated_module() {
 #[test]
 fn backend_types_are_absent_from_public_type_positions() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let ipc_raw_interop = root.join("platform").join("ipc.rs");
     for path in rust_sources(&root) {
         let source = std::fs::read_to_string(&path).expect("read Rust source");
         for (line, position) in public_type_positions(&source) {
+            if path == ipc_raw_interop && position.trim() == "pub use interprocess::*;" {
+                continue;
+            }
             for spelling in OWNED_BACKEND_PATHS {
                 assert!(
                     !position.contains(spelling),
