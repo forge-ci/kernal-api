@@ -3148,7 +3148,6 @@ auto impl<T> UnwindSafe for kernal_api::async_engine::UnboundedReceiver
 auto impl<T> UnwindSafe for kernal_api::async_engine::UnboundedSender
 auto impl<T> UnwindSafe for kernal_api::snapshot::stream::SampleSink
 auto impl<W> !UnwindSafe for kernal_api::archive::TarWriter
-auto impl<W> !UnwindSafe for kernal_api::archive::ZipWriter
 auto impl<W> RefUnwindSafe for kernal_api::archive::TarWriter where W: core::panic::unwind_safe::RefUnwindSafe
 auto impl<W> RefUnwindSafe for kernal_api::archive::ZipWriter where W: core::panic::unwind_safe::RefUnwindSafe
 auto impl<W> Send for kernal_api::archive::TarWriter where W: core::marker::Send
@@ -3157,6 +3156,7 @@ auto impl<W> Sync for kernal_api::archive::TarWriter where W: core::marker::Sync
 auto impl<W> Sync for kernal_api::archive::ZipWriter where W: core::marker::Sync
 auto impl<W> Unpin for kernal_api::archive::TarWriter where W: core::marker::Unpin
 auto impl<W> Unpin for kernal_api::archive::ZipWriter where W: core::marker::Unpin
+auto impl<W> UnwindSafe for kernal_api::archive::ZipWriter where W: core::panic::unwind_safe::UnwindSafe
 impl alloc::io::read::Read for kernal_api::IpcStream
 impl alloc::io::read::Read for kernal_api::archive::TarEntry<'_, '_>
 impl alloc::io::read::Read for kernal_api::broker_client::BackendConnection
@@ -6965,6 +6965,9 @@ pub fn kernal_api::archive::ZipWriter::new(writer: W, compression: kernal_api::a
 pub fn kernal_api::archive::extract(archive: &std::path::Path, dest: &std::path::Path, format: kernal_api::archive::ArchiveFormat, limits: kernal_api::archive::ExtractionLimits) -> core::io::error::Result<()>
 pub fn kernal_api::archive::extract_member(archive: &std::path::Path, member: &str, dest: &std::path::Path, format: kernal_api::archive::ArchiveFormat, limits: kernal_api::archive::ExtractionLimits) -> core::io::error::Result<()>
 pub fn kernal_api::archive::extract_reader(source: impl alloc::io::read::Read, dest: &std::path::Path, format: kernal_api::archive::ArchiveFormat, limits: kernal_api::archive::ExtractionLimits) -> core::io::error::Result<()>
+pub fn kernal_api::archive::streaming::bzip2_decoder(reader: impl alloc::io::read::Read) -> impl alloc::io::read::Read
+pub fn kernal_api::archive::streaming::gzip_decoder(reader: impl alloc::io::read::Read) -> impl alloc::io::read::Read
+pub fn kernal_api::archive::streaming::xz_decoder(reader: impl alloc::io::read::Read) -> impl alloc::io::read::Read
 pub fn kernal_api::archive::zstd_decode(data: &[u8], max_output_bytes: u64) -> core::io::error::Result<alloc::vec::Vec<u8>>
 pub fn kernal_api::archive::zstd_encode(data: &[u8], level: i32) -> core::io::error::Result<alloc::vec::Vec<u8>>
 pub fn kernal_api::arguments::join_posix<I, S>(words: I) -> alloc::string::String where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::AsRef<str>
@@ -8339,6 +8342,7 @@ pub mod kernal_api::allocator
 pub mod kernal_api::ape
 pub mod kernal_api::app_catalog
 pub mod kernal_api::archive
+pub mod kernal_api::archive::streaming
 pub mod kernal_api::arguments
 pub mod kernal_api::async_engine
 pub mod kernal_api::audio_capture
@@ -8872,9 +8876,30 @@ pub unsafe fn kernal_api::platform::dylib::Library::symbol<T: core::marker::Copy
 pub unsafe fn kernal_api::platform::process::unix_mark_extra_fds_close_on_exec()
 pub unsafe fn kernal_api::process_signal::register_raw<F>(signal: kernal_api::process_signal::ProcessSignal, action: F) -> core::io::error::Result<kernal_api::process_signal::RawRegistration> where F: core::ops::function::Fn(&kernal_api::process_signal::SignalInfo) + core::marker::Send + core::marker::Sync + 'static
 pub unsafe fn kernal_api::unix_mark_extra_fds_close_on_exec()
+pub use bzip2::Compression as kernal_api::archive::streaming::Bzip2Compression
+pub use bzip2::write::BzEncoder as kernal_api::archive::streaming::BzEncoder
 pub use crate::runtime::DiagnosticsConfig as kernal_api::async_engine::DiagnosticsConfig
 pub use crate::runtime::DiagnosticsInstallError as kernal_api::async_engine::DiagnosticsInstallError
+pub use flate2::Compression as kernal_api::archive::streaming::GzipCompression
+pub use flate2::write::GzEncoder as kernal_api::archive::streaming::GzEncoder
 pub use std::fs::File as kernal_api::platform::fs::File
+pub use tar::Archive as kernal_api::archive::streaming::TarArchive
+pub use tar::Builder as kernal_api::archive::streaming::TarBuilder
+pub use tar::Entry as kernal_api::archive::streaming::TarEntry
+pub use tar::EntryType as kernal_api::archive::streaming::TarEntryType
+pub use tar::Header as kernal_api::archive::streaming::TarHeader
+pub use tar::HeaderMode as kernal_api::archive::streaming::TarHeaderMode
+pub use xz2::write::XzEncoder as kernal_api::archive::streaming::XzEncoder
+pub use zip::CompressionMethod as kernal_api::archive::streaming::CompressionMethod
+pub use zip::ZipArchive as kernal_api::archive::streaming::ZipArchive
+pub use zip::ZipWriter as kernal_api::archive::streaming::ZipWriter
+pub use zip::result::ZipError as kernal_api::archive::streaming::ZipError
+pub use zip::write::SimpleFileOptions as kernal_api::archive::streaming::SimpleFileOptions
+pub use zstd::compression_level_range as kernal_api::archive::streaming::zstd_compression_level_range
+pub use zstd::stream::Decoder as kernal_api::archive::streaming::ZstdDecoder
+pub use zstd::stream::Encoder as kernal_api::archive::streaming::ZstdEncoder
+pub use zstd::stream::copy_encode as kernal_api::archive::streaming::zstd_copy_encode
+pub use zstd::stream::decode_all as kernal_api::archive::streaming::zstd_decode_all
 pub variant kernal_api::BoundedProcessAsyncError::Bounded(kernal_api::BoundedProcessError)
 pub variant kernal_api::BoundedProcessAsyncError::Task(kernal_api::async_engine::TaskError)
 pub variant kernal_api::BoundedProcessError::Io(core::io::error::Error)
