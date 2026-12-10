@@ -126,10 +126,20 @@ pub mod source;
 /// Bounded, fallible operating-system entropy without token-format policy.
 #[cfg(feature = "secure-random")]
 pub mod random;
-#[cfg(feature = "crypto")]
+/// Signing, MAC, KDF, key agreement and AEAD primitives with private
+/// backends; `crypto` plus the additive `crypto-*` features (#669).
+#[cfg(any(
+    feature = "crypto",
+    feature = "crypto-kdf",
+    feature = "crypto-x25519",
+    feature = "crypto-aead"
+))]
 pub mod crypto;
 #[cfg(feature = "encoding")]
 pub mod encoding;
+/// Zeroize-on-drop secret containers with redacted `Debug`.
+#[cfg(feature = "secret-bytes")]
+pub mod secret;
 #[cfg(feature = "text-similarity")]
 pub mod text;
 

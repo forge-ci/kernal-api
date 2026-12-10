@@ -118,8 +118,15 @@ wasm-component-compiler-experiment = [
 independent-spawn = ["running-process/independent-spawn"]
 # Bounded OS entropy, independent of crash/profiling facilities.
 secure-random = ["dep:getrandom"]
-crypto = ["secure-random", "dep:ed25519-dalek", "dep:minisign-verify", "dep:ring"]
+crypto = ["secure-random", "dep:ed25519-dalek", "dep:minisign-verify", "dep:ring", "dep:subtle"]
 encoding = ["dep:base64"]
+# Further blessed primitives for #669, each opt-in with a private backend;
+# see docs/crypto.md. They share the `crypto` module with the feature above.
+crypto-kdf = ["dep:hkdf", "dep:crypto-sha2"]
+crypto-x25519 = ["dep:x25519-dalek", "dep:getrandom", "secret-bytes"]
+crypto-aead = ["dep:chacha20poly1305", "secret-bytes"]
+# Zeroize-on-drop secret containers with redacted `Debug`.
+secret-bytes = ["dep:zeroize"]
 # Synchronous, bounded SQLite mechanics.  Applications retain schema, SQL,
 # migrations, and scheduling policy; run this facade on a kernel blocking worker.
 sqlite = ["dep:rusqlite", "dep:tempfile"]
@@ -420,6 +427,13 @@ framehop = { version = "=0.16.0", optional = true }
 futures-core = { version = "=0.3.34", optional = true }
 futures-util = { version = "=0.3.33", default-features = false, features = ["sink"], optional = true }
 getrandom = { version = "=0.4.3", optional = true }
+# Private backends of `crypto-kdf`, `crypto-x25519`, `crypto-aead` and the
+# incremental HMAC verify (#669).
+hkdf = { version = "=0.13.0", optional = true }
+crypto-sha2 = { package = "sha2", version = "=0.11.1", optional = true }
+x25519-dalek = { version = "=3.0.0", default-features = false, features = ["static_secrets", "zeroize"], optional = true }
+chacha20poly1305 = { version = "=0.11.0", default-features = false, features = ["alloc", "zeroize"], optional = true }
+subtle = { version = "=2.6.1", default-features = false, optional = true }
 toml = { version = "=1.1.8", optional = true }
 clap = { version = "=4.6.0", features = ["std", "string"], optional = true }
 tree-sitter = { version = "=0.26.11", optional = true }
