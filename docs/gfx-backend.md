@@ -251,7 +251,21 @@ drawn, paints a caret after the bullets while focused (solid for 500 ms after an
 edit, then 530 ms on / 530 ms off, driven by `request_repaint_after`), and sets
 `submitted` on Enter (Ctrl/Cmd+Enter when multiline). Enter, Space and
 Backspace are consumed so they cannot activate a button; Escape is not, so the
-caller can read it from `Frame::events()` and cancel.
+caller can read it from `Frame::events()` and cancel. `SecretInput::focused`
+is `true` only while the field has focus in a window that has keyboard focus.
+In an inactive window (the OS refused activation) no caret is drawn, so the
+caller can show a "click to type" hint.
+`Frame::secret_input_labelled(label, ...)` additionally names the field for
+assistive technology. With the `accesskit` eframe feature (always on under
+`gfx-egui`), the field is a `PasswordInput` node carrying that name and no
+value; the bullets are painted rather than labelled, so no node exposes the
+secret's length.
+`Frame::request_focus()` asks the OS to activate the window (X11
+`_NET_ACTIVE_WINDOW`, the Windows foreground-lock workaround, macOS
+`activateIgnoringOtherApps`; a no-op on Wayland, where an
+`XDG_ACTIVATION_TOKEN` in the environment is consumed at window creation
+instead). `Frame::request_attention()` flashes or bounces the window without
+taking focus. Watch `Event::Focused` for the answer.
 `Frame::clear_keyboard_focus()` lets a rejected submission return focus to the
 next drawn field. Draw the field before other interactive widgets and read events afterwards.
 Callers must zeroize

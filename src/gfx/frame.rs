@@ -84,6 +84,35 @@ impl Frame<'_> {
         self.imp.secret_input(value, multiline)
     }
 
+    /// [`Frame::secret_input`] named `label` for assistive technology. The
+    /// field is exposed as a password input carrying that name and never its
+    /// value or length. `label` is not drawn; draw it with [`Frame::label`].
+    pub fn secret_input_labelled(
+        &mut self,
+        label: &str,
+        value: &mut String,
+        multiline: bool,
+    ) -> SecretInput {
+        self.imp.secret_input_labelled(label, value, multiline)
+    }
+
+    /// Ask the windowing system to activate this window and give it keyboard
+    /// focus: `_NET_ACTIVE_WINDOW` on X11, the foreground-lock workaround and
+    /// `SetForegroundWindow` on Windows, activation ignoring other apps on
+    /// macOS. Wayland grants focus only through an activation token at window
+    /// creation (`XDG_ACTIVATION_TOKEN`, consumed by the backend), so this is
+    /// a no-op there. The OS may refuse; watch [`Event::Focused`](super::Event::Focused).
+    pub fn request_focus(&mut self) {
+        self.imp.request_focus();
+    }
+
+    /// Ask the windowing system to draw the user's attention to this window
+    /// without taking focus: a taskbar flash on Windows, a Dock bounce on
+    /// macOS, the urgency hint on X11, an attention request on Wayland.
+    pub fn request_attention(&mut self) {
+        self.imp.request_attention();
+    }
+
     /// Release the focused widget. The next text or secret field drawn takes focus.
     pub fn clear_keyboard_focus(&mut self) {
         self.imp.clear_keyboard_focus();

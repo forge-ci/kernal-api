@@ -451,7 +451,36 @@ impl FrameImp<'_> {
         value: &mut String,
         multiline: bool,
     ) -> crate::gfx::SecretInput {
-        secret::field(self.ui, &mut self.shared.events, value, multiline)
+        secret::field(self.ui, &mut self.shared.events, value, multiline, None)
+    }
+
+    pub(crate) fn secret_input_labelled(
+        &mut self,
+        label: &str,
+        value: &mut String,
+        multiline: bool,
+    ) -> crate::gfx::SecretInput {
+        secret::field(
+            self.ui,
+            &mut self.shared.events,
+            value,
+            multiline,
+            Some(label),
+        )
+    }
+
+    pub(crate) fn request_focus(&mut self) {
+        self.ui
+            .ctx()
+            .send_viewport_cmd(egui::ViewportCommand::Focus);
+    }
+
+    pub(crate) fn request_attention(&mut self) {
+        self.ui
+            .ctx()
+            .send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
+                egui::UserAttentionType::Critical,
+            ));
     }
 
     pub(crate) fn text_area(&mut self, value: &mut String, rows: usize) -> bool {

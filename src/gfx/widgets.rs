@@ -11,6 +11,11 @@ pub struct SecretInput {
     /// field is multiline, where plain Enter inserts a line break). Escape is
     /// never consumed: read it from [`Frame::events`].
     pub submitted: bool,
+    /// The field holds keyboard focus in a window that has keyboard focus,
+    /// so typing reaches it and its caret is drawn. `false` while the OS has
+    /// left the window inactive (focus-stealing prevention): the app should
+    /// say so, since the field shows no caret then.
+    pub focused: bool,
 }
 
 /// Meaning of text or a status indicator; resolved through the active theme.
