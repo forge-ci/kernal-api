@@ -9094,6 +9094,7 @@ pub mod kernal_api::ipc
 pub mod kernal_api::ipc::raw
 pub mod kernal_api::json
 pub mod kernal_api::keys
+pub mod kernal_api::log
 pub mod kernal_api::p2p
 pub mod kernal_api::platform
 pub mod kernal_api::platform::autostart
@@ -9667,6 +9668,7 @@ pub unsafe fn kernal_api::unix_mark_extra_fds_close_on_exec()
 pub use bytes as kernal_api::rt::bytes
 pub use bzip2::Compression as kernal_api::archive::streaming::Bzip2Compression
 pub use bzip2::write::BzEncoder as kernal_api::archive::streaming::BzEncoder
+pub use console_subscriber as kernal_api::log::console_subscriber
 pub use crate::runtime::DiagnosticsConfig as kernal_api::async_engine::DiagnosticsConfig
 pub use crate::runtime::DiagnosticsInstallError as kernal_api::async_engine::DiagnosticsInstallError
 pub use flate2::Compression as kernal_api::archive::streaming::GzipCompression
@@ -9681,6 +9683,9 @@ pub use tar::EntryType as kernal_api::archive::streaming::TarEntryType
 pub use tar::Header as kernal_api::archive::streaming::TarHeader
 pub use tar::HeaderMode as kernal_api::archive::streaming::TarHeaderMode
 pub use tokio as kernal_api::rt::tokio
+pub use tracing as kernal_api::log::tracing
+pub use tracing_appender as kernal_api::log::tracing_appender
+pub use tracing_subscriber as kernal_api::log::tracing_subscriber
 pub use xz2::write::XzEncoder as kernal_api::archive::streaming::XzEncoder
 pub use zip::CompressionMethod as kernal_api::archive::streaming::CompressionMethod
 pub use zip::ZipArchive as kernal_api::archive::streaming::ZipArchive

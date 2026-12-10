@@ -163,14 +163,16 @@ fn implementation_crates_are_not_publicly_reexported() {
         "pub use windows_sys",
     ];
     let ipc_raw_interop = root.join("platform").join("ipc.rs");
+    let log_interop = root.join("log.rs");
     for path in rust_sources(&root) {
         let source = std::fs::read_to_string(&path).expect("read Rust source");
         for spelling in forbidden {
-            if path == ipc_raw_interop
+            if (path == ipc_raw_interop
                 && spelling == "pub use interprocess"
                 && source.contains("#[cfg(feature = \"ipc-raw\")]")
                 && source.matches(spelling).count() == 1
-                && source.contains("pub use interprocess::*;")
+                && source.contains("pub use interprocess::*;"))
+                || (path == log_interop && spelling == "pub use console_subscriber")
             {
                 continue;
             }

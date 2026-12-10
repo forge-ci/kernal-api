@@ -322,6 +322,15 @@ pub use platform::ipc;
 #[cfg(feature = "rt")]
 pub mod rt;
 
+/// Opt-in logging interoperability for applications that own their subscriber setup.
+#[cfg(any(
+    feature = "log-tracing",
+    feature = "log-appender",
+    feature = "log-subscriber",
+    feature = "log-console"
+))]
+pub mod log;
+
 #[cfg(feature = "fs-scan")]
 pub mod fs_scan;
 #[cfg(feature = "fs-scan")]
