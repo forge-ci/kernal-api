@@ -9889,6 +9889,9 @@ pub use flate2::write::GzEncoder as kernal_api::archive::streaming::GzEncoder
 pub use futures_util as kernal_api::rt::futures_util
 pub use std::fs::File as kernal_api::fs::File
 pub use std::fs::File as kernal_api::platform::fs::File
+pub use std::process::Child as kernal_api::platform::process::Child
+pub use std::process::Command as kernal_api::platform::process::Command
+pub use std::process::ExitStatus as kernal_api::platform::process::ExitStatus
 pub use tar::Archive as kernal_api::archive::streaming::TarArchive
 pub use tar::Builder as kernal_api::archive::streaming::TarBuilder
 pub use tar::Entry as kernal_api::archive::streaming::TarEntry

@@ -2701,6 +2701,9 @@ pub type kernal_api::platform::terminal::SharedPtyWriter = alloc::sync::Arc<std:
 pub unsafe fn kernal_api::platform::dylib::Library::symbol<T: core::marker::Copy>(self: &Self, name: &str) -> core::option::Option<T>
 pub unsafe fn kernal_api::platform::process::unix_mark_extra_fds_close_on_exec()
 pub unsafe fn kernal_api::unix_mark_extra_fds_close_on_exec()
+pub use std::process::Child as kernal_api::platform::process::Child
+pub use std::process::Command as kernal_api::platform::process::Command
+pub use std::process::ExitStatus as kernal_api::platform::process::ExitStatus
 pub variant kernal_api::BoundedProcessAsyncError::Bounded(kernal_api::BoundedProcessError)
 pub variant kernal_api::BoundedProcessAsyncError::Task(kernal_api::async_engine::TaskError)
 pub variant kernal_api::BoundedProcessError::Io(core::io::error::Error)
