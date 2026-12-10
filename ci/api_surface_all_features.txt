@@ -32,12 +32,17 @@ auto impl !RefUnwindSafe for kernal_api::fs_scan::ScanError
 auto impl !RefUnwindSafe for kernal_api::hash::Blake3HashError
 auto impl !RefUnwindSafe for kernal_api::http::Client
 auto impl !RefUnwindSafe for kernal_api::http::Response
+auto impl !RefUnwindSafe for kernal_api::http::websocket::WebSocket
+auto impl !RefUnwindSafe for kernal_api::http::websocket::WebSocketReceiver
+auto impl !RefUnwindSafe for kernal_api::http::websocket::WebSocketSender
 auto impl !RefUnwindSafe for kernal_api::http_server::ConnectionStream
 auto impl !RefUnwindSafe for kernal_api::http_server::FileResponses
 auto impl !RefUnwindSafe for kernal_api::http_server::Request
 auto impl !RefUnwindSafe for kernal_api::http_server::Response
 auto impl !RefUnwindSafe for kernal_api::http_server::Server
 auto impl !RefUnwindSafe for kernal_api::http_server::WebSocket
+auto impl !RefUnwindSafe for kernal_api::http_server::WebSocketReceiver
+auto impl !RefUnwindSafe for kernal_api::http_server::WebSocketSender
 auto impl !RefUnwindSafe for kernal_api::p2p::Connection
 auto impl !RefUnwindSafe for kernal_api::p2p::Endpoint
 auto impl !RefUnwindSafe for kernal_api::p2p::Incoming
@@ -81,9 +86,12 @@ auto impl !RefUnwindSafe for kernal_api::webview::WebviewSnapshot
 auto impl !Send for kernal_api::ape::ForkGuard
 auto impl !Send for kernal_api::webview::ExternalWebviewHost
 auto impl !Sync for kernal_api::fs::DirectoryWalkIter
+auto impl !Sync for kernal_api::http::websocket::WebSocket
+auto impl !Sync for kernal_api::http::websocket::WebSocketReceiver
 auto impl !Sync for kernal_api::http_server::ConnectionStream
 auto impl !Sync for kernal_api::http_server::Response
 auto impl !Sync for kernal_api::http_server::WebSocket
+auto impl !Sync for kernal_api::http_server::WebSocketReceiver
 auto impl !Sync for kernal_api::platform::fs::DirectoryWalkIter
 auto impl !Sync for kernal_api::platform::terminal::PtyInterruptTarget
 auto impl !Sync for kernal_api::pty::PtySession
@@ -124,12 +132,17 @@ auto impl !UnwindSafe for kernal_api::fs_scan::ScanError
 auto impl !UnwindSafe for kernal_api::hash::Blake3HashError
 auto impl !UnwindSafe for kernal_api::http::Client
 auto impl !UnwindSafe for kernal_api::http::Response
+auto impl !UnwindSafe for kernal_api::http::websocket::WebSocket
+auto impl !UnwindSafe for kernal_api::http::websocket::WebSocketReceiver
+auto impl !UnwindSafe for kernal_api::http::websocket::WebSocketSender
 auto impl !UnwindSafe for kernal_api::http_server::ConnectionStream
 auto impl !UnwindSafe for kernal_api::http_server::FileResponses
 auto impl !UnwindSafe for kernal_api::http_server::Request
 auto impl !UnwindSafe for kernal_api::http_server::Response
 auto impl !UnwindSafe for kernal_api::http_server::Server
 auto impl !UnwindSafe for kernal_api::http_server::WebSocket
+auto impl !UnwindSafe for kernal_api::http_server::WebSocketReceiver
+auto impl !UnwindSafe for kernal_api::http_server::WebSocketSender
 auto impl !UnwindSafe for kernal_api::p2p::Connection
 auto impl !UnwindSafe for kernal_api::p2p::Endpoint
 auto impl !UnwindSafe for kernal_api::p2p::Incoming
@@ -414,6 +427,8 @@ auto impl RefUnwindSafe for kernal_api::http::ErrorKind
 auto impl RefUnwindSafe for kernal_api::http::Limits
 auto impl RefUnwindSafe for kernal_api::http::Method
 auto impl RefUnwindSafe for kernal_api::http::Version
+auto impl RefUnwindSafe for kernal_api::http::websocket::Message
+auto impl RefUnwindSafe for kernal_api::http::websocket::WebSocketLimits
 auto impl RefUnwindSafe for kernal_api::http_server::Diagnostics
 auto impl RefUnwindSafe for kernal_api::http_server::Limits
 auto impl RefUnwindSafe for kernal_api::http_server::Snapshot
@@ -1002,6 +1017,11 @@ auto impl Send for kernal_api::http::Limits
 auto impl Send for kernal_api::http::Method
 auto impl Send for kernal_api::http::Response
 auto impl Send for kernal_api::http::Version
+auto impl Send for kernal_api::http::websocket::Message
+auto impl Send for kernal_api::http::websocket::WebSocket
+auto impl Send for kernal_api::http::websocket::WebSocketLimits
+auto impl Send for kernal_api::http::websocket::WebSocketReceiver
+auto impl Send for kernal_api::http::websocket::WebSocketSender
 auto impl Send for kernal_api::http_server::ConnectionStream
 auto impl Send for kernal_api::http_server::Diagnostics
 auto impl Send for kernal_api::http_server::FileResponses
@@ -1014,6 +1034,8 @@ auto impl Send for kernal_api::http_server::SseEvent
 auto impl Send for kernal_api::http_server::WebSocket
 auto impl Send for kernal_api::http_server::WebSocketLimits
 auto impl Send for kernal_api::http_server::WebSocketMessage
+auto impl Send for kernal_api::http_server::WebSocketReceiver
+auto impl Send for kernal_api::http_server::WebSocketSender
 auto impl Send for kernal_api::http_server::WebSocketUpgrade
 auto impl Send for kernal_api::ipc::AsyncListener
 auto impl Send for kernal_api::ipc::AsyncReadHalf
@@ -1635,6 +1657,9 @@ auto impl Sync for kernal_api::http::Limits
 auto impl Sync for kernal_api::http::Method
 auto impl Sync for kernal_api::http::Response
 auto impl Sync for kernal_api::http::Version
+auto impl Sync for kernal_api::http::websocket::Message
+auto impl Sync for kernal_api::http::websocket::WebSocketLimits
+auto impl Sync for kernal_api::http::websocket::WebSocketSender
 auto impl Sync for kernal_api::http_server::Diagnostics
 auto impl Sync for kernal_api::http_server::FileResponses
 auto impl Sync for kernal_api::http_server::Limits
@@ -1644,6 +1669,7 @@ auto impl Sync for kernal_api::http_server::Snapshot
 auto impl Sync for kernal_api::http_server::SseEvent
 auto impl Sync for kernal_api::http_server::WebSocketLimits
 auto impl Sync for kernal_api::http_server::WebSocketMessage
+auto impl Sync for kernal_api::http_server::WebSocketSender
 auto impl Sync for kernal_api::http_server::WebSocketUpgrade
 auto impl Sync for kernal_api::ipc::AsyncListener
 auto impl Sync for kernal_api::ipc::AsyncReadHalf
@@ -2261,6 +2287,11 @@ auto impl Unpin for kernal_api::http::Limits
 auto impl Unpin for kernal_api::http::Method
 auto impl Unpin for kernal_api::http::Response
 auto impl Unpin for kernal_api::http::Version
+auto impl Unpin for kernal_api::http::websocket::Message
+auto impl Unpin for kernal_api::http::websocket::WebSocket
+auto impl Unpin for kernal_api::http::websocket::WebSocketLimits
+auto impl Unpin for kernal_api::http::websocket::WebSocketReceiver
+auto impl Unpin for kernal_api::http::websocket::WebSocketSender
 auto impl Unpin for kernal_api::http_server::ConnectionStream
 auto impl Unpin for kernal_api::http_server::Diagnostics
 auto impl Unpin for kernal_api::http_server::FileResponses
@@ -2273,6 +2304,8 @@ auto impl Unpin for kernal_api::http_server::SseEvent
 auto impl Unpin for kernal_api::http_server::WebSocket
 auto impl Unpin for kernal_api::http_server::WebSocketLimits
 auto impl Unpin for kernal_api::http_server::WebSocketMessage
+auto impl Unpin for kernal_api::http_server::WebSocketReceiver
+auto impl Unpin for kernal_api::http_server::WebSocketSender
 auto impl Unpin for kernal_api::http_server::WebSocketUpgrade
 auto impl Unpin for kernal_api::ipc::AsyncListener
 auto impl Unpin for kernal_api::ipc::AsyncReadHalf
@@ -2862,6 +2895,8 @@ auto impl UnwindSafe for kernal_api::http::ErrorKind
 auto impl UnwindSafe for kernal_api::http::Limits
 auto impl UnwindSafe for kernal_api::http::Method
 auto impl UnwindSafe for kernal_api::http::Version
+auto impl UnwindSafe for kernal_api::http::websocket::Message
+auto impl UnwindSafe for kernal_api::http::websocket::WebSocketLimits
 auto impl UnwindSafe for kernal_api::http_server::Diagnostics
 auto impl UnwindSafe for kernal_api::http_server::Limits
 auto impl UnwindSafe for kernal_api::http_server::Snapshot
@@ -6078,6 +6113,11 @@ pub async fn kernal_api::http::Response::into_bytes(self: Self) -> core::io::err
 pub async fn kernal_api::http::Response::into_json(self: Self) -> core::io::error::Result<kernal_api::json::Value>
 pub async fn kernal_api::http::Response::next_chunk(self: &mut Self) -> core::io::error::Result<core::option::Option<kernal_api::http::Chunk>>
 pub async fn kernal_api::http::Response::read(self: &mut Self, buffer: &mut [u8]) -> core::io::error::Result<usize>
+pub async fn kernal_api::http::websocket::WebSocket::receive(self: &mut Self) -> core::io::error::Result<core::option::Option<kernal_api::http_server::WebSocketMessage>>
+pub async fn kernal_api::http::websocket::WebSocket::send(self: &mut Self, message: kernal_api::http_server::WebSocketMessage) -> core::io::error::Result<()>
+pub async fn kernal_api::http::websocket::WebSocketReceiver::receive(self: &mut Self) -> core::io::error::Result<core::option::Option<kernal_api::http_server::WebSocketMessage>>
+pub async fn kernal_api::http::websocket::WebSocketSender::send(self: &mut Self, message: kernal_api::http_server::WebSocketMessage) -> core::io::error::Result<()>
+pub async fn kernal_api::http::websocket::connect(url: &str, headers: &[(&str, &str)], limits: kernal_api::http_server::WebSocketLimits) -> core::io::error::Result<kernal_api::http_server::WebSocket>
 pub async fn kernal_api::http_server::FileResponses::open(self: &Self, path: std::path::PathBuf, prefix: alloc::vec::Vec<u8>) -> core::io::error::Result<kernal_api::http_server::Response>
 pub async fn kernal_api::http_server::Request::next_chunk(self: &mut Self) -> core::io::error::Result<core::option::Option<alloc::vec::Vec<u8>>>
 pub async fn kernal_api::http_server::Server::bind(address: core::net::socket_addr::SocketAddr, limits: kernal_api::http_server::Limits) -> core::io::error::Result<Self>
@@ -6085,6 +6125,8 @@ pub async fn kernal_api::http_server::Server::serve<H, F>(self: Self, handler: H
 pub async fn kernal_api::http_server::Server::serve_with<M, H, F>(self: Self, make_handler: M) -> core::io::error::Result<()> where M: core::ops::function::Fn() -> H + core::marker::Send + core::marker::Sync, H: core::ops::function::Fn(kernal_api::http_server::Request) -> F + core::marker::Send + core::marker::Sync + 'static, F: core::future::future::Future<Output = kernal_api::http_server::Response> + core::marker::Send + 'static
 pub async fn kernal_api::http_server::WebSocket::receive(self: &mut Self) -> core::io::error::Result<core::option::Option<kernal_api::http_server::WebSocketMessage>>
 pub async fn kernal_api::http_server::WebSocket::send(self: &mut Self, message: kernal_api::http_server::WebSocketMessage) -> core::io::error::Result<()>
+pub async fn kernal_api::http_server::WebSocketReceiver::receive(self: &mut Self) -> core::io::error::Result<core::option::Option<kernal_api::http_server::WebSocketMessage>>
+pub async fn kernal_api::http_server::WebSocketSender::send(self: &mut Self, message: kernal_api::http_server::WebSocketMessage) -> core::io::error::Result<()>
 pub async fn kernal_api::http_server::serve_connection<S, H, F>(stream: S, limits: kernal_api::http_server::Limits, handler: H) -> core::io::error::Result<()> where S: core::convert::Into<kernal_api::http_server::ConnectionStream> + core::marker::Send, H: core::ops::function::Fn(kernal_api::http_server::Request) -> F + core::marker::Send + core::marker::Sync + 'static, F: core::future::future::Future<Output = kernal_api::http_server::Response> + core::marker::Send + 'static
 pub async fn kernal_api::ipc::AsyncListener::accept(self: &Self) -> core::io::error::Result<kernal_api::IpcAsyncStream>
 pub async fn kernal_api::ipc::AsyncReadHalf::read(self: &mut Self, buffer: &mut [u8]) -> core::io::error::Result<usize>
@@ -6454,6 +6496,7 @@ pub enum kernal_api::hash::Blake3HexDecodeError
 pub enum kernal_api::http::ErrorKind #[non_exhaustive]
 pub enum kernal_api::http::Method
 pub enum kernal_api::http::Version
+pub enum kernal_api::http::websocket::Message
 pub enum kernal_api::http_server::WebSocketMessage
 pub enum kernal_api::ipc::HandoffTransferErrorKind
 pub enum kernal_api::ipc::ListenerNonblockingMode
@@ -6749,6 +6792,8 @@ pub field kernal_api::http::Request.body: &'a [u8]
 pub field kernal_api::http::Request.headers: &'a [(&'a str, &'a str)]
 pub field kernal_api::http::Request.method: kernal_api::http::Method
 pub field kernal_api::http::Request.url: &'a str
+pub field kernal_api::http::websocket::WebSocketLimits.max_frame_bytes: usize
+pub field kernal_api::http::websocket::WebSocketLimits.max_message_bytes: usize
 pub field kernal_api::http_server::Limits.body_timeout: core::time::Duration
 pub field kernal_api::http_server::Limits.connection_timeout: core::time::Duration
 pub field kernal_api::http_server::Limits.handler_timeout: core::time::Duration
@@ -8102,6 +8147,7 @@ pub fn kernal_api::http::Response::header(self: &Self, name: &str) -> core::opti
 pub fn kernal_api::http::Response::status(self: &Self) -> u16
 pub fn kernal_api::http::Response::url(self: &Self) -> alloc::string::String
 pub fn kernal_api::http::Response::version(self: &Self) -> kernal_api::http::Version
+pub fn kernal_api::http::websocket::WebSocket::split(self: Self) -> (kernal_api::http_server::WebSocketSender, kernal_api::http_server::WebSocketReceiver)
 pub fn kernal_api::http_server::Diagnostics::snapshot(self: &Self) -> kernal_api::http_server::Snapshot
 pub fn kernal_api::http_server::FileResponses::new(max_operations: usize, timeout: core::time::Duration) -> core::io::error::Result<Self>
 pub fn kernal_api::http_server::Request::body(self: &Self) -> &[u8]
@@ -8125,7 +8171,7 @@ pub fn kernal_api::http_server::Server::diagnostics(self: &Self) -> kernal_api::
 pub fn kernal_api::http_server::Server::local_addr(self: &Self) -> core::io::error::Result<core::net::socket_addr::SocketAddr>
 pub fn kernal_api::http_server::Server::with_response_header(self: Self, name: &str, value: &str) -> core::io::error::Result<Self>
 pub fn kernal_api::http_server::Server::with_streaming_requests(self: Self) -> Self
-pub fn kernal_api::http_server::WebSocket::split(self: Self) -> (kernal_api::http_server::websocket::WebSocketSender, kernal_api::http_server::websocket::WebSocketReceiver)
+pub fn kernal_api::http_server::WebSocket::split(self: Self) -> (kernal_api::http_server::WebSocketSender, kernal_api::http_server::WebSocketReceiver)
 pub fn kernal_api::http_server::WebSocketUpgrade::on_upgrade<F, Fut>(self: Self, limits: kernal_api::http_server::WebSocketLimits, callback: F) -> core::io::error::Result<kernal_api::http_server::Response> where F: core::ops::function::FnOnce(kernal_api::http_server::WebSocket) -> Fut + core::marker::Send + 'static, Fut: core::future::future::Future<Output = ()> + core::marker::Send + 'static
 pub fn kernal_api::input_payload(data: &[u8]) -> alloc::vec::Vec<u8>
 pub fn kernal_api::ipc::AsyncListener::bind(endpoint: &kernal_api::IpcEndpoint) -> core::io::error::Result<Self>
@@ -9089,6 +9135,7 @@ pub mod kernal_api::gfx
 pub mod kernal_api::global_hotkey
 pub mod kernal_api::hash
 pub mod kernal_api::http
+pub mod kernal_api::http::websocket
 pub mod kernal_api::http_server
 pub mod kernal_api::ipc
 pub mod kernal_api::ipc::raw
@@ -9369,6 +9416,10 @@ pub struct kernal_api::http::ClientBuilder /* private fields */
 pub struct kernal_api::http::Limits
 pub struct kernal_api::http::Request<'a>
 pub struct kernal_api::http::Response /* private fields */
+pub struct kernal_api::http::websocket::WebSocket /* private fields */
+pub struct kernal_api::http::websocket::WebSocketLimits
+pub struct kernal_api::http::websocket::WebSocketReceiver /* private fields */
+pub struct kernal_api::http::websocket::WebSocketSender /* private fields */
 pub struct kernal_api::http_server::ConnectionStream(_)
 pub struct kernal_api::http_server::Diagnostics(_)
 pub struct kernal_api::http_server::FileResponses /* private fields */
@@ -9382,6 +9433,8 @@ pub struct kernal_api::http_server::Snapshot
 pub struct kernal_api::http_server::SseEvent
 pub struct kernal_api::http_server::WebSocket /* private fields */
 pub struct kernal_api::http_server::WebSocketLimits
+pub struct kernal_api::http_server::WebSocketReceiver /* private fields */
+pub struct kernal_api::http_server::WebSocketSender /* private fields */
 pub struct kernal_api::http_server::WebSocketUpgrade /* private fields */
 pub struct kernal_api::ipc::AsyncListener(_)
 pub struct kernal_api::ipc::AsyncReadHalf(_)
@@ -10107,6 +10160,11 @@ pub variant kernal_api::http::Method::Post
 pub variant kernal_api::http::Version::Http10
 pub variant kernal_api::http::Version::Http11
 pub variant kernal_api::http::Version::Http2
+pub variant kernal_api::http::websocket::Message::Binary(alloc::vec::Vec<u8>)
+pub variant kernal_api::http::websocket::Message::Close
+pub variant kernal_api::http::websocket::Message::Ping(alloc::vec::Vec<u8>)
+pub variant kernal_api::http::websocket::Message::Pong(alloc::vec::Vec<u8>)
+pub variant kernal_api::http::websocket::Message::Text(alloc::string::String)
 pub variant kernal_api::http_server::WebSocketMessage::Binary(alloc::vec::Vec<u8>)
 pub variant kernal_api::http_server::WebSocketMessage::Close
 pub variant kernal_api::http_server::WebSocketMessage::Ping(alloc::vec::Vec<u8>)
