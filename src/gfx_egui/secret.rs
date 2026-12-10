@@ -39,23 +39,13 @@ pub(super) fn field(
     events: &mut Vec<Event>,
     value: &mut String,
     multiline: bool,
+    label: Option<&str>,
 ) -> SecretInput {
     prepare(value);
-    let masked: String = value
-        .chars()
-        .map(|c| if c == '\n' { '\n' } else { '•' })
-        .collect();
     let font = egui::TextStyle::Monospace.resolve(ui.style());
-    let framed = egui::Frame::group(ui.style()).show(ui, |ui| {
-        ui.set_min_size(egui::vec2(
-            ui.available_width(),
-            if multiline { 90.0 } else { 28.0 },
-        ));
-        ui.label(egui::RichText::new(masked.as_str()).monospace())
-            .rect
-    });
-    let (field, label_rect) = (framed.response, framed.inner);
+    let (field, label_rect, masked) = draw_masked(ui, value, multiline, &font);
     let response = ui.interact(field.rect, field.id.with("secret"), egui::Sense::click());
+    describe(&response, label, ui.is_enabled());
     let state_id = response.id.with("state");
     let previous = ui.ctx().data(|d| d.get_temp::<FieldState>(state_id));
     // The first frame the field is drawn it takes focus outright, even from
@@ -66,7 +56,13 @@ pub(super) fn field(
         response.request_focus();
     }
     let focused = ui.is_enabled() && response.has_focus();
-    let mut outcome = SecretInput::default();
+    // An inactive window draws no caret (it cannot take keys): the caller shows
+    // why instead, and `focused` tells it which case it is in.
+    let window_focused = ui.ctx().input(|i| i.focused);
+    let mut outcome = SecretInput {
+        focused: focused && window_focused,
+        ..SecretInput::default()
+    };
     ui.ctx().input_mut(|input| {
         for event in &mut input.events {
             match event {
@@ -135,10 +131,75 @@ pub(super) fn field(
         ui.ctx().request_repaint();
     }
     let since_edit = note_edit(ui.ctx(), state_id, previous, outcome.changed);
-    if focused {
+    if outcome.focused {
         paint_caret(ui, &masked, &font, label_rect, since_edit);
     }
     outcome
+}
+
+/// The framed field with its bullets; returns the frame response, the
+/// bullets' rectangle and the bullets themselves.
+fn draw_masked(
+    ui: &mut egui::Ui,
+    value: &str,
+    multiline: bool,
+    font: &egui::FontId,
+) -> (egui::Response, egui::Rect, String) {
+    let color = ui.visuals().text_color();
+    let framed = egui::Frame::group(ui.style()).show(ui, |ui| {
+        ui.set_min_size(egui::vec2(
+            ui.available_width(),
+            if multiline { 90.0 } else { 28.0 },
+        ));
+        // Painted, not a Label: a Label is an accessibility node whose text
+        // would hand the value's length to every screen reader client.
+        let masked = mask(value, ui, font, ui.available_width());
+        let galley = ui
+            .painter()
+            .layout_no_wrap(masked.clone(), font.clone(), color);
+        let (rect, _) = ui.allocate_exact_size(galley.size(), egui::Sense::hover());
+        ui.painter().galley(rect.min, galley, color);
+        (rect, masked)
+    });
+    let (rect, masked) = framed.inner;
+    (framed.response, rect, masked)
+}
+
+/// The dots to draw: one per character, keeping only the tail of each line
+/// that fits in `width`, so a long token never runs past the frame and the
+/// caret always sits at the visible end.
+fn mask(value: &str, ui: &egui::Ui, font: &egui::FontId, width: f32) -> String {
+    let dot = ui
+        .painter()
+        .layout_no_wrap("•".to_owned(), font.clone(), egui::Color32::WHITE)
+        .size()
+        .x
+        .max(1.0);
+    // Leave room for the caret after the last dot.
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a non-negative pixel count divided by a positive glyph width"
+    )]
+    let fit = (((width - 3.0) / dot).floor().max(1.0)) as usize;
+    value
+        .split('\n')
+        .map(|line| "•".repeat(line.chars().count().min(fit)))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Expose the field to assistive technology as a password input named by
+/// `label`, with no value: the accessibility tree never carries the secret
+/// or its length.
+fn describe(response: &egui::Response, label: Option<&str>, enabled: bool) {
+    let name = label.unwrap_or("Password");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::PasswordInput, enabled, name));
+    response.ctx.accesskit_node_builder(response.id, |node| {
+        node.set_role(egui::accesskit::Role::PasswordInput);
+        node.set_label(name);
+        node.clear_value();
+    });
 }
 
 /// Record an edit (or the first draw) and return the seconds since the last one.
@@ -267,7 +328,7 @@ mod tests {
         let mut space_survived = false;
         let mut output = ctx.run_ui(input, |ui| {
             ui.add_enabled_ui(enabled, |ui| {
-                outcome = field(ui, &mut Vec::new(), value, multiline);
+                outcome = field(ui, &mut Vec::new(), value, multiline, None);
             });
             ui.ctx().input(|i| {
                 for e in &i.events {
@@ -462,5 +523,105 @@ mod tests {
         // A keystroke makes it solid again immediately.
         let edit = run(&ctx, 1.13, vec![typed("a")], &mut value, false, true);
         assert_eq!(edit.carets, 1);
+    }
+}
+
+#[cfg(test)]
+mod focus_and_access_tests {
+    use super::*;
+
+    fn frame(
+        ctx: &egui::Context,
+        time: f64,
+        window_focused: bool,
+        events: Vec<egui::Event>,
+        value: &mut String,
+    ) -> (SecretInput, egui::FullOutput) {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(400.0, 300.0),
+            )),
+            time: Some(time),
+            focused: window_focused,
+            events,
+            ..egui::RawInput::default()
+        };
+        let mut outcome = SecretInput::default();
+        let mut output = ctx.run_ui(input, |ui| {
+            outcome = field(
+                ui,
+                &mut Vec::new(),
+                value,
+                false,
+                Some("Password for alice"),
+            );
+        });
+        output.textures_delta.clear();
+        (outcome, output)
+    }
+
+    fn carets(output: &egui::FullOutput) -> usize {
+        output
+            .shapes
+            .iter()
+            .filter(|s| matches!(s.shape, egui::epaint::Shape::LineSegment { .. }))
+            .count()
+    }
+
+    #[test]
+    fn an_inactive_window_draws_no_caret_and_reports_unfocused() {
+        let ctx = egui::Context::default();
+        let mut value = String::new();
+        let (outcome, output) = frame(&ctx, 0.0, false, vec![], &mut value);
+        assert!(!outcome.focused);
+        assert_eq!(carets(&output), 0);
+        // Activation (one click on the window) brings the caret back.
+        let (outcome, output) = frame(&ctx, 0.1, true, vec![], &mut value);
+        assert!(outcome.focused);
+        assert_eq!(carets(&output), 1);
+    }
+
+    #[test]
+    fn accessibility_tree_names_a_password_input_and_never_carries_the_value() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut value = String::new();
+        frame(&ctx, 0.0, true, vec![], &mut value);
+        let (_, output) = frame(
+            &ctx,
+            0.1,
+            true,
+            vec![egui::Event::Text("hunter2".into())],
+            &mut value,
+        );
+        assert_eq!(value, "hunter2");
+        let update = output
+            .platform_output
+            .accesskit_update
+            .expect("accesskit enabled");
+        let password = update
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == egui::accesskit::Role::PasswordInput)
+            .expect("a password input node");
+        assert_eq!(password.1.label(), Some("Password for alice"));
+        assert_eq!(password.1.value(), None);
+        let dump = format!("{:?}", update.nodes);
+        assert!(!dump.contains("hunter2"));
+        assert!(!dump.contains('•'), "no node may reveal the masked length");
+    }
+
+    #[test]
+    fn a_long_value_is_masked_to_what_fits() {
+        let ctx = egui::Context::default();
+        let mut value = "x".repeat(500);
+        let (_, output) = frame(&ctx, 0.0, true, vec![], &mut value);
+        let right = output
+            .shapes
+            .iter()
+            .map(|s| s.shape.visual_bounding_rect().right())
+            .fold(0.0_f32, f32::max);
+        assert!(right <= 400.0, "masked text ran to x={right}");
     }
 }

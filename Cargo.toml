@@ -1,6 +1,6 @@
 [package]
 name = "kernal-api"
-version = "0.1.48"
+version = "0.1.49"
 build = "build.rs"
 edition = "2021"
 rust-version = "1.95.0"
@@ -444,7 +444,7 @@ thiserror = "=2.0.20"
 # Private `gfx-egui` backend. eframe owns the winit event loop and the
 # egui-wgpu renderer; the other four are named so their versions are pinned
 # with eframe's and the boundary lint knows every crate a client must not name.
-eframe = { version = "=0.37.0", default-features = false, features = ["wgpu", "default_fonts", "wayland", "x11"], optional = true }
+eframe = { version = "=0.37.0", default-features = false, features = ["accesskit", "wgpu", "default_fonts", "wayland", "x11"], optional = true }
 egui = { version = "=0.37.0", optional = true }
 egui-wgpu = { version = "=0.37.0", optional = true }
 wgpu = { version = "=30.0.1", optional = true }

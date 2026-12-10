@@ -103,6 +103,20 @@ mod backend {
         pub(crate) fn secret_input(&mut self, _: &mut String, _: bool) -> super::SecretInput {
             match self.0 {}
         }
+        pub(crate) fn secret_input_labelled(
+            &mut self,
+            _: &str,
+            _: &mut String,
+            _: bool,
+        ) -> super::SecretInput {
+            match self.0 {}
+        }
+        pub(crate) fn request_focus(&mut self) {
+            match self.0 {}
+        }
+        pub(crate) fn request_attention(&mut self) {
+            match self.0 {}
+        }
         pub(crate) fn text_area(&mut self, _: &mut String, _: usize) -> bool {
             match self.0 {}
         }
