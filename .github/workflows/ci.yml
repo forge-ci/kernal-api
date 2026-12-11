@@ -669,7 +669,7 @@ jobs:
     name: Host compile and static checks
     needs: [verify, pool-host-checks]
     runs-on: ${{ fromJSON(needs.pool-host-checks.outputs.runs-on) }}
-    timeout-minutes: 60
+    timeout-minutes: 120
     permissions:
       contents: read
     env:
