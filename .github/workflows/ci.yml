@@ -999,7 +999,10 @@ jobs:
             target: aarch64-pc-windows-msvc
             cross: aarch64-pc-windows-msvc
     runs-on: ${{ matrix.builder == 'ubuntu-24.04' && vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || matrix.builder }}
-    timeout-minutes: 60
+    # The cross Dylint pass now runs for real (writable per-job RUSTUP_HOME):
+    # ~1.5 min installing the nightly plus ~7 min linting, on a job that
+    # already ran ~58 min on a loaded builder (run 48494354235).
+    timeout-minutes: 75
     permissions:
       contents: read
     steps:
