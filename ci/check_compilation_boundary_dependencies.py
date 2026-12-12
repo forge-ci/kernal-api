@@ -41,6 +41,7 @@ CASES = (
     ("archive-xz", "lzma-rust2"),
     ("archive-bzip2", "bzip2"),
     ("archive-auth-test-support", "aes"),
+    ("http-h2-test-support", "tokio-rustls"),
     ("tauri-webview", "url"),
     # The broker client adapter pulls running-process/client, whose CLI,
     # config, and IPC stack must stay out of every graph that does not ask.
