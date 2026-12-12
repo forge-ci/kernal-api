@@ -2519,7 +2519,7 @@ dependencies = [
 
 [[package]]
 name = "kernal-api"
-version = "0.1.47"
+version = "0.1.48"
 dependencies = [
  "addr2line",
  "aes",
@@ -2596,7 +2596,6 @@ dependencies = [
  "toml",
  "tonic",
  "tower-service",
- "tracing",
  "tracing-subscriber",
  "tree-sitter",
  "tree-sitter-cpp",
