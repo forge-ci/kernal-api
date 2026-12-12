@@ -1,0 +1,58 @@
+error: production rendezvous `Barrier` is forbidden; use `kernal_api::async_engine::CompletionLatch` or monotonic thread/task join (kernal-api#753, RUST-037)
+  --> $DIR/anti_deadlock_concurrency.rs:14:21
+   |
+LL | fn bad_barrier() -> Barrier {
+   |                     ^^^^^^^
+   |
+   = note: `#[deny(kernal_api_ban_production_barrier)]` on by default
+
+error: production rendezvous `Barrier` is forbidden; use `kernal_api::async_engine::CompletionLatch` or monotonic thread/task join (kernal-api#753, RUST-037)
+  --> $DIR/anti_deadlock_concurrency.rs:15:13
+   |
+LL |     let b = Barrier::new(2);
+   |             ^^^^^^^^^^^^
+
+error: production rendezvous `Barrier` is forbidden; use `kernal_api::async_engine::CompletionLatch` or monotonic thread/task join (kernal-api#753, RUST-037)
+  --> $DIR/anti_deadlock_concurrency.rs:15:13
+   |
+LL |     let b = Barrier::new(2);
+   |             ^^^^^^^
+
+error: production rendezvous `Barrier` is forbidden; use `kernal_api::async_engine::CompletionLatch` or monotonic thread/task join (kernal-api#753, RUST-037)
+  --> $DIR/anti_deadlock_concurrency.rs:16:13
+   |
+LL |     let _ = b.wait();
+   |             ^^^^^^^^
+
+error: `rayon::ThreadPool::spawn` / `rayon::spawn` is forbidden in production code; use dedicated OS threads or pure `pool.install(|| par_iter())` (kernal-api#753, RUST-037)
+  --> $DIR/anti_deadlock_concurrency.rs:21:5
+   |
+LL |     pool.spawn(|| {});
+   |     ^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[deny(kernal_api_ban_blocking_in_rayon)]` on by default
+
+error: `rayon::ThreadPool::spawn` / `rayon::spawn` is forbidden in production code; use dedicated OS threads or pure `pool.install(|| par_iter())` (kernal-api#753, RUST-037)
+  --> $DIR/anti_deadlock_concurrency.rs:22:5
+   |
+LL |     rayon::spawn(|| {});
+   |     ^^^^^^^^^^^^
+
+error: bounded wait result discarded with `let _ =`; handle or log timeouts explicitly (kernal-api#753, RUST-037)
+  --> $DIR/anti_deadlock_concurrency.rs:26:5
+   |
+LL |     let _ = runtime.run_within(Duration::from_secs(1));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[deny(kernal_api_ban_discarded_wait_result)]` on by default
+
+error: `CompletionLatch::wait_blocking_within` blocks its thread inside an `async` body; use the async form or move it into `launch_blocking`
+  --> $DIR/anti_deadlock_concurrency.rs:30:15
+   |
+LL |     let res = latch.wait_blocking_within(Duration::from_secs(1));
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[deny(kernal_api_blocking_in_async)]` on by default
+
+error: aborting due to 8 previous errors
+
