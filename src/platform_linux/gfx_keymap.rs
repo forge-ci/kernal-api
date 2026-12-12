@@ -1,31 +1,114 @@
 //! Key codes to text for dock panels, with the compositor's own keymap.
 //!
 //! `wl_keyboard` delivers evdev key codes and, once, the keymap that gives
-//! them meaning (an XKB text keymap in a file descriptor). libxkbcommon turns
+//! them meaning (an XKB text keymap in a file descriptor). `libxkbcommon` turns
 //! a code plus the current modifier state into the character the user's
-//! layout types; it is loaded at run time (as winit loads it for ordinary
-//! windows), so a host without it still gets named keys, just no text.
+//! layout types; it is loaded at run time via `dlopen`, so a host without it
+//! still gets named keys, just no text.
 
-use std::ffi::c_char;
+use std::ffi::{c_char, c_int, c_void, CStr};
 use std::fs::File;
 use std::os::fd::OwnedFd;
-
-use xkbcommon_dl::{
-    xkb_context, xkb_context_flags, xkb_keymap, xkb_keymap_compile_flags, xkb_keymap_format,
-    xkb_state, xkb_state_component, XkbCommon, XKB_MOD_NAME_ALT, XKB_MOD_NAME_CTRL,
-    XKB_MOD_NAME_LOGO, XKB_MOD_NAME_SHIFT,
-};
+use std::sync::OnceLock;
 
 /// Evdev codes are XKB key codes minus this.
 const EVDEV_OFFSET: u32 = 8;
 
+const XKB_CONTEXT_NO_FLAGS: u32 = 0;
+const XKB_KEYMAP_FORMAT_TEXT_V1: u32 = 1;
+const XKB_KEYMAP_COMPILE_NO_FLAGS: u32 = 0;
+const XKB_STATE_MODS_EFFECTIVE: u32 = 1 << 3;
+
+const XKB_MOD_NAME_SHIFT: &[u8] = b"Shift\0";
+const XKB_MOD_NAME_CTRL: &[u8] = b"Control\0";
+const XKB_MOD_NAME_ALT: &[u8] = b"Mod1\0";
+const XKB_MOD_NAME_LOGO: &[u8] = b"Mod4\0";
+
+#[repr(C)]
+struct XkbContext {
+    _private: [u8; 0],
+}
+
+#[repr(C)]
+struct XkbKeymap {
+    _private: [u8; 0],
+}
+
+#[repr(C)]
+struct XkbState {
+    _private: [u8; 0],
+}
+
+struct XkbLib {
+    xkb_context_new: unsafe extern "C" fn(u32) -> *mut XkbContext,
+    xkb_context_unref: unsafe extern "C" fn(*mut XkbContext),
+    xkb_keymap_new_from_buffer: unsafe extern "C" fn(
+        *mut XkbContext,
+        *const c_char,
+        usize,
+        u32,
+        u32,
+    ) -> *mut XkbKeymap,
+    xkb_keymap_unref: unsafe extern "C" fn(*mut XkbKeymap),
+    xkb_state_new: unsafe extern "C" fn(*mut XkbKeymap) -> *mut XkbState,
+    xkb_state_unref: unsafe extern "C" fn(*mut XkbState),
+    xkb_state_update_mask:
+        unsafe extern "C" fn(*mut XkbState, u32, u32, u32, u32, u32, u32) -> u32,
+    xkb_state_mod_name_is_active:
+        unsafe extern "C" fn(*mut XkbState, *const c_char, u32) -> c_int,
+    xkb_state_key_get_utf8:
+        unsafe extern "C" fn(*mut XkbState, u32, *mut c_char, usize) -> c_int,
+}
+
+// SAFETY: loaded function pointers from `libxkbcommon.so.0` are process-global
+// read-only addresses and never unloaded.
+unsafe impl Send for XkbLib {}
+unsafe impl Sync for XkbLib {}
+
+unsafe fn load_sym<T>(handle: *mut c_void, name: &CStr) -> Option<T> {
+    let ptr = unsafe { libc::dlsym(handle, name.as_ptr()) };
+    if ptr.is_null() {
+        return None;
+    }
+    Some(unsafe { std::mem::transmute_copy::<*mut c_void, T>(&ptr) })
+}
+
+fn xkb_lib() -> Option<&'static XkbLib> {
+    static LIB: OnceLock<Option<XkbLib>> = OnceLock::new();
+    LIB.get_or_init(|| {
+        // SAFETY: loads `libxkbcommon.so.0` once and resolves standard C API symbols.
+        unsafe {
+            let handle = libc::dlopen(
+                c"libxkbcommon.so.0".as_ptr(),
+                libc::RTLD_LAZY | libc::RTLD_LOCAL,
+            );
+            if handle.is_null() {
+                return None;
+            }
+            let lib = XkbLib {
+                xkb_context_new: load_sym(handle, c"xkb_context_new")?,
+                xkb_context_unref: load_sym(handle, c"xkb_context_unref")?,
+                xkb_keymap_new_from_buffer: load_sym(handle, c"xkb_keymap_new_from_buffer")?,
+                xkb_keymap_unref: load_sym(handle, c"xkb_keymap_unref")?,
+                xkb_state_new: load_sym(handle, c"xkb_state_new")?,
+                xkb_state_unref: load_sym(handle, c"xkb_state_unref")?,
+                xkb_state_update_mask: load_sym(handle, c"xkb_state_update_mask")?,
+                xkb_state_mod_name_is_active: load_sym(handle, c"xkb_state_mod_name_is_active")?,
+                xkb_state_key_get_utf8: load_sym(handle, c"xkb_state_key_get_utf8")?,
+            };
+            Some(lib)
+        }
+    })
+    .as_ref()
+}
+
 /// A compiled keymap and its modifier state. Single-threaded, like the
 /// Wayland queue that feeds it.
 pub(crate) struct Keymap {
-    xkb: &'static XkbCommon,
-    context: *mut xkb_context,
-    keymap: *mut xkb_keymap,
-    state: *mut xkb_state,
+    xkb: &'static XkbLib,
+    context: *mut XkbContext,
+    keymap: *mut XkbKeymap,
+    state: *mut XkbState,
 }
 
 /// Which modifiers are held, for key events.
@@ -40,9 +123,9 @@ pub(crate) struct Mods {
 
 impl Keymap {
     /// Compile the XKB text keymap of `size` bytes in `fd`. `None` when
-    /// libxkbcommon is not installed or the keymap does not compile.
+    /// `libxkbcommon` is not installed or the keymap does not compile.
     pub(crate) fn from_fd(fd: OwnedFd, size: u32) -> Option<Self> {
-        let xkb = xkbcommon_dl::xkbcommon_option()?;
+        let xkb = xkb_lib()?;
         let file = File::from(fd);
         let len = usize::try_from(size).ok()?;
         // SAFETY: a private, read-only copy-on-write map of a file the
@@ -53,7 +136,7 @@ impl Keymap {
         // SAFETY: plain libxkbcommon calls on pointers it returned, each
         // checked for NULL before use; `text` outlives the call that copies it.
         unsafe {
-            let context = (xkb.xkb_context_new)(xkb_context_flags::XKB_CONTEXT_NO_FLAGS);
+            let context = (xkb.xkb_context_new)(XKB_CONTEXT_NO_FLAGS);
             if context.is_null() {
                 return None;
             }
@@ -61,8 +144,8 @@ impl Keymap {
                 context,
                 text.as_ptr().cast::<c_char>(),
                 text.len(),
-                xkb_keymap_format::XKB_KEYMAP_FORMAT_TEXT_V1,
-                xkb_keymap_compile_flags::XKB_KEYMAP_COMPILE_NO_FLAGS,
+                XKB_KEYMAP_FORMAT_TEXT_V1,
+                XKB_KEYMAP_COMPILE_NO_FLAGS,
             );
             if keymap.is_null() {
                 (xkb.xkb_context_unref)(context);
@@ -87,7 +170,15 @@ impl Keymap {
     pub(crate) fn set_modifiers(&mut self, depressed: u32, latched: u32, locked: u32, group: u32) {
         // SAFETY: `state` is live for `self`'s lifetime.
         unsafe {
-            (self.xkb.xkb_state_update_mask)(self.state, depressed, latched, locked, 0, 0, group);
+            let _ = (self.xkb.xkb_state_update_mask)(
+                self.state,
+                depressed,
+                latched,
+                locked,
+                0,
+                0,
+                group,
+            );
         }
     }
 
@@ -98,7 +189,7 @@ impl Keymap {
                 (self.xkb.xkb_state_mod_name_is_active)(
                     self.state,
                     name.as_ptr().cast::<c_char>(),
-                    xkb_state_component::XKB_STATE_MODS_EFFECTIVE,
+                    XKB_STATE_MODS_EFFECTIVE,
                 ) > 0
             }
         };

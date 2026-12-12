@@ -1,0 +1,473 @@
+//! Pure-Rust software rasterizer for `egui::ClippedPrimitive` meshes.
+//!
+//! Renders `egui`'s tessellated 2D triangle meshes and texture atlas updates
+//! directly into an RGBA8 premultiplied framebuffer without requiring `wgpu`,
+//! Vulkan, OpenGL, or Metal. This makes both windowed presentation and
+//! offscreen [`crate::gfx::snapshot`] deterministic and GPU-independent.
+
+use std::collections::HashMap;
+
+use egui::epaint::{
+    ClippedPrimitive, Color32, ColorImage, ImageData, ImageDelta, Mesh, Primitive, TextureId,
+    Vertex,
+};
+use egui::{TextureFilter, TextureOptions, TextureWrapMode};
+
+/// Stored RGBA8 premultiplied texture atlas.
+struct Texture {
+    width: usize,
+    height: usize,
+    pixels: Vec<Color32>,
+    options: TextureOptions,
+}
+
+impl Texture {
+    fn from_image(image: &ImageData, options: TextureOptions) -> Self {
+        match image {
+            ImageData::Color(color) => Self {
+                width: color.size[0],
+                height: color.size[1],
+                pixels: color.pixels.clone(),
+                options,
+            },
+        }
+    }
+
+    fn apply_patch(&mut self, pos: [usize; 2], image: &ImageData, options: TextureOptions) {
+        self.options = options;
+        let ImageData::Color(patch) = image;
+        let [px, py] = pos;
+        let [pw, ph] = patch.size;
+        for row in 0..ph {
+            let dst_y = py + row;
+            if dst_y >= self.height {
+                break;
+            }
+            let src_start = row * pw;
+            let dst_start = dst_y * self.width + px;
+            let copy_w = pw.min(self.width.saturating_sub(px));
+            if copy_w > 0 {
+                self.pixels[dst_start..dst_start + copy_w]
+                    .copy_from_slice(&patch.pixels[src_start..src_start + copy_w]);
+            }
+        }
+    }
+
+    #[inline]
+    fn sample(&self, u: f32, v: f32) -> [u8; 4] {
+        if self.width == 0 || self.height == 0 {
+            return [255, 255, 255, 255];
+        }
+        let u = wrap_coord(u, self.options.wrap_mode);
+        let v = wrap_coord(v, self.options.wrap_mode);
+        match self.options.magnification {
+            TextureFilter::Nearest => self.sample_nearest(u, v),
+            TextureFilter::Linear => self.sample_bilinear(u, v),
+        }
+    }
+
+    #[inline]
+    fn texel(&self, x: usize, y: usize) -> [u8; 4] {
+        let x = x.min(self.width - 1);
+        let y = y.min(self.height - 1);
+        self.pixels[y * self.width + x].to_array()
+    }
+
+    #[inline]
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss,
+        reason = "clamped normalized texture coordinates"
+    )]
+    fn sample_nearest(&self, u: f32, v: f32) -> [u8; 4] {
+        let x = (u * self.width as f32)
+            .floor()
+            .clamp(0.0, (self.width - 1) as f32) as usize;
+        let y = (v * self.height as f32)
+            .floor()
+            .clamp(0.0, (self.height - 1) as f32) as usize;
+        self.texel(x, y)
+    }
+
+    #[inline]
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss,
+        reason = "clamped normalized texture coordinates"
+    )]
+    fn sample_bilinear(&self, u: f32, v: f32) -> [u8; 4] {
+        let fx = u * self.width as f32 - 0.5;
+        let fy = v * self.height as f32 - 0.5;
+        let x0 = fx.floor();
+        let y0 = fy.floor();
+        let tx = (fx - x0).clamp(0.0, 1.0);
+        let ty = (fy - y0).clamp(0.0, 1.0);
+        let max_x = (self.width - 1) as f32;
+        let max_y = (self.height - 1) as f32;
+        let ix0 = x0.clamp(0.0, max_x) as usize;
+        let iy0 = y0.clamp(0.0, max_y) as usize;
+        let ix1 = (x0 + 1.0).clamp(0.0, max_x) as usize;
+        let iy1 = (y0 + 1.0).clamp(0.0, max_y) as usize;
+        let c00 = self.texel(ix0, iy0);
+        let c10 = self.texel(ix1, iy0);
+        let c01 = self.texel(ix0, iy1);
+        let c11 = self.texel(ix1, iy1);
+        let w00 = (1.0 - tx) * (1.0 - ty);
+        let w10 = tx * (1.0 - ty);
+        let w01 = (1.0 - tx) * ty;
+        let w11 = tx * ty;
+        let mut out = [0u8; 4];
+        for ch in 0..4 {
+            let val = f32::from(c00[ch]) * w00
+                + f32::from(c10[ch]) * w10
+                + f32::from(c01[ch]) * w01
+                + f32::from(c11[ch]) * w11;
+            out[ch] = val.round().clamp(0.0, 255.0) as u8;
+        }
+        out
+    }
+}
+
+#[inline]
+fn wrap_coord(coord: f32, mode: TextureWrapMode) -> f32 {
+    match mode {
+        TextureWrapMode::ClampToEdge => coord.clamp(0.0, 1.0),
+        TextureWrapMode::Repeat => coord.rem_euclid(1.0),
+        TextureWrapMode::MirroredRepeat => {
+            let t = coord.rem_euclid(2.0);
+            if t <= 1.0 {
+                t
+            } else {
+                2.0 - t
+            }
+        }
+    }
+}
+
+/// Persistent texture atlas + reusable RGBA8 software framebuffer for `egui`.
+#[derive(Default)]
+pub(crate) struct SoftwareRenderer {
+    textures: HashMap<TextureId, Texture>,
+    rgba: Vec<u8>,
+}
+
+impl SoftwareRenderer {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    pub(crate) fn update_texture(&mut self, id: TextureId, delta: &ImageDelta) {
+        if let Some(pos) = delta.pos {
+            if let Some(existing) = self.textures.get_mut(&id) {
+                existing.apply_patch(pos, &delta.image, delta.options);
+                return;
+            }
+        }
+        self.textures
+            .insert(id, Texture::from_image(&delta.image, delta.options));
+    }
+
+    pub(crate) fn free_texture(&mut self, id: &TextureId) {
+        self.textures.remove(id);
+    }
+
+    /// Paint `jobs` into an internal premultiplied RGBA8 framebuffer of size
+    /// `width x height` and return the pixel slice.
+    pub(crate) fn paint(
+        &mut self,
+        width: u32,
+        height: u32,
+        pixels_per_point: f32,
+        jobs: &[ClippedPrimitive],
+        clear: [f32; 4],
+    ) -> &[u8] {
+        let w = width as usize;
+        let h = height as usize;
+        let byte_len = w.saturating_mul(h).saturating_mul(4);
+        self.rgba.resize(byte_len, 0);
+        let clear_px = clear_to_rgba8(clear);
+        for chunk in self.rgba.as_chunks_mut::<4>().0 {
+            chunk.copy_from_slice(&clear_px);
+        }
+        if w == 0 || h == 0 {
+            return &self.rgba;
+        }
+        let ppp = if pixels_per_point.is_finite() && pixels_per_point > 0.0 {
+            pixels_per_point
+        } else {
+            1.0
+        };
+        for ClippedPrimitive {
+            clip_rect,
+            primitive,
+        } in jobs
+        {
+            let Primitive::Mesh(mesh) = primitive else {
+                continue;
+            };
+            let Some(clip) = clip_bounds(*clip_rect, ppp, w, h) else {
+                continue;
+            };
+            let texture = self.textures.get(&mesh.texture_id);
+            rasterize_mesh(mesh, texture, ppp, clip, w, &mut self.rgba);
+        }
+        &self.rgba
+    }
+
+    pub(crate) fn rgba(&self) -> &[u8] {
+        &self.rgba
+    }
+
+    /// Convert the most recently painted framebuffer into an `egui::ColorImage`.
+    pub(crate) fn snapshot_image(&self, width: u32, height: u32) -> ColorImage {
+        let pixels = self
+            .rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|px| Color32::from_rgba_premultiplied(px[0], px[1], px[2], px[3]))
+            .collect();
+        ColorImage::new([width as usize, height as usize], pixels)
+    }
+}
+
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "clamped 0..=255 color channel"
+)]
+fn clear_to_rgba8(clear: [f32; 4]) -> [u8; 4] {
+    [
+        (clear[0].clamp(0.0, 1.0) * 255.0).round() as u8,
+        (clear[1].clamp(0.0, 1.0) * 255.0).round() as u8,
+        (clear[2].clamp(0.0, 1.0) * 255.0).round() as u8,
+        (clear[3].clamp(0.0, 1.0) * 255.0).round() as u8,
+    ]
+}
+
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    reason = "clamped clip rectangle coordinates"
+)]
+fn clip_bounds(rect: egui::Rect, ppp: f32, w: usize, h: usize) -> Option<[usize; 4]> {
+    let min_x = (rect.min.x * ppp).floor().clamp(0.0, w as f32) as usize;
+    let min_y = (rect.min.y * ppp).floor().clamp(0.0, h as f32) as usize;
+    let max_x = (rect.max.x * ppp).ceil().clamp(0.0, w as f32) as usize;
+    let max_y = (rect.max.y * ppp).ceil().clamp(0.0, h as f32) as usize;
+    (min_x < max_x && min_y < max_y).then_some([min_x, min_y, max_x, max_y])
+}
+
+fn rasterize_mesh(
+    mesh: &Mesh,
+    texture: Option<&Texture>,
+    ppp: f32,
+    clip: [usize; 4],
+    stride: usize,
+    out: &mut [u8],
+) {
+    let verts = &mesh.vertices;
+    for tri in mesh.indices.as_chunks::<3>().0 {
+        let (Some(v0), Some(v1), Some(v2)) = (
+            verts.get(tri[0] as usize),
+            verts.get(tri[1] as usize),
+            verts.get(tri[2] as usize),
+        ) else {
+            continue;
+        };
+        rasterize_triangle(v0, v1, v2, texture, ppp, clip, stride, out);
+    }
+}
+
+#[inline]
+fn edge(ax: f32, ay: f32, bx: f32, by: f32, px: f32, py: f32) -> f32 {
+    (bx - ax) * (py - ay) - (by - ay) * (px - ax)
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    reason = "tight triangle rasterizer inner loop"
+)]
+fn rasterize_triangle(
+    v0: &Vertex,
+    v1: &Vertex,
+    v2: &Vertex,
+    texture: Option<&Texture>,
+    ppp: f32,
+    [clip_x0, clip_y0, clip_x1, clip_y1]: [usize; 4],
+    stride: usize,
+    out: &mut [u8],
+) {
+    let (x0, y0) = (v0.pos.x * ppp, v0.pos.y * ppp);
+    let (x1, y1) = (v1.pos.x * ppp, v1.pos.y * ppp);
+    let (x2, y2) = (v2.pos.x * ppp, v2.pos.y * ppp);
+
+    let area = edge(x0, y0, x1, y1, x2, y2);
+    if area.abs() < 1e-6 {
+        return;
+    }
+    let (x1, y1, v1, x2, y2, v2, inv_area) = if area > 0.0 {
+        (x1, y1, v1, x2, y2, v2, 1.0 / area)
+    } else {
+        (x2, y2, v2, x1, y1, v1, -1.0 / area)
+    };
+
+    let min_x = x0.min(x1).min(x2).floor().max(clip_x0 as f32) as usize;
+    let min_y = y0.min(y1).min(y2).floor().max(clip_y0 as f32) as usize;
+    let max_x = x0.max(x1).max(x2).ceil().min(clip_x1 as f32) as usize;
+    let max_y = y0.max(y1).max(y2).ceil().min(clip_y1 as f32) as usize;
+    if min_x >= max_x || min_y >= max_y {
+        return;
+    }
+
+    let uniform_color = v0.color == v1.color && v1.color == v2.color;
+    let uniform_uv = v0.uv == v1.uv && v1.uv == v2.uv;
+    let constant_src = if uniform_color && uniform_uv {
+        let tex = texture.map_or([255, 255, 255, 255], |t| t.sample(v0.uv.x, v0.uv.y));
+        Some(mul_rgba8(v0.color.to_array(), tex))
+    } else {
+        None
+    };
+
+    let c0 = v0.color.to_array();
+    let c1 = v1.color.to_array();
+    let c2 = v2.color.to_array();
+
+    for py in min_y..max_y {
+        let fy = py as f32 + 0.5;
+        let row_offset = py * stride;
+        for px in min_x..max_x {
+            let fx = px as f32 + 0.5;
+            let w0 = edge(x1, y1, x2, y2, fx, fy);
+            let w1 = edge(x2, y2, x0, y0, fx, fy);
+            let w2 = edge(x0, y0, x1, y1, fx, fy);
+            if w0 < 0.0 || w1 < 0.0 || w2 < 0.0 {
+                continue;
+            }
+            let src = if let Some(src) = constant_src {
+                src
+            } else {
+                let b0 = w0 * inv_area;
+                let b1 = w1 * inv_area;
+                let b2 = w2 * inv_area;
+                let vc = if uniform_color {
+                    c0
+                } else {
+                    interp_rgba8(c0, c1, c2, b0, b1, b2)
+                };
+                let tex = match texture {
+                    Some(t) => {
+                        let u = v0.uv.x * b0 + v1.uv.x * b1 + v2.uv.x * b2;
+                        let v = v0.uv.y * b0 + v1.uv.y * b1 + v2.uv.y * b2;
+                        t.sample(u, v)
+                    }
+                    None => [255, 255, 255, 255],
+                };
+                mul_rgba8(vc, tex)
+            };
+            let idx = (row_offset + px) * 4;
+            blend_premultiplied(&mut out[idx..idx + 4], src);
+        }
+    }
+}
+
+#[inline]
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "clamped barycentric color channel"
+)]
+fn interp_rgba8(c0: [u8; 4], c1: [u8; 4], c2: [u8; 4], b0: f32, b1: f32, b2: f32) -> [u8; 4] {
+    let mut out = [0u8; 4];
+    for ch in 0..4 {
+        let val = f32::from(c0[ch]) * b0 + f32::from(c1[ch]) * b1 + f32::from(c2[ch]) * b2;
+        out[ch] = val.round().clamp(0.0, 255.0) as u8;
+    }
+    out
+}
+
+#[inline]
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "product of u8 channels divided by 255 fits in u8"
+)]
+fn mul_rgba8(a: [u8; 4], b: [u8; 4]) -> [u8; 4] {
+    [
+        ((u16::from(a[0]) * u16::from(b[0]) + 127) / 255) as u8,
+        ((u16::from(a[1]) * u16::from(b[1]) + 127) / 255) as u8,
+        ((u16::from(a[2]) * u16::from(b[2]) + 127) / 255) as u8,
+        ((u16::from(a[3]) * u16::from(b[3]) + 127) / 255) as u8,
+    ]
+}
+
+#[inline]
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "alpha-blended channel saturates to u8"
+)]
+fn blend_premultiplied(dst: &mut [u8], src: [u8; 4]) {
+    if src[3] == 255 {
+        dst.copy_from_slice(&src);
+        return;
+    }
+    if src[0] == 0 && src[1] == 0 && src[2] == 0 && src[3] == 0 {
+        return;
+    }
+    let inv_a = u16::from(255 - src[3]);
+    for ch in 0..4 {
+        let blended = u16::from(src[ch]) + (u16::from(dst[ch]) * inv_a + 127) / 255;
+        dst[ch] = blended.min(255) as u8;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clear_and_solid_quad_with_clipping() {
+        let mut renderer = SoftwareRenderer::new();
+        let mut mesh = Mesh::default();
+        let red = Color32::from_rgba_premultiplied(200, 40, 20, 255);
+        mesh.vertices = vec![
+            Vertex {
+                pos: egui::pos2(2.0, 2.0),
+                uv: egui::pos2(0.0, 0.0),
+                color: red,
+            },
+            Vertex {
+                pos: egui::pos2(8.0, 2.0),
+                uv: egui::pos2(0.0, 0.0),
+                color: red,
+            },
+            Vertex {
+                pos: egui::pos2(8.0, 8.0),
+                uv: egui::pos2(0.0, 0.0),
+                color: red,
+            },
+            Vertex {
+                pos: egui::pos2(2.0, 8.0),
+                uv: egui::pos2(0.0, 0.0),
+                color: red,
+            },
+        ];
+        mesh.indices = vec![0, 1, 2, 0, 2, 3];
+        let jobs = [ClippedPrimitive {
+            clip_rect: egui::Rect::from_min_max(egui::pos2(4.0, 4.0), egui::pos2(6.0, 6.0)),
+            primitive: Primitive::Mesh(mesh),
+        }];
+        let rgba = renderer.paint(10, 10, 1.0, &jobs, [0.0, 0.0, 0.0, 1.0]);
+        // Inside clip (4, 4) -> red.
+        let inside = (4 * 10 + 4) * 4;
+        assert_eq!(&rgba[inside..inside + 4], &[200, 40, 20, 255]);
+        // Outside clip (2, 2) -> clear black.
+        let outside = (2 * 10 + 2) * 4;
+        assert_eq!(&rgba[outside..outside + 4], &[0, 0, 0, 255]);
+    }
+}

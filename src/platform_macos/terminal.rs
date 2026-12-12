@@ -2,216 +2,324 @@
 
 #[cfg(feature = "pty")]
 mod pty {
-use crate::platform::terminal::{
-    PtyBackend, PtyChild, PtyInterruptTarget, PtyMaster, PtySize, PtySlave,
-};
-use portable_pty::{
-    native_pty_system, Child as PortableChild, CommandBuilder, MasterPty,
-    PtySize as PortablePtySize, SlavePty,
-};
-use std::ffi::OsString;
-use std::io::{self, Read, Write};
-use std::path::Path;
+    use crate::platform::terminal::{
+        PtyBackend, PtyChild, PtyInterruptTarget, PtyMaster, PtySize, PtySlave,
+    };
+    use std::ffi::OsString;
+    use std::fs::File;
+    use std::io::{self, Read, Write};
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    use std::os::unix::process::{CommandExt, ExitStatusExt};
+    use std::path::Path;
+    use std::process::{Child, Command, ExitStatus, Stdio};
 
-pub struct PortablePtyBackend;
-pub struct PortablePtyMaster(Box<dyn MasterPty + Send>);
-pub struct PortablePtySlave(Box<dyn SlavePty + Send>);
-pub struct PortablePtyChild(Box<dyn PortableChild + Send + Sync>);
+    pub struct PortablePtyBackend;
 
-impl PtyBackend for PortablePtyBackend {
-    type Master = PortablePtyMaster;
-    type Slave = PortablePtySlave;
-
-    fn openpty(size: PtySize) -> io::Result<(Self::Master, Self::Slave)> {
-        let pair = native_pty_system()
-            .openpty(PortablePtySize {
-                rows: size.rows,
-                cols: size.cols,
-                pixel_width: size.pixel_width,
-                pixel_height: size.pixel_height,
-            })
-            .map_err(io::Error::other)?;
-        Ok((PortablePtyMaster(pair.master), PortablePtySlave(pair.slave)))
-    }
-}
-
-impl PtyMaster for PortablePtyMaster {
-    fn try_clone_reader(&mut self) -> io::Result<Box<dyn Read + Send>> {
-        self.0.try_clone_reader().map_err(io::Error::other)
+    pub struct PortablePtyMaster {
+        fd: OwnedFd,
+        took_writer: bool,
     }
 
-    fn take_writer(&mut self) -> io::Result<Box<dyn Write + Send>> {
-        self.0.take_writer().map_err(io::Error::other)
-    }
-
-    fn resize(&self, size: PtySize) -> io::Result<()> {
-        self.0
-            .resize(PortablePtySize {
-                rows: size.rows,
-                cols: size.cols,
-                pixel_width: size.pixel_width,
-                pixel_height: size.pixel_height,
-            })
-            .map_err(io::Error::other)
-    }
-
-    fn get_size(&self) -> io::Result<PtySize> {
-        let size = self.0.get_size().map_err(io::Error::other)?;
-        Ok(PtySize {
-            rows: size.rows,
-            cols: size.cols,
-            pixel_width: size.pixel_width,
-            pixel_height: size.pixel_height,
-        })
-    }
-
-    fn process_group_leader(&self) -> Option<i32> {
-        self.0.process_group_leader()
-    }
-
-    fn as_raw_fd(&self) -> Option<i32> {
-        self.0.as_raw_fd()
-    }
-
-    fn interrupt_target(&self) -> io::Result<PtyInterruptTarget> {
-        if let Some(pid) = self.0.process_group_leader() {
-            return Ok(PtyInterruptTarget::new(move |_writer| {
-                super::super::unix_signal_process_group(
-                    pid,
-                    crate::platform::process::UnixSignalKind::Interrupt,
-                )?;
-                Ok(false)
-            }));
+    impl PortablePtyMaster {
+        fn foreground_pgrp(&self) -> Option<i32> {
+            // SAFETY: self.fd is a live PTY master descriptor.
+            let pgrp = unsafe { libc::tcgetpgrp(self.fd.as_raw_fd()) };
+            (pgrp > 0).then_some(pgrp)
         }
+    }
 
-        use std::os::fd::{AsRawFd as _, FromRawFd as _};
-        let fd = self
-            .0
-            .as_raw_fd()
-            .ok_or_else(|| io::Error::other("PTY master does not expose a Unix descriptor"))?;
-        let duplicated = unsafe { libc::dup(fd) };
+    pub struct PortablePtySlave {
+        fd: OwnedFd,
+    }
+
+    pub struct PortablePtyChild(Child);
+
+    fn dup_cloexec(fd: &OwnedFd) -> io::Result<OwnedFd> {
+        // SAFETY: fd is a live owned file descriptor; F_DUPFD_CLOEXEC duplicates it atomically with CLOEXEC.
+        let duplicated = unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 0) };
         if duplicated < 0 {
             return Err(io::Error::last_os_error());
         }
-        let owned = unsafe { std::os::fd::OwnedFd::from_raw_fd(duplicated) };
-        Ok(PtyInterruptTarget::new(move |writer| {
-            let _writer = match writer.try_lock() {
-                Ok(writer) => writer,
-                Err(std::sync::TryLockError::WouldBlock) => return Ok(false),
-                Err(std::sync::TryLockError::Poisoned(_)) => {
-                    return Err(io::Error::other("pty writer mutex poisoned"));
-                }
+        // SAFETY: fcntl returned a newly owned valid file descriptor.
+        Ok(unsafe { OwnedFd::from_raw_fd(duplicated) })
+    }
+
+    fn set_cloexec(fd: libc::c_int) -> io::Result<()> {
+        // SAFETY: fd is a live descriptor returned by openpty.
+        let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
+        if flags < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: fd is live and FD_CLOEXEC is a valid descriptor flag.
+        if unsafe { libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC) } < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    fn exit_status_code(status: ExitStatus) -> u32 {
+        if let Some(code) = status.code() {
+            code as u32
+        } else if let Some(signal) = status.signal() {
+            128u32.saturating_add(signal as u32)
+        } else {
+            1
+        }
+    }
+
+    impl PtyBackend for PortablePtyBackend {
+        type Master = PortablePtyMaster;
+        type Slave = PortablePtySlave;
+
+        fn openpty(size: PtySize) -> io::Result<(Self::Master, Self::Slave)> {
+            let mut master_raw: libc::c_int = -1;
+            let mut slave_raw: libc::c_int = -1;
+            let mut winsize = libc::winsize {
+                ws_row: size.rows,
+                ws_col: size.cols,
+                ws_xpixel: size.pixel_width,
+                ws_ypixel: size.pixel_height,
             };
-            super::write_nonblocking_byte(owned.as_raw_fd(), 0x03)?;
-            Ok(true)
-        }))
-    }
-
-    fn prepare_for_teardown(&self) -> io::Result<()> {
-        let Some(fd) = self.0.as_raw_fd() else {
-            return Ok(());
-        };
-        let original = super::fd_flags(fd)?;
-        super::set_fd_flags(fd, original | libc::O_NONBLOCK)
-    }
-
-    fn write_available(&self, bytes: &[u8], timeout: std::time::Duration) -> io::Result<usize> {
-        if bytes.is_empty() {
-            return Ok(0);
-        }
-        let fd = self
-            .0
-            .as_raw_fd()
-            .ok_or_else(|| io::Error::other("PTY master does not expose a Unix descriptor"))?;
-        // Status flags belong to the open file description, so every duplicate
-        // shares them. The non-blocking window is therefore restored before
-        // returning rather than left on the session's own writer.
-        let original = super::fd_flags(fd)?;
-        super::set_fd_flags(fd, original | libc::O_NONBLOCK)?;
-        let result = super::write_bounded(fd, bytes, timeout);
-        let _ = super::set_fd_flags(fd, original);
-        result
-    }
-
-    fn kill_process_group(&self) -> io::Result<()> {
-        match self.0.process_group_leader() {
-            Some(pid) => super::super::unix_signal_process_group(
-                pid,
-                crate::platform::process::UnixSignalKind::Kill,
-            ),
-            None => Ok(()),
+            // SAFETY: master_raw, slave_raw, and winsize are valid writable pointers; termios/name are null.
+            let rc = unsafe {
+                libc::openpty(
+                    &mut master_raw,
+                    &mut slave_raw,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    &mut winsize,
+                )
+            };
+            if rc != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            // SAFETY: openpty succeeded and returned two newly owned valid descriptors.
+            let master = unsafe { OwnedFd::from_raw_fd(master_raw) };
+            let slave = unsafe { OwnedFd::from_raw_fd(slave_raw) };
+            set_cloexec(master.as_raw_fd())?;
+            set_cloexec(slave.as_raw_fd())?;
+            Ok((
+                PortablePtyMaster {
+                    fd: master,
+                    took_writer: false,
+                },
+                PortablePtySlave { fd: slave },
+            ))
         }
     }
 
-    fn preferred_pid(&self, child: &dyn PtyChild) -> Option<u32> {
-        self.0
-            .process_group_leader()
-            .and_then(|pid| u32::try_from(pid).ok())
-            .or_else(|| Some(child.pid()))
-    }
-}
+    impl PtyMaster for PortablePtyMaster {
+        fn try_clone_reader(&mut self) -> io::Result<Box<dyn Read + Send>> {
+            Ok(Box::new(File::from(dup_cloexec(&self.fd)?)))
+        }
 
-impl PtySlave for PortablePtySlave {
-    type Child = PortablePtyChild;
+        fn take_writer(&mut self) -> io::Result<Box<dyn Write + Send>> {
+            if self.took_writer {
+                return Err(io::Error::other("PTY writer has already been taken"));
+            }
+            let file = File::from(dup_cloexec(&self.fd)?);
+            self.took_writer = true;
+            Ok(Box::new(file))
+        }
 
-    fn spawn(
-        self,
-        argv: &[OsString],
-        cwd: Option<&Path>,
-        env: Option<&[(OsString, OsString)]>,
-    ) -> io::Result<Self::Child> {
-        if argv.is_empty() {
-            return Err(io::Error::other("portable-pty spawn requires non-empty argv"));
+        fn resize(&self, size: PtySize) -> io::Result<()> {
+            let winsize = libc::winsize {
+                ws_row: size.rows,
+                ws_col: size.cols,
+                ws_xpixel: size.pixel_width,
+                ws_ypixel: size.pixel_height,
+            };
+            // SAFETY: self.fd is a live PTY master descriptor and winsize is valid for TIOCSWINSZ.
+            if unsafe { libc::ioctl(self.fd.as_raw_fd(), libc::TIOCSWINSZ, &winsize) } != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
         }
-        let mut command = CommandBuilder::new(&argv[0]);
-        for arg in &argv[1..] {
-            command.arg(arg);
+
+        fn get_size(&self) -> io::Result<PtySize> {
+            let mut winsize = libc::winsize {
+                ws_row: 0,
+                ws_col: 0,
+                ws_xpixel: 0,
+                ws_ypixel: 0,
+            };
+            // SAFETY: self.fd is a live PTY master descriptor and winsize is writable for TIOCGWINSZ.
+            if unsafe { libc::ioctl(self.fd.as_raw_fd(), libc::TIOCGWINSZ, &mut winsize) } != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(PtySize {
+                rows: winsize.ws_row,
+                cols: winsize.ws_col,
+                pixel_width: winsize.ws_xpixel,
+                pixel_height: winsize.ws_ypixel,
+            })
         }
-        if let Some(cwd) = cwd {
-            command.cwd(cwd);
+
+        fn process_group_leader(&self) -> Option<i32> {
+            self.foreground_pgrp()
         }
-        if let Some(env) = env {
-            command.env_clear();
-            for (key, value) in env {
-                command.env(key, value);
+
+        fn as_raw_fd(&self) -> Option<i32> {
+            Some(self.fd.as_raw_fd())
+        }
+
+        fn interrupt_target(&self) -> io::Result<PtyInterruptTarget> {
+            if let Some(pid) = self.foreground_pgrp() {
+                return Ok(PtyInterruptTarget::new(move |_writer| {
+                    super::super::unix_signal_process_group(
+                        pid,
+                        crate::platform::process::UnixSignalKind::Interrupt,
+                    )?;
+                    Ok(false)
+                }));
+            }
+
+            let owned = dup_cloexec(&self.fd)?;
+            Ok(PtyInterruptTarget::new(move |writer| {
+                let _writer = match writer.try_lock() {
+                    Ok(writer) => writer,
+                    Err(std::sync::TryLockError::WouldBlock) => return Ok(false),
+                    Err(std::sync::TryLockError::Poisoned(_)) => {
+                        return Err(io::Error::other("pty writer mutex poisoned"));
+                    }
+                };
+                super::write_nonblocking_byte(owned.as_raw_fd(), 0x03)?;
+                Ok(true)
+            }))
+        }
+
+        fn prepare_for_teardown(&self) -> io::Result<()> {
+            let fd = self.fd.as_raw_fd();
+            let original = super::fd_flags(fd)?;
+            super::set_fd_flags(fd, original | libc::O_NONBLOCK)
+        }
+
+        fn write_available(&self, bytes: &[u8], timeout: std::time::Duration) -> io::Result<usize> {
+            if bytes.is_empty() {
+                return Ok(0);
+            }
+            let fd = self.fd.as_raw_fd();
+            // Status flags belong to the open file description, so every duplicate
+            // shares them. The non-blocking window is therefore restored before
+            // returning rather than left on the session's own writer.
+            let original = super::fd_flags(fd)?;
+            super::set_fd_flags(fd, original | libc::O_NONBLOCK)?;
+            let result = super::write_bounded(fd, bytes, timeout);
+            let _ = super::set_fd_flags(fd, original);
+            result
+        }
+
+        fn kill_process_group(&self) -> io::Result<()> {
+            match self.foreground_pgrp() {
+                Some(pid) => super::super::unix_signal_process_group(
+                    pid,
+                    crate::platform::process::UnixSignalKind::Kill,
+                ),
+                None => Ok(()),
             }
         }
-        let child = self.0.spawn_command(command).map_err(io::Error::other)?;
-        Ok(PortablePtyChild(child))
-    }
-}
 
-impl PtyChild for PortablePtyChild {
-    fn pid(&self) -> u32 {
-        self.0.process_id().unwrap_or(0)
+        fn preferred_pid(&self, child: &dyn PtyChild) -> Option<u32> {
+            self.foreground_pgrp()
+                .and_then(|pid| u32::try_from(pid).ok())
+                .or_else(|| Some(child.pid()))
+        }
     }
 
-    fn try_wait(&mut self) -> io::Result<Option<u32>> {
-        self.0
-            .try_wait()
-            .map(|status| status.map(|status| status.exit_code()))
+    impl PtySlave for PortablePtySlave {
+        type Child = PortablePtyChild;
+
+        fn spawn(
+            self,
+            argv: &[OsString],
+            cwd: Option<&Path>,
+            env: Option<&[(OsString, OsString)]>,
+        ) -> io::Result<Self::Child> {
+            if argv.is_empty() {
+                return Err(io::Error::other("portable-pty spawn requires non-empty argv"));
+            }
+            let mut command = Command::new(&argv[0]);
+            for arg in &argv[1..] {
+                command.arg(arg);
+            }
+            if let Some(cwd) = cwd {
+                command.current_dir(cwd);
+            }
+            if let Some(env) = env {
+                command.env_clear();
+                for (key, value) in env {
+                    command.env(key, value);
+                }
+            }
+            let stdin = File::from(dup_cloexec(&self.fd)?);
+            let stdout = File::from(dup_cloexec(&self.fd)?);
+            let stderr = File::from(self.fd);
+            command
+                .stdin(Stdio::from(stdin))
+                .stdout(Stdio::from(stdout))
+                .stderr(Stdio::from(stderr));
+            // SAFETY: pre_exec runs only async-signal-safe syscalls (signal reset, setsid, TIOCSCTTY).
+            unsafe {
+                command.pre_exec(|| {
+                    for sig in [
+                        libc::SIGCHLD,
+                        libc::SIGHUP,
+                        libc::SIGINT,
+                        libc::SIGQUIT,
+                        libc::SIGTERM,
+                        libc::SIGALRM,
+                        libc::SIGPIPE,
+                    ] {
+                        libc::signal(sig, libc::SIG_DFL);
+                    }
+                    if libc::setsid() == -1 {
+                        return Err(io::Error::last_os_error());
+                    }
+                    if libc::ioctl(0, libc::TIOCSCTTY.into(), 0) == -1 {
+                        return Err(io::Error::last_os_error());
+                    }
+                    Ok(())
+                });
+            }
+            let child = command.spawn()?;
+            Ok(PortablePtyChild(child))
+        }
     }
 
-    fn wait(&mut self) -> io::Result<u32> {
-        self.0.wait().map(|status| status.exit_code())
+    impl PtyChild for PortablePtyChild {
+        fn pid(&self) -> u32 {
+            self.0.id()
+        }
+
+        fn try_wait(&mut self) -> io::Result<Option<u32>> {
+            self.0
+                .try_wait()
+                .map(|status| status.map(exit_status_code))
+        }
+
+        fn wait(&mut self) -> io::Result<u32> {
+            self.0.wait().map(exit_status_code)
+        }
+
+        fn kill(&mut self) -> io::Result<()> {
+            match self.0.kill() {
+                Ok(()) => Ok(()),
+                Err(error) if error.kind() == io::ErrorKind::InvalidInput => Ok(()),
+                Err(error) => Err(error),
+            }
+        }
     }
 
-    fn kill(&mut self) -> io::Result<()> {
-        self.0.kill()
+    pub type Backend = PortablePtyBackend;
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ConPtyBackendKind {
+        Unavailable,
     }
 
-}
-
-pub type Backend = PortablePtyBackend;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConPtyBackendKind {
-    Unavailable,
-}
-
-pub fn current_backend_kind() -> ConPtyBackendKind {
-    ConPtyBackendKind::Unavailable
-}
+    pub fn current_backend_kind() -> ConPtyBackendKind {
+        ConPtyBackendKind::Unavailable
+    }
 }
 
 #[cfg(feature = "pty")]

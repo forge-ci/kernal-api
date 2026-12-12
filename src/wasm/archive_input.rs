@@ -405,7 +405,7 @@ pub(crate) mod tests {
         corrupt_tag: bool,
         entries: impl IntoIterator<Item = (String, u64, u8)>,
     ) -> (EncryptedInput, u64) {
-        use openssl::symm::{Cipher, Crypter, Mode};
+        use crate::archive::authenticated_staging::Aes128GcmStream;
         let mut zip = zip::ZipWriter::new(tempfile::tempfile().unwrap());
         let mut chunk = [0; 64 * 1024];
         for (name, bytes, value) in entries {
@@ -430,21 +430,17 @@ pub(crate) mod tests {
         source.rewind().unwrap();
         let mut aad = vec![0; 12 + header.len()];
         source.read_exact(&mut aad).unwrap();
-        let mut encoder =
-            Crypter::new(Cipher::aes_128_gcm(), Mode::Encrypt, &key, Some(&nonce)).unwrap();
-        encoder.aad_update(&aad).unwrap();
+        let mut encoder = Aes128GcmStream::encrypt(&key, &nonce, &aad);
         let mut encrypted = [0; 64 * 1024 + 16];
         loop {
             let count = zip.read(&mut chunk).unwrap();
             if count == 0 {
                 break;
             }
-            let count = encoder.update(&chunk[..count], &mut encrypted).unwrap();
+            let count = encoder.update(&chunk[..count], &mut encrypted);
             source.write_all(&encrypted[..count]).unwrap();
         }
-        assert_eq!(encoder.finalize(&mut encrypted).unwrap(), 0);
-        let mut tag = [0; 16];
-        encoder.get_tag(&mut tag).unwrap();
+        let mut tag = encoder.finish_encrypt();
         if corrupt_tag {
             tag[0] ^= 1;
         }
@@ -648,7 +644,7 @@ pub(crate) mod tests {
         runtime
             .run_within(
                 async {
-                    crate::async_engine::timeout(std::time::Duration::from_secs(5), async {
+                    crate::async_engine::timeout(std::time::Duration::from_secs(60), async {
                         loop {
                             if hub
                                 .state

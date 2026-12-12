@@ -40,12 +40,19 @@
   has landed; the dependency is mandatory and asserted by
   `tests/facade_policy.rs`, so do not add it a second time. Never introduce the
   reverse dependency.
-- Keep backend types private. Treat `running-process` exactly like Tokio or any
-  other implementation crate: public APIs use facade-owned semantic types and
-  never re-export, alias, or name a backend type in a public position. There
-  are no exceptions. Renaming with `pub use ... as ...` changes only the
-  spelling, not the backend type a client receives. `tests/facade_policy.rs`
-  and the `kernal_api_boundary` Dylint enforce this.
+- Keep the public API 100% `kernal-api`-owned (single-namespace WASM contract).
+  Future WASM / `no_std` guests will bind exclusively to `kernal-api` — not even
+  the Rust standard library — so every public type, trait, error, and function
+  must be owned by `kernal-api`. Treat `running-process`, Tokio, `tracing`,
+  `interprocess`, archive codecs, and every other dependency crate the same way:
+  never publicly re-export, alias, or name a backend type in a public position,
+  and never add new `pub use std::` / `core::` / `alloc::` re-exports. There are
+  **no exceptions**: no "opt-in interoperability re-export" features, no
+  `pub use { ..., crate }` groups, no `pub use ... as ...` renames (renaming
+  changes only the spelling, not the backend type a client receives), and no
+  `#[allow(kernal_api_boundary)]` / `#![allow(kernal_api_boundary)]`
+  suppressions anywhere in `src/`. `tests/source_policy/facade_policy.rs` and
+  the `kernal_api_boundary` Dylint enforce this.
 - A wait with a bounded `_within` / `_for` form ships with that form (#433).
   When you add one, add the unbounded form to `UNBOUNDED_WAITS` in
   `dylints/kernal_api_boundary/src/lib.rs` and update

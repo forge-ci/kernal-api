@@ -106,7 +106,11 @@ impl Drop for OwnedScratchDirectory {
 }
 
 #[cfg(feature = "fs")]
+mod glob;
+#[cfg(feature = "fs")]
 mod walk_depth_first;
+#[cfg(feature = "fs")]
+mod walk_parallel;
 
 #[cfg(feature = "fs")]
 mod async_io;
@@ -1255,45 +1259,6 @@ impl DirectoryEntry {
     }
 }
 
-#[cfg(feature = "fs")]
-fn directory_entry_from_jwalk(
-    entry: &jwalk::DirEntry<WalkState>,
-    followed_symbolic_links: bool,
-) -> DirectoryEntry {
-    let file_type = entry.file_type();
-    DirectoryEntry {
-        path: entry.path(),
-        depth: entry.depth(),
-        is_directory: file_type.is_dir(),
-        is_file: file_type.is_file(),
-        is_symbolic_link: file_type.is_symlink(),
-        followed_symbolic_links,
-    }
-}
-
-/// Translate a walker error into the facade's error contract: a saturated
-/// shared pool is [`io::ErrorKind::ResourceBusy`], a symbolic-link cycle is
-/// [`io::ErrorKind::InvalidData`], and an I/O failure keeps its own kind. The
-/// walker's error type is not carried along as the source.
-#[cfg(feature = "fs")]
-fn directory_walk_error(error: jwalk::Error) -> io::Error {
-    if error.is_busy() {
-        return io::Error::new(
-            io::ErrorKind::ResourceBusy,
-            "directory walk incomplete: the shared worker pool stayed busy, \
-             so the walk ended before reading the whole tree",
-        );
-    }
-    if let Some(ancestor) = error.loop_ancestor() {
-        return symbolic_link_cycle(error.path().unwrap_or(ancestor), ancestor);
-    }
-    let message = error.to_string();
-    match error.into_io_error() {
-        Some(io_error) => io::Error::new(io_error.kind(), message),
-        None => io::Error::other(message),
-    }
-}
-
 /// The error item a followed walk yields in place of a directory link that
 /// leads back to one of its own ancestors.
 #[cfg(feature = "fs")]
@@ -1651,52 +1616,18 @@ impl DirectoryWalk {
         let start = alias
             .as_ref()
             .map_or_else(|| self.root.clone(), |alias| alias.target.clone());
-        let mut walker = WalkDirWithState::new(&start)
-            .follow_links(follow)
-            .skip_hidden(!self.include_hidden_entries)
-            .sort(self.sorted)
-            .parallelism(match self.parallelism {
-                DirectoryWalkParallelism::Sequential => jwalk::Parallelism::Serial,
-                DirectoryWalkParallelism::SharedPool => jwalk::Parallelism::RayonDefaultPool {
-                    busy_timeout: SHARED_POOL_BUSY_TIMEOUT,
-                },
-                // A private pool has no busy-timeout: nothing else can hold
-                // its workers, so the deadlock guard has nothing to guard.
-                DirectoryWalkParallelism::DedicatedPool { threads } => {
-                    jwalk::Parallelism::RayonNewPool(threads)
-                }
-            });
-        if let Some(depth) = self.max_depth {
-            // Applied after the parallelism: the walker drops to a serial
-            // read on its own for a depth below two, which only removes the
-            // shared-pool failure mode.
-            walker = walker.max_depth(depth);
-        }
-        let select = SelectChildren {
+        walk_parallel::run_parallel_walk(walk_parallel::ParallelWalkParams {
+            root: self.root,
+            start,
+            alias,
             follow,
-            alias: alias.clone(),
+            include_hidden: self.include_hidden_entries,
+            sorted: self.sorted,
+            max_depth: self.max_depth,
+            parallelism: self.parallelism,
             prune_directories: self.prune_directories,
             filter_entries: self.filter_entries,
-        };
-        walker = walker.process_read_dir(move |_depth, directory, ancestors, children| {
-            select.apply(directory, ancestors, children);
-        });
-        Box::new(walker.into_iter().map(move |entry| match entry {
-            Ok(mut entry) => match entry.client_state.take() {
-                Some(ancestor) => Err(symbolic_link_cycle(&entry.path(), &ancestor)),
-                None => {
-                    let mut entry = directory_entry_from_jwalk(&entry, follow);
-                    if let Some(alias) = &alias {
-                        entry.path = alias.spell(&entry.path);
-                        if entry.depth == 0 {
-                            entry.followed_symbolic_links = true;
-                        }
-                    }
-                    Ok(entry)
-                }
-            },
-            Err(error) => Err(directory_walk_error(error)),
-        }))
+        })
     }
 }
 
@@ -1843,79 +1774,6 @@ impl WalkAncestors {
     }
 }
 
-/// Per-walk state: the ancestor chain of each read, and on an entry the
-/// ancestor it loops back to, when it is a symbolic-link cycle.
-#[cfg(feature = "fs")]
-type WalkState = (WalkAncestors, Option<PathBuf>);
-
-#[cfg(feature = "fs")]
-type WalkDirWithState = jwalk::WalkDirGeneric<WalkState>;
-
-/// What a walk decides about each directory's children, once per read.
-#[cfg(feature = "fs")]
-struct SelectChildren {
-    follow: bool,
-    alias: Option<Arc<RootAlias>>,
-    prune_directories: Option<PruneDirectories>,
-    filter_entries: Option<FilterEntries>,
-}
-
-#[cfg(feature = "fs")]
-impl SelectChildren {
-    fn apply(
-        &self,
-        directory: &Path,
-        ancestors: &mut WalkAncestors,
-        children: &mut Vec<Result<jwalk::DirEntry<WalkState>, jwalk::Error>>,
-    ) {
-        if self.follow {
-            // Canonical, so a link is recognised by where it lands rather
-            // than how it is spelled: relative (`..`) and absolute links to
-            // an ancestor are the same cycle.
-            if let Ok(canonical) = std::fs::canonicalize(directory) {
-                *ancestors = WalkAncestors(Some(Arc::new(WalkAncestor {
-                    canonical,
-                    parent: std::mem::take(ancestors),
-                })));
-            }
-        }
-        children.retain_mut(|entry| {
-            let Ok(entry) = entry else {
-                return true;
-            };
-            if self.follow && entry.file_type().is_dir() && entry.path_is_symlink() {
-                let looped = std::fs::canonicalize(entry.path())
-                    .ok()
-                    .and_then(|canonical| ancestors.find(&canonical).map(Path::to_path_buf));
-                if let Some(ancestor) = looped {
-                    entry.read_children_path = None;
-                    entry.client_state = Some(ancestor);
-                    return true;
-                }
-            }
-            if let Some(keep) = &self.prune_directories {
-                if entry.file_type().is_dir() && !keep(&self.spell(entry.path())) {
-                    return false;
-                }
-            }
-            self.filter_entries.as_ref().is_none_or(|keep| {
-                let mut candidate = directory_entry_from_jwalk(entry, self.follow);
-                candidate.path = self.spell(candidate.path);
-                keep(&candidate)
-            })
-        });
-    }
-
-    /// A path as the caller spells it: under a followed root link, not its
-    /// target.
-    fn spell(&self, path: PathBuf) -> PathBuf {
-        match &self.alias {
-            Some(alias) => alias.spell(&path),
-            None => path,
-        }
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Glob matching
 // ---------------------------------------------------------------------------
@@ -1926,7 +1784,7 @@ impl SelectChildren {
 /// Build one with [`PatternSetBuilder`].
 #[cfg(feature = "fs")]
 #[derive(Clone, Debug)]
-pub struct PatternSet(globset::GlobSet);
+pub struct PatternSet(glob::CompiledPatternSet);
 
 #[cfg(feature = "fs")]
 impl PatternSet {
@@ -1988,15 +1846,7 @@ impl PatternSetBuilder {
     ///
     /// Returns an error if any added pattern is not valid glob syntax.
     pub fn build(self) -> io::Result<PatternSet> {
-        let mut builder = globset::GlobSetBuilder::new();
-        for pattern in &self.patterns {
-            let glob = globset::Glob::new(pattern)
-                .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
-            builder.add(glob);
-        }
-        let set = builder
-            .build()
-            .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
+        let set = glob::CompiledPatternSet::compile(&self.patterns)?;
         Ok(PatternSet(set))
     }
 }

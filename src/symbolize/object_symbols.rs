@@ -363,7 +363,9 @@ fn decompress_xz_to_temp(compressed: &[u8]) -> Option<tempfile::NamedTempFile> {
             inner: file.as_file_mut(),
             written: 0,
         };
-        lzma_rs::xz_decompress(&mut Cursor::new(compressed), &mut writer).ok()?;
+        let mut decoder =
+            lzma_rust2::XzReader::new_mem_limit(Cursor::new(compressed), true, 256 * 1024);
+        std::io::copy(&mut decoder, &mut writer).ok()?;
         writer.flush().ok()?;
     }
     Some(file)
@@ -404,7 +406,6 @@ fn hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Cursor;
 
     #[test]
     fn this_test_binary_has_a_typed_build_identity() {
@@ -462,9 +463,13 @@ mod tests {
 
     #[test]
     fn gnu_minidebug_xz_extraction_round_trips_in_worker_private_storage() {
+        use std::io::Write as _;
+
         let payload = b"bounded mini debug payload";
-        let mut compressed = Vec::new();
-        lzma_rs::xz_compress(&mut Cursor::new(payload), &mut compressed).unwrap();
+        let mut encoder =
+            lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::default()).unwrap();
+        encoder.write_all(payload).unwrap();
+        let compressed = encoder.finish().unwrap();
         let extracted = decompress_xz_to_temp(&compressed).expect("extract xz payload");
         assert_eq!(std::fs::read(extracted.path()).unwrap(), payload);
     }

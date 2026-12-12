@@ -6,6 +6,9 @@ pub(crate) mod global_hotkey;
 #[cfg(feature = "app-catalog")]
 #[path = "platform_macos/app_catalog.rs"]
 pub(crate) mod app_catalog;
+#[cfg(feature = "audio-capture")]
+#[path = "platform_macos/audio_capture.rs"]
+pub(crate) mod audio_capture;
 #[cfg(feature = "desktop-input")]
 #[path = "platform_macos/desktop_input.rs"]
 pub(crate) mod desktop_input;
@@ -29,10 +32,13 @@ pub(crate) mod system_tray;
 #[cfg(feature = "gfx-egui")]
 #[path = "platform_macos/gfx_dock.rs"]
 pub(crate) mod gfx_dock;
+#[cfg(feature = "gfx-egui")]
+#[path = "platform_macos/gfx_window.rs"]
+pub(crate) mod gfx_window;
 
 
 #[cfg(feature = "wasm-sketch-worker")]
-#[path = "platform/scratch_directory.rs"]
+#[path = "platform_macos/scratch_directory.rs"]
 pub(crate) mod scratch_directory;
 
 #[cfg(feature = "tauri-webview")]

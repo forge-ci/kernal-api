@@ -6,6 +6,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // this artifact contract explicit for the requested target (not the host).
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
         println!("cargo:rustc-link-arg=-Wl,--build-id=sha1");
+        if std::env::var_os("CARGO_FEATURE_TAURI_WEBVIEW").is_some() {
+            link_linux_webkitgtk();
+        }
     }
     // Names this build's REL-009 release sidecar (#649).
     println!(
@@ -33,6 +36,41 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         rendered,
     )?;
     Ok(())
+}
+
+fn link_linux_webkitgtk() {
+    let host = std::env::var("HOST").unwrap_or_default();
+    let target = std::env::var("TARGET").unwrap_or_default();
+    let same_target = host == target || std::env::var_os("PKG_CONFIG_ALLOW_CROSS").is_some();
+    if same_target {
+        if let Ok(output) = std::process::Command::new("pkg-config")
+            .args(["--libs", "gtk+-3.0", "webkit2gtk-4.1"])
+            .output()
+        {
+            if output.status.success() {
+                let flags = String::from_utf8_lossy(&output.stdout);
+                for token in flags.split_whitespace() {
+                    if let Some(dir) = token.strip_prefix("-L") {
+                        println!("cargo:rustc-link-search=native={dir}");
+                    } else if let Some(lib) = token.strip_prefix("-l") {
+                        println!("cargo:rustc-link-lib={lib}");
+                    }
+                }
+                return;
+            }
+        }
+    }
+    for lib in [
+        "webkit2gtk-4.1",
+        "gtk-3",
+        "gdk-3",
+        "cairo",
+        "gio-2.0",
+        "gobject-2.0",
+        "glib-2.0",
+    ] {
+        println!("cargo:rustc-link-lib={lib}");
+    }
 }
 
 fn verify_wasm_feature_isolation(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
@@ -72,7 +110,7 @@ fn verify_wasm_feature_isolation(path: &Path) -> Result<(), Box<dyn std::error::
         .get("wasmtime")
         .and_then(toml::Value::as_table)
         .ok_or("wasmtime must be an optional table dependency")?;
-    if wasmtime.get("version").and_then(toml::Value::as_str) != Some("=45.0.0")
+    if wasmtime.get("version").and_then(toml::Value::as_str) != Some("=48.0.11")
         || wasmtime
             .get("default-features")
             .and_then(toml::Value::as_bool)
