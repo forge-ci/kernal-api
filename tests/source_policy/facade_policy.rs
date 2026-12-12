@@ -466,7 +466,7 @@ fn sqlite_is_opt_in_bundled_and_backend_private() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read manifest");
     assert!(
-        manifest.contains("sqlite = [\"dep:rusqlite\", \"dep:tempfile\"]"),
+        manifest.contains("sqlite = [\"dep:rusqlite\"]"),
         "SQLite must remain an opt-in capability"
     );
     assert!(

@@ -122,7 +122,7 @@ crypto = ["secure-random", "dep:ed25519-dalek", "dep:minisign-verify", "dep:ring
 encoding = ["dep:base64"]
 # Synchronous, bounded SQLite mechanics.  Applications retain schema, SQL,
 # migrations, and scheduling policy; run this facade on a kernel blocking worker.
-sqlite = ["dep:rusqlite", "dep:tempfile"]
+sqlite = ["dep:rusqlite"]
 text-similarity = []
 command-arguments = []
 command-schema = ["dep:clap"]
