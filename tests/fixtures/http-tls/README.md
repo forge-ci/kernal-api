@@ -68,3 +68,6 @@ openssl pkcs12 -export -inkey leaf.key -in leaf.pem -certfile ca.pem \
 od -An -v -tx1 leaf.p12
 cat leaf.pem leaf.key
 ```
+
+`chain-leaf-key.pem` and `cert-key.pem` are the same private keys in PEM form,
+so the rustls-backend tests can run a rustls server without a PKCS#12 parser.

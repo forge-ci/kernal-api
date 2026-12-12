@@ -129,7 +129,7 @@ crypto-aead = ["dep:chacha20poly1305", "secret-bytes"]
 secret-bytes = ["dep:zeroize"]
 # Synchronous, bounded SQLite mechanics.  Applications retain schema, SQL,
 # migrations, and scheduling policy; run this facade on a kernel blocking worker.
-sqlite = ["dep:rusqlite", "dep:tempfile"]
+sqlite = ["dep:rusqlite"]
 text-similarity = []
 command-arguments = []
 command-schema = ["dep:clap"]
@@ -271,6 +271,8 @@ archive-xz = ["archive", "dep:lzma-rust2"]
 archive-bzip2 = ["archive", "dep:bzip2"]
 # Test-only native authentication and guest-header experiment.
 archive-auth-test-support = ["archive", "dep:aes", "dep:ghash", "dep:tempfile"]
+# Test-only in-process TLS peer for the HTTP/2 server facade tests.
+http-h2-test-support = ["http-server", "http-client-rustls", "dep:tokio-rustls"]
 # One HTTP client, two TLS backends: `http-client` uses the platform's native
 # TLS (OpenSSL on Linux), `http-client-rustls` uses rustls (ring) with the
 # bundled webpki roots, so a consumer can ship without OpenSSL or a system
@@ -464,6 +466,7 @@ thiserror = "=2.0.18"
 # wgpu, or winit.
 egui = { version = "=0.34.3", optional = true }
 tokio-stream = { version = "=0.1.19", optional = true }
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"], optional = true }
 tonic = { version = "=0.14.6", default-features = false, features = [
   "codegen",
   "transport",
@@ -595,14 +598,10 @@ windows-sys = { version = "=0.61.2", features = [
 ] }
 
 [dev-dependencies]
-# In-process TLS peer for the HTTP/2 facade tests.
-tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
-tokio-stream = "=0.1.19"
-native-tls = "=0.2.18"
 tempfile = "=3.27.0"
 tokio = { version = "=1.53.1", features = ["macros", "rt-multi-thread", "test-util", "time"] }
-
-[build-dependencies]
+# Structural Cargo.toml guard in tests/wasm/wasm_feature_isolation.rs; kept out
+# of build.rs so every consumer build stays free of a TOML build dependency.
 toml = "=1.1.8"
 
 [package.metadata.docs.rs]

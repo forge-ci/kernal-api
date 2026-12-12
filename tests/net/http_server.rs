@@ -823,10 +823,7 @@ async fn stream_transport_delivers_response_chunks_before_source_closes() {
         Limits::default(),
         move |_| {
             let receiver = receiver.lock().unwrap().take().unwrap();
-            async move {
-                Response::stream(200, tokio_stream::wrappers::ReceiverStream::new(receiver))
-                    .unwrap()
-            }
+            async move { Response::stream(200, ReceiverStream(receiver)).unwrap() }
         },
     ));
     peer.write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
@@ -887,4 +884,18 @@ async fn route_matches_method_and_captures_encoded_segments() {
     .await;
     assert!(response.starts_with("HTTP/1.1 204"), "{response}");
     drop(task);
+}
+
+/// Test-only `Stream` over an mpsc receiver, so tests need no `tokio-stream`.
+struct ReceiverStream<T>(tokio::sync::mpsc::Receiver<T>);
+
+impl<T> futures_core::Stream for ReceiverStream<T> {
+    type Item = T;
+
+    fn poll_next(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<T>> {
+        self.0.poll_recv(cx)
+    }
 }
