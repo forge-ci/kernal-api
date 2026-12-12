@@ -33,6 +33,9 @@ mod cancel;
 #[path = "http_connect.rs"]
 mod connect;
 
+#[cfg(feature = "websocket-client")]
+pub mod websocket;
+
 pub use cancel::CancelToken;
 pub use error::ErrorKind;
 
@@ -133,6 +136,8 @@ struct ConnectorOptions<'a> {
     test_root_pem: Option<&'a [u8]>,
     /// Hosts resolved to fixed addresses instead of DNS.
     pinned: Vec<(Box<str>, IpAddr)>,
+    /// Negotiate HTTP/1.1 only (required for RFC 6455 WebSocket upgrade).
+    http1_only: bool,
 }
 
 fn invalid_root(source: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> io::Error {
@@ -144,7 +149,11 @@ fn invalid_root(source: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> 
 #[cfg(feature = "http-client")]
 fn connector(options: ConnectorOptions<'_>) -> io::Result<Connector> {
     let mut builder = native_tls::TlsConnector::builder();
-    builder.request_alpns(&["h2", "http/1.1"]);
+    builder.request_alpns(if options.http1_only {
+        &["http/1.1"]
+    } else {
+        &["h2", "http/1.1"]
+    });
     for der in options.roots_der {
         builder.add_root_certificate(native_tls::Certificate::from_der(der).map_err(invalid_root)?);
     }
@@ -184,19 +193,24 @@ fn connector(options: ConnectorOptions<'_>) -> io::Result<Connector> {
                 .map_err(invalid_root)?;
         }
     }
-    let config = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+    let mut config = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
         rustls::crypto::ring::default_provider(),
     ))
     .with_safe_default_protocol_versions()
     .map_err(invalid_root)?
     .with_root_certificates(roots)
     .with_no_client_auth();
+    let tcp = TcpConnector::new(Resolver::new(options.pinned));
+    if options.http1_only {
+        config.alpn_protocols.push(b"http/1.1".to_vec());
+        return Ok(hyper_rustls::HttpsConnector::from((tcp, config)));
+    }
     Ok(hyper_rustls::HttpsConnectorBuilder::new()
         .with_tls_config(config)
         .https_or_http()
         .enable_http1()
         .enable_http2()
-        .wrap_connector(TcpConnector::new(Resolver::new(options.pinned))))
+        .wrap_connector(tcp))
 }
 
 /// Additive: platform certificates that fail to load or parse are skipped,
@@ -395,6 +409,7 @@ impl ClientBuilder {
             roots_der: &self.roots_der,
             test_root_pem: None,
             pinned,
+            http1_only: false,
         })?;
         let mut client = Client::with_connector(self.limits, connector)?;
         client.cancel = self.cancel;

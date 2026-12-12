@@ -150,6 +150,8 @@ pub mod http;
 pub mod http_server;
 #[cfg(feature = "p2p")]
 pub mod p2p;
+#[cfg(any(feature = "websocket", feature = "websocket-client"))]
+mod websocket;
 /// Owned native pseudo-terminal sessions without backend descriptor types.
 #[cfg(feature = "pty")]
 pub mod pty;
