@@ -180,3 +180,113 @@ async fn rustls_refuses_trusted_ca_presented_as_leaf() {
     assert!(result.is_err(), "rustls accepted a CA presented as a leaf");
     assert!(!joined(worker).await);
 }
+
+#[test]
+fn platform_roots_env_values() {
+    use std::ffi::OsStr;
+    for accepted in ["1", "true", "TRUE", "yes", "On", " 1 "] {
+        assert!(
+            env_requests_platform_roots(Some(OsStr::new(accepted))),
+            "{accepted:?}"
+        );
+    }
+    for refused in ["", "0", "false", "no", "off", "2", "enabled"] {
+        assert!(
+            !env_requests_platform_roots(Some(OsStr::new(refused))),
+            "{refused:?}"
+        );
+    }
+    assert!(!env_requests_platform_roots(None));
+}
+
+/// Set only in the child processes below, so the env opt-in and
+/// `SSL_CERT_FILE` never leak into tests sharing this process.
+const PLATFORM_ROOTS_CHILD: &str = "KERNAL_API_TEST_PLATFORM_ROOTS_CHILD";
+
+/// Child half of the platform-roots tests. Mode `env`: builders follow the
+/// environment as given. Mode `process`: `set_default_platform_roots(true)`
+/// first. The parent sets `SSL_CERT_FILE` to the fixture root, so the
+/// CA-signed fixture is trusted exactly when platform roots are loaded.
+#[tokio::test]
+async fn platform_roots_child() {
+    let Some(mode) = std::env::var_os(PLATFORM_ROOTS_CHILD) else {
+        return;
+    };
+    if mode == "process" {
+        set_default_platform_roots(true);
+    }
+    let feature = cfg!(feature = "http-client-platform-roots");
+    let opted_in = mode == "process"
+        || env_requests_platform_roots(std::env::var_os(PLATFORM_ROOTS_ENV).as_deref());
+    let expected = feature && opted_in;
+    assert_eq!(Client::builder(limits()).platform_roots, expected);
+    assert!(
+        !Client::builder(limits())
+            .platform_roots(false)
+            .platform_roots
+    );
+
+    // Native TLS reads the OS store itself; the trust outcome below is the
+    // rustls + platform-roots contract only.
+    if !cfg!(all(
+        feature = "http-client-platform-roots",
+        not(feature = "http-client")
+    )) {
+        return;
+    }
+    let (port, worker) = fixture(CHAIN_IDENTITY, ok_response());
+    let result = Client::new(limits())
+        .unwrap()
+        .get(&format!("https://localhost:{port}/"))
+        .await;
+    assert_eq!(result.is_ok(), expected, "{:?}", result.as_ref().err());
+    assert_eq!(joined(worker).await, expected);
+}
+
+/// Run [`platform_roots_child`] in a fresh process with `envs` applied.
+fn run_platform_roots_child(mode: &str, opt_in: Option<&str>) {
+    let module = module_path!();
+    let module = module.split_once("::").map_or(module, |(_, rest)| rest);
+    let root = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/http-tls/chain-root.pem"
+    );
+    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    command
+        .args([
+            &format!("{module}::platform_roots_child"),
+            "--exact",
+            "--nocapture",
+        ])
+        .env(PLATFORM_ROOTS_CHILD, mode)
+        .env("SSL_CERT_FILE", root)
+        .env_remove("SSL_CERT_DIR");
+    match opt_in {
+        Some(value) => command.env(PLATFORM_ROOTS_ENV, value),
+        None => command.env_remove(PLATFORM_ROOTS_ENV),
+    };
+    let output = command.output().unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && stdout.contains("1 passed"),
+        "mode={mode} opt_in={opt_in:?}\n{stdout}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn platform_roots_stay_off_without_opt_in() {
+    // SSL_CERT_FILE alone changes nothing: only the bundled roots are used.
+    run_platform_roots_child("env", None);
+    run_platform_roots_child("env", Some("0"));
+}
+
+#[test]
+fn platform_roots_env_opt_in_trusts_ssl_cert_file() {
+    run_platform_roots_child("env", Some("1"));
+}
+
+#[test]
+fn platform_roots_process_default_trusts_ssl_cert_file() {
+    run_platform_roots_child("process", None);
+}

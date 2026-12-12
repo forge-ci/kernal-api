@@ -36,6 +36,46 @@ mod connect;
 pub use cancel::CancelToken;
 pub use error::ErrorKind;
 
+/// Environment opt-in for [`ClientBuilder::platform_roots`]: `1`, `true`,
+/// `yes` or `on` (any case) makes every new builder start with platform roots
+/// enabled. Read only when the `http-client-platform-roots` feature is
+/// compiled in; otherwise ignored, so the default graph is unchanged.
+pub const PLATFORM_ROOTS_ENV: &str = "KERNAL_API_TLS_PLATFORM_ROOTS";
+
+static DEFAULT_PLATFORM_ROOTS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Process-wide opt-in, equivalent to setting [`PLATFORM_ROOTS_ENV`]: every
+/// builder created afterwards starts with [`ClientBuilder::platform_roots`]
+/// enabled. For applications that map their own setting onto it. Has no
+/// effect unless the `http-client-platform-roots` feature is compiled in.
+/// An explicit `platform_roots(false)` on a builder still wins.
+pub fn set_default_platform_roots(enabled: bool) {
+    DEFAULT_PLATFORM_ROOTS.store(enabled, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether an environment value opts in to platform roots.
+fn env_requests_platform_roots(value: Option<&std::ffi::OsStr>) -> bool {
+    value
+        .and_then(std::ffi::OsStr::to_str)
+        .map(str::trim)
+        .is_some_and(|value| {
+            ["1", "true", "yes", "on"]
+                .iter()
+                .any(|accepted| value.eq_ignore_ascii_case(accepted))
+        })
+}
+
+/// Initial `platform_roots` for a new builder. Off unless the feature is
+/// compiled in and the process or environment opted in. `SSL_CERT_FILE` and
+/// `SSL_CERT_DIR`, when set, replace the OS store as the platform source
+/// (rustls-native-certs); the bundled webpki roots always remain.
+fn default_platform_roots() -> bool {
+    cfg!(feature = "http-client-platform-roots")
+        && (DEFAULT_PLATFORM_ROOTS.load(std::sync::atomic::Ordering::Relaxed)
+            || env_requests_platform_roots(std::env::var_os(PLATFORM_ROOTS_ENV).as_deref()))
+}
+
 use connect::{Resolver, TcpConnector};
 use error::classify;
 use http_body_util::BodyExt;
@@ -311,6 +351,10 @@ impl ClientBuilder {
     /// fails with `Unsupported`; platform certificates that fail to load are
     /// skipped and the bundled roots remain. The native-TLS backend always
     /// verifies against the OS store, so there it changes nothing.
+    ///
+    /// With the feature, a builder starts enabled when
+    /// [`PLATFORM_ROOTS_ENV`] is set or [`set_default_platform_roots`] was
+    /// called; this call overrides that default either way.
     pub fn platform_roots(mut self, enabled: bool) -> Self {
         self.platform_roots = enabled;
         self
@@ -515,7 +559,7 @@ impl Client {
     pub fn builder(limits: Limits) -> ClientBuilder {
         ClientBuilder {
             limits,
-            platform_roots: false,
+            platform_roots: default_platform_roots(),
             roots_der: Vec::new(),
             pinned: Vec::new(),
             cancel: None,

@@ -11,11 +11,12 @@ use rustc_errors::DiagDecorator;
 use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{DefId, LocalDefId, LOCAL_CRATE};
 use rustc_hir::{
-    AmbigArg, Closure, ClosureKind, CoroutineDesugaring, CoroutineKind, Expr, ExprKind, ImplItem,
-    Item, ItemKind, TraitItem, Ty, TyKind, UseKind,
+    AmbigArg, Closure, ClosureKind, CoroutineDesugaring, CoroutineKind, Expr, ExprKind, HirId,
+    ImplItem, Item, ItemKind, LetStmt, PatKind, TraitItem, Ty, TyKind, UseKind,
 };
 use rustc_lint::{LateContext, LateLintPass, LintContext};
 use rustc_middle::ty;
+use rustc_span::symbol::{sym, Symbol};
 use rustc_span::{FileName, RemapPathScopeComponents, Span};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -90,11 +91,62 @@ rustc_session::declare_lint! {
     "keep blocking kernal-api calls out of async bodies"
 }
 
+rustc_session::declare_lint! {
+    /// ### What it does
+    ///
+    /// Rejects production rendezvous `Barrier` (`std::sync::Barrier`,
+    /// `tokio::sync::Barrier`) in both `kernal-api` and client crates (#753,
+    /// RUST-037). Cyclic barriers deadlock when any caller times out or a
+    /// bounded pool oversubscribes; use `kernal_api::async_engine::CompletionLatch`
+    /// or monotonic thread/task joins instead.
+    pub KERNAL_API_BAN_PRODUCTION_BARRIER,
+    Deny,
+    "ban production rendezvous Barrier; use CompletionLatch or monotonic join"
+}
+
+rustc_session::declare_lint! {
+    /// ### What it does
+    ///
+    /// Rejects production `rayon::ThreadPool::spawn`, `rayon::ThreadPool::spawn_fifo`,
+    /// `rayon::spawn`, and `rayon::spawn_fifo` (#753, RUST-037). Spawning
+    /// blocking or coordinating tasks onto a bounded Rayon pool causes
+    /// pool-oversubscription deadlocks; use dedicated OS threads or pure
+    /// `pool.install(|| par_iter())`.
+    pub KERNAL_API_BAN_BLOCKING_IN_RAYON,
+    Deny,
+    "ban unstructured rayon::spawn / ThreadPool::spawn in production code"
+}
+
+rustc_session::declare_lint! {
+    /// ### What it does
+    ///
+    /// Rejects `let _ = <bounded wait>` (`*_within` / `*_for`) in production
+    /// code (#753, RUST-037) so wait timeouts cannot be silently discarded.
+    pub KERNAL_API_BAN_DISCARDED_WAIT_RESULT,
+    Deny,
+    "do not discard bounded wait results with `let _ =`"
+}
+
+rustc_session::declare_lint! {
+    /// ### What it does
+    ///
+    /// Rejects blocking exclusive file locks (`std::fs::File::lock`,
+    /// `fs2::FileExt::lock_exclusive`, `fs4::fs_std::FileExt::lock_exclusive`)
+    /// in production code (forge-ci/ci.yml#563, RUST-038).
+    pub KERNAL_API_BAN_BLOCKING_EXCLUSIVE_FILE_LOCK,
+    Deny,
+    "ban blocking exclusive file locks; use non-blocking try_lock_exclusive or bounded facade"
+}
+
 rustc_session::declare_lint_pass!(KernalApiBoundary => [
     KERNAL_API_BOUNDARY,
     KERNAL_API_UNBOUNDED_WAIT,
     KERNAL_API_GUARD_ACROSS_AWAIT,
-    KERNAL_API_BLOCKING_IN_ASYNC
+    KERNAL_API_BLOCKING_IN_ASYNC,
+    KERNAL_API_BAN_PRODUCTION_BARRIER,
+    KERNAL_API_BAN_BLOCKING_IN_RAYON,
+    KERNAL_API_BAN_DISCARDED_WAIT_RESULT,
+    KERNAL_API_BAN_BLOCKING_EXCLUSIVE_FILE_LOCK
 ]);
 
 #[allow(clippy::no_mangle_with_rust_abi)]
@@ -106,6 +158,10 @@ pub fn register_lints(sess: &rustc_session::Session, lint_store: &mut rustc_lint
         KERNAL_API_UNBOUNDED_WAIT,
         KERNAL_API_GUARD_ACROSS_AWAIT,
         KERNAL_API_BLOCKING_IN_ASYNC,
+        KERNAL_API_BAN_PRODUCTION_BARRIER,
+        KERNAL_API_BAN_BLOCKING_IN_RAYON,
+        KERNAL_API_BAN_DISCARDED_WAIT_RESULT,
+        KERNAL_API_BAN_BLOCKING_EXCLUSIVE_FILE_LOCK,
     ]);
     lint_store.register_late_lint_pass(Box::new(|_| Box::new(KernalApiBoundary)));
 }
@@ -217,6 +273,7 @@ const BLOCKING_CALLS: &[(&str, &str, &str)] = &[
     ("fs", "", "lock_shared_whole_owned_for"),
     ("ipc", "Stream", "connect"),
     ("ipc", "Stream", "connect_within"),
+    ("latch", "CompletionLatch", "wait_blocking_within"),
     ("mutex", "Mutex", "blocking_lock"),
     ("mutex", "Mutex", "blocking_lock_within"),
     ("process", "DaemonChild", "wait"),
@@ -330,12 +387,14 @@ impl<'tcx> LateLintPass<'tcx> for KernalApiBoundary {
         }
     }
 
-    fn check_expr(&mut self, cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>) {
-        if is_facade_owner(cx) || is_boundary_source(cx, expr.span) {
+    fn check_local(&mut self, cx: &LateContext<'tcx>, local: &'tcx LetStmt<'tcx>) {
+        if !in_production_anti_deadlock_scope(cx, local.hir_id, local.span) {
             return;
         }
-        check_guard_across_await(cx, expr);
-        check_unbounded_await(cx, expr);
+        check_discarded_wait_result(cx, local);
+    }
+
+    fn check_expr(&mut self, cx: &LateContext<'tcx>, expr: &'tcx Expr<'tcx>) {
         let def_id = match expr.kind {
             ExprKind::MethodCall(..) => cx.typeck_results().type_dependent_def_id(expr.hir_id),
             ExprKind::Path(qpath) => match cx.qpath_res(&qpath, expr.hir_id) {
@@ -345,6 +404,16 @@ impl<'tcx> LateLintPass<'tcx> for KernalApiBoundary {
             _ => None,
         };
         if let Some(def_id) = def_id {
+            if in_production_anti_deadlock_scope(cx, expr.hir_id, expr.span) {
+                check_anti_deadlock_def(cx, expr.span, def_id);
+            }
+        }
+        if is_facade_owner(cx) || is_boundary_source(cx, expr.span) {
+            return;
+        }
+        check_guard_across_await(cx, expr);
+        check_unbounded_await(cx, expr);
+        if let Some(def_id) = def_id {
             check_def(cx, expr.span, def_id);
             check_unbounded_wait(cx, expr.span, def_id);
             check_blocking_in_async(cx, expr, expr.span, def_id);
@@ -352,15 +421,19 @@ impl<'tcx> LateLintPass<'tcx> for KernalApiBoundary {
     }
 
     fn check_ty(&mut self, cx: &LateContext<'tcx>, ty: &'tcx Ty<'tcx, AmbigArg>) {
-        if is_facade_owner(cx) || is_boundary_source(cx, ty.span) {
-            return;
-        }
         let TyKind::Path(qpath) = ty.kind else {
             return;
         };
-        if let Res::Def(_, def_id) = cx.qpath_res(&qpath, ty.hir_id) {
-            check_def(cx, ty.span, def_id);
+        let Res::Def(_, def_id) = cx.qpath_res(&qpath, ty.hir_id) else {
+            return;
+        };
+        if in_production_anti_deadlock_scope(cx, ty.hir_id, ty.span) {
+            check_anti_deadlock_ty(cx, ty.span, def_id);
         }
+        if is_facade_owner(cx) || is_boundary_source(cx, ty.span) {
+            return;
+        }
+        check_def(cx, ty.span, def_id);
     }
 
     fn check_item(&mut self, cx: &LateContext<'tcx>, item: &'tcx Item<'tcx>) {
@@ -986,6 +1059,194 @@ fn check_def(cx: &LateContext<'_>, span: Span, def_id: DefId) {
             ));
         }),
     );
+}
+
+fn in_production_anti_deadlock_scope(cx: &LateContext<'_>, hir_id: HirId, span: Span) -> bool {
+    if !cx.sess().opts.unstable_opts.ui_testing && cx.sess().is_test_crate() {
+        return false;
+    }
+    let filename = match cx.sess().source_map().span_to_filename(span) {
+        FileName::Real(real_filename) => real_filename
+            .local_path()
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_else(|| {
+                real_filename
+                    .path(RemapPathScopeComponents::DIAGNOSTICS)
+                    .to_string_lossy()
+                    .into_owned()
+            }),
+        filename => filename
+            .display(RemapPathScopeComponents::DIAGNOSTICS)
+            .to_string(),
+    }
+    .replace('\\', "/");
+    if !cx.sess().opts.unstable_opts.ui_testing
+        && (filename.contains("/tests/")
+            || filename.ends_with("_tests.rs")
+            || filename.ends_with("/tests.rs")
+            || filename.contains("/examples/")
+            || filename.contains("/benches/"))
+    {
+        return false;
+    }
+    !owned_by_cfg_test_module(cx, hir_id)
+}
+
+fn owned_by_cfg_test_module(cx: &LateContext<'_>, hir_id: HirId) -> bool {
+    std::iter::once(hir_id)
+        .chain(cx.tcx.hir_parent_id_iter(hir_id))
+        .any(|id| cx.tcx.hir_attrs(id).iter().any(attr_is_cfg_test) || is_test_module_node(cx, id))
+}
+
+fn is_test_module_node(cx: &LateContext<'_>, hir_id: HirId) -> bool {
+    let rustc_hir::Node::Item(item) = cx.tcx.hir_node(hir_id) else {
+        return false;
+    };
+    let rustc_hir::ItemKind::Mod(ident, _) = item.kind else {
+        return false;
+    };
+    let name = ident.name.as_str();
+    name == "tests" || name.ends_with("_tests") || name.ends_with("_test")
+}
+
+fn attr_is_cfg_test(attr: &rustc_hir::Attribute) -> bool {
+    if !attr.has_name(sym::cfg) {
+        return false;
+    }
+    let Some(list) = attr.meta_item_list() else {
+        return false;
+    };
+    list.iter()
+        .any(|nested| nested.ident().is_some_and(|id| id.as_str() == "test"))
+}
+
+fn path_ends_with(path: &[Symbol], expected: &[&str]) -> bool {
+    path.len() >= expected.len()
+        && path[path.len() - expected.len()..]
+            .iter()
+            .zip(expected)
+            .all(|(actual, seg)| *actual == Symbol::intern(seg))
+}
+
+fn check_anti_deadlock_ty(cx: &LateContext<'_>, span: Span, def_id: DefId) {
+    let path = cx.get_def_path(def_id);
+    if matches!(path.first().map(Symbol::as_str), Some("std" | "tokio"))
+        && path.last().map(Symbol::as_str) == Some("Barrier")
+    {
+        cx.opt_span_lint(
+            KERNAL_API_BAN_PRODUCTION_BARRIER,
+            Some(span),
+            DiagDecorator(|diag| {
+                diag.primary_message(
+                    "production rendezvous `Barrier` is forbidden; use `kernal_api::async_engine::CompletionLatch` or monotonic thread/task join (kernal-api#753, RUST-037)",
+                );
+            }),
+        );
+    }
+}
+
+fn check_anti_deadlock_def(cx: &LateContext<'_>, span: Span, def_id: DefId) {
+    let path = cx.get_def_path(def_id);
+    let first = path.first().map(Symbol::as_str);
+    let last = path.last().map(Symbol::as_str);
+
+    if matches!(first, Some("std" | "tokio"))
+        && (path_ends_with(&path, &["Barrier", "new"])
+            || path_ends_with(&path, &["Barrier", "wait"]))
+    {
+        cx.opt_span_lint(
+            KERNAL_API_BAN_PRODUCTION_BARRIER,
+            Some(span),
+            DiagDecorator(|diag| {
+                diag.primary_message(
+                    "production rendezvous `Barrier` is forbidden; use `kernal_api::async_engine::CompletionLatch` or monotonic thread/task join (kernal-api#753, RUST-037)",
+                );
+            }),
+        );
+        return;
+    }
+
+    if first == Some("rayon")
+        && (path_ends_with(&path, &["ThreadPool", "spawn"])
+            || path_ends_with(&path, &["ThreadPool", "spawn_fifo"])
+            || matches!(last, Some("spawn" | "spawn_fifo")))
+    {
+        cx.opt_span_lint(
+            KERNAL_API_BAN_BLOCKING_IN_RAYON,
+            Some(span),
+            DiagDecorator(|diag| {
+                diag.primary_message(
+                    "`rayon::ThreadPool::spawn` / `rayon::spawn` is forbidden in production code; use dedicated OS threads or pure `pool.install(|| par_iter())` (kernal-api#753, RUST-037)",
+                );
+            }),
+        );
+        return;
+    }
+
+    if (first == Some("fs2") && path_ends_with(&path, &["FileExt", "lock_exclusive"]))
+        || (first == Some("fs4") && path_ends_with(&path, &["FileExt", "lock_exclusive"]))
+        || (first == Some("std") && path_ends_with(&path, &["File", "lock"]))
+    {
+        cx.opt_span_lint(
+            KERNAL_API_BAN_BLOCKING_EXCLUSIVE_FILE_LOCK,
+            Some(span),
+            DiagDecorator(|diag| {
+                diag.primary_message(
+                    "blocking exclusive file lock is forbidden in production code; use non-blocking `try_lock_exclusive` or bounded lock facade (RUST-038, forge-ci/ci.yml#563)",
+                );
+            }),
+        );
+    }
+}
+
+fn check_discarded_wait_result<'tcx>(cx: &LateContext<'tcx>, local: &'tcx LetStmt<'tcx>) {
+    if !matches!(local.pat.kind, PatKind::Wild) {
+        return;
+    }
+    let Some(init) = local.init else {
+        return;
+    };
+    let unwrapped = match init.kind {
+        ExprKind::Match(scrutinee, _, rustc_hir::MatchSource::AwaitDesugar) => {
+            if let ExprKind::Call(_, [operand]) = scrutinee.kind {
+                operand
+            } else {
+                init
+            }
+        }
+        _ => init,
+    };
+    let def_id = match unwrapped.kind {
+        ExprKind::MethodCall(..) => cx.typeck_results().type_dependent_def_id(unwrapped.hir_id),
+        ExprKind::Call(callee, _) => match callee.kind {
+            ExprKind::Path(qpath) => match cx.qpath_res(&qpath, callee.hir_id) {
+                Res::Def(_, def_id) => Some(def_id),
+                _ => None,
+            },
+            _ => None,
+        },
+        _ => None,
+    };
+    let Some(def_id) = def_id else {
+        return;
+    };
+    let path = cx.get_def_path(def_id);
+    let is_bounded_wait = path.first().map(Symbol::as_str) == Some("kernal_api")
+        && path
+            .last()
+            .map(Symbol::as_str)
+            .is_some_and(|name| name.ends_with("_within") || name.ends_with("_for"));
+    if is_bounded_wait {
+        cx.opt_span_lint(
+            KERNAL_API_BAN_DISCARDED_WAIT_RESULT,
+            Some(local.span),
+            DiagDecorator(|diag| {
+                diag.primary_message(
+                    "bounded wait result discarded with `let _ =`; handle or log timeouts explicitly (kernal-api#753, RUST-037)",
+                );
+            }),
+        );
+    }
 }
 
 #[test]

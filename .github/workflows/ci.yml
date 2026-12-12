@@ -669,7 +669,7 @@ jobs:
     name: Host compile and static checks
     needs: [verify, pool-host-checks]
     runs-on: ${{ fromJSON(needs.pool-host-checks.outputs.runs-on) }}
-    timeout-minutes: 60
+    timeout-minutes: 120
     permissions:
       contents: read
     env:
@@ -1001,7 +1001,7 @@ jobs:
             target: aarch64-pc-windows-msvc
             cross: aarch64-pc-windows-msvc
     runs-on: ${{ matrix.builder == 'ubuntu-24.04' && vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || matrix.builder }}
-    timeout-minutes: 60
+    timeout-minutes: 120
     permissions:
       contents: read
     steps:

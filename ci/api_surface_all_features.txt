@@ -225,6 +225,7 @@ auto impl RefUnwindSafe for kernal_api::async_engine::BroadcastTryRecvError
 auto impl RefUnwindSafe for kernal_api::async_engine::CancellationSource
 auto impl RefUnwindSafe for kernal_api::async_engine::CancellationToken
 auto impl RefUnwindSafe for kernal_api::async_engine::Cancelled
+auto impl RefUnwindSafe for kernal_api::async_engine::CompletionLatch
 auto impl RefUnwindSafe for kernal_api::async_engine::ConnectionDeadlineElapsed
 auto impl RefUnwindSafe for kernal_api::async_engine::Deadline
 auto impl RefUnwindSafe for kernal_api::async_engine::DeadlineElapsed
@@ -773,6 +774,7 @@ auto impl Send for kernal_api::async_engine::BroadcastTryRecvError
 auto impl Send for kernal_api::async_engine::CancellationSource
 auto impl Send for kernal_api::async_engine::CancellationToken
 auto impl Send for kernal_api::async_engine::Cancelled
+auto impl Send for kernal_api::async_engine::CompletionLatch
 auto impl Send for kernal_api::async_engine::ConnectionDeadlineElapsed
 auto impl Send for kernal_api::async_engine::Deadline
 auto impl Send for kernal_api::async_engine::DeadlineElapsed
@@ -1385,6 +1387,7 @@ auto impl Sync for kernal_api::async_engine::BroadcastTryRecvError
 auto impl Sync for kernal_api::async_engine::CancellationSource
 auto impl Sync for kernal_api::async_engine::CancellationToken
 auto impl Sync for kernal_api::async_engine::Cancelled
+auto impl Sync for kernal_api::async_engine::CompletionLatch
 auto impl Sync for kernal_api::async_engine::ConnectionDeadlineElapsed
 auto impl Sync for kernal_api::async_engine::Deadline
 auto impl Sync for kernal_api::async_engine::DeadlineElapsed
@@ -1989,6 +1992,7 @@ auto impl Unpin for kernal_api::async_engine::BroadcastTryRecvError
 auto impl Unpin for kernal_api::async_engine::CancellationSource
 auto impl Unpin for kernal_api::async_engine::CancellationToken
 auto impl Unpin for kernal_api::async_engine::Cancelled
+auto impl Unpin for kernal_api::async_engine::CompletionLatch
 auto impl Unpin for kernal_api::async_engine::ConnectionDeadlineElapsed
 auto impl Unpin for kernal_api::async_engine::Deadline
 auto impl Unpin for kernal_api::async_engine::DeadlineElapsed
@@ -2594,6 +2598,7 @@ auto impl UnwindSafe for kernal_api::async_engine::BroadcastTryRecvError
 auto impl UnwindSafe for kernal_api::async_engine::CancellationSource
 auto impl UnwindSafe for kernal_api::async_engine::CancellationToken
 auto impl UnwindSafe for kernal_api::async_engine::Cancelled
+auto impl UnwindSafe for kernal_api::async_engine::CompletionLatch
 auto impl UnwindSafe for kernal_api::async_engine::ConnectionDeadlineElapsed
 auto impl UnwindSafe for kernal_api::async_engine::Deadline
 auto impl UnwindSafe for kernal_api::async_engine::DeadlineElapsed
@@ -3091,6 +3096,7 @@ auto impl<'a> !UnwindSafe for kernal_api::async_engine::Notified
 auto impl<'a> !UnwindSafe for kernal_api::gfx::Frame
 auto impl<'a> !UnwindSafe for kernal_api::gfx::Grid
 auto impl<'a> !UnwindSafe for kernal_api::p2p::PathObserver
+auto impl<'a> RefUnwindSafe for kernal_api::async_engine::CompletionGuard
 auto impl<'a> RefUnwindSafe for kernal_api::crypto::minisign::StreamVerifier
 auto impl<'a> RefUnwindSafe for kernal_api::daemon_registration::CacheRoot
 auto impl<'a> RefUnwindSafe for kernal_api::fs_scan::ScanEntry
@@ -3104,6 +3110,7 @@ auto impl<'a> RefUnwindSafe for kernal_api::platform::process::SpawnStdio
 auto impl<'a> RefUnwindSafe for kernal_api::platform::process::StdioSource
 auto impl<'a> RefUnwindSafe for kernal_api::terminal_style::StyledText
 auto impl<'a> RefUnwindSafe for kernal_api::webview::WebviewSnapshotChunk
+auto impl<'a> Send for kernal_api::async_engine::CompletionGuard
 auto impl<'a> Send for kernal_api::async_engine::Notified
 auto impl<'a> Send for kernal_api::crypto::minisign::StreamVerifier
 auto impl<'a> Send for kernal_api::daemon_registration::CacheRoot
@@ -3121,6 +3128,7 @@ auto impl<'a> Send for kernal_api::platform::process::SpawnStdio
 auto impl<'a> Send for kernal_api::platform::process::StdioSource
 auto impl<'a> Send for kernal_api::terminal_style::StyledText
 auto impl<'a> Send for kernal_api::webview::WebviewSnapshotChunk
+auto impl<'a> Sync for kernal_api::async_engine::CompletionGuard
 auto impl<'a> Sync for kernal_api::async_engine::Notified
 auto impl<'a> Sync for kernal_api::crypto::minisign::StreamVerifier
 auto impl<'a> Sync for kernal_api::daemon_registration::CacheRoot
@@ -3139,6 +3147,7 @@ auto impl<'a> Sync for kernal_api::platform::process::StdioSource
 auto impl<'a> Sync for kernal_api::terminal_style::StyledText
 auto impl<'a> Sync for kernal_api::webview::WebviewSnapshotChunk
 auto impl<'a> Unpin for kernal_api::archive::TarReader
+auto impl<'a> Unpin for kernal_api::async_engine::CompletionGuard
 auto impl<'a> Unpin for kernal_api::crypto::minisign::StreamVerifier
 auto impl<'a> Unpin for kernal_api::daemon_registration::CacheRoot
 auto impl<'a> Unpin for kernal_api::fs_scan::ScanEntry
@@ -3155,6 +3164,7 @@ auto impl<'a> Unpin for kernal_api::platform::process::SpawnStdio
 auto impl<'a> Unpin for kernal_api::platform::process::StdioSource
 auto impl<'a> Unpin for kernal_api::terminal_style::StyledText
 auto impl<'a> Unpin for kernal_api::webview::WebviewSnapshotChunk
+auto impl<'a> UnwindSafe for kernal_api::async_engine::CompletionGuard
 auto impl<'a> UnwindSafe for kernal_api::crypto::minisign::StreamVerifier
 auto impl<'a> UnwindSafe for kernal_api::daemon_registration::CacheRoot
 auto impl<'a> UnwindSafe for kernal_api::fs_scan::ScanEntry
@@ -4651,6 +4661,7 @@ impl core::fmt::Debug for kernal_api::async_engine::BroadcastTryRecvError
 impl core::fmt::Debug for kernal_api::async_engine::CancellationSource
 impl core::fmt::Debug for kernal_api::async_engine::CancellationToken
 impl core::fmt::Debug for kernal_api::async_engine::Cancelled
+impl core::fmt::Debug for kernal_api::async_engine::CompletionLatch
 impl core::fmt::Debug for kernal_api::async_engine::ConnectionDeadlineElapsed
 impl core::fmt::Debug for kernal_api::async_engine::Deadline
 impl core::fmt::Debug for kernal_api::async_engine::DeadlineElapsed
@@ -5698,6 +5709,7 @@ impl core::ops::deref::Deref for kernal_api::hash::Sha256Digest
 impl core::ops::deref::Deref for kernal_api::webview::WebviewSnapshotChunk<'_>
 impl core::ops::drop::Drop for kernal_api::PtyProcessGuard
 impl core::ops::drop::Drop for kernal_api::TerminalInputSession
+impl core::ops::drop::Drop for kernal_api::async_engine::CompletionGuard<'_>
 impl core::ops::drop::Drop for kernal_api::audio_capture::Capture
 impl core::ops::drop::Drop for kernal_api::broker_v2::Publication
 impl core::ops::drop::Drop for kernal_api::crash::CrashGuard
@@ -5738,6 +5750,7 @@ impl<'a> core::clone::Clone for kernal_api::platform::autostart::AutostartProgra
 impl<'a> core::clone::Clone for kernal_api::terminal_style::StyledText<'a>
 impl<'a> core::cmp::Eq for kernal_api::daemon_registration::CacheRoot<'a>
 impl<'a> core::cmp::PartialEq for kernal_api::daemon_registration::CacheRoot<'a>
+impl<'a> core::fmt::Debug for kernal_api::async_engine::CompletionGuard<'a>
 impl<'a> core::fmt::Debug for kernal_api::daemon_registration::CacheRoot<'a>
 impl<'a> core::fmt::Debug for kernal_api::fs_scan::ScanEntry<'a>
 impl<'a> core::fmt::Debug for kernal_api::http_server::QueryPairs<'a>
@@ -5909,6 +5922,7 @@ pub async fn kernal_api::app_catalog::open_uri_with(app: &kernal_api::app_catalo
 pub async fn kernal_api::async_engine::BroadcastReceiver::recv(self: &mut Self) -> core::result::Result<T, kernal_api::async_engine::BroadcastRecvError> [impl<T: core::clone::Clone>]
 pub async fn kernal_api::async_engine::BroadcastReceiver::recv_within(self: &mut Self, timeout: core::time::Duration) -> core::result::Result<T, kernal_api::async_engine::BroadcastRecvTimeoutError> [impl<T: core::clone::Clone>]
 pub async fn kernal_api::async_engine::CancellationToken::cancelled(self: &Self)
+pub async fn kernal_api::async_engine::CompletionLatch::wait_within(self: &Self, timeout: core::time::Duration) -> core::result::Result<(), kernal_api::async_engine::DeadlineElapsed>
 pub async fn kernal_api::async_engine::InterruptSignal::wait(self: &mut Self) -> core::io::error::Result<()>
 pub async fn kernal_api::async_engine::Notified::wait_within(self: Self, timeout: core::time::Duration) -> core::result::Result<(), kernal_api::async_engine::NotifyTimedOut> [impl<'a>]
 pub async fn kernal_api::async_engine::OneshotReceiver::recv_within(self: &mut Self, timeout: core::time::Duration) -> core::result::Result<T, kernal_api::async_engine::RecvTimeoutError> [impl<T>]
@@ -6181,6 +6195,7 @@ pub const kernal_api::fs::MAX_PRIVATE_REGULAR_FILE_BYTES: usize
 pub const kernal_api::fs::MAX_TEMP_PREFIX_BYTES: usize
 pub const kernal_api::gfx::Color::TRANSPARENT: Self
 pub const kernal_api::hash::BLAKE3_DIGEST_LENGTH: usize
+pub const kernal_api::http::PLATFORM_ROOTS_ENV: &str
 pub const kernal_api::json::MAX_DEPTH: usize
 pub const kernal_api::json::MAX_INPUT_BYTES: usize
 pub const kernal_api::json::MAX_NODES: usize
@@ -7234,6 +7249,13 @@ pub fn kernal_api::async_engine::CancellationSource::is_cancelled(self: &Self) -
 pub fn kernal_api::async_engine::CancellationSource::new() -> Self
 pub fn kernal_api::async_engine::CancellationSource::token(self: &Self) -> kernal_api::async_engine::CancellationToken
 pub fn kernal_api::async_engine::CancellationToken::is_cancelled(self: &Self) -> bool
+pub fn kernal_api::async_engine::CompletionGuard::complete(self: Self)
+pub fn kernal_api::async_engine::CompletionLatch::complete(self: &Self)
+pub fn kernal_api::async_engine::CompletionLatch::guard(self: &Self) -> kernal_api::async_engine::CompletionGuard<'_>
+pub fn kernal_api::async_engine::CompletionLatch::is_complete(self: &Self) -> bool
+pub fn kernal_api::async_engine::CompletionLatch::new(parties: usize) -> Self
+pub fn kernal_api::async_engine::CompletionLatch::remaining(self: &Self) -> usize
+pub fn kernal_api::async_engine::CompletionLatch::wait_blocking_within(self: &Self, timeout: core::time::Duration) -> core::result::Result<(), kernal_api::async_engine::DeadlineElapsed>
 pub fn kernal_api::async_engine::Deadline::after(duration: core::time::Duration) -> Self
 pub fn kernal_api::async_engine::Deadline::is_elapsed(self: Self) -> bool
 pub fn kernal_api::async_engine::Deadline::remaining(self: Self) -> core::time::Duration
@@ -7953,6 +7975,7 @@ pub fn kernal_api::http::Response::header(self: &Self, name: &str) -> core::opti
 pub fn kernal_api::http::Response::status(self: &Self) -> u16
 pub fn kernal_api::http::Response::url(self: &Self) -> alloc::string::String
 pub fn kernal_api::http::Response::version(self: &Self) -> kernal_api::http::Version
+pub fn kernal_api::http::set_default_platform_roots(enabled: bool)
 pub fn kernal_api::http_server::Diagnostics::snapshot(self: &Self) -> kernal_api::http_server::Snapshot
 pub fn kernal_api::http_server::FileResponses::new(max_operations: usize, timeout: core::time::Duration) -> core::io::error::Result<Self>
 pub fn kernal_api::http_server::Request::body(self: &Self) -> &[u8]
@@ -8985,6 +9008,8 @@ pub struct kernal_api::async_engine::BroadcastStream<T, F> /* private fields */
 pub struct kernal_api::async_engine::CancellationSource /* private fields */
 pub struct kernal_api::async_engine::CancellationToken /* private fields */
 pub struct kernal_api::async_engine::Cancelled
+pub struct kernal_api::async_engine::CompletionGuard<'a> /* private fields */
+pub struct kernal_api::async_engine::CompletionLatch /* private fields */
 pub struct kernal_api::async_engine::ConnectionDeadlineElapsed
 pub struct kernal_api::async_engine::Deadline /* private fields */
 pub struct kernal_api::async_engine::DeadlineElapsed
