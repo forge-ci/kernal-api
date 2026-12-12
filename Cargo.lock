@@ -2440,7 +2440,6 @@ dependencies = [
  "toml",
  "tonic",
  "tower-service",
- "tracing",
  "tracing-subscriber",
  "tree-sitter",
  "tree-sitter-cpp",
