@@ -21,6 +21,10 @@ auto impl !RefUnwindSafe for kernal_api::crypto::minisign::Error
 auto impl !RefUnwindSafe for kernal_api::daemon_identity::DaemonVerifyError
 auto impl !RefUnwindSafe for kernal_api::daemon_registration::DaemonRegistrationError
 auto impl !RefUnwindSafe for kernal_api::daemon_registration_v2::DaemonRegistrationV2Error
+auto impl !RefUnwindSafe for kernal_api::fs::DirectoryWalk
+auto impl !RefUnwindSafe for kernal_api::fs::DirectoryWalkIter
+auto impl !RefUnwindSafe for kernal_api::fs::TemporaryFilePersistError
+auto impl !RefUnwindSafe for kernal_api::fs::TemporaryPathPersistError
 auto impl !RefUnwindSafe for kernal_api::fs_scan::ScanError
 auto impl !RefUnwindSafe for kernal_api::hash::Blake3HashError
 auto impl !RefUnwindSafe for kernal_api::http::Client
@@ -67,6 +71,7 @@ auto impl !RefUnwindSafe for kernal_api::webview::ExternalWebviewHost
 auto impl !RefUnwindSafe for kernal_api::webview::WebviewHandle
 auto impl !Send for kernal_api::ape::ForkGuard
 auto impl !Send for kernal_api::webview::ExternalWebviewHost
+auto impl !Sync for kernal_api::fs::DirectoryWalkIter
 auto impl !Sync for kernal_api::http_server::ConnectionStream
 auto impl !Sync for kernal_api::http_server::Response
 auto impl !Sync for kernal_api::http_server::WebSocket
@@ -99,6 +104,10 @@ auto impl !UnwindSafe for kernal_api::crypto::minisign::Error
 auto impl !UnwindSafe for kernal_api::daemon_identity::DaemonVerifyError
 auto impl !UnwindSafe for kernal_api::daemon_registration::DaemonRegistrationError
 auto impl !UnwindSafe for kernal_api::daemon_registration_v2::DaemonRegistrationV2Error
+auto impl !UnwindSafe for kernal_api::fs::DirectoryWalk
+auto impl !UnwindSafe for kernal_api::fs::DirectoryWalkIter
+auto impl !UnwindSafe for kernal_api::fs::TemporaryFilePersistError
+auto impl !UnwindSafe for kernal_api::fs::TemporaryPathPersistError
 auto impl !UnwindSafe for kernal_api::fs_scan::ScanError
 auto impl !UnwindSafe for kernal_api::hash::Blake3HashError
 auto impl !UnwindSafe for kernal_api::http::Client
@@ -309,6 +318,33 @@ auto impl RefUnwindSafe for kernal_api::daemon_registration_v2::ServiceDefinitio
 auto impl RefUnwindSafe for kernal_api::desktop_input::InputError
 auto impl RefUnwindSafe for kernal_api::desktop_input::MouseButton
 auto impl RefUnwindSafe for kernal_api::encoding::Base64DecodeError
+auto impl RefUnwindSafe for kernal_api::fs::AsyncFileIo
+auto impl RefUnwindSafe for kernal_api::fs::ContextFileObservation
+auto impl RefUnwindSafe for kernal_api::fs::ContextPathKind
+auto impl RefUnwindSafe for kernal_api::fs::ContextPathMetadata
+auto impl RefUnwindSafe for kernal_api::fs::CopyOutcome
+auto impl RefUnwindSafe for kernal_api::fs::DirectoryCursor
+auto impl RefUnwindSafe for kernal_api::fs::DirectoryCursorEntry
+auto impl RefUnwindSafe for kernal_api::fs::DirectoryEntry
+auto impl RefUnwindSafe for kernal_api::fs::DirectoryWalkParallelism
+auto impl RefUnwindSafe for kernal_api::fs::ExtentSharing
+auto impl RefUnwindSafe for kernal_api::fs::FileChangeMarker
+auto impl RefUnwindSafe for kernal_api::fs::FileIdentity
+auto impl RefUnwindSafe for kernal_api::fs::FileTime
+auto impl RefUnwindSafe for kernal_api::fs::LinkKind
+auto impl RefUnwindSafe for kernal_api::fs::OwnedFileLock
+auto impl RefUnwindSafe for kernal_api::fs::PatternSet
+auto impl RefUnwindSafe for kernal_api::fs::PatternSetBuilder
+auto impl RefUnwindSafe for kernal_api::fs::RawDescriptor
+auto impl RefUnwindSafe for kernal_api::fs::ScopedDirectory
+auto impl RefUnwindSafe for kernal_api::fs::ScopedDirectoryEntry
+auto impl RefUnwindSafe for kernal_api::fs::ScopedOpenOptions
+auto impl RefUnwindSafe for kernal_api::fs::TemporaryDirectory
+auto impl RefUnwindSafe for kernal_api::fs::TemporaryFile
+auto impl RefUnwindSafe for kernal_api::fs::TemporaryFileBuilder
+auto impl RefUnwindSafe for kernal_api::fs::TemporaryPath
+auto impl RefUnwindSafe for kernal_api::fs::WriterWait
+auto impl RefUnwindSafe for kernal_api::fs::path_file::FileIdentity
 auto impl RefUnwindSafe for kernal_api::fs_scan::Capabilities
 auto impl RefUnwindSafe for kernal_api::fs_scan::EntryId
 auto impl RefUnwindSafe for kernal_api::fs_scan::EntryKind
@@ -408,6 +444,9 @@ auto impl RefUnwindSafe for kernal_api::platform::fs::OwnedFileLock
 auto impl RefUnwindSafe for kernal_api::platform::fs::PatternSet
 auto impl RefUnwindSafe for kernal_api::platform::fs::PatternSetBuilder
 auto impl RefUnwindSafe for kernal_api::platform::fs::RawDescriptor
+auto impl RefUnwindSafe for kernal_api::platform::fs::ScopedDirectory
+auto impl RefUnwindSafe for kernal_api::platform::fs::ScopedDirectoryEntry
+auto impl RefUnwindSafe for kernal_api::platform::fs::ScopedOpenOptions
 auto impl RefUnwindSafe for kernal_api::platform::fs::TemporaryDirectory
 auto impl RefUnwindSafe for kernal_api::platform::fs::TemporaryFile
 auto impl RefUnwindSafe for kernal_api::platform::fs::TemporaryFileBuilder
@@ -844,6 +883,37 @@ auto impl Send for kernal_api::daemon_registration_v2::ServiceDefinitionBuilder
 auto impl Send for kernal_api::desktop_input::InputError
 auto impl Send for kernal_api::desktop_input::MouseButton
 auto impl Send for kernal_api::encoding::Base64DecodeError
+auto impl Send for kernal_api::fs::AsyncFileIo
+auto impl Send for kernal_api::fs::ContextFileObservation
+auto impl Send for kernal_api::fs::ContextPathKind
+auto impl Send for kernal_api::fs::ContextPathMetadata
+auto impl Send for kernal_api::fs::CopyOutcome
+auto impl Send for kernal_api::fs::DirectoryCursor
+auto impl Send for kernal_api::fs::DirectoryCursorEntry
+auto impl Send for kernal_api::fs::DirectoryEntry
+auto impl Send for kernal_api::fs::DirectoryWalk
+auto impl Send for kernal_api::fs::DirectoryWalkIter
+auto impl Send for kernal_api::fs::DirectoryWalkParallelism
+auto impl Send for kernal_api::fs::ExtentSharing
+auto impl Send for kernal_api::fs::FileChangeMarker
+auto impl Send for kernal_api::fs::FileIdentity
+auto impl Send for kernal_api::fs::FileTime
+auto impl Send for kernal_api::fs::LinkKind
+auto impl Send for kernal_api::fs::OwnedFileLock
+auto impl Send for kernal_api::fs::PatternSet
+auto impl Send for kernal_api::fs::PatternSetBuilder
+auto impl Send for kernal_api::fs::RawDescriptor
+auto impl Send for kernal_api::fs::ScopedDirectory
+auto impl Send for kernal_api::fs::ScopedDirectoryEntry
+auto impl Send for kernal_api::fs::ScopedOpenOptions
+auto impl Send for kernal_api::fs::TemporaryDirectory
+auto impl Send for kernal_api::fs::TemporaryFile
+auto impl Send for kernal_api::fs::TemporaryFileBuilder
+auto impl Send for kernal_api::fs::TemporaryFilePersistError
+auto impl Send for kernal_api::fs::TemporaryPath
+auto impl Send for kernal_api::fs::TemporaryPathPersistError
+auto impl Send for kernal_api::fs::WriterWait
+auto impl Send for kernal_api::fs::path_file::FileIdentity
 auto impl Send for kernal_api::fs_scan::Capabilities
 auto impl Send for kernal_api::fs_scan::EntryId
 auto impl Send for kernal_api::fs_scan::EntryKind
@@ -956,6 +1026,9 @@ auto impl Send for kernal_api::platform::fs::OwnedFileLock
 auto impl Send for kernal_api::platform::fs::PatternSet
 auto impl Send for kernal_api::platform::fs::PatternSetBuilder
 auto impl Send for kernal_api::platform::fs::RawDescriptor
+auto impl Send for kernal_api::platform::fs::ScopedDirectory
+auto impl Send for kernal_api::platform::fs::ScopedDirectoryEntry
+auto impl Send for kernal_api::platform::fs::ScopedOpenOptions
 auto impl Send for kernal_api::platform::fs::TemporaryDirectory
 auto impl Send for kernal_api::platform::fs::TemporaryFile
 auto impl Send for kernal_api::platform::fs::TemporaryFileBuilder
@@ -1423,6 +1496,36 @@ auto impl Sync for kernal_api::daemon_registration_v2::ServiceDefinitionBuilder
 auto impl Sync for kernal_api::desktop_input::InputError
 auto impl Sync for kernal_api::desktop_input::MouseButton
 auto impl Sync for kernal_api::encoding::Base64DecodeError
+auto impl Sync for kernal_api::fs::AsyncFileIo
+auto impl Sync for kernal_api::fs::ContextFileObservation
+auto impl Sync for kernal_api::fs::ContextPathKind
+auto impl Sync for kernal_api::fs::ContextPathMetadata
+auto impl Sync for kernal_api::fs::CopyOutcome
+auto impl Sync for kernal_api::fs::DirectoryCursor
+auto impl Sync for kernal_api::fs::DirectoryCursorEntry
+auto impl Sync for kernal_api::fs::DirectoryEntry
+auto impl Sync for kernal_api::fs::DirectoryWalk
+auto impl Sync for kernal_api::fs::DirectoryWalkParallelism
+auto impl Sync for kernal_api::fs::ExtentSharing
+auto impl Sync for kernal_api::fs::FileChangeMarker
+auto impl Sync for kernal_api::fs::FileIdentity
+auto impl Sync for kernal_api::fs::FileTime
+auto impl Sync for kernal_api::fs::LinkKind
+auto impl Sync for kernal_api::fs::OwnedFileLock
+auto impl Sync for kernal_api::fs::PatternSet
+auto impl Sync for kernal_api::fs::PatternSetBuilder
+auto impl Sync for kernal_api::fs::RawDescriptor
+auto impl Sync for kernal_api::fs::ScopedDirectory
+auto impl Sync for kernal_api::fs::ScopedDirectoryEntry
+auto impl Sync for kernal_api::fs::ScopedOpenOptions
+auto impl Sync for kernal_api::fs::TemporaryDirectory
+auto impl Sync for kernal_api::fs::TemporaryFile
+auto impl Sync for kernal_api::fs::TemporaryFileBuilder
+auto impl Sync for kernal_api::fs::TemporaryFilePersistError
+auto impl Sync for kernal_api::fs::TemporaryPath
+auto impl Sync for kernal_api::fs::TemporaryPathPersistError
+auto impl Sync for kernal_api::fs::WriterWait
+auto impl Sync for kernal_api::fs::path_file::FileIdentity
 auto impl Sync for kernal_api::fs_scan::Capabilities
 auto impl Sync for kernal_api::fs_scan::EntryId
 auto impl Sync for kernal_api::fs_scan::EntryKind
@@ -1531,6 +1634,9 @@ auto impl Sync for kernal_api::platform::fs::OwnedFileLock
 auto impl Sync for kernal_api::platform::fs::PatternSet
 auto impl Sync for kernal_api::platform::fs::PatternSetBuilder
 auto impl Sync for kernal_api::platform::fs::RawDescriptor
+auto impl Sync for kernal_api::platform::fs::ScopedDirectory
+auto impl Sync for kernal_api::platform::fs::ScopedDirectoryEntry
+auto impl Sync for kernal_api::platform::fs::ScopedOpenOptions
 auto impl Sync for kernal_api::platform::fs::TemporaryDirectory
 auto impl Sync for kernal_api::platform::fs::TemporaryFile
 auto impl Sync for kernal_api::platform::fs::TemporaryFileBuilder
@@ -1994,6 +2100,37 @@ auto impl Unpin for kernal_api::daemon_registration_v2::ServiceDefinitionBuilder
 auto impl Unpin for kernal_api::desktop_input::InputError
 auto impl Unpin for kernal_api::desktop_input::MouseButton
 auto impl Unpin for kernal_api::encoding::Base64DecodeError
+auto impl Unpin for kernal_api::fs::AsyncFileIo
+auto impl Unpin for kernal_api::fs::ContextFileObservation
+auto impl Unpin for kernal_api::fs::ContextPathKind
+auto impl Unpin for kernal_api::fs::ContextPathMetadata
+auto impl Unpin for kernal_api::fs::CopyOutcome
+auto impl Unpin for kernal_api::fs::DirectoryCursor
+auto impl Unpin for kernal_api::fs::DirectoryCursorEntry
+auto impl Unpin for kernal_api::fs::DirectoryEntry
+auto impl Unpin for kernal_api::fs::DirectoryWalk
+auto impl Unpin for kernal_api::fs::DirectoryWalkIter
+auto impl Unpin for kernal_api::fs::DirectoryWalkParallelism
+auto impl Unpin for kernal_api::fs::ExtentSharing
+auto impl Unpin for kernal_api::fs::FileChangeMarker
+auto impl Unpin for kernal_api::fs::FileIdentity
+auto impl Unpin for kernal_api::fs::FileTime
+auto impl Unpin for kernal_api::fs::LinkKind
+auto impl Unpin for kernal_api::fs::OwnedFileLock
+auto impl Unpin for kernal_api::fs::PatternSet
+auto impl Unpin for kernal_api::fs::PatternSetBuilder
+auto impl Unpin for kernal_api::fs::RawDescriptor
+auto impl Unpin for kernal_api::fs::ScopedDirectory
+auto impl Unpin for kernal_api::fs::ScopedDirectoryEntry
+auto impl Unpin for kernal_api::fs::ScopedOpenOptions
+auto impl Unpin for kernal_api::fs::TemporaryDirectory
+auto impl Unpin for kernal_api::fs::TemporaryFile
+auto impl Unpin for kernal_api::fs::TemporaryFileBuilder
+auto impl Unpin for kernal_api::fs::TemporaryFilePersistError
+auto impl Unpin for kernal_api::fs::TemporaryPath
+auto impl Unpin for kernal_api::fs::TemporaryPathPersistError
+auto impl Unpin for kernal_api::fs::WriterWait
+auto impl Unpin for kernal_api::fs::path_file::FileIdentity
 auto impl Unpin for kernal_api::fs_scan::Capabilities
 auto impl Unpin for kernal_api::fs_scan::EntryId
 auto impl Unpin for kernal_api::fs_scan::EntryKind
@@ -2106,6 +2243,9 @@ auto impl Unpin for kernal_api::platform::fs::OwnedFileLock
 auto impl Unpin for kernal_api::platform::fs::PatternSet
 auto impl Unpin for kernal_api::platform::fs::PatternSetBuilder
 auto impl Unpin for kernal_api::platform::fs::RawDescriptor
+auto impl Unpin for kernal_api::platform::fs::ScopedDirectory
+auto impl Unpin for kernal_api::platform::fs::ScopedDirectoryEntry
+auto impl Unpin for kernal_api::platform::fs::ScopedOpenOptions
 auto impl Unpin for kernal_api::platform::fs::TemporaryDirectory
 auto impl Unpin for kernal_api::platform::fs::TemporaryFile
 auto impl Unpin for kernal_api::platform::fs::TemporaryFileBuilder
@@ -2551,6 +2691,33 @@ auto impl UnwindSafe for kernal_api::daemon_registration_v2::ServiceDefinitionBu
 auto impl UnwindSafe for kernal_api::desktop_input::InputError
 auto impl UnwindSafe for kernal_api::desktop_input::MouseButton
 auto impl UnwindSafe for kernal_api::encoding::Base64DecodeError
+auto impl UnwindSafe for kernal_api::fs::AsyncFileIo
+auto impl UnwindSafe for kernal_api::fs::ContextFileObservation
+auto impl UnwindSafe for kernal_api::fs::ContextPathKind
+auto impl UnwindSafe for kernal_api::fs::ContextPathMetadata
+auto impl UnwindSafe for kernal_api::fs::CopyOutcome
+auto impl UnwindSafe for kernal_api::fs::DirectoryCursor
+auto impl UnwindSafe for kernal_api::fs::DirectoryCursorEntry
+auto impl UnwindSafe for kernal_api::fs::DirectoryEntry
+auto impl UnwindSafe for kernal_api::fs::DirectoryWalkParallelism
+auto impl UnwindSafe for kernal_api::fs::ExtentSharing
+auto impl UnwindSafe for kernal_api::fs::FileChangeMarker
+auto impl UnwindSafe for kernal_api::fs::FileIdentity
+auto impl UnwindSafe for kernal_api::fs::FileTime
+auto impl UnwindSafe for kernal_api::fs::LinkKind
+auto impl UnwindSafe for kernal_api::fs::OwnedFileLock
+auto impl UnwindSafe for kernal_api::fs::PatternSet
+auto impl UnwindSafe for kernal_api::fs::PatternSetBuilder
+auto impl UnwindSafe for kernal_api::fs::RawDescriptor
+auto impl UnwindSafe for kernal_api::fs::ScopedDirectory
+auto impl UnwindSafe for kernal_api::fs::ScopedDirectoryEntry
+auto impl UnwindSafe for kernal_api::fs::ScopedOpenOptions
+auto impl UnwindSafe for kernal_api::fs::TemporaryDirectory
+auto impl UnwindSafe for kernal_api::fs::TemporaryFile
+auto impl UnwindSafe for kernal_api::fs::TemporaryFileBuilder
+auto impl UnwindSafe for kernal_api::fs::TemporaryPath
+auto impl UnwindSafe for kernal_api::fs::WriterWait
+auto impl UnwindSafe for kernal_api::fs::path_file::FileIdentity
 auto impl UnwindSafe for kernal_api::fs_scan::Capabilities
 auto impl UnwindSafe for kernal_api::fs_scan::EntryId
 auto impl UnwindSafe for kernal_api::fs_scan::EntryKind
@@ -2650,6 +2817,9 @@ auto impl UnwindSafe for kernal_api::platform::fs::OwnedFileLock
 auto impl UnwindSafe for kernal_api::platform::fs::PatternSet
 auto impl UnwindSafe for kernal_api::platform::fs::PatternSetBuilder
 auto impl UnwindSafe for kernal_api::platform::fs::RawDescriptor
+auto impl UnwindSafe for kernal_api::platform::fs::ScopedDirectory
+auto impl UnwindSafe for kernal_api::platform::fs::ScopedDirectoryEntry
+auto impl UnwindSafe for kernal_api::platform::fs::ScopedOpenOptions
 auto impl UnwindSafe for kernal_api::platform::fs::TemporaryDirectory
 auto impl UnwindSafe for kernal_api::platform::fs::TemporaryFile
 auto impl UnwindSafe for kernal_api::platform::fs::TemporaryFileBuilder
@@ -3013,10 +3183,15 @@ auto impl<'connection> !Send for kernal_api::sqlite::Transaction
 auto impl<'connection> !Sync for kernal_api::sqlite::Transaction
 auto impl<'connection> !UnwindSafe for kernal_api::sqlite::Transaction
 auto impl<'connection> Unpin for kernal_api::sqlite::Transaction
+auto impl<'file> RefUnwindSafe for kernal_api::fs::FileLock
 auto impl<'file> RefUnwindSafe for kernal_api::platform::fs::FileLock
+auto impl<'file> Send for kernal_api::fs::FileLock
 auto impl<'file> Send for kernal_api::platform::fs::FileLock
+auto impl<'file> Sync for kernal_api::fs::FileLock
 auto impl<'file> Sync for kernal_api::platform::fs::FileLock
+auto impl<'file> Unpin for kernal_api::fs::FileLock
 auto impl<'file> Unpin for kernal_api::platform::fs::FileLock
+auto impl<'file> UnwindSafe for kernal_api::fs::FileLock
 auto impl<'file> UnwindSafe for kernal_api::platform::fs::FileLock
 auto impl<'r, 'a> !RefUnwindSafe for kernal_api::archive::TarEntries
 auto impl<'r, 'a> !RefUnwindSafe for kernal_api::archive::TarEntry
@@ -3211,8 +3386,8 @@ impl alloc::io::read::Read for kernal_api::IpcStream
 impl alloc::io::read::Read for kernal_api::archive::TarEntry<'_, '_>
 impl alloc::io::read::Read for kernal_api::broker_client::BackendConnection
 impl alloc::io::read::Read for kernal_api::broker_v2::Connection
+impl alloc::io::read::Read for kernal_api::fs::TemporaryFile
 impl alloc::io::read::Read for kernal_api::http::BlockingResponse<'_>
-impl alloc::io::read::Read for kernal_api::platform::fs::TemporaryFile
 impl core::alloc::global::GlobalAlloc for kernal_api::allocator::Allocator
 impl core::borrow::Borrow<[u8]> for kernal_api::hash::Sha256Digest
 impl core::clone::Clone for kernal_api::BoundedProcessExit
@@ -3346,6 +3521,23 @@ impl core::clone::Clone for kernal_api::daemon_registration_v2::ServiceDefinitio
 impl core::clone::Clone for kernal_api::daemon_registration_v2::ServiceDefinitionBuilder
 impl core::clone::Clone for kernal_api::desktop_input::InputError
 impl core::clone::Clone for kernal_api::desktop_input::MouseButton
+impl core::clone::Clone for kernal_api::fs::AsyncFileIo
+impl core::clone::Clone for kernal_api::fs::ContextFileObservation
+impl core::clone::Clone for kernal_api::fs::ContextPathKind
+impl core::clone::Clone for kernal_api::fs::ContextPathMetadata
+impl core::clone::Clone for kernal_api::fs::CopyOutcome
+impl core::clone::Clone for kernal_api::fs::DirectoryCursorEntry
+impl core::clone::Clone for kernal_api::fs::DirectoryEntry
+impl core::clone::Clone for kernal_api::fs::DirectoryWalkParallelism
+impl core::clone::Clone for kernal_api::fs::ExtentSharing
+impl core::clone::Clone for kernal_api::fs::FileChangeMarker
+impl core::clone::Clone for kernal_api::fs::FileTime
+impl core::clone::Clone for kernal_api::fs::LinkKind
+impl core::clone::Clone for kernal_api::fs::PatternSet
+impl core::clone::Clone for kernal_api::fs::RawDescriptor
+impl core::clone::Clone for kernal_api::fs::TemporaryFileBuilder
+impl core::clone::Clone for kernal_api::fs::WriterWait
+impl core::clone::Clone for kernal_api::fs::path_file::FileIdentity
 impl core::clone::Clone for kernal_api::fs_scan::Capabilities
 impl core::clone::Clone for kernal_api::fs_scan::EntryId
 impl core::clone::Clone for kernal_api::fs_scan::EntryKind
@@ -3420,23 +3612,6 @@ impl core::clone::Clone for kernal_api::p2p::PeerId
 impl core::clone::Clone for kernal_api::p2p::RelayMode
 impl core::clone::Clone for kernal_api::p2p::SecretKey
 impl core::clone::Clone for kernal_api::p2p::TransportConfig
-impl core::clone::Clone for kernal_api::platform::fs::AsyncFileIo
-impl core::clone::Clone for kernal_api::platform::fs::ContextFileObservation
-impl core::clone::Clone for kernal_api::platform::fs::ContextPathKind
-impl core::clone::Clone for kernal_api::platform::fs::ContextPathMetadata
-impl core::clone::Clone for kernal_api::platform::fs::CopyOutcome
-impl core::clone::Clone for kernal_api::platform::fs::DirectoryCursorEntry
-impl core::clone::Clone for kernal_api::platform::fs::DirectoryEntry
-impl core::clone::Clone for kernal_api::platform::fs::DirectoryWalkParallelism
-impl core::clone::Clone for kernal_api::platform::fs::ExtentSharing
-impl core::clone::Clone for kernal_api::platform::fs::FileChangeMarker
-impl core::clone::Clone for kernal_api::platform::fs::FileTime
-impl core::clone::Clone for kernal_api::platform::fs::LinkKind
-impl core::clone::Clone for kernal_api::platform::fs::PatternSet
-impl core::clone::Clone for kernal_api::platform::fs::RawDescriptor
-impl core::clone::Clone for kernal_api::platform::fs::TemporaryFileBuilder
-impl core::clone::Clone for kernal_api::platform::fs::WriterWait
-impl core::clone::Clone for kernal_api::platform::fs::path_file::FileIdentity
 impl core::clone::Clone for kernal_api::platform::fs_watch::ChangeEvent
 impl core::clone::Clone for kernal_api::platform::fs_watch::ChangeKind
 impl core::clone::Clone for kernal_api::platform::fs_watch::EntryKind
@@ -3696,6 +3871,20 @@ impl core::cmp::Eq for kernal_api::daemon_identity::ProductFrame
 impl core::cmp::Eq for kernal_api::daemon_registration::CacheRootKind
 impl core::cmp::Eq for kernal_api::desktop_input::InputError
 impl core::cmp::Eq for kernal_api::desktop_input::MouseButton
+impl core::cmp::Eq for kernal_api::fs::ContextFileObservation
+impl core::cmp::Eq for kernal_api::fs::ContextPathKind
+impl core::cmp::Eq for kernal_api::fs::ContextPathMetadata
+impl core::cmp::Eq for kernal_api::fs::CopyOutcome
+impl core::cmp::Eq for kernal_api::fs::DirectoryCursorEntry
+impl core::cmp::Eq for kernal_api::fs::DirectoryEntry
+impl core::cmp::Eq for kernal_api::fs::DirectoryWalkParallelism
+impl core::cmp::Eq for kernal_api::fs::ExtentSharing
+impl core::cmp::Eq for kernal_api::fs::FileChangeMarker
+impl core::cmp::Eq for kernal_api::fs::FileTime
+impl core::cmp::Eq for kernal_api::fs::LinkKind
+impl core::cmp::Eq for kernal_api::fs::RawDescriptor
+impl core::cmp::Eq for kernal_api::fs::WriterWait
+impl core::cmp::Eq for kernal_api::fs::path_file::FileIdentity
 impl core::cmp::Eq for kernal_api::fs_scan::Capabilities
 impl core::cmp::Eq for kernal_api::fs_scan::EntryId
 impl core::cmp::Eq for kernal_api::fs_scan::EntryKind
@@ -3745,20 +3934,6 @@ impl core::cmp::Eq for kernal_api::p2p::Path
 impl core::cmp::Eq for kernal_api::p2p::PeerId
 impl core::cmp::Eq for kernal_api::p2p::RelayMode
 impl core::cmp::Eq for kernal_api::p2p::TransportConfig
-impl core::cmp::Eq for kernal_api::platform::fs::ContextFileObservation
-impl core::cmp::Eq for kernal_api::platform::fs::ContextPathKind
-impl core::cmp::Eq for kernal_api::platform::fs::ContextPathMetadata
-impl core::cmp::Eq for kernal_api::platform::fs::CopyOutcome
-impl core::cmp::Eq for kernal_api::platform::fs::DirectoryCursorEntry
-impl core::cmp::Eq for kernal_api::platform::fs::DirectoryEntry
-impl core::cmp::Eq for kernal_api::platform::fs::DirectoryWalkParallelism
-impl core::cmp::Eq for kernal_api::platform::fs::ExtentSharing
-impl core::cmp::Eq for kernal_api::platform::fs::FileChangeMarker
-impl core::cmp::Eq for kernal_api::platform::fs::FileTime
-impl core::cmp::Eq for kernal_api::platform::fs::LinkKind
-impl core::cmp::Eq for kernal_api::platform::fs::RawDescriptor
-impl core::cmp::Eq for kernal_api::platform::fs::WriterWait
-impl core::cmp::Eq for kernal_api::platform::fs::path_file::FileIdentity
 impl core::cmp::Eq for kernal_api::platform::fs_watch::ChangeEvent
 impl core::cmp::Eq for kernal_api::platform::fs_watch::ChangeKind
 impl core::cmp::Eq for kernal_api::platform::fs_watch::EntryKind
@@ -3888,8 +4063,8 @@ impl core::cmp::Eq for kernal_api::webview::WebviewTestObservation
 impl core::cmp::Eq for kernal_api::webview::WebviewWindowOptions
 impl core::cmp::Eq for kernal_api::webview::WebviewWindowSupport
 impl core::cmp::Eq for kernal_api::webview::WindowOptionsError
+impl core::cmp::Ord for kernal_api::fs::FileTime
 impl core::cmp::Ord for kernal_api::hash::Blake3Digest
-impl core::cmp::Ord for kernal_api::platform::fs::FileTime
 impl core::cmp::Ord for kernal_api::platform::process::ProcessId
 impl core::cmp::Ord for kernal_api::profile::symbolize::Frame
 impl core::cmp::PartialEq for kernal_api::BoundedProcessExit
@@ -3997,6 +4172,20 @@ impl core::cmp::PartialEq for kernal_api::daemon_registration::ServiceDefinition
 impl core::cmp::PartialEq for kernal_api::daemon_registration_v2::ServiceDefinition
 impl core::cmp::PartialEq for kernal_api::desktop_input::InputError
 impl core::cmp::PartialEq for kernal_api::desktop_input::MouseButton
+impl core::cmp::PartialEq for kernal_api::fs::ContextFileObservation
+impl core::cmp::PartialEq for kernal_api::fs::ContextPathKind
+impl core::cmp::PartialEq for kernal_api::fs::ContextPathMetadata
+impl core::cmp::PartialEq for kernal_api::fs::CopyOutcome
+impl core::cmp::PartialEq for kernal_api::fs::DirectoryCursorEntry
+impl core::cmp::PartialEq for kernal_api::fs::DirectoryEntry
+impl core::cmp::PartialEq for kernal_api::fs::DirectoryWalkParallelism
+impl core::cmp::PartialEq for kernal_api::fs::ExtentSharing
+impl core::cmp::PartialEq for kernal_api::fs::FileChangeMarker
+impl core::cmp::PartialEq for kernal_api::fs::FileTime
+impl core::cmp::PartialEq for kernal_api::fs::LinkKind
+impl core::cmp::PartialEq for kernal_api::fs::RawDescriptor
+impl core::cmp::PartialEq for kernal_api::fs::WriterWait
+impl core::cmp::PartialEq for kernal_api::fs::path_file::FileIdentity
 impl core::cmp::PartialEq for kernal_api::fs_scan::Capabilities
 impl core::cmp::PartialEq for kernal_api::fs_scan::EntryId
 impl core::cmp::PartialEq for kernal_api::fs_scan::EntryKind
@@ -4054,20 +4243,6 @@ impl core::cmp::PartialEq for kernal_api::p2p::Path
 impl core::cmp::PartialEq for kernal_api::p2p::PeerId
 impl core::cmp::PartialEq for kernal_api::p2p::RelayMode
 impl core::cmp::PartialEq for kernal_api::p2p::TransportConfig
-impl core::cmp::PartialEq for kernal_api::platform::fs::ContextFileObservation
-impl core::cmp::PartialEq for kernal_api::platform::fs::ContextPathKind
-impl core::cmp::PartialEq for kernal_api::platform::fs::ContextPathMetadata
-impl core::cmp::PartialEq for kernal_api::platform::fs::CopyOutcome
-impl core::cmp::PartialEq for kernal_api::platform::fs::DirectoryCursorEntry
-impl core::cmp::PartialEq for kernal_api::platform::fs::DirectoryEntry
-impl core::cmp::PartialEq for kernal_api::platform::fs::DirectoryWalkParallelism
-impl core::cmp::PartialEq for kernal_api::platform::fs::ExtentSharing
-impl core::cmp::PartialEq for kernal_api::platform::fs::FileChangeMarker
-impl core::cmp::PartialEq for kernal_api::platform::fs::FileTime
-impl core::cmp::PartialEq for kernal_api::platform::fs::LinkKind
-impl core::cmp::PartialEq for kernal_api::platform::fs::RawDescriptor
-impl core::cmp::PartialEq for kernal_api::platform::fs::WriterWait
-impl core::cmp::PartialEq for kernal_api::platform::fs::path_file::FileIdentity
 impl core::cmp::PartialEq for kernal_api::platform::fs_watch::ChangeEvent
 impl core::cmp::PartialEq for kernal_api::platform::fs_watch::ChangeKind
 impl core::cmp::PartialEq for kernal_api::platform::fs_watch::EntryKind
@@ -4209,16 +4384,16 @@ impl core::cmp::PartialEq for kernal_api::webview::WebviewWindowOptions
 impl core::cmp::PartialEq for kernal_api::webview::WebviewWindowSupport
 impl core::cmp::PartialEq for kernal_api::webview::WindowOptionsError
 impl core::cmp::PartialEq<[u8; 32]> for kernal_api::hash::Sha256Digest
+impl core::cmp::PartialOrd for kernal_api::fs::FileTime
 impl core::cmp::PartialOrd for kernal_api::hash::Blake3Digest
-impl core::cmp::PartialOrd for kernal_api::platform::fs::FileTime
 impl core::cmp::PartialOrd for kernal_api::platform::process::ProcessId
 impl core::cmp::PartialOrd for kernal_api::profile::symbolize::Frame
 impl core::convert::AsRef<[u8; 32]> for kernal_api::hash::Sha256Digest
 impl core::convert::AsRef<[u8]> for kernal_api::hash::Sha256Digest
 impl core::convert::AsRef<[u8]> for kernal_api::http::Chunk
-impl core::convert::AsRef<std::path::Path> for kernal_api::platform::fs::TemporaryDirectory
-impl core::convert::AsRef<std::path::Path> for kernal_api::platform::fs::TemporaryFile
-impl core::convert::AsRef<std::path::Path> for kernal_api::platform::fs::TemporaryPath
+impl core::convert::AsRef<std::path::Path> for kernal_api::fs::TemporaryDirectory
+impl core::convert::AsRef<std::path::Path> for kernal_api::fs::TemporaryFile
+impl core::convert::AsRef<std::path::Path> for kernal_api::fs::TemporaryPath
 impl core::convert::From<[u8; 32]> for kernal_api::hash::Sha256Digest
 impl core::convert::From<core::io::error::Error> for kernal_api::fs_scan::ScanError
 impl core::convert::From<core::io::error::Error> for kernal_api::platform::autostart::AutostartError
@@ -4227,12 +4402,12 @@ impl core::convert::From<core::io::error::Error> for kernal_api::sqlite::Error
 impl core::convert::From<core::io::error::Error> for kernal_api::symbolize::WorkerError
 impl core::convert::From<core::io::error::Error> for kernal_api::terminal_input::TerminalInputError
 impl core::convert::From<i32> for kernal_api::broker_client::RefusalCode
-impl core::convert::From<i32> for kernal_api::platform::fs::RawDescriptor
+impl core::convert::From<i32> for kernal_api::fs::RawDescriptor
 impl core::convert::From<kernal_api::IpcListenerNonblockingMode> for interprocess::local_socket::listener::trait::ListenerNonblockingMode
 impl core::convert::From<kernal_api::broker_client::RefusalCode> for i32
+impl core::convert::From<kernal_api::fs::TemporaryFilePersistError> for core::io::error::Error
+impl core::convert::From<kernal_api::fs::TemporaryPathPersistError> for core::io::error::Error
 impl core::convert::From<kernal_api::hash::Sha256Digest> for [u8; 32]
-impl core::convert::From<kernal_api::platform::fs::TemporaryFilePersistError> for core::io::error::Error
-impl core::convert::From<kernal_api::platform::fs::TemporaryPathPersistError> for core::io::error::Error
 impl core::convert::From<kernal_api::symbolize::WorkerError> for kernal_api::symbolize::DebugSplitError
 impl core::convert::From<kernal_api::symbolize::wire::WireError> for kernal_api::symbolize::WorkerError
 impl core::convert::TryFrom<u32> for kernal_api::platform::process::ProcessId
@@ -4262,6 +4437,10 @@ impl core::default::Default for kernal_api::crash::CrashSamplerConfig
 impl core::default::Default for kernal_api::crash::InstallOptions
 impl core::default::Default for kernal_api::daemon_frame_v1::DaemonFrameCodec
 impl core::default::Default for kernal_api::daemon_identity::DaemonIdentityHashPolicy
+impl core::default::Default for kernal_api::fs::DirectoryWalkParallelism
+impl core::default::Default for kernal_api::fs::PatternSetBuilder
+impl core::default::Default for kernal_api::fs::ScopedOpenOptions
+impl core::default::Default for kernal_api::fs::TemporaryFileBuilder
 impl core::default::Default for kernal_api::fs_scan::EntryId
 impl core::default::Default for kernal_api::fs_scan::EntryKind
 impl core::default::Default for kernal_api::fs_scan::FileIdentity
@@ -4295,9 +4474,6 @@ impl core::default::Default for kernal_api::keys::KeyDecoder
 impl core::default::Default for kernal_api::keys::KeyModifiers
 impl core::default::Default for kernal_api::p2p::RelayMode
 impl core::default::Default for kernal_api::p2p::TransportConfig
-impl core::default::Default for kernal_api::platform::fs::DirectoryWalkParallelism
-impl core::default::Default for kernal_api::platform::fs::PatternSetBuilder
-impl core::default::Default for kernal_api::platform::fs::TemporaryFileBuilder
 impl core::default::Default for kernal_api::platform::host_processes::CpuSampler
 impl core::default::Default for kernal_api::platform::ipc::EndpointAddressCandidates
 impl core::default::Default for kernal_api::platform::process::DaemonStdio<'_>
@@ -4397,14 +4573,14 @@ impl core::error::Error for kernal_api::daemon_identity::DaemonVerifyError
 impl core::error::Error for kernal_api::daemon_registration::DaemonRegistrationError
 impl core::error::Error for kernal_api::daemon_registration_v2::DaemonRegistrationV2Error
 impl core::error::Error for kernal_api::encoding::Base64DecodeError
+impl core::error::Error for kernal_api::fs::TemporaryFilePersistError
+impl core::error::Error for kernal_api::fs::TemporaryPathPersistError
 impl core::error::Error for kernal_api::fs_scan::ScanError
 impl core::error::Error for kernal_api::gfx::GfxError
 impl core::error::Error for kernal_api::hash::Blake3HashError
 impl core::error::Error for kernal_api::hash::Blake3HexDecodeError
 impl core::error::Error for kernal_api::json::Error
 impl core::error::Error for kernal_api::platform::autostart::AutostartError
-impl core::error::Error for kernal_api::platform::fs::TemporaryFilePersistError
-impl core::error::Error for kernal_api::platform::fs::TemporaryPathPersistError
 impl core::error::Error for kernal_api::platform::ipc::HandoffTransferError
 impl core::error::Error for kernal_api::platform::process::OwnerDeathCleanupError
 impl core::error::Error for kernal_api::platform::process::ProcessIdentityActionError
@@ -4586,6 +4762,33 @@ impl core::fmt::Debug for kernal_api::daemon_registration_v2::ServiceDefinitionB
 impl core::fmt::Debug for kernal_api::desktop_input::InputError
 impl core::fmt::Debug for kernal_api::desktop_input::MouseButton
 impl core::fmt::Debug for kernal_api::encoding::Base64DecodeError
+impl core::fmt::Debug for kernal_api::fs::AsyncFileIo
+impl core::fmt::Debug for kernal_api::fs::ContextFileObservation
+impl core::fmt::Debug for kernal_api::fs::ContextPathKind
+impl core::fmt::Debug for kernal_api::fs::ContextPathMetadata
+impl core::fmt::Debug for kernal_api::fs::CopyOutcome
+impl core::fmt::Debug for kernal_api::fs::DirectoryCursorEntry
+impl core::fmt::Debug for kernal_api::fs::DirectoryEntry
+impl core::fmt::Debug for kernal_api::fs::DirectoryWalkIter
+impl core::fmt::Debug for kernal_api::fs::DirectoryWalkParallelism
+impl core::fmt::Debug for kernal_api::fs::ExtentSharing
+impl core::fmt::Debug for kernal_api::fs::FileChangeMarker
+impl core::fmt::Debug for kernal_api::fs::FileTime
+impl core::fmt::Debug for kernal_api::fs::LinkKind
+impl core::fmt::Debug for kernal_api::fs::OwnedFileLock
+impl core::fmt::Debug for kernal_api::fs::PatternSet
+impl core::fmt::Debug for kernal_api::fs::PatternSetBuilder
+impl core::fmt::Debug for kernal_api::fs::RawDescriptor
+impl core::fmt::Debug for kernal_api::fs::ScopedDirectory
+impl core::fmt::Debug for kernal_api::fs::ScopedOpenOptions
+impl core::fmt::Debug for kernal_api::fs::TemporaryDirectory
+impl core::fmt::Debug for kernal_api::fs::TemporaryFile
+impl core::fmt::Debug for kernal_api::fs::TemporaryFileBuilder
+impl core::fmt::Debug for kernal_api::fs::TemporaryFilePersistError
+impl core::fmt::Debug for kernal_api::fs::TemporaryPath
+impl core::fmt::Debug for kernal_api::fs::TemporaryPathPersistError
+impl core::fmt::Debug for kernal_api::fs::WriterWait
+impl core::fmt::Debug for kernal_api::fs::path_file::FileIdentity
 impl core::fmt::Debug for kernal_api::fs_scan::Capabilities
 impl core::fmt::Debug for kernal_api::fs_scan::EntryId
 impl core::fmt::Debug for kernal_api::fs_scan::EntryKind
@@ -4666,31 +4869,6 @@ impl core::fmt::Debug for kernal_api::p2p::SendStream
 impl core::fmt::Debug for kernal_api::p2p::TransportConfig
 impl core::fmt::Debug for kernal_api::platform::autostart::AutostartError
 impl core::fmt::Debug for kernal_api::platform::dylib::Library
-impl core::fmt::Debug for kernal_api::platform::fs::AsyncFileIo
-impl core::fmt::Debug for kernal_api::platform::fs::ContextFileObservation
-impl core::fmt::Debug for kernal_api::platform::fs::ContextPathKind
-impl core::fmt::Debug for kernal_api::platform::fs::ContextPathMetadata
-impl core::fmt::Debug for kernal_api::platform::fs::CopyOutcome
-impl core::fmt::Debug for kernal_api::platform::fs::DirectoryCursorEntry
-impl core::fmt::Debug for kernal_api::platform::fs::DirectoryEntry
-impl core::fmt::Debug for kernal_api::platform::fs::DirectoryWalkIter
-impl core::fmt::Debug for kernal_api::platform::fs::DirectoryWalkParallelism
-impl core::fmt::Debug for kernal_api::platform::fs::ExtentSharing
-impl core::fmt::Debug for kernal_api::platform::fs::FileChangeMarker
-impl core::fmt::Debug for kernal_api::platform::fs::FileTime
-impl core::fmt::Debug for kernal_api::platform::fs::LinkKind
-impl core::fmt::Debug for kernal_api::platform::fs::OwnedFileLock
-impl core::fmt::Debug for kernal_api::platform::fs::PatternSet
-impl core::fmt::Debug for kernal_api::platform::fs::PatternSetBuilder
-impl core::fmt::Debug for kernal_api::platform::fs::RawDescriptor
-impl core::fmt::Debug for kernal_api::platform::fs::TemporaryDirectory
-impl core::fmt::Debug for kernal_api::platform::fs::TemporaryFile
-impl core::fmt::Debug for kernal_api::platform::fs::TemporaryFileBuilder
-impl core::fmt::Debug for kernal_api::platform::fs::TemporaryFilePersistError
-impl core::fmt::Debug for kernal_api::platform::fs::TemporaryPath
-impl core::fmt::Debug for kernal_api::platform::fs::TemporaryPathPersistError
-impl core::fmt::Debug for kernal_api::platform::fs::WriterWait
-impl core::fmt::Debug for kernal_api::platform::fs::path_file::FileIdentity
 impl core::fmt::Debug for kernal_api::platform::fs_watch::ChangeEvent
 impl core::fmt::Debug for kernal_api::platform::fs_watch::ChangeKind
 impl core::fmt::Debug for kernal_api::platform::fs_watch::EntryKind
@@ -4908,6 +5086,8 @@ impl core::fmt::Display for kernal_api::daemon_identity::DaemonVerifyError
 impl core::fmt::Display for kernal_api::daemon_registration::DaemonRegistrationError
 impl core::fmt::Display for kernal_api::daemon_registration_v2::DaemonRegistrationV2Error
 impl core::fmt::Display for kernal_api::encoding::Base64DecodeError
+impl core::fmt::Display for kernal_api::fs::TemporaryFilePersistError
+impl core::fmt::Display for kernal_api::fs::TemporaryPathPersistError
 impl core::fmt::Display for kernal_api::fs_scan::ScanError
 impl core::fmt::Display for kernal_api::gfx::GfxError
 impl core::fmt::Display for kernal_api::hash::Blake3Digest
@@ -4917,8 +5097,6 @@ impl core::fmt::Display for kernal_api::hash::Sha256Digest
 impl core::fmt::Display for kernal_api::json::Error
 impl core::fmt::Display for kernal_api::p2p::PeerId
 impl core::fmt::Display for kernal_api::platform::autostart::AutostartError
-impl core::fmt::Display for kernal_api::platform::fs::TemporaryFilePersistError
-impl core::fmt::Display for kernal_api::platform::fs::TemporaryPathPersistError
 impl core::fmt::Display for kernal_api::platform::ipc::HandoffTransferError
 impl core::fmt::Display for kernal_api::platform::process::OwnerDeathCleanupError
 impl core::fmt::Display for kernal_api::platform::process::ProcessId
@@ -4955,17 +5133,17 @@ impl core::hash::Hash for kernal_api::broker_client::RefusalKind
 impl core::hash::Hash for kernal_api::broker_v2::Route
 impl core::hash::Hash for kernal_api::control_signal::ControlSignal
 impl core::hash::Hash for kernal_api::daemon_identity::DaemonEndpoint
+impl core::hash::Hash for kernal_api::fs::ExtentSharing
+impl core::hash::Hash for kernal_api::fs::FileChangeMarker
+impl core::hash::Hash for kernal_api::fs::FileTime
+impl core::hash::Hash for kernal_api::fs::LinkKind
+impl core::hash::Hash for kernal_api::fs::path_file::FileIdentity
 impl core::hash::Hash for kernal_api::fs_scan::EntryId
 impl core::hash::Hash for kernal_api::fs_scan::FileIdentity
 impl core::hash::Hash for kernal_api::hash::Blake3Digest
 impl core::hash::Hash for kernal_api::hash::Sha256Digest
 impl core::hash::Hash for kernal_api::http::ErrorKind
 impl core::hash::Hash for kernal_api::p2p::PeerId
-impl core::hash::Hash for kernal_api::platform::fs::ExtentSharing
-impl core::hash::Hash for kernal_api::platform::fs::FileChangeMarker
-impl core::hash::Hash for kernal_api::platform::fs::FileTime
-impl core::hash::Hash for kernal_api::platform::fs::LinkKind
-impl core::hash::Hash for kernal_api::platform::fs::path_file::FileIdentity
 impl core::hash::Hash for kernal_api::platform::fs_watch::ChangeKind
 impl core::hash::Hash for kernal_api::platform::fs_watch::EntryKind
 impl core::hash::Hash for kernal_api::platform::fs_watch::RecursiveMode
@@ -4981,15 +5159,15 @@ impl core::hash::Hash for kernal_api::process_signal::RawRegistration
 impl core::hash::Hash for kernal_api::profile::symbolize::Frame
 impl core::hash::Hash for kernal_api::symbolize::SplitMechanism
 impl core::hash::Hash for kernal_api::symbolize::wire::DiscoverySource
-impl core::io::seek::Seek for kernal_api::platform::fs::TemporaryFile
+impl core::io::seek::Seek for kernal_api::fs::TemporaryFile
 impl core::io::write::Write for kernal_api::IpcStream
 impl core::io::write::Write for kernal_api::broker_client::BackendConnection
 impl core::io::write::Write for kernal_api::broker_v2::Connection
+impl core::io::write::Write for kernal_api::fs::TemporaryFile
 impl core::io::write::Write for kernal_api::hash::Blake3Hasher
 impl core::io::write::Write for kernal_api::hash::Sha256Hasher
-impl core::io::write::Write for kernal_api::platform::fs::TemporaryFile
+impl core::iter::traits::iterator::Iterator for kernal_api::fs::DirectoryWalkIter
 impl core::iter::traits::iterator::Iterator for kernal_api::http_server::QueryPairs<'_>
-impl core::iter::traits::iterator::Iterator for kernal_api::platform::fs::DirectoryWalkIter
 impl core::marker::Copy for kernal_api::BoundedProcessExit
 impl core::marker::Copy for kernal_api::ConPtyBackendKind
 impl core::marker::Copy for kernal_api::FsFileIdentity
@@ -5057,6 +5235,16 @@ impl core::marker::Copy for kernal_api::daemon_identity::ProbeSameEndpoint
 impl core::marker::Copy for kernal_api::daemon_registration::CacheRootKind
 impl core::marker::Copy for kernal_api::desktop_input::InputError
 impl core::marker::Copy for kernal_api::desktop_input::MouseButton
+impl core::marker::Copy for kernal_api::fs::ContextPathKind
+impl core::marker::Copy for kernal_api::fs::CopyOutcome
+impl core::marker::Copy for kernal_api::fs::DirectoryWalkParallelism
+impl core::marker::Copy for kernal_api::fs::ExtentSharing
+impl core::marker::Copy for kernal_api::fs::FileChangeMarker
+impl core::marker::Copy for kernal_api::fs::FileTime
+impl core::marker::Copy for kernal_api::fs::LinkKind
+impl core::marker::Copy for kernal_api::fs::RawDescriptor
+impl core::marker::Copy for kernal_api::fs::WriterWait
+impl core::marker::Copy for kernal_api::fs::path_file::FileIdentity
 impl core::marker::Copy for kernal_api::fs_scan::Capabilities
 impl core::marker::Copy for kernal_api::fs_scan::EntryId
 impl core::marker::Copy for kernal_api::fs_scan::EntryKind
@@ -5109,16 +5297,6 @@ impl core::marker::Copy for kernal_api::p2p::Path
 impl core::marker::Copy for kernal_api::p2p::PeerId
 impl core::marker::Copy for kernal_api::p2p::RelayMode
 impl core::marker::Copy for kernal_api::p2p::TransportConfig
-impl core::marker::Copy for kernal_api::platform::fs::ContextPathKind
-impl core::marker::Copy for kernal_api::platform::fs::CopyOutcome
-impl core::marker::Copy for kernal_api::platform::fs::DirectoryWalkParallelism
-impl core::marker::Copy for kernal_api::platform::fs::ExtentSharing
-impl core::marker::Copy for kernal_api::platform::fs::FileChangeMarker
-impl core::marker::Copy for kernal_api::platform::fs::FileTime
-impl core::marker::Copy for kernal_api::platform::fs::LinkKind
-impl core::marker::Copy for kernal_api::platform::fs::RawDescriptor
-impl core::marker::Copy for kernal_api::platform::fs::WriterWait
-impl core::marker::Copy for kernal_api::platform::fs::path_file::FileIdentity
 impl core::marker::Copy for kernal_api::platform::fs_watch::ChangeKind
 impl core::marker::Copy for kernal_api::platform::fs_watch::EntryKind
 impl core::marker::Copy for kernal_api::platform::fs_watch::RecursiveMode
@@ -5316,6 +5494,20 @@ impl core::marker::StructuralPartialEq for kernal_api::daemon_registration::Serv
 impl core::marker::StructuralPartialEq for kernal_api::daemon_registration_v2::ServiceDefinition
 impl core::marker::StructuralPartialEq for kernal_api::desktop_input::InputError
 impl core::marker::StructuralPartialEq for kernal_api::desktop_input::MouseButton
+impl core::marker::StructuralPartialEq for kernal_api::fs::ContextFileObservation
+impl core::marker::StructuralPartialEq for kernal_api::fs::ContextPathKind
+impl core::marker::StructuralPartialEq for kernal_api::fs::ContextPathMetadata
+impl core::marker::StructuralPartialEq for kernal_api::fs::CopyOutcome
+impl core::marker::StructuralPartialEq for kernal_api::fs::DirectoryCursorEntry
+impl core::marker::StructuralPartialEq for kernal_api::fs::DirectoryEntry
+impl core::marker::StructuralPartialEq for kernal_api::fs::DirectoryWalkParallelism
+impl core::marker::StructuralPartialEq for kernal_api::fs::ExtentSharing
+impl core::marker::StructuralPartialEq for kernal_api::fs::FileChangeMarker
+impl core::marker::StructuralPartialEq for kernal_api::fs::FileTime
+impl core::marker::StructuralPartialEq for kernal_api::fs::LinkKind
+impl core::marker::StructuralPartialEq for kernal_api::fs::RawDescriptor
+impl core::marker::StructuralPartialEq for kernal_api::fs::WriterWait
+impl core::marker::StructuralPartialEq for kernal_api::fs::path_file::FileIdentity
 impl core::marker::StructuralPartialEq for kernal_api::fs_scan::Capabilities
 impl core::marker::StructuralPartialEq for kernal_api::fs_scan::EntryId
 impl core::marker::StructuralPartialEq for kernal_api::fs_scan::EntryKind
@@ -5373,20 +5565,6 @@ impl core::marker::StructuralPartialEq for kernal_api::p2p::Path
 impl core::marker::StructuralPartialEq for kernal_api::p2p::PeerId
 impl core::marker::StructuralPartialEq for kernal_api::p2p::RelayMode
 impl core::marker::StructuralPartialEq for kernal_api::p2p::TransportConfig
-impl core::marker::StructuralPartialEq for kernal_api::platform::fs::ContextFileObservation
-impl core::marker::StructuralPartialEq for kernal_api::platform::fs::ContextPathKind
-impl core::marker::StructuralPartialEq for kernal_api::platform::fs::ContextPathMetadata
-impl core::marker::StructuralPartialEq for kernal_api::platform::fs::CopyOutcome
-impl core::marker::StructuralPartialEq for kernal_api::platform::fs::DirectoryCursorEntry
-impl core::marker::StructuralPartialEq for kernal_api::platform::fs::DirectoryEntry
-impl core::marker::StructuralPartialEq for kernal_api::platform::fs::DirectoryWalkParallelism
-impl core::marker::StructuralPartialEq for kernal_api::platform::fs::ExtentSharing
-impl core::marker::StructuralPartialEq for kernal_api::platform::fs::FileChangeMarker
-impl core::marker::StructuralPartialEq for kernal_api::platform::fs::FileTime
-impl core::marker::StructuralPartialEq for kernal_api::platform::fs::LinkKind
-impl core::marker::StructuralPartialEq for kernal_api::platform::fs::RawDescriptor
-impl core::marker::StructuralPartialEq for kernal_api::platform::fs::WriterWait
-impl core::marker::StructuralPartialEq for kernal_api::platform::fs::path_file::FileIdentity
 impl core::marker::StructuralPartialEq for kernal_api::platform::fs_watch::ChangeEvent
 impl core::marker::StructuralPartialEq for kernal_api::platform::fs_watch::ChangeKind
 impl core::marker::StructuralPartialEq for kernal_api::platform::fs_watch::EntryKind
@@ -5526,8 +5704,8 @@ impl core::marker::StructuralPartialEq for kernal_api::webview::WebviewTestPrese
 impl core::marker::StructuralPartialEq for kernal_api::webview::WebviewWindowOptions
 impl core::marker::StructuralPartialEq for kernal_api::webview::WebviewWindowSupport
 impl core::marker::StructuralPartialEq for kernal_api::webview::WindowOptionsError
+impl core::ops::deref::Deref for kernal_api::fs::TemporaryPath
 impl core::ops::deref::Deref for kernal_api::hash::Sha256Digest
-impl core::ops::deref::Deref for kernal_api::platform::fs::TemporaryPath
 impl core::ops::deref::Deref for kernal_api::webview::WebviewSnapshotChunk<'_>
 impl core::ops::drop::Drop for kernal_api::PtyProcessGuard
 impl core::ops::drop::Drop for kernal_api::TerminalInputSession
@@ -5535,8 +5713,8 @@ impl core::ops::drop::Drop for kernal_api::async_engine::CompletionGuard<'_>
 impl core::ops::drop::Drop for kernal_api::audio_capture::Capture
 impl core::ops::drop::Drop for kernal_api::broker_v2::Publication
 impl core::ops::drop::Drop for kernal_api::crash::CrashGuard
-impl core::ops::drop::Drop for kernal_api::platform::fs::FileLock<'_>
-impl core::ops::drop::Drop for kernal_api::platform::fs::OwnedFileLock
+impl core::ops::drop::Drop for kernal_api::fs::FileLock<'_>
+impl core::ops::drop::Drop for kernal_api::fs::OwnedFileLock
 impl core::ops::drop::Drop for kernal_api::platform::process::SpawnedChild
 impl core::ops::drop::Drop for kernal_api::process_signal::SignalHandlerGuard
 impl core::ops::drop::Drop for kernal_api::pty::PtySession
@@ -5584,7 +5762,7 @@ impl<'a> core::marker::Copy for kernal_api::fs_scan::ScanEntry<'a>
 impl<'a> core::marker::Copy for kernal_api::platform::autostart::AutostartProgram<'a>
 impl<'a> core::marker::Copy for kernal_api::terminal_style::StyledText<'a>
 impl<'a> core::marker::StructuralPartialEq for kernal_api::daemon_registration::CacheRoot<'a>
-impl<'file> core::fmt::Debug for kernal_api::platform::fs::FileLock<'file>
+impl<'file> core::fmt::Debug for kernal_api::fs::FileLock<'file>
 impl<'r, 'a> core::iter::traits::iterator::Iterator for kernal_api::archive::TarEntries<'r, 'a>
 impl<A: core::clone::Clone, B: core::clone::Clone, C: core::clone::Clone, D: core::clone::Clone, E: core::clone::Clone> core::clone::Clone for kernal_api::async_engine::FairRace5<A, B, C, D, E>
 impl<A: core::clone::Clone, B: core::clone::Clone, C: core::clone::Clone, D: core::clone::Clone> core::clone::Clone for kernal_api::async_engine::BiasedRace4<A, B, C, D>
@@ -5794,6 +5972,7 @@ pub async fn kernal_api::desktop_input::click(button: kernal_api::desktop_input:
 pub async fn kernal_api::desktop_input::daemon::run(socket: &std::path::Path, allowed_uids: alloc::vec::Vec<u32>) -> core::io::error::Result<()>
 pub async fn kernal_api::desktop_input::pointer_move_by(dx: i32, dy: i32) -> core::result::Result<(), kernal_api::desktop_input::InputError>
 pub async fn kernal_api::desktop_input::type_text(text: &str) -> core::result::Result<(), kernal_api::desktop_input::InputError>
+pub async fn kernal_api::fs::AsyncFileIo::write(self: &Self, path: std::path::PathBuf, bytes: alloc::vec::Vec<u8>) -> core::io::error::Result<()>
 pub async fn kernal_api::global_hotkey::HotkeyHandle::next_event_within(self: &mut Self, budget: core::time::Duration) -> core::option::Option<kernal_api::global_hotkey::HotkeyEvent>
 pub async fn kernal_api::global_hotkey::HotkeyHandle::register(options: kernal_api::global_hotkey::HotkeyOptions) -> core::result::Result<Self, kernal_api::global_hotkey::HotkeyError>
 pub async fn kernal_api::http::Client::execute(self: &Self, request: kernal_api::http::Request<'_>) -> core::io::error::Result<kernal_api::http::Response>
@@ -5925,6 +6104,9 @@ pub const fn kernal_api::command::ValueKind::f64() -> Self
 pub const fn kernal_api::command::ValueKind::os_string() -> Self
 pub const fn kernal_api::command::ValueKind::string() -> Self
 pub const fn kernal_api::command::ValueKind::u32() -> Self
+pub const fn kernal_api::fs::FileTime::nanoseconds(self: Self) -> u32
+pub const fn kernal_api::fs::FileTime::unix_seconds(self: Self) -> i64
+pub const fn kernal_api::fs::file_id_width() -> u32
 pub const fn kernal_api::fs_scan::FileIdentity::entry_id(self: Self) -> kernal_api::fs_scan::EntryId
 pub const fn kernal_api::gfx::Color::rgb(r: u8, g: u8, b: u8) -> Self
 pub const fn kernal_api::gfx::Color::rgba(r: u8, g: u8, b: u8, a: u8) -> Self
@@ -6008,6 +6190,9 @@ pub const kernal_api::daemon_frame_v1::DAEMON_FRAME_V1_MAX_BODY_BYTES: usize
 pub const kernal_api::daemon_frame_v1::DAEMON_FRAME_V1_VERSION: u8
 pub const kernal_api::desktop_input::MAX_TEXT_CHARS: usize
 pub const kernal_api::error::MAX_CONTEXT_BYTES: usize
+pub const kernal_api::fs::MAX_CONTEXT_REGULAR_FILE_BYTES: usize
+pub const kernal_api::fs::MAX_PRIVATE_REGULAR_FILE_BYTES: usize
+pub const kernal_api::fs::MAX_TEMP_PREFIX_BYTES: usize
 pub const kernal_api::gfx::Color::TRANSPARENT: Self
 pub const kernal_api::hash::BLAKE3_DIGEST_LENGTH: usize
 pub const kernal_api::http::PLATFORM_ROOTS_ENV: &str
@@ -6118,6 +6303,12 @@ pub enum kernal_api::daemon_registration::DaemonRegistrationError
 pub enum kernal_api::daemon_registration_v2::DaemonRegistrationV2Error
 pub enum kernal_api::desktop_input::InputError
 pub enum kernal_api::desktop_input::MouseButton
+pub enum kernal_api::fs::ContextPathKind
+pub enum kernal_api::fs::CopyOutcome
+pub enum kernal_api::fs::DirectoryWalkParallelism
+pub enum kernal_api::fs::ExtentSharing
+pub enum kernal_api::fs::LinkKind
+pub enum kernal_api::fs::WriterWait
 pub enum kernal_api::fs_scan::EntryKind
 pub enum kernal_api::fs_scan::ScanCapability
 pub enum kernal_api::gfx::BackendKind #[non_exhaustive]
@@ -6345,6 +6536,19 @@ pub field kernal_api::daemon_identity::ProductFrame.payload_protocol: u32
 pub field kernal_api::daemon_identity::ProductFrame.request_id: u64
 pub field kernal_api::daemon_identity::ProductFrame.traceparent: alloc::string::String
 pub field kernal_api::daemon_identity::ProductFrame.tracestate: alloc::string::String
+pub field kernal_api::fs::ContextFileObservation.bytes: alloc::vec::Vec<u8>
+pub field kernal_api::fs::ContextFileObservation.metadata: kernal_api::fs::ContextPathMetadata
+pub field kernal_api::fs::ContextPathMetadata.executable: bool
+pub field kernal_api::fs::ContextPathMetadata.identity: core::option::Option<kernal_api::FsFileIdentity>
+pub field kernal_api::fs::ContextPathMetadata.kind: kernal_api::fs::ContextPathKind
+pub field kernal_api::fs::ContextPathMetadata.len: core::option::Option<u64>
+pub field kernal_api::fs::ContextPathMetadata.modified: core::option::Option<std::time::SystemTime>
+pub field kernal_api::fs::FileIdentity.device: u64
+pub field kernal_api::fs::FileIdentity.file: u64
+pub field kernal_api::fs::TemporaryFilePersistError.error: core::io::error::Error
+pub field kernal_api::fs::TemporaryFilePersistError.file: kernal_api::fs::TemporaryFile
+pub field kernal_api::fs::TemporaryPathPersistError.error: core::io::error::Error
+pub field kernal_api::fs::TemporaryPathPersistError.path: kernal_api::fs::TemporaryPath
 pub field kernal_api::fs_scan::Capabilities.raw_mft_supported: bool
 pub field kernal_api::fs_scan::Capabilities.requires_elevation: bool
 pub field kernal_api::fs_scan::ScanEntry.allocated: u64
@@ -6463,18 +6667,18 @@ pub field kernal_api::platform::autostart::AutostartProgram.program: &'a std::pa
 pub field kernal_api::platform::autostart::AutostartProgram.start_argument: &'a str
 pub field kernal_api::platform::autostart::AutostartProgram.stop_argument: &'a str
 pub field kernal_api::platform::fs::ContextFileObservation.bytes: alloc::vec::Vec<u8>
-pub field kernal_api::platform::fs::ContextFileObservation.metadata: kernal_api::platform::fs::ContextPathMetadata
+pub field kernal_api::platform::fs::ContextFileObservation.metadata: kernal_api::fs::ContextPathMetadata
 pub field kernal_api::platform::fs::ContextPathMetadata.executable: bool
 pub field kernal_api::platform::fs::ContextPathMetadata.identity: core::option::Option<kernal_api::FsFileIdentity>
-pub field kernal_api::platform::fs::ContextPathMetadata.kind: kernal_api::platform::fs::ContextPathKind
+pub field kernal_api::platform::fs::ContextPathMetadata.kind: kernal_api::fs::ContextPathKind
 pub field kernal_api::platform::fs::ContextPathMetadata.len: core::option::Option<u64>
 pub field kernal_api::platform::fs::ContextPathMetadata.modified: core::option::Option<std::time::SystemTime>
 pub field kernal_api::platform::fs::FileIdentity.device: u64
 pub field kernal_api::platform::fs::FileIdentity.file: u64
 pub field kernal_api::platform::fs::TemporaryFilePersistError.error: core::io::error::Error
-pub field kernal_api::platform::fs::TemporaryFilePersistError.file: kernal_api::platform::fs::TemporaryFile
+pub field kernal_api::platform::fs::TemporaryFilePersistError.file: kernal_api::fs::TemporaryFile
 pub field kernal_api::platform::fs::TemporaryPathPersistError.error: core::io::error::Error
-pub field kernal_api::platform::fs::TemporaryPathPersistError.path: kernal_api::platform::fs::TemporaryPath
+pub field kernal_api::platform::fs::TemporaryPathPersistError.path: kernal_api::fs::TemporaryPath
 pub field kernal_api::platform::host::ProcessTarget.architecture: &'static str
 pub field kernal_api::platform::host::ProcessTarget.os: &'static str
 pub field kernal_api::platform::ipc::EndpointNameLimit.label: &'static str
@@ -7405,6 +7609,204 @@ pub fn kernal_api::executable_unlock_for_replacement(_image: &std::path::Path) -
 pub fn kernal_api::exit_code(status: std::process::ExitStatus) -> i32
 pub fn kernal_api::find_child_processes(_parent_pid: u32) -> alloc::vec::Vec<kernal_api::ChildProcessInfo>
 pub fn kernal_api::find_orphan_conhosts() -> alloc::vec::Vec<kernal_api::OrphanConhostInfo>
+pub fn kernal_api::fs::AsyncFileIo::new(max_operations: usize, max_bytes: usize, timeout: core::time::Duration) -> core::io::error::Result<Self>
+pub fn kernal_api::fs::DirectoryCursor::next_entry(self: &mut Self) -> core::io::error::Result<core::option::Option<kernal_api::fs::DirectoryCursorEntry>>
+pub fn kernal_api::fs::DirectoryCursor::open(directory: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self>
+pub fn kernal_api::fs::DirectoryCursorEntry::file_name(self: &Self) -> &std::ffi::os_str::OsStr
+pub fn kernal_api::fs::DirectoryCursorEntry::kind(self: &Self) -> kernal_api::fs::ContextPathKind
+pub fn kernal_api::fs::DirectoryCursorEntry::path(self: &Self) -> &std::path::Path
+pub fn kernal_api::fs::DirectoryEntry::depth(self: &Self) -> usize
+pub fn kernal_api::fs::DirectoryEntry::file_name(self: &Self) -> &std::ffi::os_str::OsStr
+pub fn kernal_api::fs::DirectoryEntry::into_path(self: Self) -> std::path::PathBuf
+pub fn kernal_api::fs::DirectoryEntry::is_directory(self: &Self) -> bool
+pub fn kernal_api::fs::DirectoryEntry::is_file(self: &Self) -> bool
+pub fn kernal_api::fs::DirectoryEntry::is_symbolic_link(self: &Self) -> bool
+pub fn kernal_api::fs::DirectoryEntry::metadata(self: &Self) -> core::io::error::Result<std::fs::Metadata>
+pub fn kernal_api::fs::DirectoryEntry::path(self: &Self) -> &std::path::Path
+pub fn kernal_api::fs::DirectoryWalk::contents_first(self: Self, contents_first: bool) -> Self
+pub fn kernal_api::fs::DirectoryWalk::filter_entries<F>(self: Self, keep: F) -> Self where F: core::ops::function::Fn(&kernal_api::fs::DirectoryEntry) -> bool + core::marker::Send + core::marker::Sync + 'static
+pub fn kernal_api::fs::DirectoryWalk::follow_root_symlink(self: Self, follow: bool) -> Self
+pub fn kernal_api::fs::DirectoryWalk::follow_symbolic_links(self: Self, follow: bool) -> Self
+pub fn kernal_api::fs::DirectoryWalk::include_hidden_entries(self: Self, include: bool) -> Self
+pub fn kernal_api::fs::DirectoryWalk::max_depth(self: Self, depth: usize) -> Self
+pub fn kernal_api::fs::DirectoryWalk::max_open(self: Self, open: usize) -> Self
+pub fn kernal_api::fs::DirectoryWalk::min_depth(self: Self, depth: usize) -> Self
+pub fn kernal_api::fs::DirectoryWalk::new(root: std::path::PathBuf) -> Self
+pub fn kernal_api::fs::DirectoryWalk::parallelism(self: Self, parallelism: kernal_api::fs::DirectoryWalkParallelism) -> Self
+pub fn kernal_api::fs::DirectoryWalk::prune_directories<F>(self: Self, keep: F) -> Self where F: core::ops::function::Fn(&std::path::Path) -> bool + core::marker::Send + core::marker::Sync + 'static
+pub fn kernal_api::fs::DirectoryWalk::sort_by_file_name(self: Self) -> Self
+pub fn kernal_api::fs::DirectoryWalk::sorted(self: Self, sorted: bool) -> Self
+pub fn kernal_api::fs::DirectoryWalk::walk(self: Self) -> kernal_api::fs::DirectoryWalkIter
+pub fn kernal_api::fs::DirectoryWalkIter::skip_current_dir(self: &mut Self)
+pub fn kernal_api::fs::FileTime::from_last_modification_time(metadata: &std::fs::Metadata) -> Self
+pub fn kernal_api::fs::FileTime::from_system_time(time: std::time::SystemTime) -> Self
+pub fn kernal_api::fs::FileTime::from_unix_time(seconds_since_unix_epoch: i64, nanoseconds: u32) -> Self
+pub fn kernal_api::fs::FileTime::now() -> Self
+pub fn kernal_api::fs::OwnedFileLock::file(self: &Self) -> &std::fs::File
+pub fn kernal_api::fs::OwnedFileLock::unlock(self: Self) -> core::result::Result<std::fs::File, (std::fs::File, core::io::error::Error)>
+pub fn kernal_api::fs::PatternSet::is_empty(self: &Self) -> bool
+pub fn kernal_api::fs::PatternSet::is_match(self: &Self, path: impl core::convert::AsRef<std::path::Path>) -> bool
+pub fn kernal_api::fs::PatternSet::len(self: &Self) -> usize
+pub fn kernal_api::fs::PatternSetBuilder::add_pattern(self: Self, pattern: &str) -> Self
+pub fn kernal_api::fs::PatternSetBuilder::build(self: Self) -> core::io::error::Result<kernal_api::fs::PatternSet>
+pub fn kernal_api::fs::PatternSetBuilder::literal_separator(self: Self, enabled: bool) -> Self
+pub fn kernal_api::fs::PatternSetBuilder::new() -> Self
+pub fn kernal_api::fs::ScopedDirectory::create_dir(self: &Self, path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn kernal_api::fs::ScopedDirectory::entries(self: &Self) -> core::io::error::Result<impl core::iter::traits::iterator::Iterator<Item = core::io::error::Result<kernal_api::fs::ScopedDirectoryEntry>>>
+pub fn kernal_api::fs::ScopedDirectory::from_file(file: std::fs::File) -> Self
+pub fn kernal_api::fs::ScopedDirectory::is_directory(self: &Self) -> core::io::error::Result<bool>
+pub fn kernal_api::fs::ScopedDirectory::open(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self>
+pub fn kernal_api::fs::ScopedDirectory::open_dir_nofollow(self: &Self, path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self>
+pub fn kernal_api::fs::ScopedDirectory::open_with(self: &Self, path: impl core::convert::AsRef<std::path::Path>, options: &kernal_api::fs::ScopedOpenOptions) -> core::io::error::Result<std::fs::File>
+pub fn kernal_api::fs::ScopedDirectory::path_kind(self: &Self, path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<kernal_api::fs::ContextPathKind>
+pub fn kernal_api::fs::ScopedDirectory::read_link(self: &Self, path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<std::path::PathBuf>
+pub fn kernal_api::fs::ScopedDirectory::remove_file(self: &Self, path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn kernal_api::fs::ScopedDirectory::rename(self: &Self, from: impl core::convert::AsRef<std::path::Path>, destination: &Self, to: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn kernal_api::fs::ScopedDirectory::symlink(self: &Self, target: impl core::convert::AsRef<std::path::Path>, path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn kernal_api::fs::ScopedDirectory::try_clone(self: &Self) -> core::io::error::Result<Self>
+pub fn kernal_api::fs::ScopedDirectoryEntry::file_name(self: &Self) -> std::ffi::os_str::OsString
+pub fn kernal_api::fs::ScopedDirectoryEntry::kind(self: &Self) -> core::io::error::Result<kernal_api::fs::ContextPathKind>
+pub fn kernal_api::fs::ScopedOpenOptions::create(self: &mut Self, enabled: bool) -> &mut Self
+pub fn kernal_api::fs::ScopedOpenOptions::create_new(self: &mut Self, enabled: bool) -> &mut Self
+pub fn kernal_api::fs::ScopedOpenOptions::maybe_dir(self: &mut Self, enabled: bool) -> &mut Self
+pub fn kernal_api::fs::ScopedOpenOptions::new() -> Self
+pub fn kernal_api::fs::ScopedOpenOptions::no_follow(self: &mut Self) -> &mut Self
+pub fn kernal_api::fs::ScopedOpenOptions::read(self: &mut Self, enabled: bool) -> &mut Self
+pub fn kernal_api::fs::ScopedOpenOptions::truncate(self: &mut Self, enabled: bool) -> &mut Self
+pub fn kernal_api::fs::ScopedOpenOptions::write(self: &mut Self, enabled: bool) -> &mut Self
+pub fn kernal_api::fs::TemporaryDirectory::close(self: Self) -> core::io::error::Result<()>
+pub fn kernal_api::fs::TemporaryDirectory::in_directory(parent: impl core::convert::AsRef<std::path::Path>, prefix: &str) -> core::io::error::Result<Self>
+pub fn kernal_api::fs::TemporaryDirectory::new() -> core::io::error::Result<Self>
+pub fn kernal_api::fs::TemporaryDirectory::new_in(parent: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self>
+pub fn kernal_api::fs::TemporaryDirectory::path(self: &Self) -> &std::path::Path
+pub fn kernal_api::fs::TemporaryDirectory::persist(self: Self) -> std::path::PathBuf
+pub fn kernal_api::fs::TemporaryFile::anonymous() -> core::io::error::Result<std::fs::File>
+pub fn kernal_api::fs::TemporaryFile::anonymous_in_directory(parent: &std::path::Path) -> core::io::error::Result<std::fs::File>
+pub fn kernal_api::fs::TemporaryFile::as_file(self: &Self) -> &std::fs::File
+pub fn kernal_api::fs::TemporaryFile::as_file_mut(self: &mut Self) -> &mut std::fs::File
+pub fn kernal_api::fs::TemporaryFile::builder() -> kernal_api::fs::TemporaryFileBuilder
+pub fn kernal_api::fs::TemporaryFile::close(self: Self) -> core::io::error::Result<()>
+pub fn kernal_api::fs::TemporaryFile::in_directory(parent: &std::path::Path, prefix: &str) -> core::io::error::Result<Self>
+pub fn kernal_api::fs::TemporaryFile::into_temp_path(self: Self) -> kernal_api::fs::TemporaryPath
+pub fn kernal_api::fs::TemporaryFile::keep(self: Self) -> core::result::Result<std::path::PathBuf, kernal_api::fs::TemporaryFilePersistError>
+pub fn kernal_api::fs::TemporaryFile::new() -> core::io::error::Result<Self>
+pub fn kernal_api::fs::TemporaryFile::new_in(parent: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self>
+pub fn kernal_api::fs::TemporaryFile::path(self: &Self) -> &std::path::Path
+pub fn kernal_api::fs::TemporaryFile::persist(self: Self, dest: impl core::convert::AsRef<std::path::Path>) -> core::result::Result<std::fs::File, kernal_api::fs::TemporaryFilePersistError>
+pub fn kernal_api::fs::TemporaryFile::persist_noclobber(self: Self, dest: impl core::convert::AsRef<std::path::Path>) -> core::result::Result<std::fs::File, kernal_api::fs::TemporaryFilePersistError>
+pub fn kernal_api::fs::TemporaryFile::reopen(self: &Self) -> core::io::error::Result<std::fs::File>
+pub fn kernal_api::fs::TemporaryFileBuilder::create(self: &Self) -> core::io::error::Result<kernal_api::fs::TemporaryFile>
+pub fn kernal_api::fs::TemporaryFileBuilder::in_directory(self: &Self, parent: &std::path::Path) -> core::io::error::Result<kernal_api::fs::TemporaryFile>
+pub fn kernal_api::fs::TemporaryFileBuilder::new() -> Self
+pub fn kernal_api::fs::TemporaryFileBuilder::permissions(self: &mut Self, permissions: std::fs::Permissions) -> &mut Self
+pub fn kernal_api::fs::TemporaryFileBuilder::prefix(self: &mut Self, prefix: &str) -> &mut Self
+pub fn kernal_api::fs::TemporaryFileBuilder::suffix(self: &mut Self, suffix: &str) -> &mut Self
+pub fn kernal_api::fs::TemporaryPath::close(self: Self) -> core::io::error::Result<()>
+pub fn kernal_api::fs::TemporaryPath::keep(self: Self) -> core::result::Result<std::path::PathBuf, kernal_api::fs::TemporaryPathPersistError>
+pub fn kernal_api::fs::TemporaryPath::path(self: &Self) -> &std::path::Path
+pub fn kernal_api::fs::TemporaryPath::persist(self: Self, dest: &std::path::Path) -> core::result::Result<(), kernal_api::fs::TemporaryPathPersistError>
+pub fn kernal_api::fs::TemporaryPath::persist_noclobber(self: Self, dest: &std::path::Path) -> core::result::Result<(), kernal_api::fs::TemporaryPathPersistError>
+pub fn kernal_api::fs::allocated_bytes(path: &std::path::Path, metadata: &std::fs::Metadata) -> u64
+pub fn kernal_api::fs::allocated_bytes_at(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<u64>
+pub fn kernal_api::fs::allow_in_place_writes(path: &std::path::Path) -> core::io::error::Result<()>
+pub fn kernal_api::fs::apply_metadata_mode(path: &std::path::Path, mode: u32) -> core::io::error::Result<()>
+pub fn kernal_api::fs::await_no_writers(path: &std::path::Path, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::fs::WriterWait>
+pub fn kernal_api::fs::canonical_context_path(path: &std::path::Path) -> core::io::error::Result<std::path::PathBuf>
+pub fn kernal_api::fs::classify(path: &std::path::Path) -> core::io::error::Result<kernal_api::fs::LinkKind>
+pub fn kernal_api::fs::context_path_metadata_no_follow(path: &std::path::Path) -> core::io::error::Result<kernal_api::fs::ContextPathMetadata>
+pub fn kernal_api::fs::copy(from: impl core::convert::AsRef<std::path::Path>, to: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<u64>
+pub fn kernal_api::fs::copy_file(source: &std::path::Path, destination: &std::path::Path) -> core::io::error::Result<kernal_api::fs::CopyOutcome>
+pub fn kernal_api::fs::create_dir(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn kernal_api::fs::create_dir_all(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn kernal_api::fs::create_dir_all_private(path: &std::path::Path) -> core::io::error::Result<()>
+pub fn kernal_api::fs::create_file(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<std::fs::File>
+pub fn kernal_api::fs::create_private_file(path: &std::path::Path) -> core::io::error::Result<std::fs::File>
+pub fn kernal_api::fs::decode_path_bytes(bytes: &[u8]) -> core::io::error::Result<std::path::PathBuf>
+pub fn kernal_api::fs::deny_in_place_writes(path: &std::path::Path) -> core::io::error::Result<()>
+pub fn kernal_api::fs::encode_path_bytes(path: &std::path::Path) -> alloc::vec::Vec<u8>
+pub fn kernal_api::fs::ensure_dir_private(path: &std::path::Path) -> core::io::error::Result<bool>
+pub fn kernal_api::fs::ensure_no_extended_acl(file: &std::fs::File) -> core::io::error::Result<()>
+pub fn kernal_api::fs::extent_sharing(path: &std::path::Path) -> core::io::error::Result<kernal_api::fs::ExtentSharing>
+pub fn kernal_api::fs::file_change_marker(path: &std::path::Path) -> core::option::Option<kernal_api::fs::FileChangeMarker>
+pub fn kernal_api::fs::file_identity(file: &std::fs::File) -> core::io::error::Result<core::option::Option<kernal_api::FsFileIdentity>>
+pub fn kernal_api::fs::hard_link(existing: impl core::convert::AsRef<std::path::Path>, new: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn kernal_api::fs::hard_link_count(path: &std::path::Path) -> core::io::error::Result<u64>
+pub fn kernal_api::fs::in_place_writes_denied(path: &std::path::Path) -> core::io::error::Result<bool>
+pub fn kernal_api::fs::is_lock_conflict(error: &core::io::error::Error) -> bool
+pub fn kernal_api::fs::lock_exclusive(file: &std::fs::File) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::fs::lock_exclusive_for(file: &std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::fs::lock_exclusive_owned(file: std::fs::File) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
+pub fn kernal_api::fs::lock_exclusive_owned_for(file: std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
+pub fn kernal_api::fs::lock_exclusive_whole_for(file: &std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::fs::lock_exclusive_whole_owned_for(file: std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
+pub fn kernal_api::fs::lock_shared(file: &std::fs::File) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::fs::lock_shared_for(file: &std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::fs::lock_shared_owned(file: std::fs::File) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
+pub fn kernal_api::fs::lock_shared_owned_for(file: std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
+pub fn kernal_api::fs::lock_shared_whole_for(file: &std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::fs::lock_shared_whole_owned_for(file: std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
+pub fn kernal_api::fs::make_executable(path: &std::path::Path) -> core::io::error::Result<()>
+pub fn kernal_api::fs::make_owner_executable(path: &std::path::Path) -> core::io::error::Result<()>
+pub fn kernal_api::fs::metadata_mode(metadata: &std::fs::Metadata) -> u32
+pub fn kernal_api::fs::native_call_path(path: &std::path::Path) -> core::io::error::Result<std::path::PathBuf>
+pub fn kernal_api::fs::open_lock_file(path: &std::path::Path) -> core::io::error::Result<std::fs::File>
+pub fn kernal_api::fs::open_read_regular_file(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<std::fs::File>
+pub fn kernal_api::fs::open_read_write_file(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<std::fs::File>
+pub fn kernal_api::fs::open_shared_append(path: &std::path::Path) -> core::io::error::Result<std::fs::File>
+pub fn kernal_api::fs::path_file::file_identity(path: &std::path::Path) -> core::io::error::Result<kernal_api::fs::path_file::FileIdentity>
+pub fn kernal_api::fs::path_file::same_file(a: &std::path::Path, b: &std::path::Path) -> core::io::error::Result<bool>
+pub fn kernal_api::fs::path_from_raw_bytes(bytes: &[u8]) -> core::option::Option<std::path::PathBuf>
+pub fn kernal_api::fs::path_identity(path: &std::path::Path) -> core::io::error::Result<core::option::Option<kernal_api::FsFileIdentity>>
+pub fn kernal_api::fs::path_metadata(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<std::fs::Metadata>
+pub fn kernal_api::fs::read_context_link(path: &std::path::Path) -> core::io::error::Result<std::path::PathBuf>
+pub fn kernal_api::fs::read_context_regular_file_bounded(path: &std::path::Path, max_bytes: usize) -> core::io::error::Result<kernal_api::fs::ContextFileObservation>
+pub fn kernal_api::fs::read_dir_paths(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<std::path::PathBuf>>
+pub fn kernal_api::fs::read_file(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<u8>>
+pub fn kernal_api::fs::read_private_regular_file_bounded(path: &std::path::Path, max_bytes: usize) -> core::io::error::Result<alloc::vec::Vec<u8>>
+pub fn kernal_api::fs::read_to_string(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::string::String>
+pub fn kernal_api::fs::reflink_file(source: &std::path::Path, destination: &std::path::Path) -> core::io::error::Result<()>
+pub fn kernal_api::fs::remove_dir(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn kernal_api::fs::remove_dir_all(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn kernal_api::fs::remove_file(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn kernal_api::fs::rename(from: impl core::convert::AsRef<std::path::Path>, to: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn kernal_api::fs::rename_noclobber(from: &std::path::Path, to: &std::path::Path) -> core::io::error::Result<()>
+pub fn kernal_api::fs::replace_file(tmp: &std::path::Path, target: &std::path::Path) -> core::io::error::Result<()>
+pub fn kernal_api::fs::replacement::atomic_replace(source: &std::path::Path, destination: &std::path::Path) -> core::io::error::Result<()>
+pub fn kernal_api::fs::replacement::install_directory(staged: &std::path::Path, requested: &std::path::Path) -> core::io::error::Result<()>
+pub fn kernal_api::fs::replacement::is_lock_contention(error: &core::io::error::Error) -> bool
+pub fn kernal_api::fs::replacement::is_transient_share_error(error: &core::io::error::Error) -> bool
+pub fn kernal_api::fs::replacement::rename_generation(source: &std::path::Path, destination: &std::path::Path) -> core::io::error::Result<()>
+pub fn kernal_api::fs::replacement::replace_with_delete_fallback(source: &std::path::Path, destination: &std::path::Path) -> core::io::error::Result<()>
+pub fn kernal_api::fs::set_file_handle_times(file: &std::fs::File, accessed: core::option::Option<kernal_api::fs::FileTime>, modified: core::option::Option<kernal_api::fs::FileTime>) -> core::io::error::Result<()>
+pub fn kernal_api::fs::set_file_mtime(path: &std::path::Path, time: kernal_api::fs::FileTime) -> core::io::error::Result<()>
+pub fn kernal_api::fs::set_file_times(path: impl core::convert::AsRef<std::path::Path>, accessed: kernal_api::fs::FileTime, modified: kernal_api::fs::FileTime) -> core::io::error::Result<()>
+pub fn kernal_api::fs::set_permissions(path: impl core::convert::AsRef<std::path::Path>, permissions: std::fs::Permissions) -> core::io::error::Result<()>
+pub fn kernal_api::fs::set_readonly(path: &std::path::Path, readonly: bool) -> core::io::error::Result<()>
+pub fn kernal_api::fs::symlink_file(target: &std::path::Path, link: &std::path::Path) -> core::io::error::Result<()>
+pub fn kernal_api::fs::symlink_metadata(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<std::fs::Metadata>
+pub fn kernal_api::fs::sync_directory(directory: &std::path::Path) -> core::io::error::Result<()>
+pub fn kernal_api::fs::sync_directory_if_supported(directory: &std::path::Path) -> core::io::error::Result<()>
+pub fn kernal_api::fs::temporary_file() -> core::io::error::Result<std::fs::File>
+pub fn kernal_api::fs::try_lock_exclusive(file: &std::fs::File) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::fs::try_lock_exclusive_owned(file: std::fs::File) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
+pub fn kernal_api::fs::try_lock_exclusive_whole(file: &std::fs::File) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::fs::try_lock_exclusive_whole_owned(file: std::fs::File) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
+pub fn kernal_api::fs::try_lock_shared(file: &std::fs::File) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::fs::try_lock_shared_owned(file: std::fs::File) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
+pub fn kernal_api::fs::try_lock_shared_whole(file: &std::fs::File) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::fs::try_lock_shared_whole_owned(file: std::fs::File) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
+pub fn kernal_api::fs::user_cache_dir() -> core::option::Option<std::path::PathBuf>
+pub fn kernal_api::fs::user_config_dir(product: &str) -> std::path::PathBuf
+pub fn kernal_api::fs::user_data_dir(product: &str) -> std::path::PathBuf
+pub fn kernal_api::fs::user_home_dir() -> core::option::Option<std::path::PathBuf>
+pub fn kernal_api::fs::user_picture_dir() -> core::option::Option<std::path::PathBuf>
+pub fn kernal_api::fs::user_run_data_root(product: &str) -> std::path::PathBuf
+pub fn kernal_api::fs::user_runtime_dir(product: &str) -> std::path::PathBuf
+pub fn kernal_api::fs::user_state_dir(product: &str) -> std::path::PathBuf
+pub fn kernal_api::fs::volume_identity_u128(path: &std::path::Path) -> core::option::Option<u128>
+pub fn kernal_api::fs::windows_strings::encode(text: &str) -> core::io::error::Result<alloc::vec::Vec<u16>>
+pub fn kernal_api::fs::write_all_to_descriptor(descriptor: kernal_api::fs::RawDescriptor, bytes: &[u8]) -> core::io::error::Result<()>
+pub fn kernal_api::fs::write_file(path: impl core::convert::AsRef<std::path::Path>, bytes: impl core::convert::AsRef<[u8]>) -> core::io::error::Result<()>
 pub fn kernal_api::fs_create_dir_all_private(path: &std::path::Path) -> core::io::error::Result<()>
 pub fn kernal_api::fs_create_private_file(path: &std::path::Path) -> core::io::error::Result<std::fs::File>
 pub fn kernal_api::fs_decode_path_bytes(bytes: &[u8]) -> core::io::error::Result<std::path::PathBuf>
@@ -7435,7 +7837,7 @@ pub fn kernal_api::fs_user_data_dir(product: &str) -> std::path::PathBuf
 pub fn kernal_api::fs_user_run_data_root(product: &str) -> std::path::PathBuf
 pub fn kernal_api::fs_user_runtime_dir(product: &str) -> std::path::PathBuf
 pub fn kernal_api::fs_user_state_dir(product: &str) -> std::path::PathBuf
-pub fn kernal_api::fs_write_all_to_descriptor(descriptor: kernal_api::platform::fs::RawDescriptor, bytes: &[u8]) -> core::io::error::Result<()>
+pub fn kernal_api::fs_write_all_to_descriptor(descriptor: kernal_api::fs::RawDescriptor, bytes: &[u8]) -> core::io::error::Result<()>
 pub fn kernal_api::gfx::Frame::available_height(self: &Self) -> f32
 pub fn kernal_api::gfx::Frame::available_width(self: &Self) -> f32
 pub fn kernal_api::gfx::Frame::button(self: &mut Self, text: &str) -> bool
@@ -7648,10 +8050,10 @@ pub fn kernal_api::platform::executable::sibling_of_current_image(bare: &str) ->
 pub fn kernal_api::platform::executable::stem_matches(path: &std::ffi::os_str::OsStr, expected: &str) -> bool
 pub fn kernal_api::platform::executable::unlock_for_replacement(_image: &std::path::Path) -> core::io::error::Result<bool>
 pub fn kernal_api::platform::fs::AsyncFileIo::new(max_operations: usize, max_bytes: usize, timeout: core::time::Duration) -> core::io::error::Result<Self>
-pub fn kernal_api::platform::fs::DirectoryCursor::next_entry(self: &mut Self) -> core::io::error::Result<core::option::Option<kernal_api::platform::fs::DirectoryCursorEntry>>
+pub fn kernal_api::platform::fs::DirectoryCursor::next_entry(self: &mut Self) -> core::io::error::Result<core::option::Option<kernal_api::fs::DirectoryCursorEntry>>
 pub fn kernal_api::platform::fs::DirectoryCursor::open(directory: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self>
 pub fn kernal_api::platform::fs::DirectoryCursorEntry::file_name(self: &Self) -> &std::ffi::os_str::OsStr
-pub fn kernal_api::platform::fs::DirectoryCursorEntry::kind(self: &Self) -> kernal_api::platform::fs::ContextPathKind
+pub fn kernal_api::platform::fs::DirectoryCursorEntry::kind(self: &Self) -> kernal_api::fs::ContextPathKind
 pub fn kernal_api::platform::fs::DirectoryCursorEntry::path(self: &Self) -> &std::path::Path
 pub fn kernal_api::platform::fs::DirectoryEntry::depth(self: &Self) -> usize
 pub fn kernal_api::platform::fs::DirectoryEntry::file_name(self: &Self) -> &std::ffi::os_str::OsStr
@@ -7662,7 +8064,7 @@ pub fn kernal_api::platform::fs::DirectoryEntry::is_symbolic_link(self: &Self) -
 pub fn kernal_api::platform::fs::DirectoryEntry::metadata(self: &Self) -> core::io::error::Result<std::fs::Metadata>
 pub fn kernal_api::platform::fs::DirectoryEntry::path(self: &Self) -> &std::path::Path
 pub fn kernal_api::platform::fs::DirectoryWalk::contents_first(self: Self, contents_first: bool) -> Self
-pub fn kernal_api::platform::fs::DirectoryWalk::filter_entries<F>(self: Self, keep: F) -> Self where F: core::ops::function::Fn(&kernal_api::platform::fs::DirectoryEntry) -> bool + core::marker::Send + core::marker::Sync + 'static
+pub fn kernal_api::platform::fs::DirectoryWalk::filter_entries<F>(self: Self, keep: F) -> Self where F: core::ops::function::Fn(&kernal_api::fs::DirectoryEntry) -> bool + core::marker::Send + core::marker::Sync + 'static
 pub fn kernal_api::platform::fs::DirectoryWalk::follow_root_symlink(self: Self, follow: bool) -> Self
 pub fn kernal_api::platform::fs::DirectoryWalk::follow_symbolic_links(self: Self, follow: bool) -> Self
 pub fn kernal_api::platform::fs::DirectoryWalk::include_hidden_entries(self: Self, include: bool) -> Self
@@ -7670,11 +8072,11 @@ pub fn kernal_api::platform::fs::DirectoryWalk::max_depth(self: Self, depth: usi
 pub fn kernal_api::platform::fs::DirectoryWalk::max_open(self: Self, open: usize) -> Self
 pub fn kernal_api::platform::fs::DirectoryWalk::min_depth(self: Self, depth: usize) -> Self
 pub fn kernal_api::platform::fs::DirectoryWalk::new(root: std::path::PathBuf) -> Self
-pub fn kernal_api::platform::fs::DirectoryWalk::parallelism(self: Self, parallelism: kernal_api::platform::fs::DirectoryWalkParallelism) -> Self
+pub fn kernal_api::platform::fs::DirectoryWalk::parallelism(self: Self, parallelism: kernal_api::fs::DirectoryWalkParallelism) -> Self
 pub fn kernal_api::platform::fs::DirectoryWalk::prune_directories<F>(self: Self, keep: F) -> Self where F: core::ops::function::Fn(&std::path::Path) -> bool + core::marker::Send + core::marker::Sync + 'static
 pub fn kernal_api::platform::fs::DirectoryWalk::sort_by_file_name(self: Self) -> Self
 pub fn kernal_api::platform::fs::DirectoryWalk::sorted(self: Self, sorted: bool) -> Self
-pub fn kernal_api::platform::fs::DirectoryWalk::walk(self: Self) -> kernal_api::platform::fs::DirectoryWalkIter
+pub fn kernal_api::platform::fs::DirectoryWalk::walk(self: Self) -> kernal_api::fs::DirectoryWalkIter
 pub fn kernal_api::platform::fs::DirectoryWalkIter::skip_current_dir(self: &mut Self)
 pub fn kernal_api::platform::fs::FileTime::from_last_modification_time(metadata: &std::fs::Metadata) -> Self
 pub fn kernal_api::platform::fs::FileTime::from_system_time(time: std::time::SystemTime) -> Self
@@ -7686,46 +8088,74 @@ pub fn kernal_api::platform::fs::PatternSet::is_empty(self: &Self) -> bool
 pub fn kernal_api::platform::fs::PatternSet::is_match(self: &Self, path: impl core::convert::AsRef<std::path::Path>) -> bool
 pub fn kernal_api::platform::fs::PatternSet::len(self: &Self) -> usize
 pub fn kernal_api::platform::fs::PatternSetBuilder::add_pattern(self: Self, pattern: &str) -> Self
-pub fn kernal_api::platform::fs::PatternSetBuilder::build(self: Self) -> core::io::error::Result<kernal_api::platform::fs::PatternSet>
+pub fn kernal_api::platform::fs::PatternSetBuilder::build(self: Self) -> core::io::error::Result<kernal_api::fs::PatternSet>
+pub fn kernal_api::platform::fs::PatternSetBuilder::literal_separator(self: Self, enabled: bool) -> Self
 pub fn kernal_api::platform::fs::PatternSetBuilder::new() -> Self
+pub fn kernal_api::platform::fs::ScopedDirectory::create_dir(self: &Self, path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn kernal_api::platform::fs::ScopedDirectory::entries(self: &Self) -> core::io::error::Result<impl core::iter::traits::iterator::Iterator<Item = core::io::error::Result<kernal_api::fs::ScopedDirectoryEntry>>>
+pub fn kernal_api::platform::fs::ScopedDirectory::from_file(file: std::fs::File) -> Self
+pub fn kernal_api::platform::fs::ScopedDirectory::is_directory(self: &Self) -> core::io::error::Result<bool>
+pub fn kernal_api::platform::fs::ScopedDirectory::open(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self>
+pub fn kernal_api::platform::fs::ScopedDirectory::open_dir_nofollow(self: &Self, path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self>
+pub fn kernal_api::platform::fs::ScopedDirectory::open_with(self: &Self, path: impl core::convert::AsRef<std::path::Path>, options: &kernal_api::fs::ScopedOpenOptions) -> core::io::error::Result<std::fs::File>
+pub fn kernal_api::platform::fs::ScopedDirectory::path_kind(self: &Self, path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<kernal_api::fs::ContextPathKind>
+pub fn kernal_api::platform::fs::ScopedDirectory::read_link(self: &Self, path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<std::path::PathBuf>
+pub fn kernal_api::platform::fs::ScopedDirectory::remove_file(self: &Self, path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn kernal_api::platform::fs::ScopedDirectory::rename(self: &Self, from: impl core::convert::AsRef<std::path::Path>, destination: &Self, to: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn kernal_api::platform::fs::ScopedDirectory::symlink(self: &Self, target: impl core::convert::AsRef<std::path::Path>, path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
+pub fn kernal_api::platform::fs::ScopedDirectory::try_clone(self: &Self) -> core::io::error::Result<Self>
+pub fn kernal_api::platform::fs::ScopedDirectoryEntry::file_name(self: &Self) -> std::ffi::os_str::OsString
+pub fn kernal_api::platform::fs::ScopedDirectoryEntry::kind(self: &Self) -> core::io::error::Result<kernal_api::fs::ContextPathKind>
+pub fn kernal_api::platform::fs::ScopedOpenOptions::create(self: &mut Self, enabled: bool) -> &mut Self
+pub fn kernal_api::platform::fs::ScopedOpenOptions::create_new(self: &mut Self, enabled: bool) -> &mut Self
+pub fn kernal_api::platform::fs::ScopedOpenOptions::maybe_dir(self: &mut Self, enabled: bool) -> &mut Self
+pub fn kernal_api::platform::fs::ScopedOpenOptions::new() -> Self
+pub fn kernal_api::platform::fs::ScopedOpenOptions::no_follow(self: &mut Self) -> &mut Self
+pub fn kernal_api::platform::fs::ScopedOpenOptions::read(self: &mut Self, enabled: bool) -> &mut Self
+pub fn kernal_api::platform::fs::ScopedOpenOptions::truncate(self: &mut Self, enabled: bool) -> &mut Self
+pub fn kernal_api::platform::fs::ScopedOpenOptions::write(self: &mut Self, enabled: bool) -> &mut Self
 pub fn kernal_api::platform::fs::TemporaryDirectory::close(self: Self) -> core::io::error::Result<()>
-pub fn kernal_api::platform::fs::TemporaryDirectory::in_directory(parent: &std::path::Path, prefix: &str) -> core::io::error::Result<Self>
+pub fn kernal_api::platform::fs::TemporaryDirectory::in_directory(parent: impl core::convert::AsRef<std::path::Path>, prefix: &str) -> core::io::error::Result<Self>
 pub fn kernal_api::platform::fs::TemporaryDirectory::new() -> core::io::error::Result<Self>
+pub fn kernal_api::platform::fs::TemporaryDirectory::new_in(parent: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self>
 pub fn kernal_api::platform::fs::TemporaryDirectory::path(self: &Self) -> &std::path::Path
 pub fn kernal_api::platform::fs::TemporaryDirectory::persist(self: Self) -> std::path::PathBuf
 pub fn kernal_api::platform::fs::TemporaryFile::anonymous() -> core::io::error::Result<std::fs::File>
 pub fn kernal_api::platform::fs::TemporaryFile::anonymous_in_directory(parent: &std::path::Path) -> core::io::error::Result<std::fs::File>
 pub fn kernal_api::platform::fs::TemporaryFile::as_file(self: &Self) -> &std::fs::File
 pub fn kernal_api::platform::fs::TemporaryFile::as_file_mut(self: &mut Self) -> &mut std::fs::File
-pub fn kernal_api::platform::fs::TemporaryFile::builder() -> kernal_api::platform::fs::TemporaryFileBuilder
+pub fn kernal_api::platform::fs::TemporaryFile::builder() -> kernal_api::fs::TemporaryFileBuilder
 pub fn kernal_api::platform::fs::TemporaryFile::close(self: Self) -> core::io::error::Result<()>
 pub fn kernal_api::platform::fs::TemporaryFile::in_directory(parent: &std::path::Path, prefix: &str) -> core::io::error::Result<Self>
-pub fn kernal_api::platform::fs::TemporaryFile::into_temp_path(self: Self) -> kernal_api::platform::fs::TemporaryPath
-pub fn kernal_api::platform::fs::TemporaryFile::keep(self: Self) -> core::result::Result<std::path::PathBuf, kernal_api::platform::fs::TemporaryFilePersistError>
+pub fn kernal_api::platform::fs::TemporaryFile::into_temp_path(self: Self) -> kernal_api::fs::TemporaryPath
+pub fn kernal_api::platform::fs::TemporaryFile::keep(self: Self) -> core::result::Result<std::path::PathBuf, kernal_api::fs::TemporaryFilePersistError>
 pub fn kernal_api::platform::fs::TemporaryFile::new() -> core::io::error::Result<Self>
+pub fn kernal_api::platform::fs::TemporaryFile::new_in(parent: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self>
 pub fn kernal_api::platform::fs::TemporaryFile::path(self: &Self) -> &std::path::Path
-pub fn kernal_api::platform::fs::TemporaryFile::persist(self: Self, dest: &std::path::Path) -> core::result::Result<std::fs::File, kernal_api::platform::fs::TemporaryFilePersistError>
-pub fn kernal_api::platform::fs::TemporaryFile::persist_noclobber(self: Self, dest: &std::path::Path) -> core::result::Result<std::fs::File, kernal_api::platform::fs::TemporaryFilePersistError>
-pub fn kernal_api::platform::fs::TemporaryFileBuilder::create(self: &Self) -> core::io::error::Result<kernal_api::platform::fs::TemporaryFile>
-pub fn kernal_api::platform::fs::TemporaryFileBuilder::in_directory(self: &Self, parent: &std::path::Path) -> core::io::error::Result<kernal_api::platform::fs::TemporaryFile>
+pub fn kernal_api::platform::fs::TemporaryFile::persist(self: Self, dest: impl core::convert::AsRef<std::path::Path>) -> core::result::Result<std::fs::File, kernal_api::fs::TemporaryFilePersistError>
+pub fn kernal_api::platform::fs::TemporaryFile::persist_noclobber(self: Self, dest: impl core::convert::AsRef<std::path::Path>) -> core::result::Result<std::fs::File, kernal_api::fs::TemporaryFilePersistError>
+pub fn kernal_api::platform::fs::TemporaryFile::reopen(self: &Self) -> core::io::error::Result<std::fs::File>
+pub fn kernal_api::platform::fs::TemporaryFileBuilder::create(self: &Self) -> core::io::error::Result<kernal_api::fs::TemporaryFile>
+pub fn kernal_api::platform::fs::TemporaryFileBuilder::in_directory(self: &Self, parent: &std::path::Path) -> core::io::error::Result<kernal_api::fs::TemporaryFile>
 pub fn kernal_api::platform::fs::TemporaryFileBuilder::new() -> Self
+pub fn kernal_api::platform::fs::TemporaryFileBuilder::permissions(self: &mut Self, permissions: std::fs::Permissions) -> &mut Self
 pub fn kernal_api::platform::fs::TemporaryFileBuilder::prefix(self: &mut Self, prefix: &str) -> &mut Self
 pub fn kernal_api::platform::fs::TemporaryFileBuilder::suffix(self: &mut Self, suffix: &str) -> &mut Self
 pub fn kernal_api::platform::fs::TemporaryPath::close(self: Self) -> core::io::error::Result<()>
-pub fn kernal_api::platform::fs::TemporaryPath::keep(self: Self) -> core::result::Result<std::path::PathBuf, kernal_api::platform::fs::TemporaryPathPersistError>
+pub fn kernal_api::platform::fs::TemporaryPath::keep(self: Self) -> core::result::Result<std::path::PathBuf, kernal_api::fs::TemporaryPathPersistError>
 pub fn kernal_api::platform::fs::TemporaryPath::path(self: &Self) -> &std::path::Path
-pub fn kernal_api::platform::fs::TemporaryPath::persist(self: Self, dest: &std::path::Path) -> core::result::Result<(), kernal_api::platform::fs::TemporaryPathPersistError>
-pub fn kernal_api::platform::fs::TemporaryPath::persist_noclobber(self: Self, dest: &std::path::Path) -> core::result::Result<(), kernal_api::platform::fs::TemporaryPathPersistError>
+pub fn kernal_api::platform::fs::TemporaryPath::persist(self: Self, dest: &std::path::Path) -> core::result::Result<(), kernal_api::fs::TemporaryPathPersistError>
+pub fn kernal_api::platform::fs::TemporaryPath::persist_noclobber(self: Self, dest: &std::path::Path) -> core::result::Result<(), kernal_api::fs::TemporaryPathPersistError>
 pub fn kernal_api::platform::fs::allocated_bytes(path: &std::path::Path, metadata: &std::fs::Metadata) -> u64
 pub fn kernal_api::platform::fs::allocated_bytes_at(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<u64>
 pub fn kernal_api::platform::fs::allow_in_place_writes(path: &std::path::Path) -> core::io::error::Result<()>
 pub fn kernal_api::platform::fs::apply_metadata_mode(path: &std::path::Path, mode: u32) -> core::io::error::Result<()>
-pub fn kernal_api::platform::fs::await_no_writers(path: &std::path::Path, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::platform::fs::WriterWait>
+pub fn kernal_api::platform::fs::await_no_writers(path: &std::path::Path, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::fs::WriterWait>
 pub fn kernal_api::platform::fs::canonical_context_path(path: &std::path::Path) -> core::io::error::Result<std::path::PathBuf>
-pub fn kernal_api::platform::fs::classify(path: &std::path::Path) -> core::io::error::Result<kernal_api::platform::fs::LinkKind>
-pub fn kernal_api::platform::fs::context_path_metadata_no_follow(path: &std::path::Path) -> core::io::error::Result<kernal_api::platform::fs::ContextPathMetadata>
+pub fn kernal_api::platform::fs::classify(path: &std::path::Path) -> core::io::error::Result<kernal_api::fs::LinkKind>
+pub fn kernal_api::platform::fs::context_path_metadata_no_follow(path: &std::path::Path) -> core::io::error::Result<kernal_api::fs::ContextPathMetadata>
 pub fn kernal_api::platform::fs::copy(from: impl core::convert::AsRef<std::path::Path>, to: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<u64>
-pub fn kernal_api::platform::fs::copy_file(source: &std::path::Path, destination: &std::path::Path) -> core::io::error::Result<kernal_api::platform::fs::CopyOutcome>
+pub fn kernal_api::platform::fs::copy_file(source: &std::path::Path, destination: &std::path::Path) -> core::io::error::Result<kernal_api::fs::CopyOutcome>
 pub fn kernal_api::platform::fs::create_dir(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
 pub fn kernal_api::platform::fs::create_dir_all(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
 pub fn kernal_api::platform::fs::create_dir_all_private(path: &std::path::Path) -> core::io::error::Result<()>
@@ -7736,25 +8166,25 @@ pub fn kernal_api::platform::fs::deny_in_place_writes(path: &std::path::Path) ->
 pub fn kernal_api::platform::fs::encode_path_bytes(path: &std::path::Path) -> alloc::vec::Vec<u8>
 pub fn kernal_api::platform::fs::ensure_dir_private(path: &std::path::Path) -> core::io::error::Result<bool>
 pub fn kernal_api::platform::fs::ensure_no_extended_acl(file: &std::fs::File) -> core::io::error::Result<()>
-pub fn kernal_api::platform::fs::extent_sharing(path: &std::path::Path) -> core::io::error::Result<kernal_api::platform::fs::ExtentSharing>
-pub fn kernal_api::platform::fs::file_change_marker(path: &std::path::Path) -> core::option::Option<kernal_api::platform::fs::FileChangeMarker>
+pub fn kernal_api::platform::fs::extent_sharing(path: &std::path::Path) -> core::io::error::Result<kernal_api::fs::ExtentSharing>
+pub fn kernal_api::platform::fs::file_change_marker(path: &std::path::Path) -> core::option::Option<kernal_api::fs::FileChangeMarker>
 pub fn kernal_api::platform::fs::file_identity(file: &std::fs::File) -> core::io::error::Result<core::option::Option<kernal_api::FsFileIdentity>>
 pub fn kernal_api::platform::fs::hard_link(existing: impl core::convert::AsRef<std::path::Path>, new: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<()>
 pub fn kernal_api::platform::fs::hard_link_count(path: &std::path::Path) -> core::io::error::Result<u64>
 pub fn kernal_api::platform::fs::in_place_writes_denied(path: &std::path::Path) -> core::io::error::Result<bool>
 pub fn kernal_api::platform::fs::is_lock_conflict(error: &core::io::error::Error) -> bool
-pub fn kernal_api::platform::fs::lock_exclusive(file: &std::fs::File) -> core::io::error::Result<kernal_api::platform::fs::FileLock<'_>>
-pub fn kernal_api::platform::fs::lock_exclusive_for(file: &std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::platform::fs::FileLock<'_>>
-pub fn kernal_api::platform::fs::lock_exclusive_owned(file: std::fs::File) -> core::io::error::Result<kernal_api::platform::fs::OwnedFileLock>
-pub fn kernal_api::platform::fs::lock_exclusive_owned_for(file: std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::platform::fs::OwnedFileLock>
-pub fn kernal_api::platform::fs::lock_exclusive_whole_for(file: &std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::platform::fs::FileLock<'_>>
-pub fn kernal_api::platform::fs::lock_exclusive_whole_owned_for(file: std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::platform::fs::OwnedFileLock>
-pub fn kernal_api::platform::fs::lock_shared(file: &std::fs::File) -> core::io::error::Result<kernal_api::platform::fs::FileLock<'_>>
-pub fn kernal_api::platform::fs::lock_shared_for(file: &std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::platform::fs::FileLock<'_>>
-pub fn kernal_api::platform::fs::lock_shared_owned(file: std::fs::File) -> core::io::error::Result<kernal_api::platform::fs::OwnedFileLock>
-pub fn kernal_api::platform::fs::lock_shared_owned_for(file: std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::platform::fs::OwnedFileLock>
-pub fn kernal_api::platform::fs::lock_shared_whole_for(file: &std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::platform::fs::FileLock<'_>>
-pub fn kernal_api::platform::fs::lock_shared_whole_owned_for(file: std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::platform::fs::OwnedFileLock>
+pub fn kernal_api::platform::fs::lock_exclusive(file: &std::fs::File) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::platform::fs::lock_exclusive_for(file: &std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::platform::fs::lock_exclusive_owned(file: std::fs::File) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
+pub fn kernal_api::platform::fs::lock_exclusive_owned_for(file: std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
+pub fn kernal_api::platform::fs::lock_exclusive_whole_for(file: &std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::platform::fs::lock_exclusive_whole_owned_for(file: std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
+pub fn kernal_api::platform::fs::lock_shared(file: &std::fs::File) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::platform::fs::lock_shared_for(file: &std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::platform::fs::lock_shared_owned(file: std::fs::File) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
+pub fn kernal_api::platform::fs::lock_shared_owned_for(file: std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
+pub fn kernal_api::platform::fs::lock_shared_whole_for(file: &std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::platform::fs::lock_shared_whole_owned_for(file: std::fs::File, timeout: core::time::Duration) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
 pub fn kernal_api::platform::fs::make_executable(path: &std::path::Path) -> core::io::error::Result<()>
 pub fn kernal_api::platform::fs::make_owner_executable(path: &std::path::Path) -> core::io::error::Result<()>
 pub fn kernal_api::platform::fs::metadata_mode(metadata: &std::fs::Metadata) -> u32
@@ -7763,13 +8193,13 @@ pub fn kernal_api::platform::fs::open_lock_file(path: &std::path::Path) -> core:
 pub fn kernal_api::platform::fs::open_read_regular_file(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<std::fs::File>
 pub fn kernal_api::platform::fs::open_read_write_file(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<std::fs::File>
 pub fn kernal_api::platform::fs::open_shared_append(path: &std::path::Path) -> core::io::error::Result<std::fs::File>
-pub fn kernal_api::platform::fs::path_file::file_identity(path: &std::path::Path) -> core::io::error::Result<kernal_api::platform::fs::path_file::FileIdentity>
+pub fn kernal_api::platform::fs::path_file::file_identity(path: &std::path::Path) -> core::io::error::Result<kernal_api::fs::path_file::FileIdentity>
 pub fn kernal_api::platform::fs::path_file::same_file(a: &std::path::Path, b: &std::path::Path) -> core::io::error::Result<bool>
 pub fn kernal_api::platform::fs::path_from_raw_bytes(bytes: &[u8]) -> core::option::Option<std::path::PathBuf>
 pub fn kernal_api::platform::fs::path_identity(path: &std::path::Path) -> core::io::error::Result<core::option::Option<kernal_api::FsFileIdentity>>
 pub fn kernal_api::platform::fs::path_metadata(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<std::fs::Metadata>
 pub fn kernal_api::platform::fs::read_context_link(path: &std::path::Path) -> core::io::error::Result<std::path::PathBuf>
-pub fn kernal_api::platform::fs::read_context_regular_file_bounded(path: &std::path::Path, max_bytes: usize) -> core::io::error::Result<kernal_api::platform::fs::ContextFileObservation>
+pub fn kernal_api::platform::fs::read_context_regular_file_bounded(path: &std::path::Path, max_bytes: usize) -> core::io::error::Result<kernal_api::fs::ContextFileObservation>
 pub fn kernal_api::platform::fs::read_dir_paths(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<std::path::PathBuf>>
 pub fn kernal_api::platform::fs::read_file(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<alloc::vec::Vec<u8>>
 pub fn kernal_api::platform::fs::read_private_regular_file_bounded(path: &std::path::Path, max_bytes: usize) -> core::io::error::Result<alloc::vec::Vec<u8>>
@@ -7787,7 +8217,9 @@ pub fn kernal_api::platform::fs::replacement::is_lock_contention(error: &core::i
 pub fn kernal_api::platform::fs::replacement::is_transient_share_error(error: &core::io::error::Error) -> bool
 pub fn kernal_api::platform::fs::replacement::rename_generation(source: &std::path::Path, destination: &std::path::Path) -> core::io::error::Result<()>
 pub fn kernal_api::platform::fs::replacement::replace_with_delete_fallback(source: &std::path::Path, destination: &std::path::Path) -> core::io::error::Result<()>
-pub fn kernal_api::platform::fs::set_file_mtime(path: &std::path::Path, time: kernal_api::platform::fs::FileTime) -> core::io::error::Result<()>
+pub fn kernal_api::platform::fs::set_file_handle_times(file: &std::fs::File, accessed: core::option::Option<kernal_api::fs::FileTime>, modified: core::option::Option<kernal_api::fs::FileTime>) -> core::io::error::Result<()>
+pub fn kernal_api::platform::fs::set_file_mtime(path: &std::path::Path, time: kernal_api::fs::FileTime) -> core::io::error::Result<()>
+pub fn kernal_api::platform::fs::set_file_times(path: impl core::convert::AsRef<std::path::Path>, accessed: kernal_api::fs::FileTime, modified: kernal_api::fs::FileTime) -> core::io::error::Result<()>
 pub fn kernal_api::platform::fs::set_permissions(path: impl core::convert::AsRef<std::path::Path>, permissions: std::fs::Permissions) -> core::io::error::Result<()>
 pub fn kernal_api::platform::fs::set_readonly(path: &std::path::Path, readonly: bool) -> core::io::error::Result<()>
 pub fn kernal_api::platform::fs::symlink_file(target: &std::path::Path, link: &std::path::Path) -> core::io::error::Result<()>
@@ -7795,14 +8227,14 @@ pub fn kernal_api::platform::fs::symlink_metadata(path: impl core::convert::AsRe
 pub fn kernal_api::platform::fs::sync_directory(directory: &std::path::Path) -> core::io::error::Result<()>
 pub fn kernal_api::platform::fs::sync_directory_if_supported(directory: &std::path::Path) -> core::io::error::Result<()>
 pub fn kernal_api::platform::fs::temporary_file() -> core::io::error::Result<std::fs::File>
-pub fn kernal_api::platform::fs::try_lock_exclusive(file: &std::fs::File) -> core::io::error::Result<kernal_api::platform::fs::FileLock<'_>>
-pub fn kernal_api::platform::fs::try_lock_exclusive_owned(file: std::fs::File) -> core::io::error::Result<kernal_api::platform::fs::OwnedFileLock>
-pub fn kernal_api::platform::fs::try_lock_exclusive_whole(file: &std::fs::File) -> core::io::error::Result<kernal_api::platform::fs::FileLock<'_>>
-pub fn kernal_api::platform::fs::try_lock_exclusive_whole_owned(file: std::fs::File) -> core::io::error::Result<kernal_api::platform::fs::OwnedFileLock>
-pub fn kernal_api::platform::fs::try_lock_shared(file: &std::fs::File) -> core::io::error::Result<kernal_api::platform::fs::FileLock<'_>>
-pub fn kernal_api::platform::fs::try_lock_shared_owned(file: std::fs::File) -> core::io::error::Result<kernal_api::platform::fs::OwnedFileLock>
-pub fn kernal_api::platform::fs::try_lock_shared_whole(file: &std::fs::File) -> core::io::error::Result<kernal_api::platform::fs::FileLock<'_>>
-pub fn kernal_api::platform::fs::try_lock_shared_whole_owned(file: std::fs::File) -> core::io::error::Result<kernal_api::platform::fs::OwnedFileLock>
+pub fn kernal_api::platform::fs::try_lock_exclusive(file: &std::fs::File) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::platform::fs::try_lock_exclusive_owned(file: std::fs::File) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
+pub fn kernal_api::platform::fs::try_lock_exclusive_whole(file: &std::fs::File) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::platform::fs::try_lock_exclusive_whole_owned(file: std::fs::File) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
+pub fn kernal_api::platform::fs::try_lock_shared(file: &std::fs::File) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::platform::fs::try_lock_shared_owned(file: std::fs::File) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
+pub fn kernal_api::platform::fs::try_lock_shared_whole(file: &std::fs::File) -> core::io::error::Result<kernal_api::fs::FileLock<'_>>
+pub fn kernal_api::platform::fs::try_lock_shared_whole_owned(file: std::fs::File) -> core::io::error::Result<kernal_api::fs::OwnedFileLock>
 pub fn kernal_api::platform::fs::user_cache_dir() -> core::option::Option<std::path::PathBuf>
 pub fn kernal_api::platform::fs::user_config_dir(product: &str) -> std::path::PathBuf
 pub fn kernal_api::platform::fs::user_data_dir(product: &str) -> std::path::PathBuf
@@ -7812,7 +8244,8 @@ pub fn kernal_api::platform::fs::user_run_data_root(product: &str) -> std::path:
 pub fn kernal_api::platform::fs::user_runtime_dir(product: &str) -> std::path::PathBuf
 pub fn kernal_api::platform::fs::user_state_dir(product: &str) -> std::path::PathBuf
 pub fn kernal_api::platform::fs::volume_identity_u128(path: &std::path::Path) -> core::option::Option<u128>
-pub fn kernal_api::platform::fs::write_all_to_descriptor(descriptor: kernal_api::platform::fs::RawDescriptor, bytes: &[u8]) -> core::io::error::Result<()>
+pub fn kernal_api::platform::fs::windows_strings::encode(text: &str) -> core::io::error::Result<alloc::vec::Vec<u16>>
+pub fn kernal_api::platform::fs::write_all_to_descriptor(descriptor: kernal_api::fs::RawDescriptor, bytes: &[u8]) -> core::io::error::Result<()>
 pub fn kernal_api::platform::fs::write_file(path: impl core::convert::AsRef<std::path::Path>, bytes: impl core::convert::AsRef<[u8]>) -> core::io::error::Result<()>
 pub fn kernal_api::platform::fs_watch::ChangeEvent::kind(self: &Self) -> kernal_api::platform::fs_watch::ChangeKind
 pub fn kernal_api::platform::fs_watch::ChangeEvent::new(kind: kernal_api::platform::fs_watch::ChangeKind, paths: alloc::vec::Vec<std::path::PathBuf>) -> Self
@@ -8452,6 +8885,10 @@ pub mod kernal_api::desktop_input
 pub mod kernal_api::desktop_input::daemon
 pub mod kernal_api::encoding
 pub mod kernal_api::error
+pub mod kernal_api::fs
+pub mod kernal_api::fs::path_file
+pub mod kernal_api::fs::replacement
+pub mod kernal_api::fs::windows_strings
 pub mod kernal_api::fs_scan
 pub mod kernal_api::gfx
 pub mod kernal_api::global_hotkey
@@ -8468,6 +8905,7 @@ pub mod kernal_api::platform::executable
 pub mod kernal_api::platform::fs
 pub mod kernal_api::platform::fs::path_file
 pub mod kernal_api::platform::fs::replacement
+pub mod kernal_api::platform::fs::windows_strings
 pub mod kernal_api::platform::fs_watch
 pub mod kernal_api::platform::host
 pub mod kernal_api::platform::host_processes
@@ -8666,6 +9104,32 @@ pub struct kernal_api::daemon_registration::ServiceDefinitionBuilder /* private 
 pub struct kernal_api::daemon_registration_v2::ServiceDefinition /* private fields */
 pub struct kernal_api::daemon_registration_v2::ServiceDefinitionBuilder /* private fields */
 pub struct kernal_api::encoding::Base64DecodeError(_)
+pub struct kernal_api::fs::AsyncFileIo /* private fields */
+pub struct kernal_api::fs::ContextFileObservation
+pub struct kernal_api::fs::ContextPathMetadata
+pub struct kernal_api::fs::DirectoryCursor /* private fields */
+pub struct kernal_api::fs::DirectoryCursorEntry /* private fields */
+pub struct kernal_api::fs::DirectoryEntry /* private fields */
+pub struct kernal_api::fs::DirectoryWalk /* private fields */
+pub struct kernal_api::fs::DirectoryWalkIter /* private fields */
+pub struct kernal_api::fs::FileChangeMarker(_)
+pub struct kernal_api::fs::FileIdentity
+pub struct kernal_api::fs::FileLock<'file> /* private fields */
+pub struct kernal_api::fs::FileTime /* private fields */
+pub struct kernal_api::fs::OwnedFileLock /* private fields */
+pub struct kernal_api::fs::PatternSet(_)
+pub struct kernal_api::fs::PatternSetBuilder /* private fields */
+pub struct kernal_api::fs::RawDescriptor(_)
+pub struct kernal_api::fs::ScopedDirectory(_)
+pub struct kernal_api::fs::ScopedDirectoryEntry(_)
+pub struct kernal_api::fs::ScopedOpenOptions(_)
+pub struct kernal_api::fs::TemporaryDirectory /* private fields */
+pub struct kernal_api::fs::TemporaryFile /* private fields */
+pub struct kernal_api::fs::TemporaryFileBuilder /* private fields */
+pub struct kernal_api::fs::TemporaryFilePersistError
+pub struct kernal_api::fs::TemporaryPath /* private fields */
+pub struct kernal_api::fs::TemporaryPathPersistError
+pub struct kernal_api::fs::path_file::FileIdentity(_)
 pub struct kernal_api::fs_scan::Capabilities
 pub struct kernal_api::fs_scan::EntryId(_)
 pub struct kernal_api::fs_scan::FileIdentity /* private fields */
@@ -8752,6 +9216,9 @@ pub struct kernal_api::platform::fs::OwnedFileLock /* private fields */
 pub struct kernal_api::platform::fs::PatternSet(_)
 pub struct kernal_api::platform::fs::PatternSetBuilder /* private fields */
 pub struct kernal_api::platform::fs::RawDescriptor(_)
+pub struct kernal_api::platform::fs::ScopedDirectory(_)
+pub struct kernal_api::platform::fs::ScopedDirectoryEntry(_)
+pub struct kernal_api::platform::fs::ScopedOpenOptions(_)
 pub struct kernal_api::platform::fs::TemporaryDirectory /* private fields */
 pub struct kernal_api::platform::fs::TemporaryFile /* private fields */
 pub struct kernal_api::platform::fs::TemporaryFileBuilder /* private fields */
@@ -8972,12 +9439,15 @@ pub type kernal_api::platform::autostart::Registration = std::path::PathBuf
 pub type kernal_api::platform::process::ProcessExit = kernal_api::BoundedProcessExit
 pub type kernal_api::platform::terminal::Backend = kernal_api::platform_linux::terminal::pty::PortablePtyBackend
 pub type kernal_api::platform::terminal::SharedPtyWriter = alloc::sync::Arc<std::sync::poison::mutex::Mutex<alloc::boxed::Box<dyn core::io::write::Write + core::marker::Send>>>
+pub unsafe fn kernal_api::fs::windows_strings::decode_lossy(text: *const u16) -> alloc::string::String
 pub unsafe fn kernal_api::platform::dylib::Library::symbol<T: core::marker::Copy>(self: &Self, name: &str) -> core::option::Option<T>
+pub unsafe fn kernal_api::platform::fs::windows_strings::decode_lossy(text: *const u16) -> alloc::string::String
 pub unsafe fn kernal_api::platform::process::unix_mark_extra_fds_close_on_exec()
 pub unsafe fn kernal_api::process_signal::register_raw<F>(signal: kernal_api::process_signal::ProcessSignal, action: F) -> core::io::error::Result<kernal_api::process_signal::RawRegistration> where F: core::ops::function::Fn(&kernal_api::process_signal::SignalInfo) + core::marker::Send + core::marker::Sync + 'static
 pub unsafe fn kernal_api::unix_mark_extra_fds_close_on_exec()
 pub use crate::runtime::DiagnosticsConfig as kernal_api::async_engine::DiagnosticsConfig
 pub use crate::runtime::DiagnosticsInstallError as kernal_api::async_engine::DiagnosticsInstallError
+pub use std::fs::File as kernal_api::fs::File
 pub use std::fs::File as kernal_api::platform::fs::File
 pub variant kernal_api::BoundedProcessAsyncError::Bounded(kernal_api::BoundedProcessError)
 pub variant kernal_api::BoundedProcessAsyncError::Task(kernal_api::async_engine::TaskError)
@@ -9265,6 +9735,24 @@ pub variant kernal_api::desktop_input::InputError::Unsupported
 pub variant kernal_api::desktop_input::MouseButton::Left
 pub variant kernal_api::desktop_input::MouseButton::Middle
 pub variant kernal_api::desktop_input::MouseButton::Right
+pub variant kernal_api::fs::ContextPathKind::Directory
+pub variant kernal_api::fs::ContextPathKind::Other
+pub variant kernal_api::fs::ContextPathKind::RegularFile
+pub variant kernal_api::fs::ContextPathKind::Symlink
+pub variant kernal_api::fs::CopyOutcome::Copied { bytes: u64 }
+pub variant kernal_api::fs::CopyOutcome::Reflinked
+pub variant kernal_api::fs::DirectoryWalkParallelism::DedicatedPool { threads: usize }
+pub variant kernal_api::fs::DirectoryWalkParallelism::Sequential
+pub variant kernal_api::fs::DirectoryWalkParallelism::SharedPool
+pub variant kernal_api::fs::ExtentSharing::Exclusive
+pub variant kernal_api::fs::ExtentSharing::Shared
+pub variant kernal_api::fs::ExtentSharing::Unknown
+pub variant kernal_api::fs::LinkKind::Regular
+pub variant kernal_api::fs::LinkKind::Reparse
+pub variant kernal_api::fs::LinkKind::Symlink
+pub variant kernal_api::fs::WriterWait::Clear { waited: core::time::Duration }
+pub variant kernal_api::fs::WriterWait::TimedOut
+pub variant kernal_api::fs::WriterWait::Unobservable
 pub variant kernal_api::fs_scan::EntryKind::Directory
 pub variant kernal_api::fs_scan::EntryKind::File
 pub variant kernal_api::fs_scan::EntryKind::Other
