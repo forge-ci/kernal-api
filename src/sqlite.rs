@@ -361,13 +361,11 @@ impl Connection {
         let file_name = destination
             .file_name()
             .ok_or_else(|| Error::Sqlite("backup destination has no file name".into()))?;
-        let staging = tempfile::Builder::new()
-            .prefix(&format!(
-                ".{}.kernal-api-backup-",
-                file_name.to_string_lossy()
-            ))
-            .tempdir_in(parent)
-            .map_err(Error::Io)?;
+        let staging = StagingDirectory::create_in(
+            parent,
+            &format!(".{}.kernal-api-backup-", file_name.to_string_lossy()),
+        )
+        .map_err(Error::Io)?;
         let staged_database = staging.path().join("database.sqlite");
         let outcome = (|| {
             {
@@ -473,5 +471,44 @@ impl Transaction<'_> {
 impl Drop for Transaction<'_> {
     fn drop(&mut self) {
         self.abort();
+    }
+}
+
+/// Private sibling staging directory for `backup_to`, removed on drop. Keeps
+/// `sqlite` free of the `tempfile` dependency graph.
+struct StagingDirectory(std::path::PathBuf);
+
+impl StagingDirectory {
+    fn create_in(parent: &Path, prefix: &str) -> std::io::Result<Self> {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.subsec_nanos());
+        for _ in 0..64 {
+            let sequence = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let path = parent.join(format!(
+                "{prefix}{}-{nanos:08x}-{sequence}",
+                std::process::id()
+            ));
+            match std::fs::create_dir(&path) {
+                Ok(()) => return Ok(Self(path)),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(error),
+            }
+        }
+        Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "could not allocate a unique backup staging directory",
+        ))
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for StagingDirectory {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
