@@ -583,7 +583,6 @@ windows-sys = { version = "=0.61.2", features = [
 [dev-dependencies]
 # In-process TLS peer for the HTTP/2 facade tests.
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
-tokio-stream = "=0.1.19"
 native-tls = "=0.2.18"
 tempfile = "=3.27.0"
 tokio = { version = "=1.53.1", features = ["macros", "rt-multi-thread", "test-util", "time"] }
