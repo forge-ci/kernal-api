@@ -53,6 +53,7 @@ ISOLATED_FEATURES = (
     "allocator",
     "archive",
     "archive-auth-test-support",
+    "http-h2-test-support",
     "conpty-sidecar",
     "crash",
     # The four daemon lanes are the frozen running-process substrates. Without

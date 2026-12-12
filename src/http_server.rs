@@ -26,7 +26,7 @@ pub use websocket::Upgrade as WebSocketUpgrade;
 
 mod body;
 mod diagnostics;
-#[cfg(all(test, any(feature = "http-client", feature = "http-client-rustls")))]
+#[cfg(all(test, feature = "http-h2-test-support"))]
 mod h2_tests;
 mod request_body;
 mod target;
