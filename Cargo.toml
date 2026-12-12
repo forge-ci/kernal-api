@@ -587,8 +587,8 @@ tokio-stream = "=0.1.19"
 native-tls = "=0.2.18"
 tempfile = "=3.27.0"
 tokio = { version = "=1.53.1", features = ["macros", "rt-multi-thread", "test-util", "time"] }
-
-[build-dependencies]
+# Structural Cargo.toml guard in tests/wasm/wasm_feature_isolation.rs; kept out
+# of build.rs so every consumer build stays free of a TOML build dependency.
 toml = "=1.1.8"
 
 [package.metadata.docs.rs]

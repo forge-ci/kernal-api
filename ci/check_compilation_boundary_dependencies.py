@@ -232,10 +232,10 @@ def main() -> int:  # noqa: C901 -- Existing dependency-boundary checks; ratchet
     verify_lock_sync()
     default_graph = tree("")
     failures: list[str] = []
-    # TOML already builds the kernel's catalog. Only its runtime edge is opt-in.
-    if "toml" in tree("", normal_only=True):
-        failures.append("default runtime graph unexpectedly contains toml")
-    if "toml" not in tree("config-toml", normal_only=True):
+    # build.rs is std-only, so TOML must be absent from the whole default graph.
+    if "toml" in default_graph:
+        failures.append("default graph unexpectedly contains toml")
+    if "toml" not in tree("config-toml"):
         failures.append("config-toml runtime graph omits toml")
     for label, graph in (("default", default_graph), ("full", tree("full"))):
         unexpected = sorted(graph & SKETCH_AND_WEBVIEW_PACKAGES)
