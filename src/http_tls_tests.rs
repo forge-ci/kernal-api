@@ -226,7 +226,7 @@ async fn platform_roots_child() {
         .unwrap()
         .get(&format!("https://localhost:{port}/"))
         .await;
-    assert_eq!(result.is_ok(), expected, "{result:?}");
+    assert_eq!(result.is_ok(), expected, "{:?}", result.as_ref().err());
     assert_eq!(joined(worker).await, expected);
 }
 
