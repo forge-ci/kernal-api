@@ -1,6 +1,6 @@
 # Client boundary lint
 
-The suite contains five lints:
+The suite contains nine lints:
 
 - `kernal_api_boundary` rejects direct client use of implementation crates.
 - `kernal_api_unbounded_wait` rejects a client call to a kernal-api wait that
@@ -24,10 +24,25 @@ The suite contains five lints:
 - `kernal_api_blocking_in_async` rejects a client call to a blocking
   kernal-api operation made directly in an `async` body (#433): a runtime
   bridge (`Runtime::run`, `run_within`), a blocking lock or send, a
-  synchronous child wait, a file lock, or a synchronous IPC / broker connect.
-  Bounded or not, it parks a runtime worker. A closure nested in the async
-  body, such as the one passed to `launch_blocking`, is its own body and is
-  not checked. The list is `BLOCKING_CALLS` in the same file.
+  synchronous child wait, `CompletionLatch::wait_blocking_within`, a file lock,
+  or a synchronous IPC / broker connect. Bounded or not, it parks a runtime
+  worker. A closure nested in the async body, such as the one passed to
+  `launch_blocking`, is its own body and is not checked. The list is
+  `BLOCKING_CALLS` in the same file.
+- `kernal_api_ban_production_barrier` rejects production rendezvous `Barrier`
+  (`std::sync::Barrier`, `tokio::sync::Barrier`) in both `kernal-api` and
+  client crates (#753, `RUST-037`); use `kernal_api::async_engine::CompletionLatch`
+  or monotonic thread/task joins instead (tests remain exempt).
+- `kernal_api_ban_blocking_in_rayon` rejects unstructured `rayon::ThreadPool::spawn`
+  / `rayon::spawn` in production code (#753, `RUST-037`), preventing bounded-pool
+  oversubscription deadlocks.
+- `kernal_api_ban_discarded_wait_result` rejects `let _ = <bounded wait>`
+  (`*_within` / `*_for`) in production code (#753, `RUST-037`) so wait timeouts
+  cannot be silently swallowed.
+- `kernal_api_ban_blocking_exclusive_file_lock` rejects raw blocking exclusive
+  file locks (`std::fs::File::lock`, `fs2::FileExt::lock_exclusive`,
+  `fs4::fs_std::FileExt::lock_exclusive`) in production code (`RUST-038`,
+  `forge-ci/ci.yml#563`).
 - `kernal_api_platform_boundary` rejects host `cfg` selection and native OS
   APIs outside the private platform trees of `kernal-api`, in clients and in
   `kernal-api` itself, including code elided on the CI host.
