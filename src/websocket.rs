@@ -412,8 +412,8 @@ fn next_mask_key() -> [u8; 4] {
 #[cfg(feature = "websocket-client")]
 pub(crate) fn generate_client_key() -> String {
     let mut nonce = [0u8; 16];
-    for chunk in nonce.chunks_exact_mut(4) {
-        chunk.copy_from_slice(&next_mask_key());
+    for chunk in nonce.as_chunks_mut::<4>().0 {
+        *chunk = next_mask_key();
     }
     base64_encode(&nonce)
 }
