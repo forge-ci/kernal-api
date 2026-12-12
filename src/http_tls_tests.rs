@@ -185,10 +185,16 @@ async fn rustls_refuses_trusted_ca_presented_as_leaf() {
 fn platform_roots_env_values() {
     use std::ffi::OsStr;
     for accepted in ["1", "true", "TRUE", "yes", "On", " 1 "] {
-        assert!(env_requests_platform_roots(Some(OsStr::new(accepted))), "{accepted:?}");
+        assert!(
+            env_requests_platform_roots(Some(OsStr::new(accepted))),
+            "{accepted:?}"
+        );
     }
     for refused in ["", "0", "false", "no", "off", "2", "enabled"] {
-        assert!(!env_requests_platform_roots(Some(OsStr::new(refused))), "{refused:?}");
+        assert!(
+            !env_requests_platform_roots(Some(OsStr::new(refused))),
+            "{refused:?}"
+        );
     }
     assert!(!env_requests_platform_roots(None));
 }
@@ -214,11 +220,18 @@ async fn platform_roots_child() {
         || env_requests_platform_roots(std::env::var_os(PLATFORM_ROOTS_ENV).as_deref());
     let expected = feature && opted_in;
     assert_eq!(Client::builder(limits()).platform_roots, expected);
-    assert!(!Client::builder(limits()).platform_roots(false).platform_roots);
+    assert!(
+        !Client::builder(limits())
+            .platform_roots(false)
+            .platform_roots
+    );
 
     // Native TLS reads the OS store itself; the trust outcome below is the
     // rustls + platform-roots contract only.
-    if !cfg!(all(feature = "http-client-platform-roots", not(feature = "http-client"))) {
+    if !cfg!(all(
+        feature = "http-client-platform-roots",
+        not(feature = "http-client")
+    )) {
         return;
     }
     let (port, worker) = fixture(CHAIN_IDENTITY, ok_response());
@@ -234,10 +247,17 @@ async fn platform_roots_child() {
 fn run_platform_roots_child(mode: &str, opt_in: Option<&str>) {
     let module = module_path!();
     let module = module.split_once("::").map_or(module, |(_, rest)| rest);
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/http-tls/chain-root.pem");
+    let root = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/http-tls/chain-root.pem"
+    );
     let mut command = std::process::Command::new(std::env::current_exe().unwrap());
     command
-        .args([&format!("{module}::platform_roots_child"), "--exact", "--nocapture"])
+        .args([
+            &format!("{module}::platform_roots_child"),
+            "--exact",
+            "--nocapture",
+        ])
         .env(PLATFORM_ROOTS_CHILD, mode)
         .env("SSL_CERT_FILE", root)
         .env_remove("SSL_CERT_DIR");
