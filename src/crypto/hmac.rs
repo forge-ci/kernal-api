@@ -23,6 +23,43 @@ impl Sha256Key {
     pub fn verify(&self, message: &[u8], tag: &[u8; 32]) -> bool {
         hmac::verify(&self.0, message, tag).is_ok()
     }
+
+    /// Start an incremental MAC under this key, for messages assembled from
+    /// several parts (#669).
+    pub fn context(&self) -> Sha256Context {
+        Sha256Context(hmac::Context::with_key(&self.0))
+    }
+}
+
+/// An incremental HMAC-SHA-256 computation started by [`Sha256Key::context`].
+/// `Debug` is redacted.
+#[derive(Clone)]
+pub struct Sha256Context(hmac::Context);
+
+impl Sha256Context {
+    /// Absorb more message bytes.
+    pub fn update(&mut self, bytes: &[u8]) {
+        self.0.update(bytes);
+    }
+
+    /// Finish and return the full 32-byte tag.
+    pub fn finalize(self) -> [u8; 32] {
+        let mut tag = [0; 32];
+        tag.copy_from_slice(self.0.sign().as_ref());
+        tag
+    }
+
+    /// Finish and compare against a full tag in constant time.
+    pub fn verify(self, tag: &[u8; 32]) -> bool {
+        use subtle::ConstantTimeEq as _;
+        bool::from(self.finalize().ct_eq(tag))
+    }
+}
+
+impl std::fmt::Debug for Sha256Context {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Sha256Context([REDACTED])")
+    }
 }
 
 #[cfg(test)]

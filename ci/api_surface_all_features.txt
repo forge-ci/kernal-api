@@ -298,11 +298,19 @@ auto impl RefUnwindSafe for kernal_api::crash::spool::CrashMetadata
 auto impl RefUnwindSafe for kernal_api::crash::spool::CrashModule
 auto impl RefUnwindSafe for kernal_api::crash::spool::CrashThread
 auto impl RefUnwindSafe for kernal_api::crash::spool::RawCrashReport
+auto impl RefUnwindSafe for kernal_api::crypto::CryptoError
+auto impl RefUnwindSafe for kernal_api::crypto::aead::ChaCha20Poly1305
 auto impl RefUnwindSafe for kernal_api::crypto::ed25519::SigningKey
 auto impl RefUnwindSafe for kernal_api::crypto::ed25519::VerificationError
+auto impl RefUnwindSafe for kernal_api::crypto::hmac::Sha256Context
 auto impl RefUnwindSafe for kernal_api::crypto::hmac::Sha256Key
+auto impl RefUnwindSafe for kernal_api::crypto::kdf::HkdfSha256
 auto impl RefUnwindSafe for kernal_api::crypto::minisign::PublicKey
 auto impl RefUnwindSafe for kernal_api::crypto::minisign::Signature
+auto impl RefUnwindSafe for kernal_api::crypto::x25519::X25519EphemeralSecret
+auto impl RefUnwindSafe for kernal_api::crypto::x25519::X25519PublicKey
+auto impl RefUnwindSafe for kernal_api::crypto::x25519::X25519SharedSecret
+auto impl RefUnwindSafe for kernal_api::crypto::x25519::X25519StaticSecret
 auto impl RefUnwindSafe for kernal_api::daemon_frame_v1::DaemonFrame
 auto impl RefUnwindSafe for kernal_api::daemon_frame_v1::DaemonFrameCodec
 auto impl RefUnwindSafe for kernal_api::daemon_frame_v1::DaemonFrameDecode
@@ -331,6 +339,7 @@ auto impl RefUnwindSafe for kernal_api::daemon_registration_v2::ServiceDefinitio
 auto impl RefUnwindSafe for kernal_api::desktop_input::InputError
 auto impl RefUnwindSafe for kernal_api::desktop_input::MouseButton
 auto impl RefUnwindSafe for kernal_api::encoding::Base64DecodeError
+auto impl RefUnwindSafe for kernal_api::encoding::Base64Form
 auto impl RefUnwindSafe for kernal_api::fs::AsyncFileIo
 auto impl RefUnwindSafe for kernal_api::fs::ContextFileObservation
 auto impl RefUnwindSafe for kernal_api::fs::ContextPathKind
@@ -613,6 +622,8 @@ auto impl RefUnwindSafe for kernal_api::profile::symbolize::TableResolver
 auto impl RefUnwindSafe for kernal_api::pty::PtyCommand
 auto impl RefUnwindSafe for kernal_api::random::RandomError
 auto impl RefUnwindSafe for kernal_api::random::SecureRandom
+auto impl RefUnwindSafe for kernal_api::secret::SecretBytes
+auto impl RefUnwindSafe for kernal_api::secret::SecretString
 auto impl RefUnwindSafe for kernal_api::snapshot::CaptureKind
 auto impl RefUnwindSafe for kernal_api::snapshot::SessionResolver
 auto impl RefUnwindSafe for kernal_api::snapshot::Snapshot
@@ -861,12 +872,20 @@ auto impl Send for kernal_api::crash::spool::CrashMetadata
 auto impl Send for kernal_api::crash::spool::CrashModule
 auto impl Send for kernal_api::crash::spool::CrashThread
 auto impl Send for kernal_api::crash::spool::RawCrashReport
+auto impl Send for kernal_api::crypto::CryptoError
+auto impl Send for kernal_api::crypto::aead::ChaCha20Poly1305
 auto impl Send for kernal_api::crypto::ed25519::SigningKey
 auto impl Send for kernal_api::crypto::ed25519::VerificationError
+auto impl Send for kernal_api::crypto::hmac::Sha256Context
 auto impl Send for kernal_api::crypto::hmac::Sha256Key
+auto impl Send for kernal_api::crypto::kdf::HkdfSha256
 auto impl Send for kernal_api::crypto::minisign::Error
 auto impl Send for kernal_api::crypto::minisign::PublicKey
 auto impl Send for kernal_api::crypto::minisign::Signature
+auto impl Send for kernal_api::crypto::x25519::X25519EphemeralSecret
+auto impl Send for kernal_api::crypto::x25519::X25519PublicKey
+auto impl Send for kernal_api::crypto::x25519::X25519SharedSecret
+auto impl Send for kernal_api::crypto::x25519::X25519StaticSecret
 auto impl Send for kernal_api::daemon_frame_v1::DaemonFrame
 auto impl Send for kernal_api::daemon_frame_v1::DaemonFrameCodec
 auto impl Send for kernal_api::daemon_frame_v1::DaemonFrameDecode
@@ -898,6 +917,7 @@ auto impl Send for kernal_api::daemon_registration_v2::ServiceDefinitionBuilder
 auto impl Send for kernal_api::desktop_input::InputError
 auto impl Send for kernal_api::desktop_input::MouseButton
 auto impl Send for kernal_api::encoding::Base64DecodeError
+auto impl Send for kernal_api::encoding::Base64Form
 auto impl Send for kernal_api::fs::AsyncFileIo
 auto impl Send for kernal_api::fs::ContextFileObservation
 auto impl Send for kernal_api::fs::ContextPathKind
@@ -1220,6 +1240,8 @@ auto impl Send for kernal_api::pty::PtyCommand
 auto impl Send for kernal_api::pty::PtySession
 auto impl Send for kernal_api::random::RandomError
 auto impl Send for kernal_api::random::SecureRandom
+auto impl Send for kernal_api::secret::SecretBytes
+auto impl Send for kernal_api::secret::SecretString
 auto impl Send for kernal_api::snapshot::CaptureKind
 auto impl Send for kernal_api::snapshot::SessionResolver
 auto impl Send for kernal_api::snapshot::Snapshot
@@ -1481,12 +1503,20 @@ auto impl Sync for kernal_api::crash::spool::CrashMetadata
 auto impl Sync for kernal_api::crash::spool::CrashModule
 auto impl Sync for kernal_api::crash::spool::CrashThread
 auto impl Sync for kernal_api::crash::spool::RawCrashReport
+auto impl Sync for kernal_api::crypto::CryptoError
+auto impl Sync for kernal_api::crypto::aead::ChaCha20Poly1305
 auto impl Sync for kernal_api::crypto::ed25519::SigningKey
 auto impl Sync for kernal_api::crypto::ed25519::VerificationError
+auto impl Sync for kernal_api::crypto::hmac::Sha256Context
 auto impl Sync for kernal_api::crypto::hmac::Sha256Key
+auto impl Sync for kernal_api::crypto::kdf::HkdfSha256
 auto impl Sync for kernal_api::crypto::minisign::Error
 auto impl Sync for kernal_api::crypto::minisign::PublicKey
 auto impl Sync for kernal_api::crypto::minisign::Signature
+auto impl Sync for kernal_api::crypto::x25519::X25519EphemeralSecret
+auto impl Sync for kernal_api::crypto::x25519::X25519PublicKey
+auto impl Sync for kernal_api::crypto::x25519::X25519SharedSecret
+auto impl Sync for kernal_api::crypto::x25519::X25519StaticSecret
 auto impl Sync for kernal_api::daemon_frame_v1::DaemonFrame
 auto impl Sync for kernal_api::daemon_frame_v1::DaemonFrameCodec
 auto impl Sync for kernal_api::daemon_frame_v1::DaemonFrameDecode
@@ -1518,6 +1548,7 @@ auto impl Sync for kernal_api::daemon_registration_v2::ServiceDefinitionBuilder
 auto impl Sync for kernal_api::desktop_input::InputError
 auto impl Sync for kernal_api::desktop_input::MouseButton
 auto impl Sync for kernal_api::encoding::Base64DecodeError
+auto impl Sync for kernal_api::encoding::Base64Form
 auto impl Sync for kernal_api::fs::AsyncFileIo
 auto impl Sync for kernal_api::fs::ContextFileObservation
 auto impl Sync for kernal_api::fs::ContextPathKind
@@ -1830,6 +1861,8 @@ auto impl Sync for kernal_api::profile::symbolize::TableResolver
 auto impl Sync for kernal_api::pty::PtyCommand
 auto impl Sync for kernal_api::random::RandomError
 auto impl Sync for kernal_api::random::SecureRandom
+auto impl Sync for kernal_api::secret::SecretBytes
+auto impl Sync for kernal_api::secret::SecretString
 auto impl Sync for kernal_api::snapshot::CaptureKind
 auto impl Sync for kernal_api::snapshot::SessionResolver
 auto impl Sync for kernal_api::snapshot::Snapshot
@@ -2089,12 +2122,20 @@ auto impl Unpin for kernal_api::crash::spool::CrashMetadata
 auto impl Unpin for kernal_api::crash::spool::CrashModule
 auto impl Unpin for kernal_api::crash::spool::CrashThread
 auto impl Unpin for kernal_api::crash::spool::RawCrashReport
+auto impl Unpin for kernal_api::crypto::CryptoError
+auto impl Unpin for kernal_api::crypto::aead::ChaCha20Poly1305
 auto impl Unpin for kernal_api::crypto::ed25519::SigningKey
 auto impl Unpin for kernal_api::crypto::ed25519::VerificationError
+auto impl Unpin for kernal_api::crypto::hmac::Sha256Context
 auto impl Unpin for kernal_api::crypto::hmac::Sha256Key
+auto impl Unpin for kernal_api::crypto::kdf::HkdfSha256
 auto impl Unpin for kernal_api::crypto::minisign::Error
 auto impl Unpin for kernal_api::crypto::minisign::PublicKey
 auto impl Unpin for kernal_api::crypto::minisign::Signature
+auto impl Unpin for kernal_api::crypto::x25519::X25519EphemeralSecret
+auto impl Unpin for kernal_api::crypto::x25519::X25519PublicKey
+auto impl Unpin for kernal_api::crypto::x25519::X25519SharedSecret
+auto impl Unpin for kernal_api::crypto::x25519::X25519StaticSecret
 auto impl Unpin for kernal_api::daemon_frame_v1::DaemonFrame
 auto impl Unpin for kernal_api::daemon_frame_v1::DaemonFrameCodec
 auto impl Unpin for kernal_api::daemon_frame_v1::DaemonFrameDecode
@@ -2126,6 +2167,7 @@ auto impl Unpin for kernal_api::daemon_registration_v2::ServiceDefinitionBuilder
 auto impl Unpin for kernal_api::desktop_input::InputError
 auto impl Unpin for kernal_api::desktop_input::MouseButton
 auto impl Unpin for kernal_api::encoding::Base64DecodeError
+auto impl Unpin for kernal_api::encoding::Base64Form
 auto impl Unpin for kernal_api::fs::AsyncFileIo
 auto impl Unpin for kernal_api::fs::ContextFileObservation
 auto impl Unpin for kernal_api::fs::ContextPathKind
@@ -2448,6 +2490,8 @@ auto impl Unpin for kernal_api::pty::PtyCommand
 auto impl Unpin for kernal_api::pty::PtySession
 auto impl Unpin for kernal_api::random::RandomError
 auto impl Unpin for kernal_api::random::SecureRandom
+auto impl Unpin for kernal_api::secret::SecretBytes
+auto impl Unpin for kernal_api::secret::SecretString
 auto impl Unpin for kernal_api::snapshot::CaptureKind
 auto impl Unpin for kernal_api::snapshot::SessionResolver
 auto impl Unpin for kernal_api::snapshot::Snapshot
@@ -2691,11 +2735,19 @@ auto impl UnwindSafe for kernal_api::crash::spool::CrashMetadata
 auto impl UnwindSafe for kernal_api::crash::spool::CrashModule
 auto impl UnwindSafe for kernal_api::crash::spool::CrashThread
 auto impl UnwindSafe for kernal_api::crash::spool::RawCrashReport
+auto impl UnwindSafe for kernal_api::crypto::CryptoError
+auto impl UnwindSafe for kernal_api::crypto::aead::ChaCha20Poly1305
 auto impl UnwindSafe for kernal_api::crypto::ed25519::SigningKey
 auto impl UnwindSafe for kernal_api::crypto::ed25519::VerificationError
+auto impl UnwindSafe for kernal_api::crypto::hmac::Sha256Context
 auto impl UnwindSafe for kernal_api::crypto::hmac::Sha256Key
+auto impl UnwindSafe for kernal_api::crypto::kdf::HkdfSha256
 auto impl UnwindSafe for kernal_api::crypto::minisign::PublicKey
 auto impl UnwindSafe for kernal_api::crypto::minisign::Signature
+auto impl UnwindSafe for kernal_api::crypto::x25519::X25519EphemeralSecret
+auto impl UnwindSafe for kernal_api::crypto::x25519::X25519PublicKey
+auto impl UnwindSafe for kernal_api::crypto::x25519::X25519SharedSecret
+auto impl UnwindSafe for kernal_api::crypto::x25519::X25519StaticSecret
 auto impl UnwindSafe for kernal_api::daemon_frame_v1::DaemonFrame
 auto impl UnwindSafe for kernal_api::daemon_frame_v1::DaemonFrameCodec
 auto impl UnwindSafe for kernal_api::daemon_frame_v1::DaemonFrameDecode
@@ -2724,6 +2776,7 @@ auto impl UnwindSafe for kernal_api::daemon_registration_v2::ServiceDefinitionBu
 auto impl UnwindSafe for kernal_api::desktop_input::InputError
 auto impl UnwindSafe for kernal_api::desktop_input::MouseButton
 auto impl UnwindSafe for kernal_api::encoding::Base64DecodeError
+auto impl UnwindSafe for kernal_api::encoding::Base64Form
 auto impl UnwindSafe for kernal_api::fs::AsyncFileIo
 auto impl UnwindSafe for kernal_api::fs::ContextFileObservation
 auto impl UnwindSafe for kernal_api::fs::ContextPathKind
@@ -3006,6 +3059,8 @@ auto impl UnwindSafe for kernal_api::profile::symbolize::TableResolver
 auto impl UnwindSafe for kernal_api::pty::PtyCommand
 auto impl UnwindSafe for kernal_api::random::RandomError
 auto impl UnwindSafe for kernal_api::random::SecureRandom
+auto impl UnwindSafe for kernal_api::secret::SecretBytes
+auto impl UnwindSafe for kernal_api::secret::SecretString
 auto impl UnwindSafe for kernal_api::snapshot::CaptureKind
 auto impl UnwindSafe for kernal_api::snapshot::SessionResolver
 auto impl UnwindSafe for kernal_api::snapshot::Snapshot
@@ -3529,7 +3584,11 @@ impl core::clone::Clone for kernal_api::crash::spool::CrashFrame
 impl core::clone::Clone for kernal_api::crash::spool::CrashModule
 impl core::clone::Clone for kernal_api::crash::spool::CrashThread
 impl core::clone::Clone for kernal_api::crash::spool::RawCrashReport
+impl core::clone::Clone for kernal_api::crypto::CryptoError
+impl core::clone::Clone for kernal_api::crypto::hmac::Sha256Context
 impl core::clone::Clone for kernal_api::crypto::hmac::Sha256Key
+impl core::clone::Clone for kernal_api::crypto::kdf::HkdfSha256
+impl core::clone::Clone for kernal_api::crypto::x25519::X25519PublicKey
 impl core::clone::Clone for kernal_api::daemon_frame_v1::DaemonFrame
 impl core::clone::Clone for kernal_api::daemon_frame_v1::DaemonFrameCodec
 impl core::clone::Clone for kernal_api::daemon_frame_v1::DaemonFrameDecode
@@ -3556,6 +3615,7 @@ impl core::clone::Clone for kernal_api::daemon_registration_v2::ServiceDefinitio
 impl core::clone::Clone for kernal_api::daemon_registration_v2::ServiceDefinitionBuilder
 impl core::clone::Clone for kernal_api::desktop_input::InputError
 impl core::clone::Clone for kernal_api::desktop_input::MouseButton
+impl core::clone::Clone for kernal_api::encoding::Base64Form
 impl core::clone::Clone for kernal_api::fs::AsyncFileIo
 impl core::clone::Clone for kernal_api::fs::ContextFileObservation
 impl core::clone::Clone for kernal_api::fs::ContextPathKind
@@ -3723,6 +3783,8 @@ impl core::clone::Clone for kernal_api::profile::symbolize::Frame
 impl core::clone::Clone for kernal_api::pty::PtyCommand
 impl core::clone::Clone for kernal_api::random::RandomError
 impl core::clone::Clone for kernal_api::random::SecureRandom
+impl core::clone::Clone for kernal_api::secret::SecretBytes
+impl core::clone::Clone for kernal_api::secret::SecretString
 impl core::clone::Clone for kernal_api::snapshot::CaptureKind
 impl core::clone::Clone for kernal_api::snapshot::Snapshot
 impl core::clone::Clone for kernal_api::snapshot::SnapshotConfig
@@ -3888,6 +3950,8 @@ impl core::cmp::Eq for kernal_api::crash::spool::CrashFrame
 impl core::cmp::Eq for kernal_api::crash::spool::CrashModule
 impl core::cmp::Eq for kernal_api::crash::spool::CrashThread
 impl core::cmp::Eq for kernal_api::crash::spool::RawCrashReport
+impl core::cmp::Eq for kernal_api::crypto::CryptoError
+impl core::cmp::Eq for kernal_api::crypto::x25519::X25519PublicKey
 impl core::cmp::Eq for kernal_api::daemon_frame_v1::DaemonFrame
 impl core::cmp::Eq for kernal_api::daemon_frame_v1::DaemonFrameDecode
 impl core::cmp::Eq for kernal_api::daemon_frame_v1::DaemonFrameError
@@ -3906,6 +3970,7 @@ impl core::cmp::Eq for kernal_api::daemon_identity::ProductFrame
 impl core::cmp::Eq for kernal_api::daemon_registration::CacheRootKind
 impl core::cmp::Eq for kernal_api::desktop_input::InputError
 impl core::cmp::Eq for kernal_api::desktop_input::MouseButton
+impl core::cmp::Eq for kernal_api::encoding::Base64Form
 impl core::cmp::Eq for kernal_api::fs::ContextFileObservation
 impl core::cmp::Eq for kernal_api::fs::ContextPathKind
 impl core::cmp::Eq for kernal_api::fs::ContextPathMetadata
@@ -4186,6 +4251,8 @@ impl core::cmp::PartialEq for kernal_api::crash::spool::CrashFrame
 impl core::cmp::PartialEq for kernal_api::crash::spool::CrashModule
 impl core::cmp::PartialEq for kernal_api::crash::spool::CrashThread
 impl core::cmp::PartialEq for kernal_api::crash::spool::RawCrashReport
+impl core::cmp::PartialEq for kernal_api::crypto::CryptoError
+impl core::cmp::PartialEq for kernal_api::crypto::x25519::X25519PublicKey
 impl core::cmp::PartialEq for kernal_api::daemon_frame_v1::DaemonFrame
 impl core::cmp::PartialEq for kernal_api::daemon_frame_v1::DaemonFrameDecode
 impl core::cmp::PartialEq for kernal_api::daemon_frame_v1::DaemonFrameError
@@ -4207,6 +4274,7 @@ impl core::cmp::PartialEq for kernal_api::daemon_registration::ServiceDefinition
 impl core::cmp::PartialEq for kernal_api::daemon_registration_v2::ServiceDefinition
 impl core::cmp::PartialEq for kernal_api::desktop_input::InputError
 impl core::cmp::PartialEq for kernal_api::desktop_input::MouseButton
+impl core::cmp::PartialEq for kernal_api::encoding::Base64Form
 impl core::cmp::PartialEq for kernal_api::fs::ContextFileObservation
 impl core::cmp::PartialEq for kernal_api::fs::ContextPathKind
 impl core::cmp::PartialEq for kernal_api::fs::ContextPathMetadata
@@ -4424,12 +4492,16 @@ impl core::cmp::PartialOrd for kernal_api::hash::Blake3Digest
 impl core::cmp::PartialOrd for kernal_api::platform::process::ProcessId
 impl core::cmp::PartialOrd for kernal_api::profile::symbolize::Frame
 impl core::convert::AsRef<[u8; 32]> for kernal_api::hash::Sha256Digest
+impl core::convert::AsRef<[u8]> for kernal_api::crypto::x25519::X25519PublicKey
 impl core::convert::AsRef<[u8]> for kernal_api::hash::Sha256Digest
 impl core::convert::AsRef<[u8]> for kernal_api::http::Chunk
 impl core::convert::AsRef<std::path::Path> for kernal_api::fs::TemporaryDirectory
 impl core::convert::AsRef<std::path::Path> for kernal_api::fs::TemporaryFile
 impl core::convert::AsRef<std::path::Path> for kernal_api::fs::TemporaryPath
+impl core::convert::From<[u8; 32]> for kernal_api::crypto::x25519::X25519PublicKey
 impl core::convert::From<[u8; 32]> for kernal_api::hash::Sha256Digest
+impl core::convert::From<alloc::string::String> for kernal_api::secret::SecretString
+impl core::convert::From<alloc::vec::Vec<u8>> for kernal_api::secret::SecretBytes
 impl core::convert::From<core::io::error::Error> for kernal_api::fs_scan::ScanError
 impl core::convert::From<core::io::error::Error> for kernal_api::platform::autostart::AutostartError
 impl core::convert::From<core::io::error::Error> for kernal_api::snapshot::SnapshotError
@@ -4443,6 +4515,7 @@ impl core::convert::From<kernal_api::broker_client::RefusalCode> for i32
 impl core::convert::From<kernal_api::fs::TemporaryFilePersistError> for core::io::error::Error
 impl core::convert::From<kernal_api::fs::TemporaryPathPersistError> for core::io::error::Error
 impl core::convert::From<kernal_api::hash::Sha256Digest> for [u8; 32]
+impl core::convert::From<kernal_api::secret::SecretString> for kernal_api::secret::SecretBytes
 impl core::convert::From<kernal_api::symbolize::WorkerError> for kernal_api::symbolize::DebugSplitError
 impl core::convert::From<kernal_api::symbolize::wire::WireError> for kernal_api::symbolize::WorkerError
 impl core::convert::TryFrom<u32> for kernal_api::platform::process::ProcessId
@@ -4533,6 +4606,8 @@ impl core::default::Default for kernal_api::profile::pprof::Profile
 impl core::default::Default for kernal_api::profile::pprof::Sample
 impl core::default::Default for kernal_api::profile::pprof::ValueType
 impl core::default::Default for kernal_api::profile::symbolize::TableResolver
+impl core::default::Default for kernal_api::secret::SecretBytes
+impl core::default::Default for kernal_api::secret::SecretString
 impl core::default::Default for kernal_api::snapshot::Snapshot
 impl core::default::Default for kernal_api::snapshot::SnapshotConfig
 impl core::default::Default for kernal_api::snapshot::SnapshotStats
@@ -4599,6 +4674,7 @@ impl core::error::Error for kernal_api::config::ParseError
 impl core::error::Error for kernal_api::config::SerializeError
 impl core::error::Error for kernal_api::crash::HandlerError
 impl core::error::Error for kernal_api::crash::InstallError
+impl core::error::Error for kernal_api::crypto::CryptoError
 impl core::error::Error for kernal_api::crypto::ed25519::VerificationError
 impl core::error::Error for kernal_api::crypto::minisign::Error
 impl core::error::Error for kernal_api::daemon_frame_v1::DaemonFrameError
@@ -4764,8 +4840,16 @@ impl core::fmt::Debug for kernal_api::crash::spool::CrashFrame
 impl core::fmt::Debug for kernal_api::crash::spool::CrashModule
 impl core::fmt::Debug for kernal_api::crash::spool::CrashThread
 impl core::fmt::Debug for kernal_api::crash::spool::RawCrashReport
+impl core::fmt::Debug for kernal_api::crypto::CryptoError
+impl core::fmt::Debug for kernal_api::crypto::aead::ChaCha20Poly1305
 impl core::fmt::Debug for kernal_api::crypto::ed25519::VerificationError
+impl core::fmt::Debug for kernal_api::crypto::hmac::Sha256Context
+impl core::fmt::Debug for kernal_api::crypto::kdf::HkdfSha256
 impl core::fmt::Debug for kernal_api::crypto::minisign::Error
+impl core::fmt::Debug for kernal_api::crypto::x25519::X25519EphemeralSecret
+impl core::fmt::Debug for kernal_api::crypto::x25519::X25519PublicKey
+impl core::fmt::Debug for kernal_api::crypto::x25519::X25519SharedSecret
+impl core::fmt::Debug for kernal_api::crypto::x25519::X25519StaticSecret
 impl core::fmt::Debug for kernal_api::daemon_frame_v1::DaemonFrame
 impl core::fmt::Debug for kernal_api::daemon_frame_v1::DaemonFrameCodec
 impl core::fmt::Debug for kernal_api::daemon_frame_v1::DaemonFrameDecode
@@ -4797,6 +4881,7 @@ impl core::fmt::Debug for kernal_api::daemon_registration_v2::ServiceDefinitionB
 impl core::fmt::Debug for kernal_api::desktop_input::InputError
 impl core::fmt::Debug for kernal_api::desktop_input::MouseButton
 impl core::fmt::Debug for kernal_api::encoding::Base64DecodeError
+impl core::fmt::Debug for kernal_api::encoding::Base64Form
 impl core::fmt::Debug for kernal_api::fs::AsyncFileIo
 impl core::fmt::Debug for kernal_api::fs::ContextFileObservation
 impl core::fmt::Debug for kernal_api::fs::ContextPathKind
@@ -4991,6 +5076,8 @@ impl core::fmt::Debug for kernal_api::profile::symbolize::TableResolver
 impl core::fmt::Debug for kernal_api::pty::PtyCommand
 impl core::fmt::Debug for kernal_api::random::RandomError
 impl core::fmt::Debug for kernal_api::random::SecureRandom
+impl core::fmt::Debug for kernal_api::secret::SecretBytes
+impl core::fmt::Debug for kernal_api::secret::SecretString
 impl core::fmt::Debug for kernal_api::snapshot::CaptureKind
 impl core::fmt::Debug for kernal_api::snapshot::Snapshot
 impl core::fmt::Debug for kernal_api::snapshot::SnapshotConfig
@@ -5112,6 +5199,7 @@ impl core::fmt::Display for kernal_api::config::ParseError
 impl core::fmt::Display for kernal_api::config::SerializeError
 impl core::fmt::Display for kernal_api::crash::HandlerError
 impl core::fmt::Display for kernal_api::crash::InstallError
+impl core::fmt::Display for kernal_api::crypto::CryptoError
 impl core::fmt::Display for kernal_api::crypto::ed25519::VerificationError
 impl core::fmt::Display for kernal_api::crypto::minisign::Error
 impl core::fmt::Display for kernal_api::daemon_frame_v1::DaemonFrameError
@@ -5167,7 +5255,9 @@ impl core::hash::Hash for kernal_api::broker_client::RefusalCode
 impl core::hash::Hash for kernal_api::broker_client::RefusalKind
 impl core::hash::Hash for kernal_api::broker_v2::Route
 impl core::hash::Hash for kernal_api::control_signal::ControlSignal
+impl core::hash::Hash for kernal_api::crypto::x25519::X25519PublicKey
 impl core::hash::Hash for kernal_api::daemon_identity::DaemonEndpoint
+impl core::hash::Hash for kernal_api::encoding::Base64Form
 impl core::hash::Hash for kernal_api::fs::ExtentSharing
 impl core::hash::Hash for kernal_api::fs::FileChangeMarker
 impl core::hash::Hash for kernal_api::fs::FileTime
@@ -5261,6 +5351,8 @@ impl core::marker::Copy for kernal_api::control_signal::ControlSignal
 impl core::marker::Copy for kernal_api::crash::CrashPolicy
 impl core::marker::Copy for kernal_api::crash::CrashSamplerConfig
 impl core::marker::Copy for kernal_api::crash::HandlerErrorKind
+impl core::marker::Copy for kernal_api::crypto::CryptoError
+impl core::marker::Copy for kernal_api::crypto::x25519::X25519PublicKey
 impl core::marker::Copy for kernal_api::daemon_frame_v1::DaemonFrameCodec
 impl core::marker::Copy for kernal_api::daemon_frame_v1::DaemonFrameKind
 impl core::marker::Copy for kernal_api::daemon_frame_v1::DaemonPayloadEncoding
@@ -5270,6 +5362,7 @@ impl core::marker::Copy for kernal_api::daemon_identity::ProbeSameEndpoint
 impl core::marker::Copy for kernal_api::daemon_registration::CacheRootKind
 impl core::marker::Copy for kernal_api::desktop_input::InputError
 impl core::marker::Copy for kernal_api::desktop_input::MouseButton
+impl core::marker::Copy for kernal_api::encoding::Base64Form
 impl core::marker::Copy for kernal_api::fs::ContextPathKind
 impl core::marker::Copy for kernal_api::fs::CopyOutcome
 impl core::marker::Copy for kernal_api::fs::DirectoryWalkParallelism
@@ -5508,6 +5601,8 @@ impl core::marker::StructuralPartialEq for kernal_api::crash::spool::CrashFrame
 impl core::marker::StructuralPartialEq for kernal_api::crash::spool::CrashModule
 impl core::marker::StructuralPartialEq for kernal_api::crash::spool::CrashThread
 impl core::marker::StructuralPartialEq for kernal_api::crash::spool::RawCrashReport
+impl core::marker::StructuralPartialEq for kernal_api::crypto::CryptoError
+impl core::marker::StructuralPartialEq for kernal_api::crypto::x25519::X25519PublicKey
 impl core::marker::StructuralPartialEq for kernal_api::daemon_frame_v1::DaemonFrame
 impl core::marker::StructuralPartialEq for kernal_api::daemon_frame_v1::DaemonFrameDecode
 impl core::marker::StructuralPartialEq for kernal_api::daemon_frame_v1::DaemonFrameError
@@ -5529,6 +5624,7 @@ impl core::marker::StructuralPartialEq for kernal_api::daemon_registration::Serv
 impl core::marker::StructuralPartialEq for kernal_api::daemon_registration_v2::ServiceDefinition
 impl core::marker::StructuralPartialEq for kernal_api::desktop_input::InputError
 impl core::marker::StructuralPartialEq for kernal_api::desktop_input::MouseButton
+impl core::marker::StructuralPartialEq for kernal_api::encoding::Base64Form
 impl core::marker::StructuralPartialEq for kernal_api::fs::ContextFileObservation
 impl core::marker::StructuralPartialEq for kernal_api::fs::ContextPathKind
 impl core::marker::StructuralPartialEq for kernal_api::fs::ContextPathMetadata
@@ -5748,11 +5844,14 @@ impl core::ops::drop::Drop for kernal_api::async_engine::CompletionGuard<'_>
 impl core::ops::drop::Drop for kernal_api::audio_capture::Capture
 impl core::ops::drop::Drop for kernal_api::broker_v2::Publication
 impl core::ops::drop::Drop for kernal_api::crash::CrashGuard
+impl core::ops::drop::Drop for kernal_api::crypto::x25519::X25519SharedSecret
 impl core::ops::drop::Drop for kernal_api::fs::FileLock<'_>
 impl core::ops::drop::Drop for kernal_api::fs::OwnedFileLock
 impl core::ops::drop::Drop for kernal_api::platform::process::SpawnedChild
 impl core::ops::drop::Drop for kernal_api::process_signal::SignalHandlerGuard
 impl core::ops::drop::Drop for kernal_api::pty::PtySession
+impl core::ops::drop::Drop for kernal_api::secret::SecretBytes
+impl core::ops::drop::Drop for kernal_api::secret::SecretString
 impl core::ops::drop::Drop for kernal_api::sqlite::Transaction<'_>
 impl core::ops::drop::Drop for kernal_api::terminal_input::TerminalInputCore
 impl core::ops::drop::Drop for kernal_api::webview::WebviewHandle
@@ -6146,6 +6245,9 @@ pub const fn kernal_api::command::ValueKind::f64() -> Self
 pub const fn kernal_api::command::ValueKind::os_string() -> Self
 pub const fn kernal_api::command::ValueKind::string() -> Self
 pub const fn kernal_api::command::ValueKind::u32() -> Self
+pub const fn kernal_api::crypto::x25519::X25519PublicKey::as_bytes(self: &Self) -> &[u8; 32]
+pub const fn kernal_api::crypto::x25519::X25519PublicKey::from_bytes(bytes: [u8; 32]) -> Self
+pub const fn kernal_api::crypto::x25519::X25519PublicKey::to_bytes(self: Self) -> [u8; 32]
 pub const fn kernal_api::fs::FileTime::nanoseconds(self: Self) -> u32
 pub const fn kernal_api::fs::FileTime::unix_seconds(self: Self) -> i64
 pub const fn kernal_api::fs::file_id_width() -> u32
@@ -6228,6 +6330,11 @@ pub const kernal_api::crash::NO_CRASH_HANDLER_ENV: &str
 pub const kernal_api::crash::spool::RECORD_SIZE: usize
 pub const kernal_api::crash::spool::REPORT_DIR_ENV: &str
 pub const kernal_api::crash::spool::SPOOL_DIR_ENV: &str
+pub const kernal_api::crypto::aead::CHACHA20_POLY1305_KEY_LENGTH: usize
+pub const kernal_api::crypto::aead::CHACHA20_POLY1305_NONCE_LENGTH: usize
+pub const kernal_api::crypto::aead::CHACHA20_POLY1305_TAG_LENGTH: usize
+pub const kernal_api::crypto::kdf::HKDF_SHA256_MAX_OUTPUT: usize
+pub const kernal_api::crypto::x25519::X25519_KEY_LENGTH: usize
 pub const kernal_api::daemon_frame_v1::DAEMON_FRAME_V1_MAX_BODY_BYTES: usize
 pub const kernal_api::daemon_frame_v1::DAEMON_FRAME_V1_VERSION: u8
 pub const kernal_api::desktop_input::MAX_TEXT_CHARS: usize
@@ -6330,6 +6437,7 @@ pub enum kernal_api::control_signal::ControlSignal
 pub enum kernal_api::crash::CrashPolicy
 pub enum kernal_api::crash::HandlerErrorKind #[non_exhaustive]
 pub enum kernal_api::crash::InstallError
+pub enum kernal_api::crypto::CryptoError #[non_exhaustive]
 pub enum kernal_api::daemon_frame_v1::DaemonFrameDecode
 pub enum kernal_api::daemon_frame_v1::DaemonFrameError
 pub enum kernal_api::daemon_frame_v1::DaemonFrameKind
@@ -6345,6 +6453,7 @@ pub enum kernal_api::daemon_registration::DaemonRegistrationError
 pub enum kernal_api::daemon_registration_v2::DaemonRegistrationV2Error
 pub enum kernal_api::desktop_input::InputError
 pub enum kernal_api::desktop_input::MouseButton
+pub enum kernal_api::encoding::Base64Form
 pub enum kernal_api::fs::ContextPathKind
 pub enum kernal_api::fs::CopyOutcome
 pub enum kernal_api::fs::DirectoryWalkParallelism
@@ -7514,20 +7623,41 @@ pub fn kernal_api::crash::spool::parse(bytes: &[u8]) -> core::io::error::Result<
 pub fn kernal_api::crash::spool::report_dir() -> std::path::PathBuf
 pub fn kernal_api::crash::spool::spool_dir() -> std::path::PathBuf
 pub fn kernal_api::crash::with_handler_suspended<R>(install: impl core::ops::function::FnOnce() -> R) -> core::result::Result<R, kernal_api::crash::InstallError>
+pub fn kernal_api::crypto::aead::ChaCha20Poly1305::new(key: &[u8; 32]) -> Self
+pub fn kernal_api::crypto::aead::ChaCha20Poly1305::open(self: &Self, nonce: &[u8; 12], aad: &[u8], ciphertext: &[u8]) -> core::result::Result<kernal_api::secret::SecretBytes, kernal_api::crypto::CryptoError>
+pub fn kernal_api::crypto::aead::ChaCha20Poly1305::seal(self: &Self, nonce: &[u8; 12], aad: &[u8], plaintext: &[u8]) -> core::result::Result<alloc::vec::Vec<u8>, kernal_api::crypto::CryptoError>
+pub fn kernal_api::crypto::aead::chacha20poly1305_open(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], ciphertext: &[u8]) -> core::result::Result<kernal_api::secret::SecretBytes, kernal_api::crypto::CryptoError>
+pub fn kernal_api::crypto::aead::chacha20poly1305_seal(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], plaintext: &[u8]) -> core::result::Result<alloc::vec::Vec<u8>, kernal_api::crypto::CryptoError>
 pub fn kernal_api::crypto::ed25519::SigningKey::from_seed(seed: &[u8; 32]) -> Self
 pub fn kernal_api::crypto::ed25519::SigningKey::generate() -> core::result::Result<Self, kernal_api::random::RandomError>
 pub fn kernal_api::crypto::ed25519::SigningKey::public_key(self: &Self) -> [u8; 32]
 pub fn kernal_api::crypto::ed25519::SigningKey::sign(self: &Self, message: &[u8]) -> [u8; 64]
 pub fn kernal_api::crypto::ed25519::SigningKey::to_seed(self: &Self) -> [u8; 32]
 pub fn kernal_api::crypto::ed25519::verify_strict(public_key: &[u8; 32], message: &[u8], signature: &[u8; 64]) -> core::result::Result<(), kernal_api::crypto::ed25519::VerificationError>
+pub fn kernal_api::crypto::hmac::Sha256Context::finalize(self: Self) -> [u8; 32]
+pub fn kernal_api::crypto::hmac::Sha256Context::update(self: &mut Self, bytes: &[u8])
+pub fn kernal_api::crypto::hmac::Sha256Context::verify(self: Self, tag: &[u8; 32]) -> bool
+pub fn kernal_api::crypto::hmac::Sha256Key::context(self: &Self) -> kernal_api::crypto::hmac::Sha256Context
 pub fn kernal_api::crypto::hmac::Sha256Key::new(secret: &[u8]) -> Self
 pub fn kernal_api::crypto::hmac::Sha256Key::sign(self: &Self, message: &[u8]) -> [u8; 32]
 pub fn kernal_api::crypto::hmac::Sha256Key::verify(self: &Self, message: &[u8], tag: &[u8; 32]) -> bool
+pub fn kernal_api::crypto::kdf::HkdfSha256::expand(self: &Self, info: &[u8], out: &mut [u8]) -> core::result::Result<(), kernal_api::crypto::CryptoError>
+pub fn kernal_api::crypto::kdf::HkdfSha256::new(salt: &[u8], ikm: &[u8]) -> Self
+pub fn kernal_api::crypto::kdf::hkdf_sha256(salt: &[u8], ikm: &[u8], info: &[u8], out: &mut [u8]) -> core::result::Result<(), kernal_api::crypto::CryptoError>
 pub fn kernal_api::crypto::minisign::PublicKey::from_base64(text: &str) -> core::result::Result<Self, kernal_api::crypto::minisign::Error>
 pub fn kernal_api::crypto::minisign::PublicKey::verify_stream<'a>(self: &'a Self, signature: &'a kernal_api::crypto::minisign::Signature) -> core::result::Result<kernal_api::crypto::minisign::StreamVerifier<'a>, kernal_api::crypto::minisign::Error>
 pub fn kernal_api::crypto::minisign::Signature::decode(text: &str) -> core::result::Result<Self, kernal_api::crypto::minisign::Error>
 pub fn kernal_api::crypto::minisign::StreamVerifier::finalize(self: Self) -> core::result::Result<(), kernal_api::crypto::minisign::Error>
 pub fn kernal_api::crypto::minisign::StreamVerifier::update(self: &mut Self, bytes: &[u8])
+pub fn kernal_api::crypto::x25519::X25519EphemeralSecret::diffie_hellman(self: Self, peer: &kernal_api::crypto::x25519::X25519PublicKey) -> core::result::Result<kernal_api::crypto::x25519::X25519SharedSecret, kernal_api::crypto::CryptoError>
+pub fn kernal_api::crypto::x25519::X25519EphemeralSecret::generate() -> core::result::Result<Self, kernal_api::crypto::CryptoError>
+pub fn kernal_api::crypto::x25519::X25519EphemeralSecret::public_key(self: &Self) -> kernal_api::crypto::x25519::X25519PublicKey
+pub fn kernal_api::crypto::x25519::X25519SharedSecret::expose(self: &Self) -> &[u8; 32]
+pub fn kernal_api::crypto::x25519::X25519StaticSecret::diffie_hellman(self: &Self, peer: &kernal_api::crypto::x25519::X25519PublicKey) -> core::result::Result<kernal_api::crypto::x25519::X25519SharedSecret, kernal_api::crypto::CryptoError>
+pub fn kernal_api::crypto::x25519::X25519StaticSecret::expose(self: &Self) -> &[u8; 32]
+pub fn kernal_api::crypto::x25519::X25519StaticSecret::from_bytes(bytes: [u8; 32]) -> Self
+pub fn kernal_api::crypto::x25519::X25519StaticSecret::generate() -> core::result::Result<Self, kernal_api::crypto::CryptoError>
+pub fn kernal_api::crypto::x25519::X25519StaticSecret::public_key(self: &Self) -> kernal_api::crypto::x25519::X25519PublicKey
 pub fn kernal_api::current_backend_kind() -> kernal_api::ConPtyBackendKind
 pub fn kernal_api::current_executable_build_id() -> core::option::Option<alloc::vec::Vec<u8>>
 pub fn kernal_api::daemon_frame_v1::DaemonFrame::deadline_unix_ms(self: &Self) -> u64
@@ -7641,7 +7771,9 @@ pub fn kernal_api::daemon_registration_v2::service_definition_directory() -> std
 pub fn kernal_api::daemon_registration_v2::service_definition_path(root: impl core::convert::AsRef<std::path::Path>, service_name: impl core::convert::AsRef<str>) -> core::result::Result<std::path::PathBuf, kernal_api::daemon_registration_v2::DaemonRegistrationV2Error>
 pub fn kernal_api::daemon_registration_v2::write_service_definition(root: impl core::convert::AsRef<std::path::Path>, definition: &kernal_api::daemon_registration_v2::ServiceDefinition) -> core::result::Result<std::path::PathBuf, kernal_api::daemon_registration_v2::DaemonRegistrationV2Error>
 pub fn kernal_api::encoding::base64_decode(text: &str) -> core::result::Result<alloc::vec::Vec<u8>, kernal_api::encoding::Base64DecodeError>
+pub fn kernal_api::encoding::base64_decode_with(form: kernal_api::encoding::Base64Form, text: &str) -> core::result::Result<alloc::vec::Vec<u8>, kernal_api::encoding::Base64DecodeError>
 pub fn kernal_api::encoding::base64_encode(bytes: &[u8]) -> alloc::string::String
+pub fn kernal_api::encoding::base64_encode_with(form: kernal_api::encoding::Base64Form, bytes: &[u8]) -> alloc::string::String
 pub fn kernal_api::error::message(message: impl core::fmt::Display) -> kernal_api::error::Error
 pub fn kernal_api::exact_trace_capability() -> kernal_api::platform::process::ExactTraceCapability
 pub fn kernal_api::executable_file_name(bare: &str) -> alloc::string::String
@@ -8678,6 +8810,21 @@ pub fn kernal_api::resources_signals_storage_exhaustion(error: &core::io::error:
 pub fn kernal_api::resources_storage_exhaustion_error() -> core::io::error::Error
 pub fn kernal_api::resources_total_space(path: &std::path::Path) -> core::io::error::Result<u64>
 pub fn kernal_api::run_bounded_command(spec: kernal_api::SpawnSpec, timeout: impl core::convert::Into<core::option::Option<core::time::Duration>>, output_limit: usize) -> core::result::Result<kernal_api::BoundedProcessOutput, kernal_api::BoundedProcessError>
+pub fn kernal_api::secret::SecretBytes::as_mut_bytes(self: &mut Self) -> &mut [u8]
+pub fn kernal_api::secret::SecretBytes::expose(self: &Self) -> &[u8]
+pub fn kernal_api::secret::SecretBytes::from_slice(bytes: &[u8]) -> Self
+pub fn kernal_api::secret::SecretBytes::is_empty(self: &Self) -> bool
+pub fn kernal_api::secret::SecretBytes::len(self: &Self) -> usize
+pub fn kernal_api::secret::SecretBytes::new(bytes: alloc::vec::Vec<u8>) -> Self
+pub fn kernal_api::secret::SecretBytes::zeroed(length: usize) -> Self
+pub fn kernal_api::secret::SecretString::as_mut_string(self: &mut Self) -> &mut alloc::string::String
+pub fn kernal_api::secret::SecretString::expose(self: &Self) -> &str
+pub fn kernal_api::secret::SecretString::is_empty(self: &Self) -> bool
+pub fn kernal_api::secret::SecretString::len(self: &Self) -> usize
+pub fn kernal_api::secret::SecretString::new(text: alloc::string::String) -> Self
+pub fn kernal_api::secret::wipe(bytes: &mut [u8])
+pub fn kernal_api::secret::wipe_string(text: &mut alloc::string::String)
+pub fn kernal_api::secret::wipe_vec(bytes: &mut alloc::vec::Vec<u8>)
 pub fn kernal_api::set_process_name(name: &str)
 pub fn kernal_api::set_window_icon_impl(scope: kernal_api::platform::window_icon::IconScope, source: &kernal_api::platform::window_icon::IconSource) -> core::result::Result<(), kernal_api::platform::window_icon::IconError>
 pub fn kernal_api::shell_argv(command: &str) -> alloc::vec::Vec<alloc::string::String>
@@ -8920,9 +9067,12 @@ pub mod kernal_api::control_signal
 pub mod kernal_api::crash
 pub mod kernal_api::crash::spool
 pub mod kernal_api::crypto
+pub mod kernal_api::crypto::aead
 pub mod kernal_api::crypto::ed25519
 pub mod kernal_api::crypto::hmac
+pub mod kernal_api::crypto::kdf
 pub mod kernal_api::crypto::minisign
+pub mod kernal_api::crypto::x25519
 pub mod kernal_api::daemon_frame_v1
 pub mod kernal_api::daemon_identity
 pub mod kernal_api::daemon_registration
@@ -8977,6 +9127,7 @@ pub mod kernal_api::profile::session
 pub mod kernal_api::profile::symbolize
 pub mod kernal_api::pty
 pub mod kernal_api::random
+pub mod kernal_api::secret
 pub mod kernal_api::snapshot
 pub mod kernal_api::snapshot::attribute
 pub mod kernal_api::snapshot::modules
@@ -9127,13 +9278,20 @@ pub struct kernal_api::crash::spool::CrashMetadata
 pub struct kernal_api::crash::spool::CrashModule
 pub struct kernal_api::crash::spool::CrashThread
 pub struct kernal_api::crash::spool::RawCrashReport
+pub struct kernal_api::crypto::aead::ChaCha20Poly1305(_)
 pub struct kernal_api::crypto::ed25519::SigningKey(_)
 pub struct kernal_api::crypto::ed25519::VerificationError
+pub struct kernal_api::crypto::hmac::Sha256Context(_)
 pub struct kernal_api::crypto::hmac::Sha256Key(_)
+pub struct kernal_api::crypto::kdf::HkdfSha256(_)
 pub struct kernal_api::crypto::minisign::Error(_)
 pub struct kernal_api::crypto::minisign::PublicKey(_)
 pub struct kernal_api::crypto::minisign::Signature(_)
 pub struct kernal_api::crypto::minisign::StreamVerifier<'a>(_)
+pub struct kernal_api::crypto::x25519::X25519EphemeralSecret(_)
+pub struct kernal_api::crypto::x25519::X25519PublicKey(_)
+pub struct kernal_api::crypto::x25519::X25519SharedSecret(_)
+pub struct kernal_api::crypto::x25519::X25519StaticSecret(_)
 pub struct kernal_api::daemon_frame_v1::DaemonFrame /* private fields */
 pub struct kernal_api::daemon_frame_v1::DaemonFrameCodec
 pub struct kernal_api::daemon_identity::DaemonEndpoint /* private fields */
@@ -9389,6 +9547,8 @@ pub struct kernal_api::profile::symbolize::TableResolver /* private fields */
 pub struct kernal_api::pty::PtyCommand
 pub struct kernal_api::pty::PtySession /* private fields */
 pub struct kernal_api::random::SecureRandom /* private fields */
+pub struct kernal_api::secret::SecretBytes(_)
+pub struct kernal_api::secret::SecretString(_)
 pub struct kernal_api::snapshot::SessionResolver /* private fields */
 pub struct kernal_api::snapshot::Snapshot
 pub struct kernal_api::snapshot::SnapshotConfig
@@ -9717,6 +9877,10 @@ pub variant kernal_api::crash::InstallError::Handler(kernal_api::crash::HandlerE
 pub variant kernal_api::crash::InstallError::InvalidSamplerConfig
 pub variant kernal_api::crash::InstallError::Sampler(core::io::error::Error)
 pub variant kernal_api::crash::InstallError::Spool(core::io::error::Error)
+pub variant kernal_api::crypto::CryptoError::AuthenticationFailed
+pub variant kernal_api::crypto::CryptoError::EntropyUnavailable
+pub variant kernal_api::crypto::CryptoError::InvalidLength
+pub variant kernal_api::crypto::CryptoError::NonContributory
 pub variant kernal_api::daemon_frame_v1::DaemonFrameDecode::Frame { frame: kernal_api::daemon_frame_v1::DaemonFrame, consumed: usize }
 pub variant kernal_api::daemon_frame_v1::DaemonFrameDecode::NeedMoreBytes
 pub variant kernal_api::daemon_frame_v1::DaemonFrameError::FrameTooLarge { body_length: usize, maximum: usize }
@@ -9788,6 +9952,10 @@ pub variant kernal_api::desktop_input::InputError::Unsupported
 pub variant kernal_api::desktop_input::MouseButton::Left
 pub variant kernal_api::desktop_input::MouseButton::Middle
 pub variant kernal_api::desktop_input::MouseButton::Right
+pub variant kernal_api::encoding::Base64Form::Standard
+pub variant kernal_api::encoding::Base64Form::StandardNoPad
+pub variant kernal_api::encoding::Base64Form::UrlSafe
+pub variant kernal_api::encoding::Base64Form::UrlSafeNoPad
 pub variant kernal_api::fs::ContextPathKind::Directory
 pub variant kernal_api::fs::ContextPathKind::Other
 pub variant kernal_api::fs::ContextPathKind::RegularFile
