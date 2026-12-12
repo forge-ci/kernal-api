@@ -62,7 +62,34 @@ fn worker_config() -> SketchWorkerConfig {
         executable.is_absolute(),
         "Cargo supplied an absolute worker path"
     );
+    warm_worker_executable(&executable);
     SketchWorkerConfig::new(executable, GRACE).expect("explicit worker configuration")
+}
+
+/// Pay the first launch of a freshly built worker before any deadline arms.
+///
+/// The supervisor's wall-clock deadline deliberately includes spawning, so a
+/// cold first `exec` of a new binary (macOS assesses each new executable on
+/// its first launch, and concurrent first launches queue behind it) used to
+/// land inside the one-second containment proofs and decide their outcome.
+/// One throwaway launch per test process keeps that host cost outside the
+/// proof. With no hello on stdin the worker exits at once; its status is
+/// irrelevant. The elapsed time is printed so CI shows the cost it absorbed.
+fn warm_worker_executable(executable: &std::path::Path) {
+    static WARM: std::sync::Once = std::sync::Once::new();
+    WARM.call_once(|| {
+        let started = std::time::Instant::now();
+        let status = std::process::Command::new(executable)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+        eprintln!(
+            "worker warm-up launch: {:?} in {:?}",
+            status.map(|status| status.code()),
+            started.elapsed()
+        );
+    });
 }
 
 fn compiler(deadline: Duration, fuel: SketchFuelLimits) -> SketchCompiler {

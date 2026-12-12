@@ -303,11 +303,30 @@ impl HelperSession {
     }
 
     pub(crate) async fn shutdown_output(&self) -> io::Result<()> {
+        const DRAIN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
         let _ = self.shutdown.send(true);
-        let mut output = self.output.lock().await;
+        let deadline = tokio::time::Instant::now() + DRAIN_TIMEOUT;
+        let mut output = tokio::time::timeout_at(deadline, self.output.lock())
+            .await
+            .map_err(|_| {
+                io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "spawn helper shutdown_output timed out acquiring output lock",
+                )
+            })?;
         // Every pump holds a sender: `None` means they have all stopped.
-        while output.recv().await.is_some() {}
-        Ok(())
+        loop {
+            match tokio::time::timeout_at(deadline, output.recv()).await {
+                Ok(Some(_)) => {}
+                Ok(None) => return Ok(()),
+                Err(_) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        "spawn helper shutdown_output timed out draining output pumps",
+                    ));
+                }
+            }
+        }
     }
 
     pub(crate) async fn wait(&self) -> io::Result<ProcessSessionExit> {
