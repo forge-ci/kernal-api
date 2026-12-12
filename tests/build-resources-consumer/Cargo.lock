@@ -210,7 +210,6 @@ dependencies = [
  "sysinfo",
  "thiserror",
  "tokio",
- "toml",
  "widestring",
  "winapi",
  "windows-sys",
