@@ -18,13 +18,15 @@ use tokio::io::{AsyncRead, AsyncWrite};
 #[cfg(feature = "websocket")]
 mod websocket;
 #[cfg(feature = "websocket")]
-pub use websocket::{
-    Message as WebSocketMessage, Upgrade as WebSocketUpgrade, WebSocket, WebSocketLimits,
+pub use crate::websocket::{
+    Message as WebSocketMessage, WebSocket, WebSocketLimits, WebSocketReceiver, WebSocketSender,
 };
+#[cfg(feature = "websocket")]
+pub use websocket::Upgrade as WebSocketUpgrade;
 
 mod body;
 mod diagnostics;
-#[cfg(all(test, any(feature = "http-client", feature = "http-client-rustls")))]
+#[cfg(all(test, feature = "http-h2-test-support"))]
 mod h2_tests;
 mod request_body;
 mod target;

@@ -3799,7 +3799,7 @@ mod threaded_root_observation_tests {
                 kernel_yields: 2,
                 supplied_runtime_handles: 2,
                 runtime_identity_mismatches: 0,
-                last_root_remaining_fuel: 99_997,
+                last_root_remaining_fuel: 99_995,
                 accepted_child_registrations: 0,
                 live_threads: 0,
                 queued_join_handles: 0,

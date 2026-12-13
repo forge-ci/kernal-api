@@ -106,7 +106,7 @@ pub(super) struct CaptureRequest {
     hub: Arc<OperationHub>,
     store: u64,
     operation: OpaqueToken,
-    window: WryWindowDispatcher<()>,
+    window: NativeWindowDispatcher,
     error: Arc<Mutex<Option<CaptureError>>>,
     guest_owned: bool,
 }

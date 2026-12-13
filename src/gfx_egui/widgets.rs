@@ -25,7 +25,7 @@ pub(crate) fn system_theme() -> Option<ThemeMode> {
 pub(super) fn refresh_system_theme(ui: &mut egui::Ui) {
     let theme = ui
         .ctx()
-        .data(|data| data.get_temp::<Theme>(egui::Id::unique("kernal-theme")));
+        .data(|data| data.get_temp::<Theme>(egui::Id::new("kernal-theme")));
     if let Some(theme) = theme {
         if theme.mode == ThemeMode::FollowSystem {
             apply_theme(ui.ctx(), theme);
@@ -39,7 +39,7 @@ impl FrameImp<'_> {
         let mut theme = self
             .ui
             .ctx()
-            .data(|data| data.get_temp::<Theme>(egui::Id::unique("kernal-theme")))
+            .data(|data| data.get_temp::<Theme>(egui::Id::new("kernal-theme")))
             .unwrap_or_default();
         theme.mode = if self.ui.visuals().dark_mode {
             ThemeMode::Dark
@@ -68,7 +68,7 @@ impl FrameImp<'_> {
             .selectable(false)
             .layout_in_ui(self.ui);
         response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::Role::Label, self.ui.is_enabled(), text)
+            egui::WidgetInfo::labeled(egui::WidgetType::Label, self.ui.is_enabled(), text)
         });
         if self.ui.is_rect_visible(response.rect) {
             self.ui
@@ -156,7 +156,7 @@ impl FrameImp<'_> {
             egui::vec2(self.ui.available_width(), height),
             egui::Sense::hover(),
         );
-        let stroke = egui::Stroke::new(1.5, color32(self.widget_theme().role_color(role)));
+        let stroke = egui::Stroke::new(1.5_f32, color32(self.widget_theme().role_color(role)));
         for segment in sparkline_segments(samples, rect.shrink((height / 2.0).min(1.0))) {
             self.ui.painter_at(rect).line_segment(segment, stroke);
         }

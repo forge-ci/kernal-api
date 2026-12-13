@@ -32,7 +32,12 @@ impl TemporaryDirectory {
     /// # Errors
     /// Reports native creation failures. No existing directory is overwritten.
     pub fn new() -> io::Result<Self> {
-        Self::in_directory(&std::env::temp_dir(), "kernal-")
+        Self::in_directory(std::env::temp_dir(), "kernal-")
+    }
+
+    /// Create under an existing directory, with the default prefix.
+    pub fn new_in(parent: impl AsRef<Path>) -> io::Result<Self> {
+        Self::in_directory(parent.as_ref(), "kernal-")
     }
 
     /// Create directly under an existing caller-selected parent, preserving
@@ -43,7 +48,7 @@ impl TemporaryDirectory {
     /// # Errors
     /// Invalid prefixes fail before any filesystem operation. Native errors,
     /// including a missing/non-directory parent, are returned unchanged.
-    pub fn in_directory(parent: &Path, prefix: &str) -> io::Result<Self> {
+    pub fn in_directory(parent: impl AsRef<Path>, prefix: &str) -> io::Result<Self> {
         validate_prefix(prefix, "invalid temporary-directory prefix")?;
         let mut builder = tempfile::Builder::new();
         builder.prefix(prefix).rand_bytes(16);

@@ -84,7 +84,7 @@ pub(super) fn field(
                     }
                     text.zeroize();
                 }
-                egui::Event::Ime(egui::ImeEvent::Preedit { text, .. }) => text.zeroize(),
+                egui::Event::Ime(egui::ImeEvent::Preedit(text)) => text.zeroize(),
                 egui::Event::Key {
                     key: egui::Key::Backspace,
                     pressed: true,
@@ -191,7 +191,7 @@ fn paint_caret(
     let top = label_rect.top() + line_height * (line_count - 1) as f32;
     ui.painter().line_segment(
         [egui::pos2(x, top), egui::pos2(x, top + line_height)],
-        egui::Stroke::new(1.5, color),
+        egui::Stroke::new(1.5_f32, color),
     );
 }
 
@@ -216,7 +216,7 @@ fn scrub(event: &mut egui::Event) {
     if let egui::Event::Text(text)
     | egui::Event::Paste(text)
     | egui::Event::Ime(egui::ImeEvent::Commit(text))
-    | egui::Event::Ime(egui::ImeEvent::Preedit { text, .. }) = event
+    | egui::Event::Ime(egui::ImeEvent::Preedit(text)) = event
     {
         text.zeroize();
     }
@@ -336,7 +336,7 @@ mod tests {
     #[test]
     fn field_steals_focus_from_another_widget_on_its_first_frame() {
         let ctx = egui::Context::default();
-        ctx.memory_mut(|m| m.request_focus(egui::Id::unique("some button")));
+        ctx.memory_mut(|m| m.request_focus(egui::Id::new("some button")));
         let mut value = String::new();
         run(&ctx, 0.0, vec![], &mut value, false, true);
         run(&ctx, 0.1, vec![typed("x")], &mut value, false, true);

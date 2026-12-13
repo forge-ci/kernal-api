@@ -712,12 +712,12 @@ fn parse_path_list(raw: Option<std::ffi::OsString>) -> Vec<PathBuf> {
 }
 
 fn snapshot_candidate(candidate: &Candidate) -> Option<tempfile::NamedTempFile> {
-    use sha2::{Digest as _, Sha256};
+    use kernal_api::hash::Sha256Hasher;
     use std::io::{Read as _, Write as _};
 
     let mut source = std::fs::File::open(&candidate.path).ok()?;
     let mut snapshot = tempfile::NamedTempFile::new().ok()?;
-    let mut hasher = Sha256::new();
+    let mut hasher = Sha256Hasher::new();
     let mut buffer = [0_u8; 64 * 1024];
     let mut total = 0u64;
     loop {
@@ -738,11 +738,7 @@ fn snapshot_candidate(candidate: &Candidate) -> Option<tempfile::NamedTempFile> 
     {
         return None;
     }
-    let actual = hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
+    let actual = hasher.finalize().to_hex();
     if candidate
         .sha256
         .as_deref()
@@ -761,7 +757,7 @@ fn snapshot_candidate(candidate: &Candidate) -> Option<tempfile::NamedTempFile> 
 /// was replaced between capture and worker execution, symbolization degrades
 /// rather than deriving an identity from a different build.
 pub fn captured_image_still_matches(module: &ModuleRef) -> bool {
-    use sha2::{Digest as _, Sha256};
+    use kernal_api::hash::Sha256Hasher;
     use std::io::Read as _;
 
     let Some(expected) = module
@@ -786,7 +782,7 @@ pub fn captured_image_still_matches(module: &ModuleRef) -> bool {
     let Ok(mut file) = std::fs::File::open(path) else {
         return false;
     };
-    let mut hasher = Sha256::new();
+    let mut hasher = Sha256Hasher::new();
     let mut buffer = [0_u8; 64 * 1024];
     loop {
         let Ok(read) = file.read(&mut buffer) else {
@@ -797,11 +793,7 @@ pub fn captured_image_still_matches(module: &ModuleRef) -> bool {
         }
         hasher.update(&buffer[..read]);
     }
-    let actual = hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
+    let actual = hasher.finalize().to_hex();
     actual.eq_ignore_ascii_case(expected)
 }
 
@@ -902,6 +894,168 @@ fn normal_components(path: &Path) -> Vec<std::ffi::OsString> {
 /// Fetch this build's release sidecar and verify the member named
 /// `symbol_file_name`. Missing assets or members are `NotFound`; members that
 /// fail `verify` are `Mismatched`.
+enum FetchOutcome {
+    Ok(u64),
+    TooLarge(u64),
+    Unavailable,
+}
+
+fn build_symbol_http_client() -> Option<
+    hyper_util::client::legacy::Client<
+        hyper_rustls::HttpsConnector<hyper_util::client::legacy::connect::HttpConnector>,
+        http_body_util::Empty<bytes::Bytes>,
+    >,
+> {
+    let roots = rustls::RootCertStore {
+        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+    };
+    let tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+        rustls::crypto::ring::default_provider(),
+    ))
+    .with_safe_default_protocol_versions()
+    .ok()?
+    .with_root_certificates(roots)
+    .with_no_client_auth();
+    let mut http = hyper_util::client::legacy::connect::HttpConnector::new();
+    http.enforce_http(false);
+    http.set_nodelay(true);
+    let connector = hyper_rustls::HttpsConnectorBuilder::new()
+        .with_tls_config(tls)
+        .https_or_http()
+        .enable_http1()
+        .enable_http2()
+        .wrap_connector(http);
+    Some(
+        hyper_util::client::legacy::Client::builder(hyper_util::rt::TokioExecutor::new())
+            .build(connector),
+    )
+}
+
+async fn send_with_redirects(
+    client: &hyper_util::client::legacy::Client<
+        hyper_rustls::HttpsConnector<hyper_util::client::legacy::connect::HttpConnector>,
+        http_body_util::Empty<bytes::Bytes>,
+    >,
+    initial_url: &str,
+    connect_timeout: std::time::Duration,
+    max_redirects: usize,
+) -> Option<hyper::Response<hyper::body::Incoming>> {
+    let mut current = initial_url.to_owned();
+    for hop in 0..=max_redirects {
+        let uri = current.parse::<hyper::Uri>().ok()?;
+        let request = hyper::Request::builder()
+            .method(hyper::Method::GET)
+            .uri(uri)
+            .body(http_body_util::Empty::<bytes::Bytes>::new())
+            .ok()?;
+        let response = tokio::time::timeout(connect_timeout, client.request(request))
+            .await
+            .ok()?
+            .ok()?;
+        if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+            return Some(response);
+        }
+        if hop == max_redirects {
+            return None;
+        }
+        let location = response
+            .headers()
+            .get(hyper::header::LOCATION)?
+            .to_str()
+            .ok()?;
+        let next = url::Url::parse(&current).ok()?.join(location).ok()?;
+        if !matches!(next.scheme(), "http" | "https") {
+            return None;
+        }
+        current = next.into();
+    }
+    None
+}
+
+async fn fetch_url_to_file_async(
+    initial_url: &str,
+    connect_timeout: std::time::Duration,
+    read_timeout: std::time::Duration,
+    max_redirects: usize,
+    max_bytes: u64,
+    dest: &mut std::fs::File,
+) -> FetchOutcome {
+    use http_body_util::BodyExt as _;
+    use std::io::Write as _;
+
+    let Some(client) = build_symbol_http_client() else {
+        return FetchOutcome::Unavailable;
+    };
+    let Some(res) = send_with_redirects(&client, initial_url, connect_timeout, max_redirects).await
+    else {
+        return FetchOutcome::Unavailable;
+    };
+    if !res.status().is_success() {
+        return FetchOutcome::Unavailable;
+    }
+    let mut body = res.into_body();
+    let mut copied = 0u64;
+    let deadline = tokio::time::Instant::now() + read_timeout;
+    loop {
+        let Ok(next) = tokio::time::timeout_at(deadline, body.frame()).await else {
+            return FetchOutcome::Unavailable;
+        };
+        let Some(frame_result) = next else {
+            break;
+        };
+        let Ok(frame) = frame_result else {
+            return FetchOutcome::Unavailable;
+        };
+        let Some(chunk) = frame.data_ref() else {
+            continue;
+        };
+        let remaining = (max_bytes + 1).saturating_sub(copied) as usize;
+        let to_write = chunk.len().min(remaining);
+        if to_write > 0 && dest.write_all(&chunk[..to_write]).is_err() {
+            return FetchOutcome::Unavailable;
+        }
+        copied = copied.saturating_add(to_write as u64);
+        if copied > max_bytes {
+            return FetchOutcome::TooLarge(copied);
+        }
+    }
+    if dest.flush().is_err() {
+        return FetchOutcome::Unavailable;
+    }
+    FetchOutcome::Ok(copied)
+}
+
+fn fetch_url_to_file(
+    url: &str,
+    connect_timeout: std::time::Duration,
+    read_timeout: std::time::Duration,
+    max_redirects: usize,
+    max_bytes: u64,
+    dest: &mut std::fs::File,
+) -> FetchOutcome {
+    let mut run = || {
+        let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+        else {
+            return FetchOutcome::Unavailable;
+        };
+        runtime.block_on(fetch_url_to_file_async(
+            url,
+            connect_timeout,
+            read_timeout,
+            max_redirects,
+            max_bytes,
+            dest,
+        ))
+    };
+    if tokio::runtime::Handle::try_current().is_ok() {
+        std::thread::scope(|scope| scope.spawn(run).join().unwrap_or(FetchOutcome::Unavailable))
+    } else {
+        run()
+    }
+}
+
 fn resolve_from_release<T>(
     origin: &str,
     name: &str,
@@ -918,27 +1072,21 @@ fn resolve_from_release<T>(
         origin.trim_end_matches('/'),
         release_symbols_asset_name(name, version, triple)
     );
-    // GitHub answers release downloads with a redirect to its asset CDN.
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(2))
-        .timeout_read(Duration::from_secs(30))
-        .timeout_write(Duration::from_secs(2))
-        .redirects(4)
-        .build();
-    let Ok(response) = agent.get(&url).call() else {
-        return ServerResolve::NotFound;
-    };
-    if !(200..300).contains(&response.status()) {
-        return ServerResolve::NotFound;
-    }
     let Ok(mut archive_file) = tempfile::NamedTempFile::new() else {
         return ServerResolve::NotFound;
     };
-    let mut reader = response.into_reader().take(MAX_RELEASE_ARCHIVE_BYTES + 1);
-    match std::io::copy(&mut reader, &mut archive_file) {
-        Ok(copied) if copied <= MAX_RELEASE_ARCHIVE_BYTES => {}
-        Ok(_) => return ServerResolve::Mismatched { rejected: 1 },
-        Err(_) => return ServerResolve::NotFound,
+    // GitHub answers release downloads with a redirect to its asset CDN.
+    match fetch_url_to_file(
+        &url,
+        Duration::from_secs(2),
+        Duration::from_secs(30),
+        4,
+        MAX_RELEASE_ARCHIVE_BYTES,
+        archive_file.as_file_mut(),
+    ) {
+        FetchOutcome::Ok(_) => {}
+        FetchOutcome::TooLarge(_) => return ServerResolve::Mismatched { rejected: 1 },
+        FetchOutcome::Unavailable => return ServerResolve::NotFound,
     }
     let Ok(archive_reader) = archive_file.reopen() else {
         return ServerResolve::NotFound;
@@ -1028,16 +1176,9 @@ fn resolve_from_servers<T>(
     symbol_file_name: &Path,
     mut verify: impl FnMut(&Path) -> Option<T>,
 ) -> ServerResolve<T> {
-    use std::io::{Read as _, Write as _};
     use std::time::Duration;
 
     let key = server_key(identity, symbol_file_name);
-    let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(2))
-        .timeout_read(Duration::from_secs(10))
-        .timeout_write(Duration::from_secs(2))
-        .redirects(0)
-        .build();
     let mut aggregate_bytes = 0u64;
     let mut rejected = 0usize;
 
@@ -1067,29 +1208,29 @@ fn resolve_from_servers<T>(
         }
         drop(segments);
 
-        let Ok(response) = agent.get(url.as_str()).call() else {
-            continue;
-        };
-        if !(200..300).contains(&response.status()) {
-            continue;
-        }
-        let mut reader = response.into_reader().take(response_limit + 1);
         let Ok(mut file) = tempfile::NamedTempFile::new() else {
             continue;
         };
-        let Ok(copied) = std::io::copy(&mut reader, &mut file) else {
-            continue;
-        };
-        aggregate_bytes = aggregate_bytes.saturating_add(copied);
-        if copied > response_limit {
-            rejected += 1;
-            if aggregate_bytes >= MAX_SERVER_AGGREGATE_BYTES {
-                break;
+        match fetch_url_to_file(
+            url.as_str(),
+            Duration::from_secs(2),
+            Duration::from_secs(10),
+            0,
+            response_limit,
+            file.as_file_mut(),
+        ) {
+            FetchOutcome::Ok(copied) => {
+                aggregate_bytes = aggregate_bytes.saturating_add(copied);
             }
-            continue;
-        }
-        if file.flush().is_err() {
-            continue;
+            FetchOutcome::TooLarge(copied) => {
+                aggregate_bytes = aggregate_bytes.saturating_add(copied);
+                rejected += 1;
+                if aggregate_bytes >= MAX_SERVER_AGGREGATE_BYTES {
+                    break;
+                }
+                continue;
+            }
+            FetchOutcome::Unavailable => continue,
         }
         if let Some(value) = verify(file.path()) {
             // `into_temp_path` transfers deletion to the returned handle, so
@@ -1762,20 +1903,12 @@ mod tests {
 
     #[test]
     fn capture_identity_rejects_a_replaced_module_image() {
-        use sha2::{Digest as _, Sha256};
-
         let temp = TempDir::new().unwrap();
         let image = temp.path().join("app.exe");
         std::fs::write(&image, b"loaded build").unwrap();
-        let digest = Sha256::digest(b"loaded build");
+        let digest = kernal_api::hash::sha256_bytes(b"loaded build").to_hex();
         let mut input = module(&image);
-        input.code_id = Some(format!(
-            "sha256:{}",
-            digest
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect::<String>()
-        ));
+        input.code_id = Some(format!("sha256:{digest}"));
         assert!(captured_image_still_matches(&input));
 
         std::fs::write(&image, b"replacement build").unwrap();

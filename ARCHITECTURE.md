@@ -38,10 +38,15 @@ This one-way graph resolves the async/process cycle without creating a smaller
 ## Boundary rules
 
 - `running-process` owns low-level process, OS, and current broker mechanisms.
-- `kernal-api` owns public semantic types, policies, defaults, and capability
-  composition. It adapts `running-process` privately and never publicly
-  re-exports, aliases, or names its types: the same rule as Tokio and every
-  other implementation crate, with no exceptions. The `independent-spawn`
+- `kernal-api` owns the entire public namespace: public semantic types,
+  policies, defaults, and capability composition. Future WASM / `no_std` guests
+  will bind exclusively to `kernal-api` (not even `std`), so every public symbol
+  must go through `kernal-api`-owned types. It adapts `running-process`, Tokio,
+  `tracing`, `interprocess`, archive codecs, and every other dependency crate
+  privately and **never** publicly re-exports, aliases, or names a backend crate
+  (or adds new `pub use std::` re-exports) in a public position — with zero
+  exceptions, no "opt-in interoperability re-export" modules, and no
+  `allow(kernal_api_boundary)` suppressions in `src/`. The `independent-spawn`
   capability (`SpawnMode`, its options/backend/lifetime, launch payload,
   readiness, handle/exit, and `spawn_with_options`) is facade-owned and
   converts to the substrate privately; its live handle keeps the substrate

@@ -354,8 +354,7 @@ fn diag(f: impl FnOnce() -> String) {
 /// Lowercase-hex SHA-256 of `bytes`. Kept as a helper so the runtime
 /// fetch path and `verify_asset` produce the same string format.
 fn sha256_hex(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    format!("{:x}", Sha256::digest(bytes))
+    crate::hash::sha256_bytes(bytes).to_hex()
 }
 
 /// Constant-time string equality. Both inputs are expected to be

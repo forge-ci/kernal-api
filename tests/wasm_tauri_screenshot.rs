@@ -29,10 +29,54 @@ fn screenshot_binary(worker: bool) -> std::path::PathBuf {
             option_env!("CARGO_BIN_EXE_kernal-api-wasm-tauri"),
         )
     };
-    std::env::var_os(runtime_key)
+    let path = std::env::var_os(runtime_key)
         .map(std::path::PathBuf::from)
         .or_else(|| built.map(std::path::PathBuf::from))
-        .expect("Cargo test or nextest must supply the actual screenshot binary")
+        .expect("Cargo test or nextest must supply the actual screenshot binary");
+    warm_screenshot_binary(worker, &path);
+    path
+}
+
+/// Pay each freshly built binary's first launch before a proof arms its clock.
+///
+/// The worker supervisor's deadline includes spawning, and the native proofs
+/// run under short runner deadlines. A cold first `exec` of a new binary
+/// (macOS assesses each new executable on first launch; concurrent first
+/// launches queue behind it) otherwise lands inside those bounds and turns a
+/// contained trap into a forced kill. One throwaway launch per binary per test
+/// process keeps that host cost outside every proof. Both launches fail fast
+/// with no side effects: the worker gets no hello on stdin, and the CLI gets a
+/// URL it rejects before touching the module or output paths (proven by
+/// `screenshot_cli_rejects_invalid_urls_before_module_loading_or_output_changes`).
+#[cfg(all(feature = "wasm-sketch-worker", feature = "tauri-webview-test-support"))]
+fn warm_screenshot_binary(worker: bool, path: &std::path::Path) {
+    use std::process::{Command, Stdio};
+    static WARM_WORKER: std::sync::Once = std::sync::Once::new();
+    static WARM_CLI: std::sync::Once = std::sync::Once::new();
+    let once = if worker { &WARM_WORKER } else { &WARM_CLI };
+    once.call_once(|| {
+        let started = std::time::Instant::now();
+        let mut command = Command::new(path);
+        if !worker {
+            let absent = std::env::temp_dir().join("kernal-api-warm-up-absent");
+            command
+                .args(["--url", "javascript:void(0)", "--output"])
+                .arg(absent.join("output.png"))
+                .arg("--module")
+                .arg(absent.join("module.wasm"));
+        }
+        let status = command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        eprintln!(
+            "{} warm-up launch: {:?} in {:?}",
+            if worker { "worker" } else { "screenshot CLI" },
+            status.map(|status| status.code()),
+            started.elapsed()
+        );
+    });
 }
 
 #[cfg(all(feature = "wasm-sketch-worker", feature = "tauri-webview-test-support"))]
@@ -638,6 +682,8 @@ fn default_screenshot_cli_publication_failure_cleans_staging() {
     reason = "Existing function complexity measured at ratchet adoption"
 )]
 fn run_native_screenshot_proof(scenario: NativeScenario) {
+    // The CLI launches the worker itself; pay both first launches up front.
+    let _ = screenshot_binary(true);
     use std::io::{Read, Write};
     use std::sync::{
         atomic::{AtomicBool, Ordering},

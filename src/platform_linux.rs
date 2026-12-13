@@ -6,6 +6,9 @@ pub(crate) mod global_hotkey;
 #[cfg(feature = "app-catalog")]
 #[path = "platform_linux/app_catalog.rs"]
 pub(crate) mod app_catalog;
+#[cfg(feature = "audio-capture")]
+#[path = "platform_linux/audio_capture.rs"]
+pub(crate) mod audio_capture;
 #[cfg(feature = "desktop-input")]
 #[path = "platform_linux/desktop_input.rs"]
 pub(crate) mod desktop_input;
@@ -23,6 +26,9 @@ pub(crate) mod control_signal;
 #[path = "platform_linux/process_signal.rs"]
 pub(crate) mod process_signal;
 
+#[cfg(any(feature = "global-hotkey", feature = "system-tray"))]
+#[path = "platform_linux/dbus.rs"]
+pub(crate) mod dbus;
 #[cfg(feature = "system-tray")]
 #[path = "platform_linux/system_tray.rs"]
 pub(crate) mod system_tray;
@@ -30,18 +36,24 @@ pub(crate) mod system_tray;
 #[path = "platform_linux/gfx_dock.rs"]
 pub(crate) mod gfx_dock;
 #[cfg(feature = "gfx-egui")]
+#[path = "platform_linux/gfx_window.rs"]
+pub(crate) mod gfx_window;
+#[cfg(feature = "gfx-egui")]
 #[path = "platform_linux/gfx_keymap.rs"]
 pub(crate) mod gfx_keymap;
 
 
 #[cfg(feature = "wasm-sketch-worker")]
-#[path = "platform/scratch_directory.rs"]
+#[path = "platform_linux/scratch_directory.rs"]
 pub(crate) mod scratch_directory;
 
 #[cfg(feature = "tauri-webview")]
 #[path = "platform_linux/viewport_capture.rs"]
 pub(crate) mod viewport_capture;
 
+#[cfg(feature = "tauri-webview")]
+#[path = "platform_linux/gtk_ffi.rs"]
+pub(crate) mod gtk_ffi;
 #[cfg(feature = "tauri-webview")]
 #[path = "platform_linux/webview_window.rs"]
 pub(crate) mod webview_window;

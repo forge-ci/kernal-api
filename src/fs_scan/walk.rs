@@ -3,6 +3,7 @@ use std::io;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Condvar, Mutex, MutexGuard};
+use std::time::Duration;
 
 use super::{FileIdentity, Metadata, OwnedEntry as Entry, ScanError, ScanOptions, Summary};
 use crate::native_fs_scan::{self as platform, Dir};
@@ -51,11 +52,18 @@ impl Work {
             if self.outstanding.load(Ordering::Relaxed) == 0 {
                 return None;
             }
-            gate = self
+            let (next_gate, _) = self
                 .ready
-                .wait(gate)
+                .wait_timeout(gate, Duration::from_secs(1))
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
+            gate = next_gate;
         }
+    }
+
+    fn cancel(&self) {
+        let _gate = lock(&self.gate);
+        self.cancelled.store(true, Ordering::Release);
+        self.ready.notify_all();
     }
 
     fn enqueue(&self, id: usize, task: Task) -> Result<(), Task> {
@@ -94,6 +102,19 @@ struct Worker<'a> {
     root: Metadata,
     tx: mpsc::SyncSender<Vec<Entry>>,
     batch: Vec<Entry>,
+}
+
+struct CompleteGuard<'a>(&'a Work);
+
+impl Drop for CompleteGuard<'_> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            // A panicking worker cannot finish its subtree; wake all sibling
+            // workers so none stay parked waiting for `outstanding == 0`.
+            self.0.cancel();
+        }
+        self.0.complete();
+    }
 }
 
 impl Worker<'_> {
@@ -191,8 +212,8 @@ impl Worker<'_> {
     fn run(mut self) {
         let mut buffer = vec![0; 128 * 1024];
         while let Some(task) = self.work.next(self.id) {
+            let _complete = CompleteGuard(self.work);
             self.process(task, &mut buffer);
-            self.work.complete();
         }
         self.flush();
     }

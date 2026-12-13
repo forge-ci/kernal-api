@@ -535,8 +535,8 @@ impl compilers::HostOutput for State {
     }
 }
 
-impl compilers::HostWithStore for Host {
-    async fn spawn<T: Send>(
+impl<T: Send> compilers::HostWithStore<T> for Host {
+    async fn spawn(
         accessor: &Accessor<T, Self>,
         command: Resource<Grant>,
     ) -> wasmtime::Result<Result<Resource<Process>, Error>> {
@@ -579,7 +579,7 @@ impl compilers::HostWithStore for Host {
         accessor.with(|mut access| Ok(Ok(access.get().table.push(process)?)))
     }
 
-    async fn read<T: Send>(
+    async fn read(
         accessor: &Accessor<T, Self>,
         child: Resource<Process>,
     ) -> wasmtime::Result<Result<Resource<Output>, Error>> {
@@ -628,7 +628,7 @@ impl compilers::HostWithStore for Host {
         accessor.with(|mut access| Ok(Ok(access.get().table.push(output)?)))
     }
 
-    async fn wait<T: Send>(
+    async fn wait(
         accessor: &Accessor<T, Self>,
         child: Resource<Process>,
     ) -> wasmtime::Result<Result<Exit, Error>> {
@@ -661,7 +661,7 @@ impl compilers::HostWithStore for Host {
         }))
     }
 
-    async fn close<T: Send>(
+    async fn close(
         accessor: &Accessor<T, Self>,
         child: Resource<Process>,
     ) -> wasmtime::Result<Result<(), Error>> {
@@ -881,8 +881,8 @@ impl<T: Send + 'static> StreamConsumer<T> for HashInputConsumer {
     }
 }
 
-impl hashes::HostHasherWithStore for wasmtime::component::HasSelf<State> {
-    async fn update<T: Send>(
+impl<T: Send> hashes::HostHasherWithStore<T> for wasmtime::component::HasSelf<State> {
+    async fn update(
         accessor: &Accessor<T, Self>,
         hash: Resource<Hash>,
         mut chunks: wasmtime::component::StreamReader<hashes::InputChunk>,

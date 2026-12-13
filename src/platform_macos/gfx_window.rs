@@ -1,0 +1,369 @@
+//! macOS native window host for `gfx-egui` (AppKit `NSWindow` + `CGImage` `CALayer`).
+//!
+//! Eliminates `winit` on macOS by driving `NSApplication`, `NSWindow`,
+//! keyboard/pointer `NSEvent` translation, and `CGImage` `CALayer` presentation
+//! directly through `objc2`, `objc2-app-kit`, `objc2-foundation`, and
+//! `objc2-core-graphics`.
+
+use std::ffi::c_void;
+use std::ptr::NonNull;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
+use objc2::{class, msg_send, MainThreadMarker, MainThreadOnly};
+use objc2_app_kit::{
+    NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSColor, NSEvent,
+    NSEventMask, NSEventModifierFlags, NSEventSubtype, NSEventType, NSFloatingWindowLevel,
+    NSNormalWindowLevel, NSScreen, NSView, NSWindow, NSWindowStyleMask,
+};
+use objc2_core_foundation::CFData;
+use objc2_core_graphics::{
+    CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGImage, CGImageAlphaInfo,
+    CGImageByteOrderInfo,
+};
+use objc2_foundation::{ns_string, NSPoint, NSRect, NSSize, NSString};
+use raw_window_handle::{AppKitWindowHandle, RawWindowHandle};
+
+use crate::gfx::{GfxError, GfxErrorKind};
+use crate::gfx_egui::runner::{FrameHost, NativeWindowSpec};
+
+unsafe extern "C" {
+    static _dispatch_main_q: c_void;
+    fn dispatch_async_f(
+        queue: *const c_void,
+        context: *mut c_void,
+        work: unsafe extern "C" fn(*mut c_void),
+    );
+}
+
+unsafe extern "C" fn wake_appkit_main(_ctx: *mut c_void) {
+    if let Some(mtm) = MainThreadMarker::new() {
+        let app = NSApplication::sharedApplication(mtm);
+        if let Some(event) = NSEvent::otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2(
+            NSEventType::ApplicationDefined,
+            NSPoint::new(0.0, 0.0),
+            NSEventModifierFlags::empty(),
+            0.0,
+            0,
+            None,
+            NSEventSubtype::ApplicationActivated.0,
+            0,
+            0,
+        ) {
+            app.postEvent_atStart(&event, true);
+        }
+    }
+}
+
+fn backend_error(error: impl std::fmt::Display) -> GfxError {
+    GfxError::new(GfxErrorKind::Backend, error.to_string())
+}
+
+fn modifiers_from_flags(flags: NSEventModifierFlags) -> egui::Modifiers {
+    let mac_cmd = flags.contains(NSEventModifierFlags::Command);
+    let ctrl = flags.contains(NSEventModifierFlags::Control);
+    egui::Modifiers {
+        alt: flags.contains(NSEventModifierFlags::Option),
+        ctrl,
+        shift: flags.contains(NSEventModifierFlags::Shift),
+        mac_cmd,
+        command: mac_cmd,
+    }
+}
+
+fn map_keycode(code: u16) -> Option<egui::Key> {
+    match code {
+        0x24 | 0x4C => Some(egui::Key::Enter),
+        0x35 => Some(egui::Key::Escape),
+        0x33 => Some(egui::Key::Backspace),
+        0x30 => Some(egui::Key::Tab),
+        0x31 => Some(egui::Key::Space),
+        0x75 => Some(egui::Key::Delete),
+        0x73 => Some(egui::Key::Home),
+        0x77 => Some(egui::Key::End),
+        0x74 => Some(egui::Key::PageUp),
+        0x79 => Some(egui::Key::PageDown),
+        0x7B => Some(egui::Key::ArrowLeft),
+        0x7C => Some(egui::Key::ArrowRight),
+        0x7D => Some(egui::Key::ArrowDown),
+        0x7E => Some(egui::Key::ArrowUp),
+        _ => None,
+    }
+}
+
+#[allow(clippy::cast_possible_truncation, reason = "window points fit in f32")]
+fn event_pointer_pos(event: &NSEvent, view: &NSView) -> egui::Pos2 {
+    let loc = event.locationInWindow();
+    let local = view.convertPoint_fromView(loc, None);
+    let bounds = view.bounds();
+    egui::pos2(local.x as f32, (bounds.size.height - local.y) as f32)
+}
+
+#[allow(clippy::cast_possible_truncation, reason = "scroll deltas fit in f32")]
+fn forward_ns_event(event: &NSEvent, view: &NSView, host: &mut FrameHost) {
+    let modifiers = modifiers_from_flags(event.modifierFlags());
+    match event.r#type() {
+        NSEventType::MouseMoved
+        | NSEventType::LeftMouseDragged
+        | NSEventType::RightMouseDragged
+        | NSEventType::OtherMouseDragged => {
+            host.push_event(egui::Event::PointerMoved(event_pointer_pos(event, view)));
+        }
+        NSEventType::LeftMouseDown
+        | NSEventType::LeftMouseUp
+        | NSEventType::RightMouseDown
+        | NSEventType::RightMouseUp
+        | NSEventType::OtherMouseDown
+        | NSEventType::OtherMouseUp => {
+            let (button, pressed) = match event.r#type() {
+                NSEventType::LeftMouseDown => (egui::PointerButton::Primary, true),
+                NSEventType::LeftMouseUp => (egui::PointerButton::Primary, false),
+                NSEventType::RightMouseDown => (egui::PointerButton::Secondary, true),
+                NSEventType::RightMouseUp => (egui::PointerButton::Secondary, false),
+                NSEventType::OtherMouseDown => (egui::PointerButton::Middle, true),
+                _ => (egui::PointerButton::Middle, false),
+            };
+            host.push_event(egui::Event::PointerButton {
+                pos: event_pointer_pos(event, view),
+                button,
+                pressed,
+                modifiers,
+            });
+        }
+        NSEventType::ScrollWheel => {
+            host.push_event(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(
+                    event.scrollingDeltaX() as f32,
+                    event.scrollingDeltaY() as f32,
+                ),
+                phase: egui::TouchPhase::Move,
+                modifiers,
+            });
+        }
+        NSEventType::KeyDown | NSEventType::KeyUp => {
+            let pressed = event.r#type() == NSEventType::KeyDown;
+            let key = map_keycode(event.keyCode()).or_else(|| {
+                event
+                    .charactersIgnoringModifiers()
+                    .and_then(|s| egui::Key::from_name(&s.to_string().to_uppercase()))
+            });
+            if let Some(key) = key {
+                host.push_event(egui::Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed,
+                    repeat: false,
+                    modifiers,
+                });
+            }
+            if pressed && !modifiers.ctrl && !modifiers.mac_cmd {
+                if let Some(chars) = event.characters() {
+                    let text: String = chars
+                        .to_string()
+                        .chars()
+                        .filter(|c| !c.is_control())
+                        .collect();
+                    if !text.is_empty() {
+                        host.push_event(egui::Event::Text(text));
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn present_rgba(view: &NSView, width: u32, height: u32, rgba: &[u8]) -> Result<(), GfxError> {
+    if width == 0 || height == 0 {
+        return Ok(());
+    }
+    let w = width as usize;
+    let h = height as usize;
+    let data = CFData::from_bytes(rgba);
+    let provider = CGDataProvider::with_cf_data(Some(&data))
+        .ok_or_else(|| backend_error("CGDataProvider::with_cf_data failed"))?;
+    let color_space = CGColorSpace::new_device_rgb()
+        .ok_or_else(|| backend_error("CGColorSpace::new_device_rgb failed"))?;
+    let bitmap_info = CGBitmapInfo(
+        CGImageByteOrderInfo::Order32Big.0 | CGImageAlphaInfo::PremultipliedLast.0,
+    );
+    // SAFETY: `provider` owns a copy of `rgba` with `w * 4 * h` bytes.
+    let image = unsafe {
+        CGImage::new(
+            w,
+            h,
+            8,
+            32,
+            w.saturating_mul(4),
+            Some(&color_space),
+            bitmap_info,
+            Some(&provider),
+            std::ptr::null(),
+            false,
+            CGColorRenderingIntent::RenderingIntentDefault,
+        )
+    }
+    .ok_or_else(|| backend_error("CGImage::new failed"))?;
+    // SAFETY: `view` is live on the main thread; `CALayer::setContents:` takes a `CGImageRef`.
+    unsafe {
+        let layer: *mut AnyObject = msg_send![view, layer];
+        if !layer.is_null() {
+            let cg_ref: *const AnyObject =
+                objc2_core_foundation::CFRetained::as_ptr(&image).as_ptr().cast();
+            let _: () = msg_send![layer, setContents: cg_ref];
+        }
+    }
+    Ok(())
+}
+
+fn create_ns_window(mtm: MainThreadMarker, spec: &NativeWindowSpec) -> Retained<NSWindow> {
+    let mut style = if spec.decorations {
+        NSWindowStyleMask::Titled | NSWindowStyleMask::Closable | NSWindowStyleMask::Miniaturizable
+    } else {
+        NSWindowStyleMask::Borderless
+    };
+    if spec.resizable {
+        style |= NSWindowStyleMask::Resizable;
+    }
+    let frame = NSRect::new(
+        NSPoint::new(
+            f64::from(spec.position.map_or(100.0, |(x, _)| x)),
+            f64::from(spec.position.map_or(100.0, |(_, y)| y)),
+        ),
+        NSSize::new(f64::from(spec.size.0.max(1.0)), f64::from(spec.size.1.max(1.0))),
+    );
+    // SAFETY: `mtm` proves we are on the AppKit main thread.
+    let window = unsafe {
+        NSWindow::initWithContentRect_styleMask_backing_defer(
+            NSWindow::alloc(mtm),
+            frame,
+            style,
+            NSBackingStoreType::Buffered,
+            false,
+        )
+    };
+    // SAFETY: keeps `Retained<NSWindow>` valid after user clicks close.
+    unsafe { window.setReleasedWhenClosed(false) };
+    window.setTitle(&NSString::from_str(&spec.title));
+    window.setAcceptsMouseMovedEvents(true);
+    window.setLevel(if spec.always_on_top {
+        NSFloatingWindowLevel
+    } else {
+        NSNormalWindowLevel
+    });
+    if spec.transparent {
+        window.setOpaque(false);
+        window.setBackgroundColor(Some(&NSColor::clearColor()));
+    }
+    window.setIgnoresMouseEvents(spec.click_through);
+    if spec.centered {
+        window.center();
+    } else if let Some((x, y)) = spec.position {
+        if let Some(screen) = NSScreen::mainScreen(mtm) {
+            let sh = screen.frame().size.height;
+            let flipped_y = sh - f64::from(y) - f64::from(spec.size.1);
+            window.setFrameOrigin(NSPoint::new(f64::from(x), flipped_y));
+        }
+    }
+    if spec.active {
+        window.makeKeyAndOrderFront(None);
+    } else {
+        window.orderFrontRegardless();
+    }
+    window
+}
+
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "backing dimensions are positive and fit in u32"
+)]
+pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> {
+    let mtm = MainThreadMarker::new()
+        .ok_or_else(|| backend_error("gfx-egui window must run on the main thread on macOS"))?;
+    let app = NSApplication::sharedApplication(mtm);
+    if app.activationPolicy() == NSApplicationActivationPolicy::Prohibited {
+        let _ = app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+    }
+    let window = create_ns_window(mtm, &spec);
+    let view = window
+        .contentView()
+        .ok_or_else(|| backend_error("NSWindow has no contentView"))?;
+    view.setWantsLayer(true);
+
+    let view_ptr = NonNull::from(&*view).cast::<c_void>();
+    host.attach_dock(RawWindowHandle::AppKit(AppKitWindowHandle::new(view_ptr)))?;
+
+    let alive = Arc::new(AtomicBool::new(true));
+    let wake_alive = Arc::clone(&alive);
+    host.set_wake_callback(move || {
+        if wake_alive.load(Ordering::Acquire) {
+            // SAFETY: `_dispatch_main_q` is libSystem's static main dispatch queue.
+            unsafe {
+                dispatch_async_f(
+                    std::ptr::addr_of!(_dispatch_main_q),
+                    std::ptr::null_mut(),
+                    wake_appkit_main,
+                );
+            }
+        }
+    });
+
+    let mut last_size = (0_u32, 0_u32);
+    let mut last_focused = window.isKeyWindow();
+    let mode = ns_string!("kCFRunLoopDefaultMode");
+
+    loop {
+        let scale = window.backingScaleFactor().max(1.0);
+        let bounds = view.bounds();
+        let width = ((bounds.size.width * scale).round() as u32).max(1);
+        let height = ((bounds.size.height * scale).round() as u32).max(1);
+        if (width, height) != last_size {
+            last_size = (width, height);
+            host.schedule_repaint(Duration::ZERO);
+        }
+        let focused = window.isKeyWindow();
+        if focused != last_focused {
+            last_focused = focused;
+            host.set_focused(focused);
+        }
+        if host.repaint_due() {
+            let rgba = host.render(width, height, scale as f32);
+            present_rgba(&view, width, height, rgba)?;
+        }
+        if host.should_close() || !window.isVisible() {
+            break;
+        }
+        let wait_secs = host
+            .next_repaint_delay()
+            .map_or(0.5_f64, |d| d.as_secs_f64().min(0.5));
+        // SAFETY: `NSDate::dateWithTimeIntervalSinceNow:` returns an autoreleased `NSDate`.
+        let until_date: *mut AnyObject = unsafe {
+            msg_send![class!(NSDate), dateWithTimeIntervalSinceNow: wait_secs]
+        };
+        let mask = NSEventMask::Any.0;
+        // SAFETY: polls AppKit's event queue on the main thread until `until_date`.
+        let next: Option<Retained<NSEvent>> = unsafe {
+            msg_send![
+                &*app,
+                nextEventMatchingMask: mask,
+                untilDate: until_date,
+                inMode: mode,
+                dequeue: true
+            ]
+        };
+        if let Some(event) = next {
+            forward_ns_event(&event, &view, &mut host);
+            app.sendEvent(&event);
+        }
+    }
+
+    alive.store(false, Ordering::Release);
+    host.detach_dock();
+    window.close();
+    Ok(())
+}

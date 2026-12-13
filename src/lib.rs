@@ -61,6 +61,8 @@ use platform_imp::input_daemon as native_input_daemon;
 /// Microphone capture as mono 16 kHz chunks.
 #[cfg(feature = "audio-capture")]
 pub mod audio_capture;
+#[cfg(feature = "audio-capture")]
+use platform_imp::audio_capture as native_audio_capture;
 /// Daemon control signals: SIGUSR1/SIGUSR2/SIGTERM and their Windows equivalents.
 #[cfg(feature = "control-signal")]
 pub mod control_signal;
@@ -77,6 +79,8 @@ pub mod gfx;
 mod gfx_egui;
 #[cfg(feature = "gfx-egui")]
 use platform_imp::gfx_dock as native_gfx_dock;
+#[cfg(feature = "gfx-egui")]
+use platform_imp::gfx_window as native_gfx_window;
 #[cfg(feature = "system-tray")]
 pub mod system_tray;
 #[cfg(feature = "system-tray")]
@@ -122,6 +126,20 @@ pub mod source;
 /// Bounded, fallible operating-system entropy without token-format policy.
 #[cfg(feature = "secure-random")]
 pub mod random;
+/// Signing, MAC, KDF, key agreement and AEAD primitives with private
+/// backends; `crypto` plus the additive `crypto-*` features (#669).
+#[cfg(any(
+    feature = "crypto",
+    feature = "crypto-kdf",
+    feature = "crypto-x25519",
+    feature = "crypto-aead"
+))]
+pub mod crypto;
+#[cfg(feature = "encoding")]
+pub mod encoding;
+/// Zeroize-on-drop secret containers with redacted `Debug`.
+#[cfg(feature = "secret-bytes")]
+pub mod secret;
 #[cfg(feature = "text-similarity")]
 pub mod text;
 
@@ -142,6 +160,8 @@ pub mod http;
 pub mod http_server;
 #[cfg(feature = "p2p")]
 pub mod p2p;
+#[cfg(any(feature = "websocket", feature = "websocket-client"))]
+mod websocket;
 /// Owned native pseudo-terminal sessions without backend descriptor types.
 #[cfg(feature = "pty")]
 pub mod pty;
@@ -304,6 +324,9 @@ mod runtime;
 /// The indexes intentionally expose no operations yet: phase 2 establishes
 /// ownership names before later phases move a capability behind them.
 pub mod platform;
+/// Filesystem operations and owned filesystem resources.
+#[cfg(feature = "fs")]
+pub use platform::fs;
 
 #[cfg(feature = "fs-scan")]
 pub mod fs_scan;

@@ -36,7 +36,7 @@ pub fn parse_posix(source: &str) -> Result<Vec<String>, ArgumentParseError> {
     if source.contains('\0') {
         return Err(ArgumentParseError::ContainsNul);
     }
-    let words = shell_words::split(source).map_err(|_| ArgumentParseError::UnterminatedQuote)?;
+    let words = split_posix(source)?;
     if words.len() > MAX_POSIX_ARGUMENTS {
         return Err(ArgumentParseError::TooManyArguments);
     }
@@ -51,7 +51,23 @@ pub fn parse_posix(source: &str) -> Result<Vec<String>, ArgumentParseError> {
 /// command-line encoding. NUL cannot be represented in a process argument and
 /// is passed through unchanged; callers must reject it.
 pub fn quote_posix(word: &str) -> String {
-    shell_words::quote(word).into_owned()
+    if word.is_empty() {
+        return "''".to_owned();
+    }
+    if word.bytes().all(is_shell_safe_byte) {
+        return word.to_owned();
+    }
+    let mut out = String::with_capacity(word.len() + 2);
+    out.push('\'');
+    for ch in word.chars() {
+        if ch == '\'' {
+            out.push_str("'\\''");
+        } else {
+            out.push(ch);
+        }
+    }
+    out.push('\'');
+    out
 }
 
 /// Quote each word with [`quote_posix`] and join them with single spaces.
@@ -60,5 +76,131 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
-    shell_words::join(words)
+    let mut out = String::new();
+    for (idx, word) in words.into_iter().enumerate() {
+        if idx > 0 {
+            out.push(' ');
+        }
+        out.push_str(&quote_posix(word.as_ref()));
+    }
+    out
+}
+
+fn is_shell_safe_byte(byte: u8) -> bool {
+    matches!(
+        byte,
+        b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'%' | b'+' | b',' | b'-' | b'.' | b'/' | b':' | b'=' | b'@' | b'_'
+    )
+}
+
+#[derive(Clone, Copy)]
+enum SplitState {
+    Delimiter,
+    Backslash,
+    Unquoted,
+    UnquotedBackslash,
+    SingleQuoted,
+    DoubleQuoted,
+    DoubleQuotedBackslash,
+    Comment,
+}
+
+fn split_posix(source: &str) -> Result<Vec<String>, ArgumentParseError> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut state = SplitState::Delimiter;
+    for ch in source.chars() {
+        state = step_split(state, ch, &mut words, &mut word);
+    }
+    match state {
+        SplitState::Delimiter | SplitState::Comment => {}
+        SplitState::Unquoted => words.push(word),
+        SplitState::Backslash
+        | SplitState::UnquotedBackslash
+        | SplitState::SingleQuoted
+        | SplitState::DoubleQuoted
+        | SplitState::DoubleQuotedBackslash => {
+            return Err(ArgumentParseError::UnterminatedQuote);
+        }
+    }
+    Ok(words)
+}
+
+fn step_split(
+    state: SplitState,
+    ch: char,
+    words: &mut Vec<String>,
+    word: &mut String,
+) -> SplitState {
+    match state {
+        SplitState::Delimiter => match ch {
+            ' ' | '\t' | '\n' => SplitState::Delimiter,
+            '\\' => SplitState::Backslash,
+            '\'' => SplitState::SingleQuoted,
+            '"' => SplitState::DoubleQuoted,
+            '#' => SplitState::Comment,
+            _ => {
+                word.push(ch);
+                SplitState::Unquoted
+            }
+        },
+        SplitState::Backslash => match ch {
+            '\n' => SplitState::Delimiter,
+            _ => {
+                word.push(ch);
+                SplitState::Unquoted
+            }
+        },
+        SplitState::Unquoted => match ch {
+            ' ' | '\t' | '\n' => {
+                words.push(std::mem::take(word));
+                SplitState::Delimiter
+            }
+            '\\' => SplitState::UnquotedBackslash,
+            '\'' => SplitState::SingleQuoted,
+            '"' => SplitState::DoubleQuoted,
+            _ => {
+                word.push(ch);
+                SplitState::Unquoted
+            }
+        },
+        SplitState::UnquotedBackslash => match ch {
+            '\n' => SplitState::Unquoted,
+            _ => {
+                word.push(ch);
+                SplitState::Unquoted
+            }
+        },
+        SplitState::SingleQuoted => match ch {
+            '\'' => SplitState::Unquoted,
+            _ => {
+                word.push(ch);
+                SplitState::SingleQuoted
+            }
+        },
+        SplitState::DoubleQuoted => match ch {
+            '"' => SplitState::Unquoted,
+            '\\' => SplitState::DoubleQuotedBackslash,
+            _ => {
+                word.push(ch);
+                SplitState::DoubleQuoted
+            }
+        },
+        SplitState::DoubleQuotedBackslash => match ch {
+            '\n' => SplitState::DoubleQuoted,
+            '$' | '`' | '"' | '\\' => {
+                word.push(ch);
+                SplitState::DoubleQuoted
+            }
+            _ => {
+                word.push('\\');
+                word.push(ch);
+                SplitState::DoubleQuoted
+            }
+        },
+        SplitState::Comment => match ch {
+            '\n' => SplitState::Delimiter,
+            _ => SplitState::Comment,
+        },
+    }
 }

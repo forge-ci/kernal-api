@@ -16,6 +16,7 @@ impl PlatformChild {
 pub mod async_engine {
     use std::time::Duration;
 
+    pub use self::latch::CompletionLatch;
     pub use self::mutex::{Mutex, MutexGuard};
 
     pub async fn yield_now() {}
@@ -56,6 +57,25 @@ pub mod async_engine {
         pub fn acquire_within(&self, _timeout: Duration) {}
         pub fn available_permits(&self) -> usize {
             0
+        }
+    }
+
+    pub mod latch {
+        use std::time::Duration;
+
+        pub struct CompletionLatch;
+
+        impl CompletionLatch {
+            pub fn new(_parties: usize) -> Self {
+                Self
+            }
+            pub fn complete(&self) {}
+            pub async fn wait_within(&self, _timeout: Duration) -> Result<(), ()> {
+                Ok(())
+            }
+            pub fn wait_blocking_within(&self, _timeout: Duration) -> Result<(), ()> {
+                Ok(())
+            }
         }
     }
 

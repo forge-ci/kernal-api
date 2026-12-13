@@ -23,6 +23,14 @@ Enable exactly one of the two features; both expose the same `http` module.
   feature that option fails `build` with `Unsupported`; the plain
   `http-client-rustls` graph still links no system trust store. Platform
   certificates that fail to load are skipped; the bundled roots remain.
+- With `http-client-platform-roots`, every new `ClientBuilder` also starts
+  with `platform_roots` on when `KERNAL_API_TLS_PLATFORM_ROOTS` is `1`,
+  `true`, `yes` or `on` (`http::PLATFORM_ROOTS_ENV`), or after
+  `http::set_default_platform_roots(true)` (for applications mapping their own
+  setting onto it). An explicit `platform_roots(false)` still wins. Without the
+  feature the variable is ignored, so default builds are unchanged.
+  `SSL_CERT_FILE` / `SSL_CERT_DIR`, when set, replace the OS store as the
+  platform source (rustls-native-certs); the webpki roots always remain.
 
 Enabling both links both backends and selects native TLS.
 Both offer HTTP/2 over TLS via ALPN, with HTTP/1.1 fallback. Plain HTTP uses

@@ -22,6 +22,8 @@ mod open_acl;
 mod private_regular_file_facade;
 mod public_file_handle;
 mod readiness_marker;
+#[cfg(feature = "fs")]
+mod scoped_directory;
 mod sha256_facade;
 mod temporary_directory;
 mod temporary_file;

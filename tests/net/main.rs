@@ -23,3 +23,4 @@ mod http_client_options;
 mod http_server;
 mod owner_only_local_ipc;
 mod p2p;
+mod websocket_client;

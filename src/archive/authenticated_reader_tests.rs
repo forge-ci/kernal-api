@@ -27,14 +27,7 @@ fn authenticate_file(mut file: File) -> (Authenticated, StagingBudget) {
     let budget = StagingBudget::new(length);
     let mut pending =
         Authentication::begin(&[7; 16], &[8; 12], b"reader", length, &budget).unwrap();
-    let mut encoder = Crypter::new(
-        Cipher::aes_128_gcm(),
-        Mode::Encrypt,
-        &[7; 16],
-        Some(&[8; 12]),
-    )
-    .unwrap();
-    encoder.aad_update(b"reader").unwrap();
+    let mut encoder = Aes128GcmStream::encrypt(&[7; 16], &[8; 12], b"reader");
     let mut input = [0; CHUNK];
     let mut output = [0; CHUNK + 16];
     loop {
@@ -42,12 +35,10 @@ fn authenticate_file(mut file: File) -> (Authenticated, StagingBudget) {
         if count == 0 {
             break;
         }
-        let count = encoder.update(&input[..count], &mut output).unwrap();
+        let count = encoder.update(&input[..count], &mut output);
         pending.update(&output[..count]).unwrap();
     }
-    assert_eq!(encoder.finalize(&mut output).unwrap(), 0);
-    let mut tag = [0; 16];
-    encoder.get_tag(&mut tag).unwrap();
+    let tag = encoder.finish_encrypt();
     (pending.authenticate(&tag).unwrap(), budget)
 }
 

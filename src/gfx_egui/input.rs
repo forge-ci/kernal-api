@@ -126,7 +126,6 @@ mod tests {
                 delta: egui::vec2(0.0, -2.0),
                 phase: egui::TouchPhase::Move,
                 modifiers: egui::Modifiers::NONE,
-                source: egui::MouseWheelSource::Unknown,
             }],
             &mut out,
         );
