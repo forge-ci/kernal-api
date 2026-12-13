@@ -71,8 +71,16 @@ def cross_dylint_env(env: dict[str, str]) -> dict[str, str]:
       one rustup reports (soldr#4612: "rustup reported success but rust-std
       ... is missing" on fsx, EROFS on jw22). Without it soldr provisions the
       nightly and its targets in the job's writable RUSTUP_HOME.
+    * RUSTUP_HOME is repointed at a job-local directory. setup-soldr leaves it
+      on the overlay whose toolchains symlink into the read-only lower, so
+      dropping the lower alone still failed with "soldr: IO error: Read-only
+      file system (os error 30)" when soldr wrote its completeness marker
+      (full CI 47565522895, x86_64/aarch64-pc-windows-msvc). The home is
+      fresh, so soldr installs and checks the nightly and rust-std in the one
+      place rustup writes to.
     """
     dylint = {key: value for key, value in env.items() if key != "SOLDR_TOOLCHAIN_LOWER"}
+    dylint["RUSTUP_HOME"] = str(gha.runner_temp() / "dylint-rustup")
     return {"SOLDR_DYLINT_TOOLCHAIN": dylint_channel(), **dylint}
 
 

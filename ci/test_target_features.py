@@ -117,13 +117,18 @@ class CrossLaneEnvTests(unittest.TestCase):
         self.assertEqual(env["CC_x86_64_apple_darwin"], "clang")
 
     def test_cross_dylint_env_names_the_nightly_and_drops_the_lower(self):
-        from ci import compile_lane
+        from ci import compile_lane, gha
 
         env = compile_lane.cross_dylint_env(
             {"CC_x86_64_apple_darwin": "clang", "SOLDR_TOOLCHAIN_LOWER": "/opt/forge-cache/soldr-lower"}
         )
         self.assertEqual(
-            env, {"CC_x86_64_apple_darwin": "clang", "SOLDR_DYLINT_TOOLCHAIN": compile_lane.dylint_channel()}
+            env,
+            {
+                "CC_x86_64_apple_darwin": "clang",
+                "SOLDR_DYLINT_TOOLCHAIN": compile_lane.dylint_channel(),
+                "RUSTUP_HOME": str(gha.runner_temp() / "dylint-rustup"),
+            },
         )
 
     def test_dylint_channel_is_the_lint_libraries_declared_nightly(self):
