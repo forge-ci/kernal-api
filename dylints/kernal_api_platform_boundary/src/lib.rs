@@ -40,6 +40,9 @@ impl EarlyLintPass for KernalApiPlatformBoundary {
         let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
             .ok()
             .map(|dir| absolute(Path::new(&dir)));
+        // An early pass has no `TyCtxt`, so `TyCtxt::crate_types` is not
+        // available; the session's requested crate types are the only source.
+        #[allow(rustc::bad_opt_access)]
         let owner_library = is_owner_library(
             package.as_deref(),
             manifest_dir.as_deref(),
