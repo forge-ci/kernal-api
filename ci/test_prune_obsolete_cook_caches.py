@@ -11,6 +11,7 @@ from ci.prune_obsolete_cook_caches import (
     GitHub,
     cache_version,
     checked_out_lock_hash,
+    cook_variant,
     lock_generation_shape,
     over_budget_orphaned_lock_caches,
     prune,
@@ -1107,6 +1108,107 @@ class CookCacheRetentionTests(unittest.TestCase):
         )
         # Entries already chosen by another rule count as reclaimed.
         self.assertEqual(over_budget_orphaned_lock_caches(caches, current, {2}, budget=16), [])
+
+
+class HostStampedVersionTests(unittest.TestCase):
+    """The retire policy must read the host-stamped Soldr build it ships.
+
+    setup-soldr#774 makes the patched default `X.Y.Z+patch.<sha>`; a host build
+    of that patch is stamped `X.Y.Z+dell.<sha>`. Build metadata is a legitimate
+    SemVer/PEP 440 suffix and must never be reported as a corrupt version.
+    """
+
+    STAMPED = "0.9.67+dell.16ff74832166"
+    LOCK_SHAPE = "cook-base-v3-linux-x64-glibc-rustc1.95.0-fnone-l5e524d4298978a25"
+
+    def test_build_metadata_is_a_valid_version(self):
+        self.assertEqual(version_tuple(self.STAMPED), (0, 9, 67))
+        self.assertEqual(version_tuple("0.9.67+patch.16ff74832166"), (0, 9, 67))
+        self.assertEqual(version_tuple("v0.9.67+dell.16ff74832166"), (0, 9, 67))
+
+    def test_build_metadata_never_affects_ordering(self):
+        # Two host builds of one release are the same release.
+        self.assertEqual(version_tuple("0.9.67+dell.aaa"), version_tuple("0.9.67+dell.bbb"))
+        self.assertLess(version_tuple("0.9.67+dell.fff"), version_tuple("0.9.68"))
+        self.assertGreater(version_tuple("0.9.67+dell.aaa"), version_tuple("0.9.66+dell.zzz"))
+
+    def test_malformed_versions_still_fail_closed(self):
+        for value in (
+            "not-a-version",
+            "1.2",
+            "1.2.3.4.5",
+            "",
+            "   ",
+            "0.9",
+            "v1",
+            "0.9.67+",
+            "0.9.67+dell..x",
+        ):
+            with self.subTest(value=value):
+                with self.assertRaisesRegex(ValueError, "invalid Soldr version"):
+                    version_tuple(value)
+
+    def test_cache_key_metadata_is_stripped_from_the_compared_release(self):
+        # setup-soldr's keyFragment maps "+" to "_" in a cache-key fragment, so
+        # a host-stamped cook base is `soldrv0.9.67_dell.<sha>` on the runner.
+        stamped = f"{self.LOCK_SHAPE}-soldrv0.9.67_dell.16ff74832166-xlinux"
+        other_build = f"{self.LOCK_SHAPE}-soldrv0.9.67_dell.aaaabbbbcccc-xlinux"
+        older = f"{self.LOCK_SHAPE}-soldrv0.9.66_dell.aaaabbbbcccc-xlinux"
+
+        self.assertEqual(cache_version(stamped), "0.9.67")
+        self.assertEqual(cook_variant(stamped), cook_variant(other_build))
+        self.assertEqual(
+            stale_cook_bases(
+                [
+                    Cache(1, stamped, "refs/heads/main", 900),
+                    Cache(2, other_build, "refs/heads/main", 900),
+                    Cache(3, older, "refs/heads/main", 900),
+                ],
+                self.STAMPED,
+            ),
+            [Cache(3, older, "refs/heads/main", 900)],
+        )
+
+    def test_unclassifiable_cook_base_key_still_fails_closed(self):
+        with self.assertRaisesRegex(ValueError, "cannot safely classify"):
+            stale_cook_bases(
+                [Cache(1, f"{self.LOCK_SHAPE}-soldrvwat-xlinux", "refs/heads/main", 900)],
+                self.STAMPED,
+            )
+
+    def test_prune_accepts_the_version_its_own_runner_stamped(self):
+        """The live cache-retire failure: a stamped runner version, not corruption."""
+        shape = self.LOCK_SHAPE
+
+        class FakeGitHub:
+            def __init__(self):
+                self.entries = [
+                    Cache(1, f"{shape}-soldrv0.9.67_dell.16ff74832166-xlinux", "refs/heads/main", 100),
+                    Cache(2, f"{shape}-soldrv0.9.66_dell.aaaabbbbcccc-xlinux", "refs/heads/main", 200),
+                    Cache(
+                        3,
+                        f"{shape}-soldrv0.9.67_dell.16ff74832166-xbuild-x86_64-pc-windows-msvc",
+                        "refs/heads/main",
+                        300,
+                    ),
+                ]
+
+            def caches(self):
+                return list(self.entries)
+
+            def delete_cache(self, cache_id):
+                self.entries = [entry for entry in self.entries if entry.cache_id != cache_id]
+                return True
+
+            def usage_bytes(self):
+                return sum(entry.size for entry in self.entries)
+
+        api = FakeGitHub()
+        self.assertEqual(
+            prune(api, self.STAMPED, apply=True, current_lock_hash="5e524d4298978a25"),
+            (2, 500),
+        )
+        self.assertEqual([cache.cache_id for cache in api.entries], [1])
 
 
 if __name__ == "__main__":
