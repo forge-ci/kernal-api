@@ -683,6 +683,7 @@ extra = [
     ["uv", "run", "--no-project", "--with", "ruff==0.16.7", "ruff", "check", "."],
     ["uv", "run", "--no-project", "--with", "ruff==0.16.7", "ruff", "format", "--check", "."],
     ["uv", "run", "--no-project", "--with", "basedpyright==1.40.2", "basedpyright"],
+    ["uv", "run", "--no-project", "--with", "shellcheck-py==0.11.0.1", "shellcheck", "--shell=bash", "-S", "info", "ci/macos-x64/recovery-guest.sh"],
 ]
 
 # This public facade intentionally centralizes code that previously lived in
