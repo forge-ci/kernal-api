@@ -131,6 +131,19 @@ class CrossLaneEnvTests(unittest.TestCase):
             },
         )
 
+    def test_cross_dylint_drops_only_the_lower_clang_headers(self):
+        from ci import compile_lane
+
+        lower = "/opt/forge-cache/soldr-lower"
+        resource = f"{lower}/bin/llvm/lib/clang/21"
+        kept = "/imsvc/sdk/crt/include -vfsoverlay /sdk/overlay.yaml -DUSER=1"
+        key = "CFLAGS_aarch64_pc_windows_msvc"
+        flags = f"/clang:-resource-dir={resource} /imsvc{resource}/include {kept}"
+        env = {"SOLDR_TOOLCHAIN_LOWER": lower, key: flags}
+        self.assertEqual(compile_lane.cross_dylint_env(env)[key], kept)
+        self.assertEqual(env[key], flags)
+        self.assertEqual(compile_lane.cross_dylint_env({key: flags})[key], flags)
+
     def test_dylint_channel_is_the_lint_libraries_declared_nightly(self):
         from ci import compile_lane
 
