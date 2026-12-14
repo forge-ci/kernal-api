@@ -561,6 +561,23 @@ class CookCacheRetentionTests(unittest.TestCase):
         )
         self.assertEqual(retired_cross_target_cook_bases([current, cross], "0.9.47"), [cross])
 
+    def test_v4_main_cache_waits_for_current_release_before_pruning(self):
+        # The only cook base on main during run 49269890208.
+        key = "cook-base-v4-linux-x64-glibc-rustc1.98.1-fnone-l82f86fdecd9ea0d1-xlinux-soldrv0.9.64"
+        cache = Cache(1, key, "refs/heads/main", 900)
+
+        class Inventory:
+            def caches(self):
+                return [cache]
+
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(prune(Inventory(), "0.9.68+dell.3613dd1360eb", apply=True), (0, 0))
+        self.assertIn("main holds only older generations: 0.9.64", out.getvalue())
+        self.assertTrue(require_current_generation_present([cache], "0.9.64"))
+        self.assertEqual(
+            lock_generation_shape(cache), ("cook-base", key.replace("-l82f86fdecd9ea0d1", ""), "82f86fdecd9ea0d1")
+        )
+
     def test_empty_cook_base_inventory_skips_without_deleting_other_families(self):
         class FakeGitHub:
             def __init__(self, entries):
@@ -608,7 +625,7 @@ class CookCacheRetentionTests(unittest.TestCase):
             def delete_cache(self, cache_id):
                 self.deletions.append(cache_id)
 
-        for schema in ("v2", "v3", "unknown"):
+        for schema in ("v2", "v3", "v4", "unknown"):
             for ref in ("refs/heads/main", "refs/pull/9/merge"):
                 if schema != "unknown" and ref == "refs/heads/main":
                     continue
@@ -1049,7 +1066,10 @@ class CookCacheRetentionTests(unittest.TestCase):
         self.assertIn("ci/linux_steps.py ci-guards", workflow)
         self.assertIn('"ci.test_prune_obsolete_cook_caches"', guards)
         self.assertIn("soldr_version: ${{ steps.setup_soldr.outputs.soldr-version }}", workflow)
-        self.assertIn("needs: [linux, build, test, lint, full-coverage, linux-cache-writer]", workflow)
+        self.assertIn(
+            "needs: [linux, build, test, lint, full-coverage, linux-cache-writer, priority-pool]",
+            workflow,
+        )
         self.assertIn("SOLDR_VERSION: ${{ needs['linux-cache-writer'].outputs.soldr_version }}", workflow)
         self.assertIn("github.event_name == 'push'", workflow)
         self.assertIn("github.ref == 'refs/heads/main'", workflow)
