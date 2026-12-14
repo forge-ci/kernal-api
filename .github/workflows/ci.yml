@@ -1,4 +1,6 @@
 name: CI
+# Only release.yml packages the Git LFS ConPTY binaries. CI builds use the
+# checked-in hash manifest and must work with Git mirrors without LFS.
 
 on:
   pull_request:
@@ -411,7 +413,6 @@ jobs:
       - name: Checkout candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          lfs: true
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
       - name: Set up uv
         uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
@@ -680,7 +681,6 @@ jobs:
       - name: Checkout candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          lfs: true
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
       - name: Set up uv
         uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
@@ -1007,7 +1007,6 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          lfs: true
           ref: ${{ needs.linux.outputs.sha }}
       - name: Verify selected source SHA
         run: python3 ci/verify_source_sha.py "${{ needs.linux.outputs.sha }}"
@@ -1087,7 +1086,6 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          lfs: true
           ref: ${{ needs.linux.outputs.sha }}
       - name: Verify selected source SHA
         run: python3 ci/verify_source_sha.py "${{ needs.linux.outputs.sha }}"
@@ -1225,7 +1223,6 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          lfs: true
           ref: ${{ needs.linux.outputs.sha }}
       # Before any script step: every host runs ci/*.py through uv's Python.
       - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
@@ -1540,7 +1537,6 @@ jobs:
       - name: Checkout candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          lfs: true
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Set up uv
