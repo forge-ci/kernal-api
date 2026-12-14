@@ -203,14 +203,12 @@ dependencies = [
  "blake3",
  "embed-resource",
  "libc",
- "mach2",
  "memmap2",
  "png",
  "running-process",
  "sysinfo",
  "thiserror",
  "tokio",
- "widestring",
  "winapi",
  "windows-sys",
  "x11rb",
@@ -234,12 +232,6 @@ name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
-
-[[package]]
-name = "mach2"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
 
 [[package]]
 name = "memchr"
@@ -392,9 +384,9 @@ dependencies = [
 
 [[package]]
 name = "running-process"
-version = "4.10.21"
+version = "4.10.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1daedfdee77229e257f498b786a1e1734d26d82fbb283d6af0dd3af08357a53f"
+checksum = "03139d3111dd4085754d0f55d2097cc73750d6110a03ea58c5b3de40d32382db"
 dependencies = [
  "libc",
  "running-process-platform-internal",
@@ -407,16 +399,15 @@ dependencies = [
 
 [[package]]
 name = "running-process-platform-internal"
-version = "4.10.21"
+version = "4.10.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "85698b355d15e56fc9a7f072902c008207e4ce2d060f1708639b9dcc48d2f9d6"
+checksum = "c59a4b5281166df33f65db2155bf2dc4cae34c68e44c711d2885a76fee0930e1"
 dependencies = [
  "libc",
  "miniz_oxide",
  "sysinfo",
  "thiserror",
  "tokio",
- "widestring",
  "winapi",
  "windows-sys",
 ]
@@ -664,12 +655,6 @@ name = "wasi"
 version = "0.11.1+wasi-snapshot-preview1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
-
-[[package]]
-name = "widestring"
-version = "1.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72069c3113ab32ab29e5584db3c6ec55d416895e60715417b5b883a357c3e471"
 
 [[package]]
 name = "winapi"
