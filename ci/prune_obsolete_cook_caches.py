@@ -41,7 +41,20 @@ MAIN_REF = "refs/heads/main"
 COOK_BASE_PREFIX = ("cook-base-v2-", "cook-base-v3-")
 BUILD_CACHE_PREFIX = "setup-soldr-buildcache-v2-"
 CARGO_REGISTRY_PREFIX = "setup-soldr-cargoregistry-v"
-VERSION_RE = re.compile(r"(?:^|-)soldrv(?P<version>\d+\.\d+\.\d+)(?:-|$)")
+# Soldr versions arrive from setup-soldr's own output and from its cook-base
+# key fragments. They are PEP 440 / SemVer releases with optional build
+# metadata: `0.9.67`, `0.9.67+patch.16ff74832166`, `0.9.67+dell.16ff74832166`.
+# Build metadata names the host build, never the release, so ordering compares
+# the release segment alone. A version that is not `X.Y.Z` plus well-formed
+# metadata is still invalid and still fails closed.
+RELEASE_SEGMENT = r"\d+\.\d+\.\d+"
+LOCAL_VERSION = r"[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*"
+VERSION_ARGUMENT_RE = re.compile(rf"v?(?P<release>{RELEASE_SEGMENT})(?:\+(?P<local>{LOCAL_VERSION}))?")
+# setup-soldr's keyFragment maps `+` to `_` inside a cache-key fragment, so the
+# same host build appears as `-soldrvX.Y.Z_dell.<sha>` in a key. `-` is the
+# key's own segment separator, so key metadata excludes it and cannot run past
+# the segment boundary.
+VERSION_RE = re.compile(rf"(?:^|-)soldrv(?P<release>{RELEASE_SEGMENT})(?:[+_][0-9A-Za-z._]+)?(?:-|$)")
 LOCK_HASH_RE = re.compile(r"[0-9a-f]{16}")
 WORKSPACE_LOCKFILE = Path(__file__).resolve().parents[1] / "Cargo.lock"
 DISABLED_CROSS_TARGETS = frozenset(
@@ -259,10 +272,18 @@ def require_lock_generations_retired(caches: list[Cache], current_lock_hash: str
 
 
 def version_tuple(value: str) -> tuple[int, int, int]:
-    match = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", value.strip())
+    """The release segment of a Soldr version; build metadata is not ordering.
+
+    `0.9.67+dell.<sha>` and `0.9.67` are the same release: setup-soldr stamps
+    host patch builds with build metadata, so a stamped runner version is not
+    corrupt. Anything that is not `X.Y.Z` plus well-formed metadata still fails
+    closed, so a genuinely malformed version cannot slip through.
+    """
+    match = VERSION_ARGUMENT_RE.fullmatch(value.strip())
     if match is None:
         raise ValueError(f"invalid Soldr version: {value!r}")
-    return tuple(int(part) for part in match.groups())
+    major, minor, patch = match.group("release").split(".")
+    return int(major), int(minor), int(patch)
 
 
 def cook_variant(key: str) -> str:
@@ -271,8 +292,13 @@ def cook_variant(key: str) -> str:
 
 
 def cache_version(key: str) -> str | None:
+    """The release segment of a cook-base key's Soldr version.
+
+    Build metadata is dropped: a key may carry it as `+local` or, after
+    setup-soldr sanitises the fragment, as `_local`.
+    """
     match = VERSION_RE.search(key)
-    return match.group("version") if match else None
+    return match.group("release") if match else None
 
 
 def stale_cook_bases(caches: list[Cache], current_version: str) -> list[Cache]:

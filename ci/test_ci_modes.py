@@ -11,6 +11,15 @@ WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml"
 
 
 class ModeTests(unittest.TestCase):
+    def test_summary_uses_quick_runner_without_changing_the_verdict(self):
+        text = WORKFLOW.read_text(encoding="utf-8")
+        summary = re.search(r"(?ms)^  ci-summary:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
+        self.assertIn("fromJSON(vars.FORGE_QUICK_LABELS)", summary)
+        self.assertIn("|| 'ubuntu-24.04'", summary)
+        self.assertIn("timeout-minutes: 2", summary)
+        self.assertIn("if: ${{ always() }}", summary)
+        self.assertIn("run: python3 ci/ci_summary.py", summary)
+
     def test_queue_tier_gates_are_jobs_not_skipped_steps(self):
         """Cheap deterministic gates run pre-merge as their own jobs (runs 41989719729,
         41770081641, 42301454109, 42005878882 landed through the queue)."""

@@ -25,6 +25,13 @@ def temporary_directory(case: unittest.TestCase) -> Path:
     return path
 
 
+class CheckoutTests(unittest.TestCase):
+    def test_only_release_needs_conpty_lfs_objects(self) -> None:
+        setting = r"(?m)^\s*lfs:\s*true\s*$"
+        self.assertNotRegex((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"), setting)
+        self.assertRegex((WORKFLOWS / "release.yml").read_text(encoding="utf-8"), setting)
+
+
 class ShellBudgetTests(unittest.TestCase):
     """Every `run:` is one line calling one command: logic lives in ci/*.py."""
 
