@@ -47,11 +47,8 @@ CASES = (
     ("archive-auth-test-support", "aes"),
     ("http-h2-test-support", "tokio-rustls"),
     ("tauri-webview", "url"),
-    # The broker client adapter pulls running-process/client, whose CLI,
-    # config, and IPC stack must stay out of every graph that does not ask.
-    ("broker-client", "clap"),
+    ("broker-client", "running-process-protocol"),
     ("broker-client", "interprocess"),
-    ("broker-client", "anyhow"),
     # The build-script helper's resource compiler is for build scripts only.
     ("build-resources", "embed-resource"),
 )
@@ -134,7 +131,9 @@ def cargo_tree(command: list[str]) -> str:
         ) from None
 
 
-def tree(features: str, *, normal_only: bool = False) -> set[str]:
+def packages(
+    features: str, *, normal_only: bool = False, target: str | None = None, all_features: bool = False
+) -> set[tuple[str, str]]:
     command = [
         "soldr",
         "cargo",
@@ -146,10 +145,73 @@ def tree(features: str, *, normal_only: bool = False) -> set[str]:
         "--prefix",
         "none",
     ]
-    if features:
+    if target:
+        command.extend(("--target", target))
+    if all_features:
+        command.append("--all-features")
+    elif features:
         command.extend(("--features", features))
-    stdout = cargo_tree(command)
-    return {line.split(maxsplit=1)[0] for line in stdout.splitlines() if line and not line.startswith("[")}
+    return {
+        (fields[0], fields[1])
+        for line in cargo_tree(command).splitlines()
+        if len(fields := line.split()) >= 2 and fields[1].startswith("v")
+    }
+
+
+def tree(features: str, *, normal_only: bool = False, target: str | None = None) -> set[str]:
+    return {name for name, _ in packages(features, normal_only=normal_only, target=target)}
+
+
+def platform_dependency_failures() -> list[str]:
+    """Check target-specific edges even when CI runs on Linux."""
+    failures = []
+    for target, feature, expected in (
+        ("aarch64-apple-darwin", "snapshot", {"mach2"}),
+        ("x86_64-pc-windows-msvc", "ipc", {"widestring", "socket2"}),
+        ("x86_64-unknown-linux-gnu", "window-icon", {"png", "x11rb"}),
+    ):
+        resolved = packages("", target=target)
+        default = {name for name, _ in resolved}
+        if target.endswith("windows-msvc"):
+            for package in sorted(default & {"miniz_oxide", "adler2"}):
+                failures.append(f"Windows default includes Unix loader dependency {package}")
+            versions = sorted(version for name, version in resolved if name == "windows-sys")
+            if len(versions) > 1:
+                failures.append(f"Windows default has multiple windows-sys versions: {versions}")
+        enabled = tree(feature, target=target)
+        for package in sorted(expected & default):
+            failures.append(f"{target} default unexpectedly contains {package}")
+        for package in sorted(expected - enabled):
+            failures.append(f"{target} --features {feature} omits {package}")
+    return failures
+
+
+def protocol_dependency_failures() -> list[str]:
+    """Measure all target edges so a target-specific CLI leak cannot hide."""
+    failures = []
+    extra = packages("daemon-frame-v1", target="all") - packages("", target="all")
+    if len(extra) > 4:
+        failures.append(f"daemon-frame-v1 adds more than four packages: {sorted(extra)}")
+    for feature in ("broker-client", "broker-v2"):
+        graph = tree(feature, target="all")
+        for package in sorted(graph & {"clap", "anyhow", "toml", "prost-build", "protox", "prost-derive"}):
+            failures.append(f"{feature} unexpectedly includes {package}")
+    generators = {
+        "protox",
+        "protox-parse",
+        "prost-build",
+        "prost-reflect",
+        "petgraph",
+        "logos",
+        "logos-codegen",
+        "logos-derive",
+        "miette",
+        "miette-derive",
+    }
+    for name, version in sorted(packages("", target="all", all_features=True)):
+        if name in generators or (name, version) in {("hashbrown", "v0.15.5"), ("foldhash", "v0.1.5")}:
+            failures.append(f"all-features unexpectedly includes {name} {version}")
+    return failures
 
 
 def consumer_features(edges: str, *extra: str) -> set[str]:
@@ -268,6 +330,8 @@ def main() -> int:  # noqa: C901 -- Existing dependency-boundary checks; ratchet
     failures.extend(build_resources_consumer_failures())
     failures.extend(rustls_client_failures())
     failures.extend(elided_runtime_failures())
+    failures.extend(platform_dependency_failures())
+    failures.extend(protocol_dependency_failures())
     for feature, package in CASES:
         if package in default_graph:
             failures.append(f"RED failed: default graph unexpectedly contains {package}")

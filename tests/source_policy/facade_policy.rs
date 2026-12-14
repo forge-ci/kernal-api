@@ -366,7 +366,9 @@ fn process_substrate_is_exact_feature_minimal_and_private() {
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read manifest");
     assert!(
         manifest.contains(
-            "running-process = { version = \"=4.10.21\", default-features = false, features = [\"kernel-substrate\", \"ape-loader\"] }"
+            "running-process = { version = \"=4.10.22\", default-features = false, features = [\"kernel-substrate\"] }"
+        ) && manifest.contains(
+            "running-process = { version = \"=4.10.22\", default-features = false, features = [\"ape-loader\"] }"
         ),
         "the facade must retain the exact published running-process pin and minimal default feature set"
     );
@@ -522,7 +524,9 @@ fn broker_v2_remains_opt_in_out_of_full_and_an_adapter() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read manifest");
     assert!(
-        manifest.contains("broker-v2 = [\"running-process/client\", \"daemon-identity\", \"ipc\"]"),
+        manifest.contains(
+            "broker-v2 = [\"running-process/broker-client\", \"daemon-identity\", \"ipc\"]"
+        ),
         "broker-v2 must compose only the substrate client, identity, and ipc"
     );
     let full = manifest
@@ -561,8 +565,8 @@ fn broker_client_remains_opt_in_out_of_full_and_an_adapter() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read manifest");
     assert!(
-        manifest.contains("broker-client = [\"running-process/client\"]"),
-        "broker-client must compose only the substrate's client feature"
+        manifest.contains("broker-client = [\"running-process/broker-client\"]"),
+        "broker-client must compose only the substrate's broker-client feature"
     );
     let full = manifest
         .split("full = [")
@@ -1241,14 +1245,8 @@ fn json_backend_is_confined_to_owned_document_and_firefox_adapters() {
 /// async process/host HAL, so it must be feature-gated like every peer
 /// capability (`fs`, `fs-watch`, `ipc`, `pty`).
 ///
-/// This is a manifest-and-source test rather than a `cargo tree` case in
-/// `ci/check_compilation_boundary_dependencies.py` on purpose. That harness
-/// proves a package is absent from the default graph, and `png`/`x11rb`
-/// cannot be: `running-process-platform-internal` 4.10.12 declares both as
-/// non-optional `cfg(target_os = "linux")` dependencies, and `running-process`
-/// is a mandatory private dependency here. Gating this crate's own copy is
-/// what is in this crate's power; the graph reduction arrives when the
-/// substrate gates its own.
+/// The dependency graph check also verifies the Linux GUI packages are
+/// absent without this feature.
 #[test]
 fn window_icon_stays_an_opt_in_gui_capability() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
