@@ -158,7 +158,7 @@ fs-scan = []
 # `ReadDirectoryChangesW` watching with two fixes upstream `notify` 7.0.0
 # does not have. See `src/platform_win/fs_watch.rs` for the rationale.
 fs-watch = []
-ipc = ["dep:dirs", "dep:interprocess"]
+ipc = ["tokio/net", "dep:widestring", "dep:dirs", "dep:interprocess"]
 ipc-async = ["ipc", "interprocess/tokio", "tokio/net"]
 session-relay = ["ipc-async"]
 # Direct-daemon identity is opt-in.  It keeps the frozen running-process v1
@@ -178,17 +178,16 @@ daemon-registration = ["running-process/daemon-registration"]
 daemon-registration-v2 = ["running-process/daemon-registration-v2"]
 # Facade-owned broker client adapter: backend connect plus owned route, refusal,
 # and error classification. The broker implementation stays in running-process;
-# its `client` feature is heavy (clap, interprocess, anyhow, toml), so this is
-# opt-in and outside `full`.
-broker-client = ["running-process/client"]
+# use its library feature to avoid the runpm CLI and terminal session stack.
+broker-client = ["running-process/broker-client"]
 # Facade-owned broker v2 daemon lifecycle: identity publication, broker
 # Hello negotiation, broker-launch recovery, and the backend connect. Same
-# heavy substrate client graph as broker-client, so it is opt-in and outside
+# substrate library graph as broker-client, so it is opt-in and outside
 # `full` too.
-broker-v2 = ["running-process/client", "daemon-identity", "ipc"]
+broker-v2 = ["running-process/broker-client", "daemon-identity", "ipc"]
 pty = ["terminal-input"]
 event-stream = ["dep:futures-core", "dep:tokio-stream", "tokio-stream/sync"]
-http-server = ["dep:hyper", "hyper/server", "hyper/http1", "hyper/http2", "dep:hyper-util", "hyper-util/http2", "hyper-util/server-auto", "dep:http-body-util", "dep:bytes", "dep:futures-core"]
+http-server = ["tokio/net", "dep:hyper", "hyper/server", "hyper/http1", "hyper/http2", "dep:hyper-util", "hyper-util/http2", "hyper-util/server-auto", "dep:http-body-util", "dep:bytes", "dep:futures-core"]
 # HTTP/1 WebSocket upgrading remains part of the owned server surface: callers
 # exchange facade messages and never name Hyper or a WebSocket implementation.
 websocket = ["http-server"]
@@ -208,13 +207,6 @@ build-resources = ["dep:embed-resource"]
 # `default = []` process/host HAL. macOS and Windows need no extra backend,
 # but the feature name is host-independent so a client enables one capability
 # rather than one host.
-#
-# This does not yet remove `png`/`x11rb` from the default *graph*:
-# `running-process-platform-internal` 4.10.12 declares both as non-optional
-# `cfg(target_os = "linux")` dependencies and `running-process` is mandatory
-# here, so they resolve regardless. What this gates is the code and public
-# surface this crate owns; the graph reduction follows when the substrate
-# gates its own copy.
 window-icon = ["dep:png", "dep:x11rb"]
 # Untrusted external web content is an explicit, heavyweight native capability.
 # Driven directly over platform-native webviews (Linux GTK 3 + WebKit2GTK 4.1
@@ -249,7 +241,7 @@ global-hotkey = []
 # Installed applications, launch, and default-handler URI opening.
 app-catalog = []
 # Keyboard/pointer synthesis: SendInput, CGEventPost, Linux via the privileged kernal-inputd.
-desktop-input = []
+desktop-input = ["tokio/net"]
 # The Linux kernal-inputd daemon that owns /dev/uinput.
 desktop-input-daemon = ["desktop-input"]
 # Microphone capture: direct ALSA (`libasound.so.2`), WASAPI, CoreAudio AudioQueue.
@@ -296,7 +288,7 @@ conpty-sidecar = [
   # The cache root is the Local AppData known folder (what `dirs` returned).
   "windows-sys/Win32_System_Com",
 ]
-snapshot = ["dep:framehop", "dep:object"]
+snapshot = ["dep:mach2", "dep:framehop", "dep:object"]
 profile = [
   "snapshot",
   "dep:flate2",
@@ -304,7 +296,7 @@ profile = [
   "dep:serde",
   "dep:serde_json",
 ]
-allocator = ["dep:mimalloc-pprof"]
+allocator = ["tokio/fs", "dep:mimalloc-pprof"]
 crash = ["snapshot", "dep:crash-handler", "dep:getrandom"]
 tokio-console = [
   "profile",
@@ -483,6 +475,10 @@ wasmparser = { version = "=0.254.2", default-features = false, optional = true }
 zstd = { version = "=0.14.2", default-features = false, optional = true }
 
 [target.'cfg(unix)'.dependencies]
+# AsyncFd and Unix pipes need Tokio's network driver. Windows runs APE
+# executables natively and never extracts a compressed Unix loader.
+tokio = { version = "=1.53.1", default-features = false, features = ["net"] }
+running-process = { version = "=4.10.22", default-features = false, features = ["ape-loader"] }
 libc = "=0.2.190"
 # `process-signal`: the registry Tokio already resolves, so handlers chain.
 signal-hook-registry = { version = "=1.4.8", optional = true }
@@ -497,7 +493,7 @@ wit-bindgen = { version = "=0.60.0", default-features = false, features = ["macr
 # facade-owned semantic types. The opt-in `independent-spawn` feature is the
 # narrowly scoped exception: its live handles and options cross this boundary
 # unchanged, so callers and the substrate share type identity.
-running-process = { version = "=4.10.21", default-features = false, features = ["kernel-substrate", "ape-loader"] }
+running-process = { version = "=4.10.22", default-features = false, features = ["kernel-substrate"] }
 # `rayon` backs native parallel memory-mapped hashing; its global pool is lazy.
 # Keep native SIMD enabled: Soldr supplies the clang/SDK needed by BLAKE3's
 # ARM64 NEON C backend, including Linux-hosted Windows ARM64 cross-checks.
@@ -505,7 +501,7 @@ blake3 = { version = "=1.8.7", features = ["rayon"] }
 memmap2 = "=0.9.11"
 sysinfo = "=0.39.6"
 tokio = { version = "=1.53.1", default-features = false, features = [
-  "fs", "io-util", "macros", "net", "process", "rt", "rt-multi-thread",
+  "io-util", "macros", "process", "rt", "rt-multi-thread",
   "signal", "sync", "time",
 ] }
 
@@ -539,7 +535,7 @@ objc2-core-graphics = { version = "=0.3.2", optional = true, default-features = 
 objc2-image-io = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "CGImageDestination", "objc2-core-graphics"] }
 objc2-web-kit = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKSnapshotConfiguration", "WKUIDelegate", "WKUserContentController", "WKUserScript", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKWindowFeatures", "block2", "objc2-app-kit", "objc2-core-foundation"] }
 addr2line = { version = "=0.26.1", default-features = false, features = ["std", "loader"], optional = true }
-mach2 = "=0.6.0"
+mach2 = { version = "=0.6.0", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = { version = "=0.39.1", optional = true }
@@ -548,7 +544,6 @@ windows-core = { version = "=0.62.2", optional = true }
 libc = "=0.2.190"
 object = { version = "=0.39.1", default-features = false, features = ["read", "std"], optional = true }
 pdb-addr2line = { version = "=0.12.1", optional = true }
-widestring = "=1.2.1"
 winapi = { version = "=0.3.9", features = [
   "consoleapi",
   "errhandlingapi",

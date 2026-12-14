@@ -64,10 +64,10 @@ class ReleaseProcessSubstrateFixtures(unittest.TestCase):
             self.findings("invalid-registry.toml"),
             [
                 "dependencies.git-process: non-registry Git source for running-process",
-                "dependencies.caret-process: running-process must use exact registry version =4.10.21",
-                "dependencies.wrong-process: running-process must use exact registry version =4.10.21",
-                "dependencies.zero-process: running-process must use exact registry version =4.10.21",
-                "dependencies.missing-process: running-process must use exact registry version =4.10.21",
+                "dependencies.caret-process: running-process must use exact registry version =4.10.22",
+                "dependencies.wrong-process: running-process must use exact registry version =4.10.22",
+                "dependencies.zero-process: running-process must use exact registry version =4.10.22",
+                "dependencies.missing-process: running-process must use exact registry version =4.10.22",
             ],
         )
 

@@ -64,7 +64,7 @@ ISOLATED_FEATURES = (
     "daemon-identity",
     "daemon-registration",
     "daemon-registration-v2",
-    # Broker client adapter over running-process/client (heavy graph).
+    # Broker client adapter over running-process/broker-client.
     "broker-client",
     # Build-script helper (Windows resources) over embed-resource.
     "build-resources",

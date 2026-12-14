@@ -33,3 +33,28 @@ class CompilationBoundaryTests(unittest.TestCase):
                 boundary.consumer_features("normal")
         self.assertIn("compilation boundary: soldr cargo tree --locked", str(caught.exception))
         self.assertIn("cargo stderr:\nlock file needs updating", str(caught.exception))
+
+    def test_windows_leaks_and_duplicates_are_detected_on_every_host(self):
+        def graph(feature, *, target, normal_only=False):
+            if target.endswith("windows-msvc"):
+                return {("socket2", "v1"), ("windows-sys", "v1"), ("windows-sys", "v2"), ("adler2", "v2")}
+            return set()
+
+        with patch.object(boundary, "packages", side_effect=graph):
+            errors = "\n".join(boundary.platform_dependency_failures())
+        for expected in ("contains socket2", "multiple windows-sys", "adler2", "omits widestring"):
+            self.assertIn(expected, errors)
+
+    def test_protocol_budget_counts_versions_and_checks_both_brokers(self):
+        def graph(feature, *, target, normal_only=False, all_features=False):
+            self.assertEqual(target, "all")
+            if all_features:
+                return {("protox", "v1")}
+            if feature == "daemon-frame-v1":
+                return {("same", f"v{i}") for i in range(5)}
+            return {("clap", "v1")} if feature else set()
+
+        with patch.object(boundary, "packages", side_effect=graph):
+            errors = "\n".join(boundary.protocol_dependency_failures())
+        for expected in ("more than four", "broker-client", "broker-v2", "protox"):
+            self.assertIn(expected, errors)
