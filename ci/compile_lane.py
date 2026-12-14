@@ -84,13 +84,21 @@ def cross_dylint_env(env: dict[str, str]) -> dict[str, str]:
     # resource directory still in ring's ARM64 flags, stdint.h includes a
     # second Clang copy via include_next and never reaches the Windows CRT.
     lower = env.get("SOLDR_TOOLCHAIN_LOWER")
-    key = "CFLAGS_aarch64_pc_windows_msvc"
-    if lower and key in dylint:
+    if lower:
         prefix = f"/clang:-resource-dir={lower.rstrip('/')}/"
-        flags = dylint[key].split(" ")
-        stale = {flag for flag in flags if flag.startswith(prefix)}
-        includes = {f"/imsvc{flag.split('=', 1)[1]}/include" for flag in stale}
-        dylint[key] = " ".join(flag for flag in flags if flag not in stale and flag not in includes)
+        for language, compiler in (("CFLAGS", "CC"), ("CXXFLAGS", "CXX")):
+            key = f"{language}_aarch64_pc_windows_msvc"
+            flags = dylint.get(key, "").split(" ")
+            stale = {flag for flag in flags if flag.startswith(prefix)}
+            if not stale:
+                continue
+            includes = {f"/imsvc{flag.split('=', 1)[1]}/include" for flag in stale}
+            dylint[key] = " ".join(flag for flag in flags if flag not in stale and flag not in includes)
+            # Soldr's generated cc-driver embeds the same paths (blake3).
+            # Let the nested invocation supply its matching compiler too.
+            driver = f"{compiler}_aarch64_pc_windows_msvc"
+            if "/cc-driver/" in dylint.get(driver, ""):
+                del dylint[driver]
     dylint["RUSTUP_HOME"] = str(gha.runner_temp() / "dylint-rustup")
     return {"SOLDR_DYLINT_TOOLCHAIN": dylint_channel(), **dylint}
 

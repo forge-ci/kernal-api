@@ -139,8 +139,20 @@ class CrossLaneEnvTests(unittest.TestCase):
         kept = "/imsvc/sdk/crt/include -vfsoverlay /sdk/overlay.yaml -DUSER=1"
         key = "CFLAGS_aarch64_pc_windows_msvc"
         flags = f"/clang:-resource-dir={resource} /imsvc{resource}/include {kept}"
-        env = {"SOLDR_TOOLCHAIN_LOWER": lower, key: flags}
-        self.assertEqual(compile_lane.cross_dylint_env(env)[key], kept)
+        cc = "CC_aarch64_pc_windows_msvc"
+        cxx = "CXX_aarch64_pc_windows_msvc"
+        env = {
+            "SOLDR_TOOLCHAIN_LOWER": lower,
+            key: flags,
+            cc: "/soldr/bin/cc-driver/v2/arm/clang-cl",
+            "CXXFLAGS_aarch64_pc_windows_msvc": flags,
+            cxx: "custom-compiler",
+        }
+        result = compile_lane.cross_dylint_env(env)
+        self.assertEqual(result[key], kept)
+        self.assertEqual(result["CXXFLAGS_aarch64_pc_windows_msvc"], kept)
+        self.assertNotIn(cc, result)
+        self.assertEqual(result[cxx], "custom-compiler")
         self.assertEqual(env[key], flags)
         self.assertEqual(compile_lane.cross_dylint_env({key: flags})[key], flags)
 
