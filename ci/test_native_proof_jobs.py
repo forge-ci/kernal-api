@@ -31,6 +31,7 @@ EXPECTED_JOBS = {
     "verify",
     # Forge pool selector (pool-select on forge-quick): picks linux's runner.
     "pool",
+    "priority-pool",
     # RUN-007: one Signal-lease selector per heavy job (forge-quick 120 s budget).
     "pool-linux",
     "pool-host-checks",
@@ -114,7 +115,7 @@ class NativeProofJobsTests(unittest.TestCase):
     def test_cache_retention_is_an_after_producer_maintenance_job(self):
         """Cache deletion must wait for all producer post-steps and run only on main."""
         job = self.job("cache-retention")
-        self.assertIn("needs: [linux, build, test, lint, full-coverage, linux-cache-writer]", job)
+        self.assertIn("needs: [linux, build, test, lint, full-coverage, linux-cache-writer, priority-pool]", job)
         # The writers own main's saves now; retention waits for both of them.
         self.assertIn("needs['linux-cache-writer'].result == 'success'", job)
         self.assertIn("needs.lint.result == 'success'", job)
@@ -183,8 +184,8 @@ class NativeProofJobsTests(unittest.TestCase):
     def test_every_other_platform_waits_for_linux(self):
         """A red Linux run must not cost an Apple or Windows runner."""
         self.assertIn("needs: [verify, pool, pool-linux]", self.job("linux").split("steps:", 1)[0])
-        self.assertIn("needs: verify", self.job("pool"))
-        self.assertIn("needs: linux", self.job("build"))
+        self.assertIn("needs: [verify, priority-pool]", self.job("pool"))
+        self.assertIn("needs: [linux, priority-pool]", self.job("build"))
         # Unified lint starts beside Linux after the non-compiling verifier.
         self.assertIn("needs: [verify, pool-lint]", self.job("lint").split("steps:", 1)[0])
         self.assertIn("needs: [linux, build]", self.job("test"))

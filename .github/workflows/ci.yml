@@ -52,10 +52,27 @@ jobs:
   # Require source-bound local proof before PR execution. Eligible minimal
   # PRs reuse their attested lanes; the base policy fails closed and keeps
   # pushes, full/test labels, changed gate surfaces and audit samples remote.
+  priority-pool:
+    name: Select the merge-queue priority lane
+    runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    permissions: {}
+    outputs:
+      priority: ${{ steps.select.outputs.pool == 'true' && steps.select.outputs.runs-on || '' }}
+    steps:
+      - id: select
+        if: vars.FORGE_POOL_MODE != 'hosted'
+        uses: forge-ci/ci.yml/actions/pool-select@53d9879869d6d02e5fd7f921c40a5f9c1cda747d
+        with:
+          labels: ${{ vars.FORGE_POOL_LABELS }}
+          source: merge-queue
+          fallback: ubuntu-24.04
+
   verify:
+    needs: priority-pool
     # Runs checkout + setup-uv + ci-lint on Dell FORGE_POOL_LABELS (exceeds
     # forge-quick's 256 MiB budget), falling back to hosted ubuntu-24.04 on forks/hosted mode.
-    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -126,10 +143,10 @@ jobs:
   # over tracked Python sources, on one small runner beside `linux`. Compiles nothing.
   fast:
     name: Python lint
-    needs: verify
+    needs: [verify, priority-pool]
     if: needs.verify.outputs.skip_fast != 'true'
     # Runs on every event, a main push included: post-merge main is linted too.
-    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - name: Checkout candidate source
@@ -169,7 +186,7 @@ jobs:
 
   pool:
     name: Select runner
-    needs: verify
+    needs: [verify, priority-pool]
     # Fast control job on Dell forge-quick, falling back to hosted ubuntu-24.04 on forks/hosted mode.
     runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 2
@@ -179,7 +196,7 @@ jobs:
     steps:
       - name: Select pool or hosted
         env:
-          RUNS_ON: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && vars.FORGE_POOL_LABELS || '"ubuntu-24.04"' }}
+          RUNS_ON: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && (needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || '"ubuntu-24.04"' }}
         run: echo "::notice::Eligible Linux jobs use $RUNS_ON"
 
   # RUN-007 "forge-ci first" (forge-ci/ci.yml#633, port of soldr#4651): a
@@ -190,7 +207,7 @@ jobs:
   # forks and hosted mode run on hosted ubuntu-24.04.
   pool-linux:
     name: Select linux runner
-    needs: verify
+    needs: [verify, priority-pool]
     runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 2
     permissions:
@@ -201,7 +218,7 @@ jobs:
       - name: Reserve a leased Dell runner or fall back
         id: select
         if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && needs.verify.outputs.mode != 'full' }}
-        uses: forge-ci/ci.yml/actions/pool-select@52f6ada3ed0cb8622e31f1a16d506fb853b731b0
+        uses: forge-ci/ci.yml/actions/pool-select@53d9879869d6d02e5fd7f921c40a5f9c1cda747d
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
           source: lease
@@ -209,11 +226,11 @@ jobs:
           lease-job: linux
           # Until the Signal ledger admits this repo, a declined lease keeps
           # the job on the Dell pool (legacy JIT) rather than hosted.
-          fallback: ${{ vars.FORGE_POOL_LABELS }}
+          fallback: ${{ needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS }}
 
   pool-host-checks:
     name: Select host_checks runner
-    needs: verify
+    needs: [verify, priority-pool]
     runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 2
     permissions:
@@ -224,7 +241,7 @@ jobs:
       - name: Reserve a leased Dell runner or fall back
         id: select
         if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' }}
-        uses: forge-ci/ci.yml/actions/pool-select@52f6ada3ed0cb8622e31f1a16d506fb853b731b0
+        uses: forge-ci/ci.yml/actions/pool-select@53d9879869d6d02e5fd7f921c40a5f9c1cda747d
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
           source: lease
@@ -232,11 +249,11 @@ jobs:
           lease-job: host-checks
           # Until the Signal ledger admits this repo, a declined lease keeps
           # the job on the Dell pool (legacy JIT) rather than hosted.
-          fallback: ${{ vars.FORGE_POOL_LABELS }}
+          fallback: ${{ needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS }}
 
   pool-lockfiles:
     name: Select lockfiles runner
-    needs: verify
+    needs: [verify, priority-pool]
     runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 2
     permissions:
@@ -247,7 +264,7 @@ jobs:
       - name: Reserve a leased Dell runner or fall back
         id: select
         if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')) }}
-        uses: forge-ci/ci.yml/actions/pool-select@52f6ada3ed0cb8622e31f1a16d506fb853b731b0
+        uses: forge-ci/ci.yml/actions/pool-select@53d9879869d6d02e5fd7f921c40a5f9c1cda747d
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
           source: lease
@@ -255,11 +272,11 @@ jobs:
           lease-job: lockfiles
           # Until the Signal ledger admits this repo, a declined lease keeps
           # the job on the Dell pool (legacy JIT) rather than hosted.
-          fallback: ${{ vars.FORGE_POOL_LABELS }}
+          fallback: ${{ needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS }}
 
   pool-wasm-guests:
     name: Select wasm-guests runner
-    needs: verify
+    needs: [verify, priority-pool]
     runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 2
     permissions:
@@ -270,7 +287,7 @@ jobs:
       - name: Reserve a leased Dell runner or fall back
         id: select
         if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')) }}
-        uses: forge-ci/ci.yml/actions/pool-select@52f6ada3ed0cb8622e31f1a16d506fb853b731b0
+        uses: forge-ci/ci.yml/actions/pool-select@53d9879869d6d02e5fd7f921c40a5f9c1cda747d
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
           source: lease
@@ -278,11 +295,11 @@ jobs:
           lease-job: wasm-guests
           # Until the Signal ledger admits this repo, a declined lease keeps
           # the job on the Dell pool (legacy JIT) rather than hosted.
-          fallback: ${{ vars.FORGE_POOL_LABELS }}
+          fallback: ${{ needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS }}
 
   pool-desktop-status:
     name: Select desktop-status runner
-    needs: verify
+    needs: [verify, priority-pool]
     runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 2
     permissions:
@@ -293,7 +310,7 @@ jobs:
       - name: Reserve a leased Dell runner or fall back
         id: select
         if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')) }}
-        uses: forge-ci/ci.yml/actions/pool-select@52f6ada3ed0cb8622e31f1a16d506fb853b731b0
+        uses: forge-ci/ci.yml/actions/pool-select@53d9879869d6d02e5fd7f921c40a5f9c1cda747d
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
           source: lease
@@ -301,11 +318,11 @@ jobs:
           lease-job: desktop-status
           # Until the Signal ledger admits this repo, a declined lease keeps
           # the job on the Dell pool (legacy JIT) rather than hosted.
-          fallback: ${{ vars.FORGE_POOL_LABELS }}
+          fallback: ${{ needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS }}
 
   pool-lint:
     name: Select lint runner
-    needs: verify
+    needs: [verify, priority-pool]
     runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 2
     permissions:
@@ -316,7 +333,7 @@ jobs:
       - name: Reserve a leased Dell runner or fall back
         id: select
         if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && needs.verify.outputs.skip_lint != 'true' }}
-        uses: forge-ci/ci.yml/actions/pool-select@52f6ada3ed0cb8622e31f1a16d506fb853b731b0
+        uses: forge-ci/ci.yml/actions/pool-select@53d9879869d6d02e5fd7f921c40a5f9c1cda747d
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
           source: lease
@@ -324,11 +341,11 @@ jobs:
           lease-job: lint
           # Until the Signal ledger admits this repo, a declined lease keeps
           # the job on the Dell pool (legacy JIT) rather than hosted.
-          fallback: ${{ vars.FORGE_POOL_LABELS }}
+          fallback: ${{ needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS }}
 
   pool-dylint-library-tests:
     name: Select dylint_library_tests runner
-    needs: verify
+    needs: [verify, priority-pool]
     runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 2
     permissions:
@@ -339,7 +356,7 @@ jobs:
       - name: Reserve a leased Dell runner or fall back
         id: select
         if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' }}
-        uses: forge-ci/ci.yml/actions/pool-select@52f6ada3ed0cb8622e31f1a16d506fb853b731b0
+        uses: forge-ci/ci.yml/actions/pool-select@53d9879869d6d02e5fd7f921c40a5f9c1cda747d
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
           source: lease
@@ -347,11 +364,11 @@ jobs:
           lease-job: dylint-library-tests
           # Until the Signal ledger admits this repo, a declined lease keeps
           # the job on the Dell pool (legacy JIT) rather than hosted.
-          fallback: ${{ vars.FORGE_POOL_LABELS }}
+          fallback: ${{ needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS }}
 
   pool-linux-cache-writer:
     name: Select linux-cache-writer runner
-    needs: verify
+    needs: [verify, priority-pool]
     runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 2
     permissions:
@@ -362,7 +379,7 @@ jobs:
       - name: Reserve a leased Dell runner or fall back
         id: select
         if: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && vars.FORGE_POOL_LEASE_CLASS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && github.event_name == 'push' }}
-        uses: forge-ci/ci.yml/actions/pool-select@52f6ada3ed0cb8622e31f1a16d506fb853b731b0
+        uses: forge-ci/ci.yml/actions/pool-select@53d9879869d6d02e5fd7f921c40a5f9c1cda747d
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
           source: lease
@@ -370,7 +387,7 @@ jobs:
           lease-job: linux-cache-writer
           # Until the Signal ledger admits this repo, a declined lease keeps
           # the job on the Dell pool (legacy JIT) rather than hosted.
-          fallback: ${{ vars.FORGE_POOL_LABELS }}
+          fallback: ${{ needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS }}
 
   # Linux goes first and gates every other target. It compiles the same
   # sources they do, so a failure here is a failure everywhere, and holding
@@ -913,7 +930,7 @@ jobs:
   desktop-status:
     name: Desktop status (all features)
     # Attested head only (GATE-002); reads nothing from verify (like `fast`).
-    needs: [verify, pool-desktop-status]
+    needs: [verify, pool-desktop-status, priority-pool]
     # merge_group, push, dispatch and `ci-test` PRs, re-derived from the event
     # (ci/test_ci_modes.py pins it to ci_mode.select). A cheap deterministic
     # gate the merge queue must see (ci/queue_gates.py). A `ci-full` PR is
@@ -982,7 +999,7 @@ jobs:
   # runners in `test` only ever execute what these builders produce.
   cross_checks:
     name: Cross compile and lint (${{ matrix.target }})
-    needs: [linux, verify]
+    needs: [linux, verify, priority-pool]
     if: needs.linux.outputs.mode == 'full'
     strategy:
       fail-fast: false
@@ -1000,7 +1017,7 @@ jobs:
           - builder: ubuntu-24.04
             target: aarch64-pc-windows-msvc
             cross: aarch64-pc-windows-msvc
-    runs-on: ${{ matrix.builder == 'ubuntu-24.04' && vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || matrix.builder }}
+    runs-on: ${{ matrix.builder == 'ubuntu-24.04' && vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || matrix.builder }}
     timeout-minutes: 120
     permissions:
       contents: read
@@ -1051,7 +1068,7 @@ jobs:
 
   build:
     name: Build (${{ matrix.target }})
-    needs: linux
+    needs: [linux, priority-pool]
     if: needs.linux.outputs.mode == 'full'
     strategy:
       # Every target compiles the same sources; the second failure teaches
@@ -1076,7 +1093,7 @@ jobs:
           - builder: ubuntu-24.04
             target: aarch64-pc-windows-msvc
             cross: aarch64-pc-windows-msvc
-    runs-on: ${{ matrix.builder == 'ubuntu-24.04' && vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || matrix.builder }}
+    runs-on: ${{ matrix.builder == 'ubuntu-24.04' && vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || matrix.builder }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -1581,9 +1598,9 @@ jobs:
 
   full-coverage:
     name: Full coverage
-    needs: [linux, build, test, lint, host_checks, cross_checks, dylint_library_tests]
+    needs: [linux, build, test, lint, host_checks, cross_checks, dylint_library_tests, priority-pool]
     if: ${{ always() && needs.linux.outputs.mode == 'full' }}
-    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -1643,7 +1660,7 @@ jobs:
   # outputs and a nonempty current-lock anchor on the same architecture.
   cache-retention:
     name: Retire superseded and disabled cache generations
-    needs: [linux, build, test, lint, full-coverage, linux-cache-writer]
+    needs: [linux, build, test, lint, full-coverage, linux-cache-writer, priority-pool]
     if: >-
       ${{
         always() &&
@@ -1656,7 +1673,7 @@ jobs:
         (needs.test.result == 'success' || needs.test.result == 'skipped') &&
         (needs['full-coverage'].result == 'success' || needs['full-coverage'].result == 'skipped')
       }}
-    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -1686,9 +1703,9 @@ jobs:
   # sweep at a time across runs.
   cache-janitor:
     name: Cache janitor
-    needs: [verify, pool, pool-linux, pool-host-checks, pool-lockfiles, pool-wasm-guests, pool-desktop-status, pool-lint, pool-dylint-library-tests, pool-linux-cache-writer, fast, linux, host_checks, cross_checks, dylint_library_tests, lockfiles, wasm-guests, desktop-status, build, test, lint, linux-cache-writer, full-coverage, cache-retention, ci-summary]
+    needs: [verify, pool, pool-linux, pool-host-checks, pool-lockfiles, pool-wasm-guests, pool-desktop-status, pool-lint, pool-dylint-library-tests, pool-linux-cache-writer, fast, linux, host_checks, cross_checks, dylint_library_tests, lockfiles, wasm-guests, desktop-status, build, test, lint, linux-cache-writer, full-coverage, cache-retention, ci-summary, priority-pool]
     if: always() && github.event_name != 'pull_request' && github.event_name != 'workflow_dispatch'
-    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     concurrency:
       group: cache-janitor
