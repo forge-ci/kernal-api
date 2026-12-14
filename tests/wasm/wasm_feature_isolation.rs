@@ -5,9 +5,8 @@
 use toml::Value;
 
 fn manifest() -> Value {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
-    let raw = std::fs::read_to_string(&path).expect("read Cargo.toml");
-    toml::from_str(&raw).expect("parse Cargo.toml")
+    // Native test archives run on a different host from the build checkout.
+    toml::from_str(include_str!("../../Cargo.toml")).expect("parse Cargo.toml")
 }
 
 #[test]
