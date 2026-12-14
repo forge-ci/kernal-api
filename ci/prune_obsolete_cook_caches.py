@@ -35,10 +35,10 @@ from urllib.request import Request, urlopen
 GIB = 1024**3
 BUDGET_BYTES = 19 * GIB // 2  # 9.5 GiB leaves room for ordinary cache growth.
 MAIN_REF = "refs/heads/main"
-# setup-soldr cook-base key schemas: v2 ends `-soldrvX.Y.Z-<variant>`, v3
-# (setup-soldr for Soldr 0.9.47) ends `-<variant>-soldrvX.Y.Z`. Both are
+# setup-soldr cook-base key schemas: v2 ends `-soldrvX.Y.Z-<variant>`, v3 and v4
+# end `-<variant>-soldrvX.Y.Z`. All are
 # cook bases; a schema this script does not know is not, so it is never touched.
-COOK_BASE_PREFIX = ("cook-base-v2-", "cook-base-v3-")
+COOK_BASE_PREFIX = ("cook-base-v2-", "cook-base-v3-", "cook-base-v4-")
 BUILD_CACHE_PREFIX = "setup-soldr-buildcache-v2-"
 CARGO_REGISTRY_PREFIX = "setup-soldr-cargoregistry-v"
 # Soldr versions arrive from setup-soldr's own output and from its cook-base
@@ -83,7 +83,7 @@ def lock_generation_shape(cache: Cache) -> tuple[str, str, str] | None:
     key = cache.key
     if key.startswith(COOK_BASE_PREFIX):
         match = re.fullmatch(
-            r"(?P<shape>cook-base-v[23]-.+-f[^-]+)-l(?P<lock>[0-9a-f]{16})(?P<tail>-(?:.+-)?soldrv.+)",
+            r"(?P<shape>cook-base-v[0-9]+-.+-f[^-]+)-l(?P<lock>[0-9a-f]{16})(?P<tail>-(?:.+-)?soldrv.+)",
             key,
         )
         if match is None:
@@ -287,7 +287,7 @@ def version_tuple(value: str) -> tuple[int, int, int]:
 
 
 def cook_variant(key: str) -> str:
-    """The cook-base key without its Soldr version, so v2 and v3 share variant suffixes."""
+    """The cook-base key without its Soldr version, so all known schemas share variant suffixes."""
     return VERSION_RE.sub(lambda m: "-" if m.group(0).startswith("-") and m.group(0).endswith("-") else "", key)
 
 
