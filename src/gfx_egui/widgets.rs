@@ -1,6 +1,6 @@
 //! Private adapters for utility-panel widgets.
 use super::{apply_theme, color32, FrameImp};
-use crate::gfx::{Column, ColumnAlign, TextRole, TextStyle, Theme, ThemeMode};
+use crate::gfx::{Column, ColumnAlign, Icon, TextRole, TextStyle, Theme, ThemeMode};
 use std::sync::atomic::{AtomicU8, Ordering};
 
 static SYSTEM_THEME: AtomicU8 = AtomicU8::new(0);
@@ -159,6 +159,276 @@ impl FrameImp<'_> {
         let stroke = egui::Stroke::new(1.5_f32, color32(self.widget_theme().role_color(role)));
         for segment in sparkline_segments(samples, rect.shrink((height / 2.0).min(1.0))) {
             self.ui.painter_at(rect).line_segment(segment, stroke);
+        }
+    }
+
+    pub(crate) fn radio(&mut self, selected: bool, text: &str) -> bool {
+        let accent = color32(self.widget_theme().accent);
+        let dark = self.ui.visuals().dark_mode;
+        let text_color = if self.ui.is_enabled() {
+            color32(self.widget_theme().role_color(TextRole::Primary))
+        } else {
+            self.ui.visuals().weak_text_color()
+        };
+        let font = egui::TextStyle::Body.resolve(self.ui.style());
+        let galley = self
+            .ui
+            .painter()
+            .layout_no_wrap(text.to_owned(), font, text_color);
+        let circle_d = 16.0_f32;
+        let gap = 8.0_f32;
+        let height = galley.size().y.max(circle_d) + 4.0;
+        let width = (circle_d + gap + galley.size().x + 4.0).min(self.ui.available_width());
+        let (rect, response) = self
+            .ui
+            .allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::WidgetType::RadioButton,
+                self.ui.is_enabled(),
+                selected,
+                text,
+            )
+        });
+        if self.ui.is_rect_visible(rect) {
+            let painter = self.ui.painter();
+            let center = egui::pos2(rect.left() + circle_d * 0.5, rect.center().y);
+            let r = circle_d * 0.5 - 0.5;
+            let ring_color = if !self.ui.is_enabled() {
+                self.ui.visuals().weak_text_color()
+            } else if selected {
+                accent
+            } else if response.hovered() {
+                accent.gamma_multiply(0.85)
+            } else if dark {
+                egui::Color32::from_rgb(130, 136, 148)
+            } else {
+                egui::Color32::from_rgb(120, 126, 138)
+            };
+            let bg_fill = if selected && self.ui.is_enabled() {
+                egui::Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 28)
+            } else {
+                self.ui.visuals().extreme_bg_color
+            };
+            painter.circle(
+                center,
+                r,
+                bg_fill,
+                egui::Stroke::new(if selected { 2.0_f32 } else { 1.5_f32 }, ring_color),
+            );
+            if selected {
+                painter.circle_filled(center, r * 0.48, ring_color);
+            }
+            let text_pos = egui::pos2(
+                rect.left() + circle_d + gap,
+                rect.center().y - galley.size().y * 0.5,
+            );
+            painter.galley(text_pos, galley, text_color);
+        }
+        response.clicked()
+    }
+
+    pub(crate) fn primary_button(&mut self, text: &str) -> bool {
+        let accent = color32(self.widget_theme().accent);
+        let fg = if accent_is_light(accent) {
+            egui::Color32::from_rgb(18, 18, 22)
+        } else {
+            egui::Color32::WHITE
+        };
+        let label = egui::RichText::new(text).color(fg).strong();
+        let button = egui::Button::new(label)
+            .fill(accent)
+            .stroke(egui::Stroke::NONE)
+            .corner_radius(egui::CornerRadius::same(6))
+            .min_size(egui::vec2(88.0, 32.0));
+        self.ui.add(button).clicked()
+    }
+
+    pub(crate) fn secondary_button(&mut self, text: &str) -> bool {
+        let visuals = self.ui.visuals();
+        let fill = if visuals.dark_mode {
+            egui::Color32::from_rgb(48, 50, 56)
+        } else {
+            egui::Color32::from_rgb(236, 238, 242)
+        };
+        let stroke = visuals.widgets.inactive.bg_stroke;
+        let button = egui::Button::new(text)
+            .fill(fill)
+            .stroke(stroke)
+            .corner_radius(egui::CornerRadius::same(6))
+            .min_size(egui::vec2(88.0, 32.0));
+        self.ui.add(button).clicked()
+    }
+
+    pub(crate) fn card(&mut self, body: &mut dyn FnMut(FrameImp<'_>)) {
+        let dark = self.ui.visuals().dark_mode;
+        let fill = if dark {
+            egui::Color32::from_rgb(35, 37, 42)
+        } else {
+            egui::Color32::from_rgb(241, 243, 247)
+        };
+        let border = if dark {
+            egui::Color32::from_rgb(60, 64, 72)
+        } else {
+            egui::Color32::from_rgb(212, 216, 224)
+        };
+        let shared = &mut *self.shared;
+        egui::Frame::NONE
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0_f32, border))
+            .corner_radius(egui::CornerRadius::same(8))
+            .inner_margin(egui::Margin::symmetric(12, 10))
+            .show(self.ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                body(FrameImp { ui, shared });
+            });
+    }
+
+    pub(crate) fn code_box(&mut self, text: &str) {
+        let dark = self.ui.visuals().dark_mode;
+        let fill = self.ui.visuals().extreme_bg_color;
+        let border = if dark {
+            egui::Color32::from_rgb(64, 68, 78)
+        } else {
+            egui::Color32::from_rgb(206, 212, 222)
+        };
+        let color = color32(self.widget_theme().role_color(TextRole::Primary));
+        egui::Frame::NONE
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0_f32, border))
+            .corner_radius(egui::CornerRadius::same(6))
+            .inner_margin(egui::Margin::symmetric(10, 8))
+            .show(self.ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.add(
+                    egui::Label::new(egui::RichText::new(text).monospace().color(color))
+                        .wrap()
+                        .selectable(false),
+                );
+            });
+    }
+
+    pub(crate) fn icon(&mut self, icon: Icon, size: f32, role: TextRole) {
+        let size = if size.is_finite() && size > 0.0 {
+            size.clamp(12.0, 96.0)
+        } else {
+            32.0
+        };
+        let color = color32(self.widget_theme().role_color(role));
+        let (rect, _) = self
+            .ui
+            .allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
+        paint_icon(self.ui.painter(), rect, icon, color);
+    }
+}
+
+fn accent_is_light(color: egui::Color32) -> bool {
+    let luma = 0.2126 * f32::from(color.r())
+        + 0.7152 * f32::from(color.g())
+        + 0.0722 * f32::from(color.b());
+    luma > 165.0
+}
+
+fn paint_icon(painter: &egui::Painter, rect: egui::Rect, icon: Icon, color: egui::Color32) {
+    let c = rect.center();
+    let r = rect.width().min(rect.height()) * 0.5;
+    let badge_fill = egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 34);
+    let badge_stroke = egui::Stroke::new(1.25_f32, color.gamma_multiply(0.45));
+    painter.circle(c, r - 1.0, badge_fill, badge_stroke);
+    let stroke = egui::Stroke::new((r * 0.14).max(1.5), color);
+    match icon {
+        Icon::Lock => {
+            let body = egui::Rect::from_center_size(
+                egui::pos2(c.x, c.y + r * 0.16),
+                egui::vec2(r * 0.92, r * 0.68),
+            );
+            painter.rect_filled(body, egui::CornerRadius::same(3), color);
+            let shackle = egui::Rect::from_center_size(
+                egui::pos2(c.x, c.y - r * 0.22),
+                egui::vec2(r * 0.54, r * 0.56),
+            );
+            painter.rect_stroke(
+                shackle,
+                egui::CornerRadius::same(6),
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+            let hole = egui::Color32::from_rgba_unmultiplied(20, 22, 28, 220);
+            painter.circle_filled(egui::pos2(c.x, c.y + r * 0.14), (r * 0.11).max(1.5), hole);
+        }
+        Icon::Shield => {
+            let pts = vec![
+                egui::pos2(c.x, c.y - r * 0.52),
+                egui::pos2(c.x + r * 0.44, c.y - r * 0.34),
+                egui::pos2(c.x + r * 0.36, c.y + r * 0.16),
+                egui::pos2(c.x, c.y + r * 0.52),
+                egui::pos2(c.x - r * 0.36, c.y + r * 0.16),
+                egui::pos2(c.x - r * 0.44, c.y - r * 0.34),
+            ];
+            painter.add(egui::Shape::convex_polygon(
+                pts,
+                egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 60),
+                stroke,
+            ));
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - r * 0.16, c.y + r * 0.02),
+                    egui::pos2(c.x - r * 0.02, c.y + r * 0.16),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - r * 0.02, c.y + r * 0.16),
+                    egui::pos2(c.x + r * 0.22, c.y - r * 0.14),
+                ],
+                stroke,
+            );
+        }
+        Icon::Key => {
+            let bow = egui::pos2(c.x - r * 0.22, c.y);
+            painter.circle_stroke(bow, r * 0.24, stroke);
+            painter.line_segment(
+                [
+                    egui::pos2(c.x + r * 0.02, c.y),
+                    egui::pos2(c.x + r * 0.48, c.y),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x + r * 0.32, c.y),
+                    egui::pos2(c.x + r * 0.32, c.y + r * 0.18),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x + r * 0.46, c.y),
+                    egui::pos2(c.x + r * 0.46, c.y + r * 0.14),
+                ],
+                stroke,
+            );
+        }
+        Icon::Warning => {
+            let pts = vec![
+                egui::pos2(c.x, c.y - r * 0.46),
+                egui::pos2(c.x + r * 0.48, c.y + r * 0.38),
+                egui::pos2(c.x - r * 0.48, c.y + r * 0.38),
+            ];
+            painter.add(egui::Shape::convex_polygon(
+                pts,
+                egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 48),
+                stroke,
+            ));
+            painter.line_segment(
+                [
+                    egui::pos2(c.x, c.y - r * 0.16),
+                    egui::pos2(c.x, c.y + r * 0.12),
+                ],
+                stroke,
+            );
+            painter.circle_filled(egui::pos2(c.x, c.y + r * 0.24), (r * 0.08).max(1.2), color);
         }
     }
 }
@@ -516,5 +786,111 @@ mod tests {
             shapes.contains("styled") && shapes.contains("Ready") && shapes.contains("Working")
         );
         output.textures_delta.clear();
+    }
+
+    #[test]
+    fn dialog_widgets_render_and_handle_clicks_in_both_themes() {
+        struct Pass {
+            radio_rect: egui::Rect,
+            ok_rect: egui::Rect,
+            cancel_rect: egui::Rect,
+            clicked_radio: bool,
+            clicked_ok: bool,
+            clicked_cancel: bool,
+            focus_req: bool,
+            attn_req: bool,
+        }
+        for mode in [ThemeMode::Dark, ThemeMode::Light] {
+            let ctx = egui::Context::default();
+            apply_theme(&ctx, Theme::with_mode(mode));
+            let draw_once = |events: Vec<egui::Event>| -> Pass {
+                let mut p = Pass {
+                    radio_rect: egui::Rect::NOTHING,
+                    ok_rect: egui::Rect::NOTHING,
+                    cancel_rect: egui::Rect::NOTHING,
+                    clicked_radio: false,
+                    clicked_ok: false,
+                    clicked_cancel: false,
+                    focus_req: false,
+                    attn_req: false,
+                };
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(460.0, 360.0),
+                        )),
+                        events,
+                        ..egui::RawInput::default()
+                    },
+                    |ui| {
+                        let mut shared = Shared::new(vec![]);
+                        let mut f = Frame {
+                            imp: FrameImp {
+                                ui,
+                                shared: &mut shared,
+                            },
+                        };
+                        f.request_focus();
+                        f.request_attention();
+                        f.horizontal(|f| {
+                            f.icon(Icon::Lock, 36.0, TextRole::Accent);
+                            f.icon(Icon::Shield, 24.0, TextRole::Success);
+                            f.icon(Icon::Key, 24.0, TextRole::Primary);
+                            f.icon(Icon::Warning, 24.0, TextRole::Warning);
+                            f.vertical(|f| {
+                                f.heading("Authentication Required");
+                                f.label("Enter your password.");
+                            });
+                        });
+                        f.code_box("apt update && apt upgrade");
+                        f.card(|f| {
+                            if f.radio(false, "This session") {
+                                p.clicked_radio = true;
+                            }
+                            p.radio_rect = f.imp.ui.min_rect();
+                        });
+                        f.right_aligned(|f| {
+                            let ok_scope = f.imp.ui.scope(|ui| {
+                                let mut inner = Frame {
+                                    imp: FrameImp {
+                                        ui,
+                                        shared: f.imp.shared,
+                                    },
+                                };
+                                inner.primary_button("OK")
+                            });
+                            p.clicked_ok = ok_scope.inner;
+                            p.ok_rect = ok_scope.response.rect;
+                            let cancel_scope = f.imp.ui.scope(|ui| {
+                                let mut inner = Frame {
+                                    imp: FrameImp {
+                                        ui,
+                                        shared: f.imp.shared,
+                                    },
+                                };
+                                inner.secondary_button("Cancel")
+                            });
+                            p.clicked_cancel = cancel_scope.inner;
+                            p.cancel_rect = cancel_scope.response.rect;
+                        });
+                        p.focus_req = shared.request_focus;
+                        p.attn_req = shared.request_attention;
+                    },
+                );
+                output.textures_delta.clear();
+                p
+            };
+
+            let tap = |pos: egui::Pos2| vec![click(pos, true), click(pos, false)];
+            let p0 = draw_once(vec![]);
+            assert!(p0.focus_req && p0.attn_req);
+            let p1 = draw_once(tap(p0.radio_rect.left_center() + egui::vec2(16.0, 0.0)));
+            assert!(p1.clicked_radio, "{mode:?} radio click");
+            let p2 = draw_once(tap(p0.ok_rect.center()));
+            assert!(p2.clicked_ok, "{mode:?} primary_button click");
+            let p3 = draw_once(tap(p0.cancel_rect.center()));
+            assert!(p3.clicked_cancel, "{mode:?} secondary_button click");
+        }
     }
 }

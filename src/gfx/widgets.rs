@@ -11,6 +11,25 @@ pub struct SecretInput {
     /// field is multiline, where plain Enter inserts a line break). Escape is
     /// never consumed: read it from [`Frame::events`].
     pub submitted: bool,
+    /// The field holds keyboard focus in a window that has keyboard focus,
+    /// so typing reaches it and its caret is drawn. `false` while the OS has
+    /// left the window inactive (focus-stealing prevention): the app should
+    /// say so, since the field shows no caret then.
+    pub focused: bool,
+}
+
+/// A portable vector icon rendered by the backend; see [`Frame::icon`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Icon {
+    /// A padlock badge for authentication or password prompts.
+    Lock,
+    /// A security shield badge for elevation or consent prompts.
+    Shield,
+    /// A key badge for secret or token storage prompts.
+    Key,
+    /// A warning triangle badge.
+    Warning,
 }
 
 /// Meaning of text or a status indicator; resolved through the active theme.
@@ -174,6 +193,48 @@ impl Frame<'_> {
     /// Invalid heights draw nothing. Add a text summary for accessibility.
     pub fn sparkline(&mut self, samples: &[f32], height: f32, role: TextRole) {
         self.imp.sparkline(samples, height, role);
+    }
+
+    /// A styled radio button with a drawn circle indicator and label; `true`
+    /// when clicked or activated this frame.
+    pub fn radio(&mut self, selected: bool, text: &str) -> bool {
+        self.imp.radio(selected, text)
+    }
+
+    /// A prominent primary action button filled with the theme accent and
+    /// contrasting text (for example `OK`); `true` when clicked this frame.
+    pub fn primary_button(&mut self, text: &str) -> bool {
+        self.imp.primary_button(text)
+    }
+
+    /// A secondary dialog action button sized to match
+    /// [`Frame::primary_button`] (for example `Cancel`); `true` when clicked.
+    pub fn secondary_button(&mut self, text: &str) -> bool {
+        self.imp.secondary_button(text)
+    }
+
+    /// A rounded inset surface container for grouping related dialog content.
+    pub fn card<R>(&mut self, contents: impl FnOnce(&mut Frame<'_>) -> R) -> R {
+        let mut contents = Some(contents);
+        let mut result = None;
+        self.imp.card(&mut |imp| {
+            result = Some(contents.take().expect("one card invocation")(&mut Frame {
+                imp,
+            }));
+        });
+        result.expect("the backend runs the card body exactly once")
+    }
+
+    /// An inset rounded box displaying wrapped monospace text (such as a
+    /// command line to be authorized).
+    pub fn code_box(&mut self, text: &str) {
+        self.imp.code_box(text);
+    }
+
+    /// A crisp vector [`Icon`] inside a subtle tinted circular badge of
+    /// `size` logical pixels.
+    pub fn icon(&mut self, icon: Icon, size: f32, role: TextRole) {
+        self.imp.icon(icon, size, role);
     }
 }
 

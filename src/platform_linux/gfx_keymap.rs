@@ -223,6 +223,100 @@ impl Keymap {
     }
 }
 
+/// Map a Linux evdev key code to an `egui::Key` for named keys and shortcuts.
+pub(crate) fn evdev_to_egui_key(code: u32) -> Option<egui::Key> {
+    Some(match code {
+        1 => egui::Key::Escape,
+        2 => egui::Key::Num1,
+        3 => egui::Key::Num2,
+        4 => egui::Key::Num3,
+        5 => egui::Key::Num4,
+        6 => egui::Key::Num5,
+        7 => egui::Key::Num6,
+        8 => egui::Key::Num7,
+        9 => egui::Key::Num8,
+        10 => egui::Key::Num9,
+        11 => egui::Key::Num0,
+        14 => egui::Key::Backspace,
+        15 => egui::Key::Tab,
+        16 => egui::Key::Q,
+        17 => egui::Key::W,
+        18 => egui::Key::E,
+        19 => egui::Key::R,
+        20 => egui::Key::T,
+        21 => egui::Key::Y,
+        22 => egui::Key::U,
+        23 => egui::Key::I,
+        24 => egui::Key::O,
+        25 => egui::Key::P,
+        28 | 96 => egui::Key::Enter,
+        30 => egui::Key::A,
+        31 => egui::Key::S,
+        32 => egui::Key::D,
+        33 => egui::Key::F,
+        34 => egui::Key::G,
+        35 => egui::Key::H,
+        36 => egui::Key::J,
+        37 => egui::Key::K,
+        38 => egui::Key::L,
+        44 => egui::Key::Z,
+        45 => egui::Key::X,
+        46 => egui::Key::C,
+        47 => egui::Key::V,
+        48 => egui::Key::B,
+        49 => egui::Key::N,
+        50 => egui::Key::M,
+        57 => egui::Key::Space,
+        102 => egui::Key::Home,
+        103 => egui::Key::ArrowUp,
+        104 => egui::Key::PageUp,
+        105 => egui::Key::ArrowLeft,
+        106 => egui::Key::ArrowRight,
+        107 => egui::Key::End,
+        108 => egui::Key::ArrowDown,
+        109 => egui::Key::PageDown,
+        110 => egui::Key::Insert,
+        111 => egui::Key::Delete,
+        _ => return None,
+    })
+}
+
+/// Map an X11 KeySym to an `egui::Key` and/or printable character.
+pub(crate) fn x11_keysym_to_egui(sym: u32) -> (Option<egui::Key>, Option<char>) {
+    let key = match sym {
+        0xff08 => Some(egui::Key::Backspace),
+        0xff09 | 0xfe20 => Some(egui::Key::Tab),
+        0xff0d | 0xff8d => Some(egui::Key::Enter),
+        0xff1b => Some(egui::Key::Escape),
+        0xffff => Some(egui::Key::Delete),
+        0xff50 => Some(egui::Key::Home),
+        0xff51 => Some(egui::Key::ArrowLeft),
+        0xff52 => Some(egui::Key::ArrowUp),
+        0xff53 => Some(egui::Key::ArrowRight),
+        0xff54 => Some(egui::Key::ArrowDown),
+        0xff55 => Some(egui::Key::PageUp),
+        0xff56 => Some(egui::Key::PageDown),
+        0xff57 => Some(egui::Key::End),
+        0xff63 => Some(egui::Key::Insert),
+        0x0020 => Some(egui::Key::Space),
+        0x0030..=0x0039 => egui::Key::from_name(&char::from(sym as u8).to_string()),
+        0x0041..=0x005a => egui::Key::from_name(&char::from(sym as u8).to_string()),
+        0x0061..=0x007a => {
+            egui::Key::from_name(&char::from((sym as u8).to_ascii_uppercase()).to_string())
+        }
+        _ => None,
+    };
+    let ch = if (0x0020..=0x007e).contains(&sym) || (0x00a0..=0x00ff).contains(&sym) {
+        char::from_u32(sym)
+    } else if (0x0100_0000..=0x0110_ffff).contains(&sym) {
+        // Direct Unicode X11 keysym (0x01000000 | codepoint).
+        char::from_u32(sym - 0x0100_0000).filter(|c| !c.is_control())
+    } else {
+        None
+    };
+    (key, ch)
+}
+
 /// `text` unless it is empty or a control character (Enter, Tab, Backspace
 /// and Escape type those; they arrive as named keys instead).
 fn printable(text: &str) -> Option<String> {
