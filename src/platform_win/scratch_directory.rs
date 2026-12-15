@@ -118,13 +118,12 @@ fn remove_dir_contents_nofollow(dir: &Path) -> io::Result<()> {
 }
 
 fn reopen_by_id(original: &File) -> io::Result<File> {
-    let id = super::fs::file_identity(original)?
-        .ok_or_else(|| io::Error::other("scratch directory has no reopenable file identity"))?;
+    let (_, file_id) = super::native_file_identity_parts(original)?;
     let descriptor = FILE_ID_DESCRIPTOR {
         dwSize: std::mem::size_of::<FILE_ID_DESCRIPTOR>() as u32,
         Type: FileIdType,
         Anonymous: FILE_ID_DESCRIPTOR_0 {
-            FileId: id.file as i64,
+            FileId: file_id as i64,
         },
     };
     // SAFETY: the volume-hint handle remains live and descriptor uses the

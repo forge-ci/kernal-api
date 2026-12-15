@@ -186,6 +186,39 @@ def platform_dependency_failures() -> list[str]:
     return failures
 
 
+def wasm_fs_decoupling_failures() -> list[str]:
+    """Prove wasm-sketch-host and wasm-sketch-worker do not pull fs crates (#725)."""
+    failures = []
+    host_forbidden = {
+        "cap-std",
+        "cap-fs-ext",
+        "cap-primitives",
+        "io-lifetimes",
+        "dirs",
+        "reflink-copy",
+        "tempfile",
+        "filetime",
+        "jwalk",
+        "globset",
+    }
+    host_leaks = sorted(tree("wasm-sketch-host", target="all") & host_forbidden)
+    if host_leaks:
+        failures.append(f"wasm-sketch-host unexpectedly pulls fs crates: {', '.join(host_leaks)}")
+    worker_forbidden = {
+        "cap-std",
+        "cap-fs-ext",
+        "cap-primitives",
+        "io-lifetimes",
+        "dirs",
+        "reflink-copy",
+        "filetime",
+    }
+    worker_leaks = sorted(tree("wasm-sketch-worker", target="all") & worker_forbidden)
+    if worker_leaks:
+        failures.append(f"wasm-sketch-worker unexpectedly pulls fs crates: {', '.join(worker_leaks)}")
+    return failures
+
+
 def protocol_dependency_failures() -> list[str]:
     """Measure all target edges so a target-specific CLI leak cannot hide."""
     failures = []
@@ -331,6 +364,7 @@ def main() -> int:  # noqa: C901 -- Existing dependency-boundary checks; ratchet
     failures.extend(rustls_client_failures())
     failures.extend(elided_runtime_failures())
     failures.extend(platform_dependency_failures())
+    failures.extend(wasm_fs_decoupling_failures())
     failures.extend(protocol_dependency_failures())
     for feature, package in CASES:
         if package in default_graph:

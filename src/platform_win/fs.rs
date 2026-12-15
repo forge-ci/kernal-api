@@ -81,22 +81,10 @@ pub struct FileIdentity {
 
 /// Identity of an already-open file.
 pub fn file_identity(file: &File) -> io::Result<Option<FileIdentity>> {
-    use std::mem::MaybeUninit;
-    use std::os::windows::io::AsRawHandle;
-    use winapi::um::fileapi::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION};
-    use winapi::um::winnt::HANDLE;
-
-    let mut info = MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
-    let result =
-        unsafe { GetFileInformationByHandle(file.as_raw_handle() as HANDLE, info.as_mut_ptr()) };
-    if result == 0 {
-        return Err(io::Error::last_os_error());
-    }
-
-    let info = unsafe { info.assume_init() };
+    let (device, file_id) = super::native_file_identity_parts(file)?;
     Ok(Some(FileIdentity {
-        device: info.dwVolumeSerialNumber as u64,
-        file: ((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64,
+        device,
+        file: file_id,
     }))
 }
 
@@ -477,32 +465,7 @@ pub fn user_config_dir(product: &str) -> PathBuf {
 /// [`create_private_file`] already tells callers to expect on this host:
 /// protection comes from the directory the file was created in.
 pub fn replace_file(tmp: &Path, target: &Path) -> io::Result<()> {
-    use std::os::windows::ffi::OsStrExt as _;
-    use windows_sys::Win32::Storage::FileSystem::{
-        MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
-    };
-
-    fn wide(path: &Path) -> Vec<u16> {
-        path.as_os_str()
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect()
-    }
-
-    let tmp_w = wide(tmp);
-    let target_w = wide(target);
-    let ok = unsafe {
-        MoveFileExW(
-            tmp_w.as_ptr(),
-            target_w.as_ptr(),
-            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-        )
-    };
-    if ok == 0 {
-        Err(io::Error::last_os_error())
-    } else {
-        Ok(())
-    }
+    super::native_replace_file(tmp, target)
 }
 
 /// Move `from` to `to` only if nothing exists at `to`, failing with

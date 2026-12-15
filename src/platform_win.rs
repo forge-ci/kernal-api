@@ -135,6 +135,60 @@ pub use host::{
     PrivilegedIdentity as HostPrivilegedIdentity,
 };
 
+#[cfg(any(feature = "fs", feature = "wasm-sketch-host"))]
+pub(crate) fn native_replace_file(
+    tmp: &std::path::Path,
+    target: &std::path::Path,
+) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt as _;
+    use windows_sys::Win32::Storage::FileSystem::{
+        MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+    };
+
+    fn wide(path: &std::path::Path) -> Vec<u16> {
+        path.as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    }
+
+    let tmp_w = wide(tmp);
+    let target_w = wide(target);
+    let ok = unsafe {
+        MoveFileExW(
+            tmp_w.as_ptr(),
+            target_w.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if ok == 0 {
+        Err(std::io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(any(feature = "fs", feature = "wasm-sketch-worker"))]
+pub(crate) fn native_file_identity_parts(file: &std::fs::File) -> std::io::Result<(u64, u64)> {
+    use std::mem::MaybeUninit;
+    use std::os::windows::io::AsRawHandle;
+    use winapi::um::fileapi::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION};
+    use winapi::um::winnt::HANDLE;
+
+    let mut info = MaybeUninit::<BY_HANDLE_FILE_INFORMATION>::uninit();
+    let result =
+        unsafe { GetFileInformationByHandle(file.as_raw_handle() as HANDLE, info.as_mut_ptr()) };
+    if result == 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+
+    let info = unsafe { info.assume_init() };
+    Ok((
+        info.dwVolumeSerialNumber as u64,
+        ((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64,
+    ))
+}
+
 #[cfg(feature = "fs")]
 #[path = "platform_win/fs.rs"]
 pub(crate) mod fs;

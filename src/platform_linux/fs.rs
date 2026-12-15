@@ -280,7 +280,7 @@ pub fn user_config_dir(product: &str) -> PathBuf {
 /// Move `tmp` onto `target`, replacing it, without a window where neither is
 /// readable.
 pub fn replace_file(tmp: &Path, target: &Path) -> io::Result<()> {
-    std::fs::rename(tmp, target)
+    super::native_replace_file(tmp, target)
 }
 
 /// Move `from` to `to` only if nothing exists at `to`, failing with

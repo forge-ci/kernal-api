@@ -2330,7 +2330,7 @@ impl OperationHub {
         // the filesystem commit. No await, callback, or guest re-entry occurs.
         #[cfg(test)]
         self.inject_output_fault(OutputFault::Replace)?;
-        crate::fs_replace_file(temporary, destination)?;
+        crate::native_fs_replace_file(temporary, destination)?;
         let mut wakes = Vec::new();
         if let Some(token) = operation {
             if let Some(wake) = Self::terminal_locked(
