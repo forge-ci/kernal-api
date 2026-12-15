@@ -337,100 +337,125 @@ fn paint_icon(painter: &egui::Painter, rect: egui::Rect, icon: Icon, color: egui
     painter.circle(c, r - 1.0, badge_fill, badge_stroke);
     let stroke = egui::Stroke::new((r * 0.14).max(1.5), color);
     match icon {
-        Icon::Lock => {
-            let body = egui::Rect::from_center_size(
-                egui::pos2(c.x, c.y + r * 0.16),
-                egui::vec2(r * 0.92, r * 0.68),
-            );
-            painter.rect_filled(body, egui::CornerRadius::same(3), color);
-            let shackle = egui::Rect::from_center_size(
-                egui::pos2(c.x, c.y - r * 0.22),
-                egui::vec2(r * 0.54, r * 0.56),
-            );
-            painter.rect_stroke(
-                shackle,
-                egui::CornerRadius::same(6),
-                stroke,
-                egui::StrokeKind::Middle,
-            );
-            let hole = egui::Color32::from_rgba_unmultiplied(20, 22, 28, 220);
-            painter.circle_filled(egui::pos2(c.x, c.y + r * 0.14), (r * 0.11).max(1.5), hole);
-        }
-        Icon::Shield => {
-            let pts = vec![
-                egui::pos2(c.x, c.y - r * 0.52),
-                egui::pos2(c.x + r * 0.44, c.y - r * 0.34),
-                egui::pos2(c.x + r * 0.36, c.y + r * 0.16),
-                egui::pos2(c.x, c.y + r * 0.52),
-                egui::pos2(c.x - r * 0.36, c.y + r * 0.16),
-                egui::pos2(c.x - r * 0.44, c.y - r * 0.34),
-            ];
-            painter.add(egui::Shape::convex_polygon(
-                pts,
-                egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 60),
-                stroke,
-            ));
-            painter.line_segment(
-                [
-                    egui::pos2(c.x - r * 0.16, c.y + r * 0.02),
-                    egui::pos2(c.x - r * 0.02, c.y + r * 0.16),
-                ],
-                stroke,
-            );
-            painter.line_segment(
-                [
-                    egui::pos2(c.x - r * 0.02, c.y + r * 0.16),
-                    egui::pos2(c.x + r * 0.22, c.y - r * 0.14),
-                ],
-                stroke,
-            );
-        }
-        Icon::Key => {
-            let bow = egui::pos2(c.x - r * 0.22, c.y);
-            painter.circle_stroke(bow, r * 0.24, stroke);
-            painter.line_segment(
-                [
-                    egui::pos2(c.x + r * 0.02, c.y),
-                    egui::pos2(c.x + r * 0.48, c.y),
-                ],
-                stroke,
-            );
-            painter.line_segment(
-                [
-                    egui::pos2(c.x + r * 0.32, c.y),
-                    egui::pos2(c.x + r * 0.32, c.y + r * 0.18),
-                ],
-                stroke,
-            );
-            painter.line_segment(
-                [
-                    egui::pos2(c.x + r * 0.46, c.y),
-                    egui::pos2(c.x + r * 0.46, c.y + r * 0.14),
-                ],
-                stroke,
-            );
-        }
-        Icon::Warning => {
-            let pts = vec![
-                egui::pos2(c.x, c.y - r * 0.46),
-                egui::pos2(c.x + r * 0.48, c.y + r * 0.38),
-                egui::pos2(c.x - r * 0.48, c.y + r * 0.38),
-            ];
-            painter.add(egui::Shape::convex_polygon(
-                pts,
-                egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 48),
-                stroke,
-            ));
-            painter.line_segment(
-                [
-                    egui::pos2(c.x, c.y - r * 0.16),
-                    egui::pos2(c.x, c.y + r * 0.12),
-                ],
-                stroke,
-            );
-            painter.circle_filled(egui::pos2(c.x, c.y + r * 0.24), (r * 0.08).max(1.2), color);
-        }
+        Icon::Lock => paint_lock_glyph(painter, c, r, color, stroke),
+        Icon::Shield => paint_shield_glyph(painter, c, r, color, stroke),
+        Icon::Key => paint_key_glyph(painter, c, r, stroke),
+        Icon::Warning => paint_warning_glyph(painter, c, r, color, stroke),
     }
+}
+
+fn paint_lock_glyph(
+    painter: &egui::Painter,
+    c: egui::Pos2,
+    r: f32,
+    color: egui::Color32,
+    stroke: egui::Stroke,
+) {
+    let body = egui::Rect::from_center_size(
+        egui::pos2(c.x, c.y + r * 0.16),
+        egui::vec2(r * 0.92, r * 0.68),
+    );
+    painter.rect_filled(body, egui::CornerRadius::same(3), color);
+    let shackle = egui::Rect::from_center_size(
+        egui::pos2(c.x, c.y - r * 0.22),
+        egui::vec2(r * 0.54, r * 0.56),
+    );
+    painter.rect_stroke(
+        shackle,
+        egui::CornerRadius::same(6),
+        stroke,
+        egui::StrokeKind::Middle,
+    );
+    let hole = egui::Color32::from_rgba_unmultiplied(20, 22, 28, 220);
+    painter.circle_filled(egui::pos2(c.x, c.y + r * 0.14), (r * 0.11).max(1.5), hole);
+}
+
+fn paint_shield_glyph(
+    painter: &egui::Painter,
+    c: egui::Pos2,
+    r: f32,
+    color: egui::Color32,
+    stroke: egui::Stroke,
+) {
+    let pts = vec![
+        egui::pos2(c.x, c.y - r * 0.52),
+        egui::pos2(c.x + r * 0.44, c.y - r * 0.34),
+        egui::pos2(c.x + r * 0.36, c.y + r * 0.16),
+        egui::pos2(c.x, c.y + r * 0.52),
+        egui::pos2(c.x - r * 0.36, c.y + r * 0.16),
+        egui::pos2(c.x - r * 0.44, c.y - r * 0.34),
+    ];
+    painter.add(egui::Shape::convex_polygon(
+        pts,
+        egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 60),
+        stroke,
+    ));
+    painter.line_segment(
+        [
+            egui::pos2(c.x - r * 0.16, c.y + r * 0.02),
+            egui::pos2(c.x - r * 0.02, c.y + r * 0.16),
+        ],
+        stroke,
+    );
+    painter.line_segment(
+        [
+            egui::pos2(c.x - r * 0.02, c.y + r * 0.16),
+            egui::pos2(c.x + r * 0.22, c.y - r * 0.14),
+        ],
+        stroke,
+    );
+}
+
+fn paint_key_glyph(painter: &egui::Painter, c: egui::Pos2, r: f32, stroke: egui::Stroke) {
+    painter.circle_stroke(egui::pos2(c.x - r * 0.22, c.y), r * 0.24, stroke);
+    painter.line_segment(
+        [
+            egui::pos2(c.x + r * 0.02, c.y),
+            egui::pos2(c.x + r * 0.48, c.y),
+        ],
+        stroke,
+    );
+    painter.line_segment(
+        [
+            egui::pos2(c.x + r * 0.32, c.y),
+            egui::pos2(c.x + r * 0.32, c.y + r * 0.18),
+        ],
+        stroke,
+    );
+    painter.line_segment(
+        [
+            egui::pos2(c.x + r * 0.46, c.y),
+            egui::pos2(c.x + r * 0.46, c.y + r * 0.14),
+        ],
+        stroke,
+    );
+}
+
+fn paint_warning_glyph(
+    painter: &egui::Painter,
+    c: egui::Pos2,
+    r: f32,
+    color: egui::Color32,
+    stroke: egui::Stroke,
+) {
+    let pts = vec![
+        egui::pos2(c.x, c.y - r * 0.46),
+        egui::pos2(c.x + r * 0.48, c.y + r * 0.38),
+        egui::pos2(c.x - r * 0.48, c.y + r * 0.38),
+    ];
+    painter.add(egui::Shape::convex_polygon(
+        pts,
+        egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 48),
+        stroke,
+    ));
+    painter.line_segment(
+        [
+            egui::pos2(c.x, c.y - r * 0.16),
+            egui::pos2(c.x, c.y + r * 0.12),
+        ],
+        stroke,
+    );
+    painter.circle_filled(egui::pos2(c.x, c.y + r * 0.24), (r * 0.08).max(1.2), color);
 }
 
 fn sparkline_segments(samples: &[f32], rect: egui::Rect) -> Vec<[egui::Pos2; 2]> {
@@ -788,108 +813,112 @@ mod tests {
         output.textures_delta.clear();
     }
 
+    struct DialogPass {
+        radio_rect: egui::Rect,
+        ok_rect: egui::Rect,
+        cancel_rect: egui::Rect,
+        clicked_radio: bool,
+        clicked_ok: bool,
+        clicked_cancel: bool,
+        focus_req: bool,
+        attn_req: bool,
+    }
+
+    fn draw_dialog_pass(ctx: &egui::Context, events: Vec<egui::Event>) -> DialogPass {
+        let mut p = DialogPass {
+            radio_rect: egui::Rect::NOTHING,
+            ok_rect: egui::Rect::NOTHING,
+            cancel_rect: egui::Rect::NOTHING,
+            clicked_radio: false,
+            clicked_ok: false,
+            clicked_cancel: false,
+            focus_req: false,
+            attn_req: false,
+        };
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(460.0, 360.0),
+                )),
+                events,
+                ..egui::RawInput::default()
+            },
+            |ui| {
+                let mut shared = Shared::new(vec![]);
+                let mut f = Frame {
+                    imp: FrameImp {
+                        ui,
+                        shared: &mut shared,
+                    },
+                };
+                f.request_focus();
+                f.request_attention();
+                f.horizontal(|f| {
+                    f.icon(Icon::Lock, 36.0, TextRole::Accent);
+                    f.icon(Icon::Shield, 24.0, TextRole::Success);
+                    f.icon(Icon::Key, 24.0, TextRole::Primary);
+                    f.icon(Icon::Warning, 24.0, TextRole::Warning);
+                    f.vertical(|f| {
+                        f.heading("Authentication Required");
+                        f.label("Enter your password.");
+                    });
+                });
+                f.code_box("apt update && apt upgrade");
+                f.card(|f| {
+                    if f.radio(false, "This session") {
+                        p.clicked_radio = true;
+                    }
+                    p.radio_rect = f.imp.ui.min_rect();
+                });
+                f.right_aligned(|f| {
+                    let ok_scope = f.imp.ui.scope(|ui| {
+                        let mut inner = Frame {
+                            imp: FrameImp {
+                                ui,
+                                shared: f.imp.shared,
+                            },
+                        };
+                        inner.primary_button("OK")
+                    });
+                    p.clicked_ok = ok_scope.inner;
+                    p.ok_rect = ok_scope.response.rect;
+                    let cancel_scope = f.imp.ui.scope(|ui| {
+                        let mut inner = Frame {
+                            imp: FrameImp {
+                                ui,
+                                shared: f.imp.shared,
+                            },
+                        };
+                        inner.secondary_button("Cancel")
+                    });
+                    p.clicked_cancel = cancel_scope.inner;
+                    p.cancel_rect = cancel_scope.response.rect;
+                });
+                p.focus_req = shared.request_focus;
+                p.attn_req = shared.request_attention;
+            },
+        );
+        output.textures_delta.clear();
+        p
+    }
+
     #[test]
     fn dialog_widgets_render_and_handle_clicks_in_both_themes() {
-        struct Pass {
-            radio_rect: egui::Rect,
-            ok_rect: egui::Rect,
-            cancel_rect: egui::Rect,
-            clicked_radio: bool,
-            clicked_ok: bool,
-            clicked_cancel: bool,
-            focus_req: bool,
-            attn_req: bool,
-        }
+        let tap = |pos: egui::Pos2| vec![click(pos, true), click(pos, false)];
         for mode in [ThemeMode::Dark, ThemeMode::Light] {
             let ctx = egui::Context::default();
             apply_theme(&ctx, Theme::with_mode(mode));
-            let draw_once = |events: Vec<egui::Event>| -> Pass {
-                let mut p = Pass {
-                    radio_rect: egui::Rect::NOTHING,
-                    ok_rect: egui::Rect::NOTHING,
-                    cancel_rect: egui::Rect::NOTHING,
-                    clicked_radio: false,
-                    clicked_ok: false,
-                    clicked_cancel: false,
-                    focus_req: false,
-                    attn_req: false,
-                };
-                let mut output = ctx.run_ui(
-                    egui::RawInput {
-                        screen_rect: Some(egui::Rect::from_min_size(
-                            egui::Pos2::ZERO,
-                            egui::vec2(460.0, 360.0),
-                        )),
-                        events,
-                        ..egui::RawInput::default()
-                    },
-                    |ui| {
-                        let mut shared = Shared::new(vec![]);
-                        let mut f = Frame {
-                            imp: FrameImp {
-                                ui,
-                                shared: &mut shared,
-                            },
-                        };
-                        f.request_focus();
-                        f.request_attention();
-                        f.horizontal(|f| {
-                            f.icon(Icon::Lock, 36.0, TextRole::Accent);
-                            f.icon(Icon::Shield, 24.0, TextRole::Success);
-                            f.icon(Icon::Key, 24.0, TextRole::Primary);
-                            f.icon(Icon::Warning, 24.0, TextRole::Warning);
-                            f.vertical(|f| {
-                                f.heading("Authentication Required");
-                                f.label("Enter your password.");
-                            });
-                        });
-                        f.code_box("apt update && apt upgrade");
-                        f.card(|f| {
-                            if f.radio(false, "This session") {
-                                p.clicked_radio = true;
-                            }
-                            p.radio_rect = f.imp.ui.min_rect();
-                        });
-                        f.right_aligned(|f| {
-                            let ok_scope = f.imp.ui.scope(|ui| {
-                                let mut inner = Frame {
-                                    imp: FrameImp {
-                                        ui,
-                                        shared: f.imp.shared,
-                                    },
-                                };
-                                inner.primary_button("OK")
-                            });
-                            p.clicked_ok = ok_scope.inner;
-                            p.ok_rect = ok_scope.response.rect;
-                            let cancel_scope = f.imp.ui.scope(|ui| {
-                                let mut inner = Frame {
-                                    imp: FrameImp {
-                                        ui,
-                                        shared: f.imp.shared,
-                                    },
-                                };
-                                inner.secondary_button("Cancel")
-                            });
-                            p.clicked_cancel = cancel_scope.inner;
-                            p.cancel_rect = cancel_scope.response.rect;
-                        });
-                        p.focus_req = shared.request_focus;
-                        p.attn_req = shared.request_attention;
-                    },
-                );
-                output.textures_delta.clear();
-                p
-            };
-
-            let tap = |pos: egui::Pos2| vec![click(pos, true), click(pos, false)];
-            let p0 = draw_once(vec![]);
+            let p0 = draw_dialog_pass(&ctx, vec![]);
             assert!(p0.focus_req && p0.attn_req);
-            let p1 = draw_once(tap(p0.radio_rect.left_center() + egui::vec2(16.0, 0.0)));
+            let p1 = draw_dialog_pass(
+                &ctx,
+                tap(p0.radio_rect.left_center() + egui::vec2(16.0, 0.0)),
+            );
             assert!(p1.clicked_radio, "{mode:?} radio click");
-            let p2 = draw_once(tap(p0.ok_rect.center()));
+            let p2 = draw_dialog_pass(&ctx, tap(p0.ok_rect.center()));
             assert!(p2.clicked_ok, "{mode:?} primary_button click");
-            let p3 = draw_once(tap(p0.cancel_rect.center()));
+            let p3 = draw_dialog_pass(&ctx, tap(p0.cancel_rect.center()));
             assert!(p3.clicked_cancel, "{mode:?} secondary_button click");
         }
     }

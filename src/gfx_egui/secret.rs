@@ -118,91 +118,7 @@ fn process_events(
 ) {
     ui.ctx().input_mut(|input| {
         for event in &mut input.events {
-            match event {
-                egui::Event::Text(text)
-                | egui::Event::Paste(text)
-                | egui::Event::Ime(egui::ImeEvent::Commit(text)) => {
-                    if focused {
-                        let filtered: Zeroizing<String> = Zeroizing::new(
-                            text.chars()
-                                .filter(|c| !c.is_control() || (*c == '\n' && multiline))
-                                .collect(),
-                        );
-                        if !filtered.is_empty() {
-                            if *all_selected {
-                                clear_secret(value);
-                                *all_selected = false;
-                            }
-                            if value.len() + filtered.len() <= LIMIT {
-                                value.push_str(&filtered);
-                                outcome.changed = true;
-                            }
-                        }
-                    }
-                    text.zeroize();
-                }
-                egui::Event::Ime(egui::ImeEvent::Preedit(text)) => text.zeroize(),
-                egui::Event::Key {
-                    key: egui::Key::A,
-                    pressed: true,
-                    modifiers,
-                    ..
-                } if focused && (modifiers.command || modifiers.ctrl || modifiers.mac_cmd) => {
-                    *all_selected = !value.is_empty();
-                }
-                egui::Event::Key {
-                    key: egui::Key::U,
-                    pressed: true,
-                    modifiers,
-                    ..
-                } if focused && modifiers.ctrl && !modifiers.alt => {
-                    if !value.is_empty() {
-                        clear_secret(value);
-                        *all_selected = false;
-                        outcome.changed = true;
-                    }
-                }
-                egui::Event::Key {
-                    key: egui::Key::Backspace,
-                    pressed: true,
-                    modifiers,
-                    ..
-                } if focused => {
-                    let clear_all =
-                        *all_selected || modifiers.command || modifiers.ctrl || modifiers.mac_cmd;
-                    if clear_all {
-                        if !value.is_empty() {
-                            clear_secret(value);
-                            outcome.changed = true;
-                        }
-                        *all_selected = false;
-                    } else if let Some((index, _)) = value.char_indices().last() {
-                        let old = Zeroizing::new(value.clone());
-                        clear_secret(value);
-                        value.push_str(&old[..index]);
-                        outcome.changed = true;
-                    }
-                }
-                egui::Event::Key {
-                    key: egui::Key::Enter,
-                    pressed: true,
-                    repeat,
-                    modifiers,
-                    ..
-                } if focused => {
-                    if !multiline || modifiers.command || modifiers.ctrl || modifiers.mac_cmd {
-                        outcome.submitted |= !*repeat;
-                    } else if value.len() < LIMIT {
-                        if *all_selected {
-                            clear_secret(value);
-                            *all_selected = false;
-                        }
-                        value.push('\n');
-                        outcome.changed = true;
-                    }
-                }
-                _ => {}
-            }
+            handle_secret_event(event, value, multiline, focused, all_selected, outcome);
         }
         for event in &mut input.raw.events {
             scrub(event);
@@ -220,6 +136,99 @@ fn process_events(
             });
         }
     });
+}
+
+fn handle_secret_event(
+    event: &mut egui::Event,
+    value: &mut String,
+    multiline: bool,
+    focused: bool,
+    all_selected: &mut bool,
+    outcome: &mut SecretInput,
+) {
+    match event {
+        egui::Event::Text(text)
+        | egui::Event::Paste(text)
+        | egui::Event::Ime(egui::ImeEvent::Commit(text)) => {
+            if focused {
+                let filtered: Zeroizing<String> = Zeroizing::new(
+                    text.chars()
+                        .filter(|c| !c.is_control() || (*c == '\n' && multiline))
+                        .collect(),
+                );
+                if !filtered.is_empty() {
+                    if *all_selected {
+                        clear_secret(value);
+                        *all_selected = false;
+                    }
+                    if value.len() + filtered.len() <= LIMIT {
+                        value.push_str(&filtered);
+                        outcome.changed = true;
+                    }
+                }
+            }
+            text.zeroize();
+        }
+        egui::Event::Ime(egui::ImeEvent::Preedit(text)) => text.zeroize(),
+        egui::Event::Key {
+            key: egui::Key::A,
+            pressed: true,
+            modifiers,
+            ..
+        } if focused && (modifiers.command || modifiers.ctrl || modifiers.mac_cmd) => {
+            *all_selected = !value.is_empty();
+        }
+        egui::Event::Key {
+            key: egui::Key::U,
+            pressed: true,
+            modifiers,
+            ..
+        } if focused && modifiers.ctrl && !modifiers.alt && !value.is_empty() => {
+            clear_secret(value);
+            *all_selected = false;
+            outcome.changed = true;
+        }
+        egui::Event::Key {
+            key: egui::Key::Backspace,
+            pressed: true,
+            modifiers,
+            ..
+        } if focused => {
+            let clear_all =
+                *all_selected || modifiers.command || modifiers.ctrl || modifiers.mac_cmd;
+            if clear_all {
+                if !value.is_empty() {
+                    clear_secret(value);
+                    outcome.changed = true;
+                }
+                *all_selected = false;
+            } else if let Some((index, _)) = value.char_indices().last() {
+                let old = Zeroizing::new(value.clone());
+                clear_secret(value);
+                value.push_str(&old[..index]);
+                outcome.changed = true;
+            }
+        }
+        egui::Event::Key {
+            key: egui::Key::Enter,
+            pressed: true,
+            repeat,
+            modifiers,
+            ..
+        } if focused => {
+            if !multiline || modifiers.command || modifiers.ctrl || modifiers.mac_cmd {
+                outcome.submitted |= !*repeat;
+            } else if value.len() < LIMIT {
+                if *all_selected {
+                    clear_secret(value);
+                    *all_selected = false;
+                }
+                value.push('\n');
+                outcome.changed = true;
+            }
+        }
+        _ => {}
+    }
 }
 
 fn clear_secret(value: &mut String) {

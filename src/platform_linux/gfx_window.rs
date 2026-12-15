@@ -267,6 +267,16 @@ fn configure_x11_window_hints(
     })
 }
 
+struct X11Window {
+    root: u32,
+    win: u32,
+    gc: u32,
+    atoms: X11Atoms,
+    root_depth: u8,
+    width: u16,
+    height: u16,
+}
+
 #[allow(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -276,7 +286,7 @@ fn create_x11_window(
     conn: &RustConnection,
     screen_num: usize,
     spec: &NativeWindowSpec,
-) -> Result<(u32, u32, u32, X11Atoms, u8, u16, u16), GfxError> {
+) -> Result<X11Window, GfxError> {
     let screen = &conn.setup().roots[screen_num];
     let win = conn.generate_id().map_err(backend_error)?;
     let width = (spec.size.0.round().clamp(1.0, 16384.0) as u16).max(1);
@@ -326,7 +336,15 @@ fn create_x11_window(
         .map_err(backend_error)?;
     conn.map_window(win).map_err(backend_error)?;
     conn.flush().map_err(backend_error)?;
-    Ok((screen.root, win, gc, atoms, screen.root_depth, width, height))
+    Ok(X11Window {
+        root: screen.root,
+        win,
+        gc,
+        atoms,
+        root_depth: screen.root_depth,
+        width,
+        height,
+    })
 }
 
 fn x11_request_focus(conn: &RustConnection, root: u32, win: u32, net_active_window: u32) {
@@ -353,8 +371,15 @@ fn x11_request_attention(conn: &RustConnection, win: u32, wm_hints: u32) {
 
 fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> {
     let (conn, screen_num) = RustConnection::connect(None).map_err(backend_error)?;
-    let (root, win, gc, atoms, root_depth, mut width, mut height) =
-        create_x11_window(&conn, screen_num, &spec)?;
+    let X11Window {
+        root,
+        win,
+        gc,
+        atoms,
+        root_depth,
+        mut width,
+        mut height,
+    } = create_x11_window(&conn, screen_num, &spec)?;
     let keymap = X11Keymap::fetch(&conn);
 
     let wake = X11WakePipe::new()?;
