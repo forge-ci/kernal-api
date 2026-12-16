@@ -280,10 +280,10 @@ http-client-platform-roots = ["http-client-rustls", "dep:rustls-native-certs"]
 conpty-sidecar = [
   "pty",
   "hash-sha256",
-  "dep:tar",
-  "dep:zstd",
-  # The sidecar is only fetched on Windows, through WinHTTP, so Linux and
-  # macOS no longer compile an HTTP/TLS client for it.
+  # The sidecar archive is downloaded on Windows via WinHTTP and unpacked with
+  # pure-Rust ruzstd plus an internal USTAR reader (no C zstd-sys and no `tar`
+  # dependency in `conpty-sidecar` or `full`).
+  "dep:ruzstd",
   "windows-sys/Win32_Networking_WinHttp",
   # The cache root is the Local AppData known folder (what `dirs` returned).
   "windows-sys/Win32_System_Com",
@@ -344,9 +344,10 @@ symbolize-worker = [
   "dep:hyper-rustls",
   "dep:rustls",
   "dep:webpki-roots",
-  # REL-009 release sidecars (#649).
+  # REL-009 release sidecars (#649): decompression-only, so reuse pure-Rust
+  # ruzstd (already in addr2line -> object) instead of C libzstd.
   "dep:tar",
-  "dep:zstd",
+  "dep:ruzstd",
 ]
 # The sketch host is intentionally isolated from ordinary async/process users.
 # It uses core Wasm plus Cranelift; WASI, the Component Model, pooling, Winch,
@@ -469,6 +470,7 @@ wasmtime = { version = "=48.0.11", default-features = false, features = [
   "threads",
 ], optional = true }
 wasmparser = { version = "=0.254.2", default-features = false, optional = true }
+ruzstd = { version = "=0.8.3", optional = true }
 zstd = { version = "=0.14.2", default-features = false, optional = true }
 
 [target.'cfg(unix)'.dependencies]
