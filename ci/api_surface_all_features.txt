@@ -395,6 +395,7 @@ auto impl RefUnwindSafe for kernal_api::gfx::Placement
 auto impl RefUnwindSafe for kernal_api::gfx::PointerButton
 auto impl RefUnwindSafe for kernal_api::gfx::SecretInput
 auto impl RefUnwindSafe for kernal_api::gfx::Snapshot
+auto impl RefUnwindSafe for kernal_api::gfx::SnapshotOptions
 auto impl RefUnwindSafe for kernal_api::gfx::Support
 auto impl RefUnwindSafe for kernal_api::gfx::TextRole
 auto impl RefUnwindSafe for kernal_api::gfx::TextStyle
@@ -979,6 +980,7 @@ auto impl Send for kernal_api::gfx::Placement
 auto impl Send for kernal_api::gfx::PointerButton
 auto impl Send for kernal_api::gfx::SecretInput
 auto impl Send for kernal_api::gfx::Snapshot
+auto impl Send for kernal_api::gfx::SnapshotOptions
 auto impl Send for kernal_api::gfx::Support
 auto impl Send for kernal_api::gfx::TextRole
 auto impl Send for kernal_api::gfx::TextStyle
@@ -1610,6 +1612,7 @@ auto impl Sync for kernal_api::gfx::Placement
 auto impl Sync for kernal_api::gfx::PointerButton
 auto impl Sync for kernal_api::gfx::SecretInput
 auto impl Sync for kernal_api::gfx::Snapshot
+auto impl Sync for kernal_api::gfx::SnapshotOptions
 auto impl Sync for kernal_api::gfx::Support
 auto impl Sync for kernal_api::gfx::TextRole
 auto impl Sync for kernal_api::gfx::TextStyle
@@ -2231,6 +2234,7 @@ auto impl Unpin for kernal_api::gfx::Placement
 auto impl Unpin for kernal_api::gfx::PointerButton
 auto impl Unpin for kernal_api::gfx::SecretInput
 auto impl Unpin for kernal_api::gfx::Snapshot
+auto impl Unpin for kernal_api::gfx::SnapshotOptions
 auto impl Unpin for kernal_api::gfx::Support
 auto impl Unpin for kernal_api::gfx::TextRole
 auto impl Unpin for kernal_api::gfx::TextStyle
@@ -2836,6 +2840,7 @@ auto impl UnwindSafe for kernal_api::gfx::Placement
 auto impl UnwindSafe for kernal_api::gfx::PointerButton
 auto impl UnwindSafe for kernal_api::gfx::SecretInput
 auto impl UnwindSafe for kernal_api::gfx::Snapshot
+auto impl UnwindSafe for kernal_api::gfx::SnapshotOptions
 auto impl UnwindSafe for kernal_api::gfx::Support
 auto impl UnwindSafe for kernal_api::gfx::TextRole
 auto impl UnwindSafe for kernal_api::gfx::TextStyle
@@ -3666,6 +3671,7 @@ impl core::clone::Clone for kernal_api::gfx::Placement
 impl core::clone::Clone for kernal_api::gfx::PointerButton
 impl core::clone::Clone for kernal_api::gfx::SecretInput
 impl core::clone::Clone for kernal_api::gfx::Snapshot
+impl core::clone::Clone for kernal_api::gfx::SnapshotOptions
 impl core::clone::Clone for kernal_api::gfx::Support
 impl core::clone::Clone for kernal_api::gfx::TextRole
 impl core::clone::Clone for kernal_api::gfx::TextStyle
@@ -4321,6 +4327,7 @@ impl core::cmp::PartialEq for kernal_api::gfx::Placement
 impl core::cmp::PartialEq for kernal_api::gfx::PointerButton
 impl core::cmp::PartialEq for kernal_api::gfx::SecretInput
 impl core::cmp::PartialEq for kernal_api::gfx::Snapshot
+impl core::cmp::PartialEq for kernal_api::gfx::SnapshotOptions
 impl core::cmp::PartialEq for kernal_api::gfx::Support
 impl core::cmp::PartialEq for kernal_api::gfx::TextRole
 impl core::cmp::PartialEq for kernal_api::gfx::TextStyle
@@ -4570,6 +4577,7 @@ impl core::default::Default for kernal_api::gfx::Modifiers
 impl core::default::Default for kernal_api::gfx::Monitor
 impl core::default::Default for kernal_api::gfx::Placement
 impl core::default::Default for kernal_api::gfx::SecretInput
+impl core::default::Default for kernal_api::gfx::SnapshotOptions
 impl core::default::Default for kernal_api::gfx::TextRole
 impl core::default::Default for kernal_api::gfx::TextStyle
 impl core::default::Default for kernal_api::gfx::Theme
@@ -4946,6 +4954,7 @@ impl core::fmt::Debug for kernal_api::gfx::Placement
 impl core::fmt::Debug for kernal_api::gfx::PointerButton
 impl core::fmt::Debug for kernal_api::gfx::SecretInput
 impl core::fmt::Debug for kernal_api::gfx::Snapshot
+impl core::fmt::Debug for kernal_api::gfx::SnapshotOptions
 impl core::fmt::Debug for kernal_api::gfx::Support
 impl core::fmt::Debug for kernal_api::gfx::TextRole
 impl core::fmt::Debug for kernal_api::gfx::TextStyle
@@ -5403,6 +5412,7 @@ impl core::marker::Copy for kernal_api::gfx::PanelOptions
 impl core::marker::Copy for kernal_api::gfx::Placement
 impl core::marker::Copy for kernal_api::gfx::PointerButton
 impl core::marker::Copy for kernal_api::gfx::SecretInput
+impl core::marker::Copy for kernal_api::gfx::SnapshotOptions
 impl core::marker::Copy for kernal_api::gfx::Support
 impl core::marker::Copy for kernal_api::gfx::TextRole
 impl core::marker::Copy for kernal_api::gfx::TextStyle
@@ -5674,6 +5684,7 @@ impl core::marker::StructuralPartialEq for kernal_api::gfx::Placement
 impl core::marker::StructuralPartialEq for kernal_api::gfx::PointerButton
 impl core::marker::StructuralPartialEq for kernal_api::gfx::SecretInput
 impl core::marker::StructuralPartialEq for kernal_api::gfx::Snapshot
+impl core::marker::StructuralPartialEq for kernal_api::gfx::SnapshotOptions
 impl core::marker::StructuralPartialEq for kernal_api::gfx::Support
 impl core::marker::StructuralPartialEq for kernal_api::gfx::TextRole
 impl core::marker::StructuralPartialEq for kernal_api::gfx::TextStyle
@@ -6758,6 +6769,8 @@ pub field kernal_api::gfx::MonitorInfo.name: alloc::string::String
 pub field kernal_api::gfx::SecretInput.changed: bool
 pub field kernal_api::gfx::SecretInput.focused: bool
 pub field kernal_api::gfx::SecretInput.submitted: bool
+pub field kernal_api::gfx::SnapshotOptions.scale_factor: f32
+pub field kernal_api::gfx::SnapshotOptions.time_secs: core::option::Option<f64>
 pub field kernal_api::gfx::TextStyle.color: core::option::Option<kernal_api::gfx::Color>
 pub field kernal_api::gfx::TextStyle.role: kernal_api::gfx::TextRole
 pub field kernal_api::gfx::TextStyle.small: bool
@@ -8086,6 +8099,9 @@ pub fn kernal_api::gfx::PanelOptions::size(self: &Self) -> (f32, f32)
 pub fn kernal_api::gfx::Snapshot::height(self: &Self) -> u32
 pub fn kernal_api::gfx::Snapshot::rgba(self: &Self) -> &[u8]
 pub fn kernal_api::gfx::Snapshot::width(self: &Self) -> u32
+pub fn kernal_api::gfx::SnapshotOptions::new() -> Self
+pub fn kernal_api::gfx::SnapshotOptions::scale_factor(self: Self, scale_factor: f32) -> Self
+pub fn kernal_api::gfx::SnapshotOptions::time_secs(self: Self, time_secs: f64) -> Self
 pub fn kernal_api::gfx::Theme::background_color(self: &Self) -> kernal_api::gfx::Color
 pub fn kernal_api::gfx::Theme::for_panel(self: Self) -> Self
 pub fn kernal_api::gfx::Theme::role_color(self: &Self, role: kernal_api::gfx::TextRole) -> kernal_api::gfx::Color
@@ -8105,6 +8121,7 @@ pub fn kernal_api::gfx::WindowOptions::transparent(self: Self, transparent: bool
 pub fn kernal_api::gfx::capabilities() -> kernal_api::gfx::Capabilities
 pub fn kernal_api::gfx::run(options: kernal_api::gfx::WindowOptions, app: impl kernal_api::gfx::App + 'static) -> core::result::Result<(), kernal_api::gfx::GfxError>
 pub fn kernal_api::gfx::snapshot(options: &kernal_api::gfx::WindowOptions, app: &mut impl kernal_api::gfx::App) -> core::result::Result<kernal_api::gfx::Snapshot, kernal_api::gfx::GfxError>
+pub fn kernal_api::gfx::snapshot_with(options: &kernal_api::gfx::WindowOptions, snapshot_options: &kernal_api::gfx::SnapshotOptions, app: &mut impl kernal_api::gfx::App) -> core::result::Result<kernal_api::gfx::Snapshot, kernal_api::gfx::GfxError>
 pub fn kernal_api::gfx::system_theme() -> core::option::Option<kernal_api::gfx::ThemeMode>
 pub fn kernal_api::global_hotkey::Chord::key(self: &Self) -> kernal_api::global_hotkey::Key
 pub fn kernal_api::global_hotkey::Chord::modifiers(self: &Self) -> kernal_api::global_hotkey::Modifiers
@@ -9377,6 +9394,7 @@ pub struct kernal_api::gfx::MonitorInfo #[non_exhaustive]
 pub struct kernal_api::gfx::PanelOptions /* private fields */
 pub struct kernal_api::gfx::SecretInput #[non_exhaustive]
 pub struct kernal_api::gfx::Snapshot /* private fields */
+pub struct kernal_api::gfx::SnapshotOptions
 pub struct kernal_api::gfx::TextStyle
 pub struct kernal_api::gfx::Theme #[non_exhaustive]
 pub struct kernal_api::gfx::WindowOptions /* private fields */

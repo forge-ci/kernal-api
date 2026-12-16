@@ -234,6 +234,7 @@ mod backend {
 
     pub(crate) fn snapshot(
         _options: &WindowOptions,
+        _snapshot_options: &super::SnapshotOptions,
         _app: &mut dyn App,
     ) -> Result<super::Snapshot, GfxError> {
         Err(GfxError::new(GfxErrorKind::NoBackend, NO_BACKEND))
@@ -436,6 +437,69 @@ impl Snapshot {
     }
 }
 
+/// Rendering parameters for [`snapshot_with`]: HiDPI display scale and
+/// optional simulated clock for deterministic caret-blink or animation checks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SnapshotOptions {
+    /// Display scale factor (`pixels_per_point`): `1.0` (100%), `1.5` (150%), `2.0` (200%).
+    pub scale_factor: f32,
+    /// Optional simulated elapsed time in seconds applied on the final captured
+    /// frame after settling at `t = 0.0`. `None` keeps `t = 0.0` on every frame.
+    pub time_secs: Option<f64>,
+}
+
+impl Default for SnapshotOptions {
+    fn default() -> Self {
+        Self {
+            scale_factor: 1.0,
+            time_secs: None,
+        }
+    }
+}
+
+impl SnapshotOptions {
+    /// Default snapshot options: `scale_factor = 1.0`, `time_secs = None`.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Set the display scale factor (`pixels_per_point`), in `0.25..=8.0`.
+    #[must_use]
+    pub fn scale_factor(mut self, scale_factor: f32) -> Self {
+        self.scale_factor = scale_factor;
+        self
+    }
+
+    /// Set the simulated elapsed time in seconds on the final captured frame.
+    #[must_use]
+    pub fn time_secs(mut self, time_secs: f64) -> Self {
+        self.time_secs = Some(time_secs);
+        self
+    }
+
+    fn validate(&self) -> Result<(), GfxError> {
+        if !self.scale_factor.is_finite() || self.scale_factor < 0.25 || self.scale_factor > 8.0 {
+            return Err(GfxError::new(
+                GfxErrorKind::InvalidOptions,
+                format!(
+                    "snapshot scale_factor must be finite and in 0.25..=8.0, got {}",
+                    self.scale_factor
+                ),
+            ));
+        }
+        if let Some(t) = self.time_secs {
+            if !t.is_finite() || t < 0.0 {
+                return Err(GfxError::new(
+                    GfxErrorKind::InvalidOptions,
+                    format!("snapshot time_secs must be finite and >= 0.0, got {t}"),
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Render `app` without a window and return the pixels.
 ///
 /// The UI is laid out as [`run`] would lay it out in a window of
@@ -455,6 +519,23 @@ impl Snapshot {
 /// backend feature, and [`GfxErrorKind::Backend`] when no GPU adapter (or
 /// software rasteriser) can be created.
 pub fn snapshot(options: &WindowOptions, app: &mut impl App) -> Result<Snapshot, GfxError> {
+    snapshot_with(options, &SnapshotOptions::default(), app)
+}
+
+/// Render `app` without a window using explicit [`SnapshotOptions`] (such as
+/// 150%/200% HiDPI `scale_factor` or an injected `time_secs` clock for
+/// deterministic caret-blink testing).
+///
+/// # Errors
+///
+/// Returns [`GfxErrorKind::InvalidOptions`] if `options` or `snapshot_options`
+/// are invalid, [`GfxErrorKind::NoBackend`] without a backend feature, or
+/// [`GfxErrorKind::Backend`] if the offscreen renderer fails.
+pub fn snapshot_with(
+    options: &WindowOptions,
+    snapshot_options: &SnapshotOptions,
+    app: &mut impl App,
+) -> Result<Snapshot, GfxError> {
     // No surface is created, so where a window would be placed is moot: a
     // dock renders on a host that cannot show one.
     let caps = Capabilities {
@@ -463,7 +544,8 @@ pub fn snapshot(options: &WindowOptions, app: &mut impl App) -> Result<Snapshot,
         ..capabilities()
     };
     options.validate(&caps)?;
-    backend::snapshot(options, app)
+    snapshot_options.validate()?;
+    backend::snapshot(options, snapshot_options, app)
 }
 
 /// Last system appearance reported by a live window backend. `None` before a
