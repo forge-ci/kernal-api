@@ -316,31 +316,140 @@ fn http_get(url: &str) -> Result<Vec<u8>, String> {
     super::winhttp_get::https_get(url, sidecar_fetch_timeout())
 }
 
+fn parse_tar_octal(field: &[u8]) -> Result<u64, String> {
+    let end = field.iter().position(|&b| b == 0).unwrap_or(field.len());
+    let text = std::str::from_utf8(&field[..end])
+        .map_err(|e| format!("invalid tar octal field: {e}"))?
+        .trim();
+    if text.is_empty() {
+        return Ok(0);
+    }
+    u64::from_str_radix(text, 8).map_err(|e| format!("invalid tar octal {text:?}: {e}"))
+}
+
+fn verify_tar_checksum(header: &[u8; 512]) -> Result<(), String> {
+    let expected = parse_tar_octal(&header[148..156])?;
+    let actual: u64 = header
+        .iter()
+        .enumerate()
+        .map(|(i, &b)| if (148..156).contains(&i) { b' ' } else { b } as u64)
+        .sum();
+    if actual != expected {
+        return Err(format!(
+            "tar header checksum mismatch: expected {expected}, got {actual}"
+        ));
+    }
+    Ok(())
+}
+
+fn tar_cstr(slice: &[u8]) -> Result<&str, String> {
+    let end = slice.iter().position(|&b| b == 0).unwrap_or(slice.len());
+    std::str::from_utf8(&slice[..end]).map_err(|e| format!("non-utf8 tar entry path: {e}"))
+}
+
+fn tar_entry_path(header: &[u8; 512]) -> Result<PathBuf, String> {
+    let name = tar_cstr(&header[0..100])?;
+    let prefix = if &header[257..262] == b"ustar" {
+        tar_cstr(&header[345..500])?
+    } else {
+        ""
+    };
+    let path = if prefix.is_empty() {
+        PathBuf::from(name)
+    } else {
+        PathBuf::from(prefix).join(name)
+    };
+    if path.components().any(|c| {
+        matches!(
+            c,
+            std::path::Component::ParentDir
+                | std::path::Component::RootDir
+                | std::path::Component::Prefix(_)
+        )
+    }) {
+        return Err(format!(
+            "rejecting unsafe path in archive: {}",
+            path.display()
+        ));
+    }
+    Ok(path)
+}
+
+fn skip_exact(reader: &mut impl io::Read, count: u64) -> Result<(), String> {
+    use io::Read as _;
+
+    if count == 0 {
+        return Ok(());
+    }
+    let copied =
+        io::copy(&mut reader.by_ref().take(count), &mut io::sink()).map_err(|e| e.to_string())?;
+    if copied != count {
+        return Err("truncated tar archive".to_string());
+    }
+    Ok(())
+}
+
+fn read_tar_header(reader: &mut impl io::Read) -> Result<Option<[u8; 512]>, String> {
+    let mut header = [0u8; 512];
+    let mut filled = 0usize;
+    while filled < header.len() {
+        let read = reader
+            .read(&mut header[filled..])
+            .map_err(|e| e.to_string())?;
+        if read == 0 {
+            if filled == 0 {
+                return Ok(None);
+            }
+            return Err("truncated tar header".to_string());
+        }
+        filled += read;
+    }
+    if header.iter().all(|&b| b == 0) {
+        return Ok(None);
+    }
+    Ok(Some(header))
+}
+
 fn extract_tar_zst(bytes: &[u8], dest: &Path) -> Result<(), String> {
-    let decoder = zstd::Decoder::new(io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
-    let mut archive = tar::Archive::new(decoder);
-    archive.set_overwrite(true);
-    archive.set_preserve_permissions(false);
-    for entry in archive.entries().map_err(|e| e.to_string())? {
-        let mut entry = entry.map_err(|e| e.to_string())?;
-        let path = entry.path().map_err(|e| e.to_string())?.into_owned();
-        // Defend against path traversal in the tarball.
-        if path.components().any(|c| {
-            matches!(
-                c,
-                std::path::Component::ParentDir | std::path::Component::RootDir
-            )
-        }) {
-            return Err(format!(
-                "rejecting unsafe path in archive: {}",
-                path.display()
-            ));
+    use io::Read as _;
+
+    let mut decoder =
+        ruzstd::decoding::StreamingDecoder::new(io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    while let Some(header) = read_tar_header(&mut decoder)? {
+        verify_tar_checksum(&header)?;
+        let size = parse_tar_octal(&header[124..136])?;
+        let pad = (512 - (size % 512)) % 512;
+        let typeflag = header[156];
+        if matches!(typeflag, b'x' | b'g') {
+            skip_exact(&mut decoder, size + pad)?;
+            continue;
         }
-        let out_path = dest.join(&path);
-        if let Some(parent) = out_path.parent() {
-            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        let rel_path = tar_entry_path(&header)?;
+        let out_path = dest.join(&rel_path);
+        match typeflag {
+            b'5' => {
+                fs::create_dir_all(&out_path).map_err(|e| e.to_string())?;
+                skip_exact(&mut decoder, size + pad)?;
+            }
+            0 | b'0' => {
+                if let Some(parent) = out_path.parent() {
+                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+                let mut out = fs::File::create(&out_path).map_err(|e| e.to_string())?;
+                let copied =
+                    io::copy(&mut (&mut decoder).take(size), &mut out).map_err(|e| e.to_string())?;
+                if copied != size {
+                    return Err("truncated tar entry payload".to_string());
+                }
+                skip_exact(&mut decoder, pad)?;
+            }
+            other => {
+                return Err(format!(
+                    "rejecting unsupported tar entry type {other:#x} for {}",
+                    rel_path.display()
+                ));
+            }
         }
-        entry.unpack(&out_path).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -641,5 +750,52 @@ mod tests {
         assert!(!ct_eq("abc", "ab"));
         assert!(!ct_eq("", "x"));
         assert!(ct_eq("", ""));
+    }
+
+    fn make_ustar_zst(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut tar = Vec::new();
+        for &(name, body) in entries {
+            let mut header = [0u8; 512];
+            header[..name.len()].copy_from_slice(name.as_bytes());
+            header[100..108].copy_from_slice(b"0000644\0");
+            let size = format!("{:011o}\0", body.len());
+            header[124..136].copy_from_slice(size.as_bytes());
+            header[148..156].copy_from_slice(b"        ");
+            header[156] = b'0';
+            header[257..263].copy_from_slice(b"ustar\0");
+            header[263..265].copy_from_slice(b"00");
+            let sum: u64 = header.iter().map(|&b| b as u64).sum();
+            let cksum = format!("{sum:06o}\0 ");
+            header[148..156].copy_from_slice(cksum.as_bytes());
+            tar.extend_from_slice(&header);
+            tar.extend_from_slice(body);
+            let pad = (512 - (body.len() % 512)) % 512;
+            tar.resize(tar.len() + pad, 0);
+        }
+        tar.resize(tar.len() + 1024, 0);
+        ruzstd::encoding::compress_to_vec(
+            tar.as_slice(),
+            ruzstd::encoding::CompressionLevel::Fastest,
+        )
+    }
+
+    #[test]
+    fn extract_tar_zst_round_trips_regular_files() {
+        let archive = make_ustar_zst(&[
+            ("./conpty.dll", b"dll-bytes"),
+            ("./VERSION.txt", b"0.1.48\n"),
+        ]);
+        let dir = tempfile::tempdir().expect("tempdir");
+        extract_tar_zst(&archive, dir.path()).expect("extract tar.zst");
+        assert_eq!(fs::read(dir.path().join("conpty.dll")).unwrap(), b"dll-bytes");
+        assert_eq!(fs::read(dir.path().join("VERSION.txt")).unwrap(), b"0.1.48\n");
+    }
+
+    #[test]
+    fn extract_tar_zst_rejects_parent_traversal() {
+        let archive = make_ustar_zst(&[("../evil.dll", b"nope")]);
+        let dir = tempfile::tempdir().expect("tempdir");
+        let err = extract_tar_zst(&archive, dir.path()).expect_err("must reject traversal");
+        assert!(err.contains("rejecting unsafe path"), "got: {err}");
     }
 }

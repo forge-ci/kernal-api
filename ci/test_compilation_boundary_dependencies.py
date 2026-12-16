@@ -106,3 +106,20 @@ class CompilationBoundaryTests(unittest.TestCase):
             errors = "\n".join(boundary.wasm_fs_decoupling_failures())
         for expected in ("wasm-sketch-host", "cap-std", "dirs", "tempfile", "wasm-sketch-worker", "io-lifetimes"):
             self.assertIn(expected, errors)
+
+    def test_compression_boundary_guard_catches_c_zstd_and_tar_leaks(self):
+        responses: dict[tuple[str, str | None], set[tuple[str, str]]] = {
+            ("full", "all"): {("zstd-sys", "v2.1.1+zstd.1.5.7"), ("tar", "v0.4.46")},
+            ("symbolize-worker", "all"): {("zstd", "v0.14.2")},
+            ("conpty-sidecar", "all"): {("tar", "v0.4.46")},
+        }
+
+        def graph(
+            feature: str, *, target: str | None = None, normal_only: bool = False, all_features: bool = False
+        ) -> set[tuple[str, str]]:
+            return responses.get((feature, target), set())
+
+        with patch.object(boundary, "packages", side_effect=graph):
+            errors = "\n".join(boundary.compression_boundary_failures())
+        for expected in ("zstd-sys", "symbolize-worker", "full unexpectedly contains tar", "conpty-sidecar"):
+            self.assertIn(expected, errors)

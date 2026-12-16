@@ -1091,7 +1091,7 @@ fn resolve_from_release<T>(
     let Ok(archive_reader) = archive_file.reopen() else {
         return ServerResolve::NotFound;
     };
-    let Ok(decoder) = zstd::stream::read::Decoder::new(archive_reader) else {
+    let Ok(decoder) = ruzstd::decoding::StreamingDecoder::new(archive_reader) else {
         return ServerResolve::Mismatched { rejected: 1 };
     };
     let wanted = normal_components(symbol_file_name);
@@ -1934,7 +1934,10 @@ mod tests {
             header.set_cksum();
             builder.append_data(&mut header, name, *body).unwrap();
         }
-        zstd::encode_all(builder.into_inner().unwrap().as_slice(), 3).unwrap()
+        ruzstd::encoding::compress_to_vec(
+            builder.into_inner().unwrap().as_slice(),
+            ruzstd::encoding::CompressionLevel::Fastest,
+        )
     }
 
     #[test]

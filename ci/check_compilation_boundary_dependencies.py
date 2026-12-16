@@ -278,6 +278,19 @@ def wasm_fs_decoupling_failures() -> list[str]:
     return failures
 
 
+def compression_boundary_failures() -> list[str]:
+    """Enforce zero C zstd-sys in full/symbolize-worker and zero tar in conpty-sidecar/full (#744)."""
+    failures = []
+    for feature in ("full", "symbolize-worker", "conpty-sidecar"):
+        leaked = sorted(tree(feature, target="all") & {"zstd", "zstd-safe", "zstd-sys"})
+        if leaked:
+            failures.append(f"--features {feature} unexpectedly includes C zstd crates: {', '.join(leaked)}")
+    for feature in ("full", "conpty-sidecar"):
+        if "tar" in tree(feature, target="all"):
+            failures.append(f"--features {feature} unexpectedly contains tar")
+    return failures
+
+
 def protocol_dependency_failures() -> list[str]:
     """Measure all target edges so a target-specific CLI leak cannot hide."""
     failures = []
@@ -425,6 +438,7 @@ def main() -> int:  # noqa: C901 -- Existing dependency-boundary checks; ratchet
     failures.extend(platform_dependency_failures())
     failures.extend(wasm_fs_decoupling_failures())
     failures.extend(trimmed_feature_failures())
+    failures.extend(compression_boundary_failures())
     failures.extend(protocol_dependency_failures())
     for feature, package in CASES:
         if package in default_graph:
