@@ -14,6 +14,8 @@ const HALF_BLINK_SECS: f64 = 0.53;
 struct FieldState {
     /// `Context::input().time` of the last edit, or of the first draw.
     last_edit: f64,
+    /// `true` after Ctrl/Cmd+A until the next edit or click.
+    all_selected: bool,
 }
 
 /// Whether the caret is drawn `since_edit` seconds after the last edit, and
@@ -39,25 +41,26 @@ pub(super) fn field(
     events: &mut Vec<Event>,
     value: &mut String,
     multiline: bool,
+    label: Option<&str>,
 ) -> SecretInput {
     prepare(value);
-    let masked: String = value
-        .chars()
-        .map(|c| if c == '\n' { '\n' } else { '•' })
-        .collect();
     let font = egui::TextStyle::Monospace.resolve(ui.style());
-    let framed = egui::Frame::group(ui.style()).show(ui, |ui| {
-        ui.set_min_size(egui::vec2(
-            ui.available_width(),
-            if multiline { 90.0 } else { 28.0 },
-        ));
-        ui.label(egui::RichText::new(masked.as_str()).monospace())
-            .rect
-    });
-    let (field, label_rect) = (framed.response, framed.inner);
-    let response = ui.interact(field.rect, field.id.with("secret"), egui::Sense::click());
-    let state_id = response.id.with("state");
+    let id = ui
+        .make_persistent_id(label.unwrap_or("secret_input"))
+        .with("secret");
+    let state_id = id.with("state");
     let previous = ui.ctx().data(|d| d.get_temp::<FieldState>(state_id));
+    let mut all_selected = previous.is_some_and(|s| s.all_selected) && !value.is_empty();
+
+    // Reserve the input box and resolve interaction/focus before painting its border
+    // so the focus ring appears on the very first focused frame.
+    let height = if multiline { 92.0 } else { 36.0 };
+    let width = ui.available_width().max(80.0);
+    let (box_rect, response) =
+        ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
+    let response = response.on_hover_cursor(egui::CursorIcon::Text);
+    describe(&response, label, ui.is_enabled());
+
     // The first frame the field is drawn it takes focus outright, even from
     // another widget: a prompt window is opened to be typed into.
     if ui.is_enabled()
@@ -65,54 +68,57 @@ pub(super) fn field(
     {
         response.request_focus();
     }
+    if response.clicked() {
+        all_selected = false;
+    }
     let focused = ui.is_enabled() && response.has_focus();
-    let mut outcome = SecretInput::default();
+    let window_focused = ui.ctx().input(|i| i.focused);
+    let mut outcome = SecretInput {
+        focused: focused && window_focused,
+        ..SecretInput::default()
+    };
+
+    process_events(
+        ui,
+        value,
+        multiline,
+        focused,
+        &mut all_selected,
+        &mut outcome,
+    );
+    scrub_facade(events);
+    if outcome.changed {
+        ui.ctx().request_repaint();
+    }
+    let since_edit = note_edit(ui.ctx(), state_id, previous, outcome.changed, all_selected);
+
+    let (text_origin, masked) = paint_field(
+        ui,
+        box_rect,
+        value,
+        multiline,
+        &font,
+        outcome.focused,
+        response.hovered() && ui.is_enabled(),
+        all_selected,
+    );
+    if outcome.focused {
+        paint_caret(ui, &masked, &font, text_origin, since_edit);
+    }
+    outcome
+}
+
+fn process_events(
+    ui: &mut egui::Ui,
+    value: &mut String,
+    multiline: bool,
+    focused: bool,
+    all_selected: &mut bool,
+    outcome: &mut SecretInput,
+) {
     ui.ctx().input_mut(|input| {
         for event in &mut input.events {
-            match event {
-                egui::Event::Text(text)
-                | egui::Event::Paste(text)
-                | egui::Event::Ime(egui::ImeEvent::Commit(text)) => {
-                    if focused && value.len() + text.len() <= LIMIT {
-                        for c in text
-                            .chars()
-                            .filter(|c| !c.is_control() || (*c == '\n' && multiline))
-                        {
-                            value.push(c);
-                            outcome.changed = true;
-                        }
-                    }
-                    text.zeroize();
-                }
-                egui::Event::Ime(egui::ImeEvent::Preedit(text)) => text.zeroize(),
-                egui::Event::Key {
-                    key: egui::Key::Backspace,
-                    pressed: true,
-                    ..
-                } if focused => {
-                    if let Some((index, _)) = value.char_indices().last() {
-                        let old = Zeroizing::new(value.clone());
-                        value.zeroize();
-                        value.push_str(&old[..index]);
-                        outcome.changed = true;
-                    }
-                }
-                egui::Event::Key {
-                    key: egui::Key::Enter,
-                    pressed: true,
-                    repeat,
-                    modifiers,
-                    ..
-                } if focused => {
-                    if !multiline || modifiers.command || modifiers.ctrl || modifiers.mac_cmd {
-                        outcome.submitted |= !*repeat;
-                    } else if value.len() < LIMIT {
-                        value.push('\n');
-                        outcome.changed = true;
-                    }
-                }
-                _ => {}
-            }
+            handle_secret_event(event, value, multiline, focused, all_selected, outcome);
         }
         for event in &mut input.raw.events {
             scrub(event);
@@ -130,15 +136,209 @@ pub(super) fn field(
             });
         }
     });
-    scrub_facade(events);
-    if outcome.changed {
-        ui.ctx().request_repaint();
+}
+
+fn handle_secret_event(
+    event: &mut egui::Event,
+    value: &mut String,
+    multiline: bool,
+    focused: bool,
+    all_selected: &mut bool,
+    outcome: &mut SecretInput,
+) {
+    match event {
+        egui::Event::Text(text)
+        | egui::Event::Paste(text)
+        | egui::Event::Ime(egui::ImeEvent::Commit(text)) => {
+            if focused {
+                let filtered: Zeroizing<String> = Zeroizing::new(
+                    text.chars()
+                        .filter(|c| !c.is_control() || (*c == '\n' && multiline))
+                        .collect(),
+                );
+                if !filtered.is_empty() {
+                    if *all_selected {
+                        clear_secret(value);
+                        *all_selected = false;
+                    }
+                    if value.len() + filtered.len() <= LIMIT {
+                        value.push_str(&filtered);
+                        outcome.changed = true;
+                    }
+                }
+            }
+            text.zeroize();
+        }
+        egui::Event::Ime(egui::ImeEvent::Preedit(text)) => text.zeroize(),
+        egui::Event::Key {
+            key: egui::Key::A,
+            pressed: true,
+            modifiers,
+            ..
+        } if focused && (modifiers.command || modifiers.ctrl || modifiers.mac_cmd) => {
+            *all_selected = !value.is_empty();
+        }
+        egui::Event::Key {
+            key: egui::Key::U,
+            pressed: true,
+            modifiers,
+            ..
+        } if focused && modifiers.ctrl && !modifiers.alt && !value.is_empty() => {
+            clear_secret(value);
+            *all_selected = false;
+            outcome.changed = true;
+        }
+        egui::Event::Key {
+            key: egui::Key::Backspace,
+            pressed: true,
+            modifiers,
+            ..
+        } if focused => {
+            let clear_all =
+                *all_selected || modifiers.command || modifiers.ctrl || modifiers.mac_cmd;
+            if clear_all {
+                if !value.is_empty() {
+                    clear_secret(value);
+                    outcome.changed = true;
+                }
+                *all_selected = false;
+            } else if let Some((index, _)) = value.char_indices().last() {
+                let old = Zeroizing::new(value.clone());
+                clear_secret(value);
+                value.push_str(&old[..index]);
+                outcome.changed = true;
+            }
+        }
+        egui::Event::Key {
+            key: egui::Key::Enter,
+            pressed: true,
+            repeat,
+            modifiers,
+            ..
+        } if focused => {
+            if !multiline || modifiers.command || modifiers.ctrl || modifiers.mac_cmd {
+                outcome.submitted |= !*repeat;
+            } else if value.len() < LIMIT {
+                if *all_selected {
+                    clear_secret(value);
+                    *all_selected = false;
+                }
+                value.push('\n');
+                outcome.changed = true;
+            }
+        }
+        _ => {}
     }
-    let since_edit = note_edit(ui.ctx(), state_id, previous, outcome.changed);
-    if focused {
-        paint_caret(ui, &masked, &font, label_rect, since_edit);
+}
+
+fn clear_secret(value: &mut String) {
+    // Zeroize the existing bytes without shrinking the preallocated capacity.
+    value.zeroize();
+    prepare(value);
+}
+
+#[allow(clippy::too_many_arguments, reason = "internal paint helper")]
+fn paint_field(
+    ui: &egui::Ui,
+    box_rect: egui::Rect,
+    value: &str,
+    multiline: bool,
+    font: &egui::FontId,
+    active_focus: bool,
+    hovered: bool,
+    all_selected: bool,
+) -> (egui::Pos2, String) {
+    let visuals = ui.visuals();
+    let painter = ui.painter();
+    let radius = egui::CornerRadius::same(6);
+    let accent = visuals.selection.bg_fill;
+
+    // Prominent focus halo + crisp border so the user immediately sees where to type.
+    if active_focus {
+        painter.rect_stroke(
+            box_rect.expand(2.0),
+            egui::CornerRadius::same(8),
+            egui::Stroke::new(2.0_f32, accent.gamma_multiply(0.32)),
+            egui::StrokeKind::Outside,
+        );
     }
-    outcome
+    let fill = visuals.extreme_bg_color;
+    let border = if active_focus {
+        egui::Stroke::new(2.0_f32, accent)
+    } else if hovered {
+        visuals.widgets.hovered.bg_stroke
+    } else {
+        visuals.widgets.inactive.bg_stroke
+    };
+    painter.rect(box_rect, radius, fill, border, egui::StrokeKind::Inside);
+
+    let pad_x = 10.0;
+    let pad_y = 8.0;
+    let inner_width = (box_rect.width() - pad_x * 2.0).max(8.0);
+    let masked = mask(value, ui, font, inner_width);
+    let color = if ui.is_enabled() {
+        visuals.text_color()
+    } else {
+        visuals.weak_text_color()
+    };
+    let line_height = painter
+        .layout_no_wrap("•".to_owned(), font.clone(), color)
+        .size()
+        .y;
+    let text_y = if multiline {
+        box_rect.top() + pad_y
+    } else {
+        box_rect.center().y - line_height * 0.5
+    };
+    let origin = egui::pos2(box_rect.left() + pad_x, text_y);
+    if !masked.is_empty() {
+        let galley = painter.layout_no_wrap(masked.clone(), font.clone(), color);
+        if all_selected {
+            let sel = egui::Rect::from_min_size(origin, galley.size()).expand(1.5);
+            painter.rect_filled(
+                sel,
+                egui::CornerRadius::same(2),
+                accent.gamma_multiply(0.35),
+            );
+        }
+        painter.galley(origin, galley, color);
+    }
+    (origin, masked)
+}
+
+/// The dots to draw: one per character, keeping only the tail of each line
+/// that fits in `width`, so a long token never runs past the frame and the
+/// caret always sits at the visible end.
+fn mask(value: &str, ui: &egui::Ui, font: &egui::FontId, width: f32) -> String {
+    let dot = ui
+        .painter()
+        .layout_no_wrap("•".to_owned(), font.clone(), egui::Color32::WHITE)
+        .size()
+        .x
+        .max(1.0);
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a non-negative pixel count divided by a positive glyph width"
+    )]
+    let fit = (((width - 4.0) / dot).floor().max(1.0)) as usize;
+    value
+        .split('\n')
+        .map(|line| "•".repeat(line.chars().count().min(fit)))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Expose the field to assistive technology as a password input without ever
+/// leaking value or length.
+fn describe(response: &egui::Response, label: Option<&str>, enabled: bool) {
+    let name = label.unwrap_or("Password");
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, enabled, name));
+    response.ctx.accesskit_node_builder(response.id, |node| {
+        node.set_role(egui::accesskit::Role::PasswordInput);
+        node.set_label(name);
+        node.clear_value();
+    });
 }
 
 /// Record an edit (or the first draw) and return the seconds since the last one.
@@ -147,13 +347,22 @@ fn note_edit(
     id: egui::Id,
     previous: Option<FieldState>,
     changed: bool,
+    all_selected: bool,
 ) -> f64 {
     let now = ctx.input(|i| i.time);
     let last_edit = match previous {
         Some(state) if !changed => state.last_edit,
         _ => now,
     };
-    ctx.data_mut(|d| d.insert_temp(id, FieldState { last_edit }));
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            id,
+            FieldState {
+                last_edit,
+                all_selected,
+            },
+        )
+    });
     now - last_edit
 }
 
@@ -163,7 +372,7 @@ fn paint_caret(
     ui: &egui::Ui,
     masked: &str,
     font: &egui::FontId,
-    label_rect: egui::Rect,
+    origin: egui::Pos2,
     since_edit: f64,
 ) {
     let (visible, next) = caret_phase(since_edit);
@@ -187,11 +396,11 @@ fn paint_caret(
             .size()
             .x
     };
-    let x = label_rect.left() + width + 1.0;
-    let top = label_rect.top() + line_height * (line_count - 1) as f32;
+    let x = origin.x + width + 1.5;
+    let top = origin.y + line_height * (line_count - 1) as f32;
     ui.painter().line_segment(
         [egui::pos2(x, top), egui::pos2(x, top + line_height)],
-        egui::Stroke::new(1.5_f32, color),
+        egui::Stroke::new(2.0_f32, color),
     );
 }
 
@@ -267,7 +476,7 @@ mod tests {
         let mut space_survived = false;
         let mut output = ctx.run_ui(input, |ui| {
             ui.add_enabled_ui(enabled, |ui| {
-                outcome = field(ui, &mut Vec::new(), value, multiline);
+                outcome = field(ui, &mut Vec::new(), value, multiline, None);
             });
             ui.ctx().input(|i| {
                 for e in &i.events {
@@ -462,5 +671,145 @@ mod tests {
         // A keystroke makes it solid again immediately.
         let edit = run(&ctx, 1.13, vec![typed("a")], &mut value, false, true);
         assert_eq!(edit.carets, 1);
+    }
+
+    #[test]
+    fn ctrl_a_then_typing_replaces_and_ctrl_backspace_clears() {
+        let ctx = egui::Context::default();
+        let mut value = String::new();
+        run(&ctx, 0.0, vec![], &mut value, false, true);
+        run(&ctx, 0.1, vec![typed("secret123")], &mut value, false, true);
+        assert_eq!(value, "secret123");
+        run(
+            &ctx,
+            0.2,
+            vec![key(egui::Key::A, egui::Modifiers::CTRL), typed("new")],
+            &mut value,
+            false,
+            true,
+        );
+        assert_eq!(value, "new");
+        let r = run(
+            &ctx,
+            0.3,
+            vec![key(egui::Key::Backspace, egui::Modifiers::CTRL)],
+            &mut value,
+            false,
+            true,
+        );
+        assert!(r.outcome.changed);
+        assert!(value.is_empty());
+    }
+
+    #[test]
+    fn inactive_window_draws_no_caret_and_reports_unfocused() {
+        let ctx = egui::Context::default();
+        let mut value = String::new();
+        let run_focus = |time: f64, window_focused: bool, value: &mut String| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(400.0, 300.0),
+                )),
+                time: Some(time),
+                focused: window_focused,
+                ..egui::RawInput::default()
+            };
+            let mut outcome = SecretInput::default();
+            let mut output = ctx.run_ui(input, |ui| {
+                outcome = field(
+                    ui,
+                    &mut Vec::new(),
+                    value,
+                    false,
+                    Some("Password for alice"),
+                );
+            });
+            output.textures_delta.clear();
+            let carets = output
+                .shapes
+                .iter()
+                .filter(|s| matches!(s.shape, egui::epaint::Shape::LineSegment { .. }))
+                .count();
+            (outcome, carets)
+        };
+        let (outcome, carets) = run_focus(0.0, false, &mut value);
+        assert!(!outcome.focused);
+        assert_eq!(carets, 0);
+        let (outcome, carets) = run_focus(0.1, true, &mut value);
+        assert!(outcome.focused);
+        assert_eq!(carets, 1);
+    }
+
+    #[test]
+    fn long_value_is_masked_to_fit_inside_box() {
+        let ctx = egui::Context::default();
+        let mut value = "x".repeat(500);
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(400.0, 300.0),
+            )),
+            time: Some(0.0),
+            focused: true,
+            ..egui::RawInput::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            field(ui, &mut Vec::new(), &mut value, false, Some("Password"));
+        });
+        output.textures_delta.clear();
+        let right = output
+            .shapes
+            .iter()
+            .map(|s| s.shape.visual_bounding_rect().right())
+            .fold(0.0_f32, f32::max);
+        assert!(right <= 405.0, "masked text ran to x={right}");
+    }
+
+    #[test]
+    fn accessibility_tree_exposes_password_input_without_value_or_bullets() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut value = String::new();
+        let run_ak = |time: f64, events: Vec<egui::Event>, value: &mut String| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(400.0, 300.0),
+                )),
+                time: Some(time),
+                focused: true,
+                events,
+                ..egui::RawInput::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                field(
+                    ui,
+                    &mut Vec::new(),
+                    value,
+                    false,
+                    Some("Password for alice"),
+                );
+            });
+            output.textures_delta.clear();
+            output
+        };
+        run_ak(0.0, vec![], &mut value);
+        let output = run_ak(0.1, vec![typed("hunter2")], &mut value);
+        assert_eq!(value, "hunter2");
+        let update = output
+            .platform_output
+            .accesskit_update
+            .expect("accesskit enabled");
+        let password = update
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == egui::accesskit::Role::PasswordInput)
+            .expect("a PasswordInput accesskit node");
+        assert_eq!(password.1.label(), Some("Password for alice"));
+        assert_eq!(password.1.value(), None);
+        let dump = format!("{:?}", update.nodes);
+        assert!(!dump.contains("hunter2"));
+        assert!(!dump.contains('•'), "no node may reveal masked length");
     }
 }

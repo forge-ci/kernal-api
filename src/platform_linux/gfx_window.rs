@@ -29,8 +29,9 @@ use smithay_client_toolkit::shm::{Shm, ShmHandler};
 use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
 use x11rb::connection::Connection as _;
 use x11rb::protocol::xproto::{
-    AtomEnum, ConnectionExt as _, CreateGCAux, CreateWindowAux, EventMask, ImageFormat, PropMode,
-    WindowClass,
+    AtomEnum, ClientMessageData, ClientMessageEvent, ConfigureWindowAux, ConnectionExt as _,
+    CreateGCAux, CreateWindowAux, EventMask, ImageFormat, KeyButMask, PropMode, StackMode,
+    WindowClass, CLIENT_MESSAGE_EVENT,
 };
 use x11rb::protocol::Event as XEvent;
 use x11rb::rust_connection::RustConnection;
@@ -39,7 +40,7 @@ use x11rb::wrapper::ConnectionExt as _;
 use crate::gfx::{GfxError, GfxErrorKind};
 use crate::gfx_egui::runner::{FrameHost, NativeWindowSpec};
 
-use super::gfx_keymap::Keymap;
+use super::gfx_keymap::{evdev_to_egui_key, x11_keysym_to_egui, Keymap};
 
 fn backend_error(error: impl std::fmt::Display) -> GfxError {
     GfxError::new(GfxErrorKind::Backend, error.to_string())
@@ -143,6 +144,139 @@ fn present_x11(
     Ok(())
 }
 
+struct X11Atoms {
+    wm_delete: u32,
+    net_active_window: u32,
+    wm_hints: u32,
+}
+
+struct X11Keymap {
+    min_keycode: u8,
+    keysyms_per_keycode: usize,
+    keysyms: Vec<u32>,
+}
+
+impl X11Keymap {
+    fn fetch(conn: &RustConnection) -> Option<Self> {
+        let setup = conn.setup();
+        let min = setup.min_keycode;
+        let count = setup.max_keycode.saturating_sub(min).saturating_add(1);
+        let reply = conn.get_keyboard_mapping(min, count).ok()?.reply().ok()?;
+        Some(Self {
+            min_keycode: min,
+            keysyms_per_keycode: usize::from(reply.keysyms_per_keycode),
+            keysyms: reply.keysyms,
+        })
+    }
+
+    fn keysym(&self, keycode: u8, shift: bool, caps_lock: bool) -> u32 {
+        if self.keysyms_per_keycode == 0 || keycode < self.min_keycode {
+            return 0;
+        }
+        let base = usize::from(keycode - self.min_keycode) * self.keysyms_per_keycode;
+        let unshifted = self.keysyms.get(base).copied().unwrap_or(0);
+        let shifted = if self.keysyms_per_keycode > 1 {
+            self.keysyms.get(base + 1).copied().unwrap_or(0)
+        } else {
+            0
+        };
+        let effective_shift = if (0x0061..=0x007a).contains(&unshifted) {
+            shift ^ caps_lock
+        } else {
+            shift
+        };
+        if effective_shift && shifted != 0 {
+            shifted
+        } else {
+            unshifted
+        }
+    }
+}
+
+fn intern_atom(conn: &RustConnection, name: &[u8]) -> Result<u32, GfxError> {
+    Ok(conn
+        .intern_atom(false, name)
+        .map_err(backend_error)?
+        .reply()
+        .map_err(backend_error)?
+        .atom)
+}
+
+fn configure_x11_window_hints(
+    conn: &RustConnection,
+    win: u32,
+    spec: &NativeWindowSpec,
+    width: u16,
+    height: u16,
+) -> Result<X11Atoms, GfxError> {
+    if let (Ok(net_wm_name), Ok(utf8)) =
+        (intern_atom(conn, b"_NET_WM_NAME"), intern_atom(conn, b"UTF8_STRING"))
+    {
+        let _ = conn.change_property8(
+            PropMode::REPLACE,
+            win,
+            net_wm_name,
+            utf8,
+            spec.title.as_bytes(),
+        );
+    }
+    if spec.always_on_top {
+        if let (Ok(net_wm_state), Ok(above)) = (
+            intern_atom(conn, b"_NET_WM_STATE"),
+            intern_atom(conn, b"_NET_WM_STATE_ABOVE"),
+        ) {
+            let _ = conn.change_property32(
+                PropMode::REPLACE,
+                win,
+                net_wm_state,
+                AtomEnum::ATOM,
+                &[above],
+            );
+        }
+    }
+    if !spec.resizable {
+        let mut hints = [0u32; 18];
+        hints[0] = (1 << 4) | (1 << 5);
+        hints[5] = u32::from(width);
+        hints[6] = u32::from(height);
+        hints[7] = u32::from(width);
+        hints[8] = u32::from(height);
+        let _ = conn.change_property32(
+            PropMode::REPLACE,
+            win,
+            AtomEnum::WM_NORMAL_HINTS,
+            AtomEnum::WM_SIZE_HINTS,
+            &hints,
+        );
+    }
+    let wm_protocols = intern_atom(conn, b"WM_PROTOCOLS")?;
+    let wm_delete = intern_atom(conn, b"WM_DELETE_WINDOW")?;
+    let net_active_window = intern_atom(conn, b"_NET_ACTIVE_WINDOW")?;
+    let wm_hints = intern_atom(conn, b"WM_HINTS")?;
+    let _ = conn.change_property32(
+        PropMode::REPLACE,
+        win,
+        wm_protocols,
+        AtomEnum::ATOM,
+        &[wm_delete],
+    );
+    Ok(X11Atoms {
+        wm_delete,
+        net_active_window,
+        wm_hints,
+    })
+}
+
+struct X11Window {
+    root: u32,
+    win: u32,
+    gc: u32,
+    atoms: X11Atoms,
+    root_depth: u8,
+    width: u16,
+    height: u16,
+}
+
 #[allow(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -152,15 +286,21 @@ fn create_x11_window(
     conn: &RustConnection,
     screen_num: usize,
     spec: &NativeWindowSpec,
-) -> Result<(u32, u32, u32, u8, u16, u16), GfxError> {
+) -> Result<X11Window, GfxError> {
     let screen = &conn.setup().roots[screen_num];
     let win = conn.generate_id().map_err(backend_error)?;
     let width = (spec.size.0.round().clamp(1.0, 16384.0) as u16).max(1);
     let height = (spec.size.1.round().clamp(1.0, 16384.0) as u16).max(1);
-    let (x, y) = spec
-        .position
-        .map(|(x, y)| (x.round() as i16, y.round() as i16))
-        .unwrap_or((0, 0));
+    let (x, y) = if let Some((px, py)) = spec.position {
+        (px.round() as i16, py.round() as i16)
+    } else if spec.centered {
+        (
+            ((i32::from(screen.width_in_pixels) - i32::from(width)).max(0) / 2) as i16,
+            ((i32::from(screen.height_in_pixels) - i32::from(height)).max(0) / 2) as i16,
+        )
+    } else {
+        (0, 0)
+    };
     let mask = EventMask::EXPOSURE
         | EventMask::STRUCTURE_NOTIFY
         | EventMask::BUTTON_PRESS
@@ -190,37 +330,57 @@ fn create_x11_window(
         AtomEnum::STRING,
         spec.title.as_bytes(),
     );
-    let wm_protocols = conn
-        .intern_atom(false, b"WM_PROTOCOLS")
-        .map_err(backend_error)?
-        .reply()
-        .map_err(backend_error)?
-        .atom;
-    let wm_delete = conn
-        .intern_atom(false, b"WM_DELETE_WINDOW")
-        .map_err(backend_error)?
-        .reply()
-        .map_err(backend_error)?
-        .atom;
-    let _ = conn.change_property32(
-        PropMode::REPLACE,
-        win,
-        wm_protocols,
-        AtomEnum::ATOM,
-        &[wm_delete],
-    );
+    let atoms = configure_x11_window_hints(conn, win, spec, width, height)?;
     let gc = conn.generate_id().map_err(backend_error)?;
     conn.create_gc(gc, win, &CreateGCAux::new())
         .map_err(backend_error)?;
     conn.map_window(win).map_err(backend_error)?;
     conn.flush().map_err(backend_error)?;
-    Ok((win, gc, wm_delete, screen.root_depth, width, height))
+    Ok(X11Window {
+        root: screen.root,
+        win,
+        gc,
+        atoms,
+        root_depth: screen.root_depth,
+        width,
+        height,
+    })
+}
+
+fn x11_request_focus(conn: &RustConnection, root: u32, win: u32, net_active_window: u32) {
+    let ev = ClientMessageEvent {
+        response_type: CLIENT_MESSAGE_EVENT,
+        format: 32,
+        sequence: 0,
+        window: win,
+        type_: net_active_window,
+        data: ClientMessageData::from([1u32, 0, 0, 0, 0]),
+    };
+    let mask = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
+    let _ = conn.send_event(false, root, mask, ev);
+    let _ = conn.configure_window(win, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE));
+    let _ = conn.flush();
+}
+
+fn x11_request_attention(conn: &RustConnection, win: u32, wm_hints: u32) {
+    let mut hints = [0u32; 9];
+    hints[0] = 1 << 8;
+    let _ = conn.change_property32(PropMode::REPLACE, win, wm_hints, AtomEnum::WM_HINTS, &hints);
+    let _ = conn.flush();
 }
 
 fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> {
     let (conn, screen_num) = RustConnection::connect(None).map_err(backend_error)?;
-    let (win, gc, wm_delete, root_depth, mut width, mut height) =
-        create_x11_window(&conn, screen_num, &spec)?;
+    let X11Window {
+        root,
+        win,
+        gc,
+        atoms,
+        root_depth,
+        mut width,
+        mut height,
+    } = create_x11_window(&conn, screen_num, &spec)?;
+    let keymap = X11Keymap::fetch(&conn);
 
     let wake = X11WakePipe::new()?;
     let write_fd = wake.write_fd.as_raw_fd();
@@ -236,7 +396,15 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
 
     while !host.should_close() {
         while let Some(ev) = conn.poll_for_event().map_err(backend_error)? {
-            handle_x11_event(ev, wm_delete, &mut width, &mut height, &mut pointer, &mut host);
+            handle_x11_event(
+                ev,
+                atoms.wm_delete,
+                keymap.as_ref(),
+                &mut width,
+                &mut height,
+                &mut pointer,
+                &mut host,
+            );
         }
         if host.should_close() {
             break;
@@ -244,7 +412,21 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
         if host.repaint_due() {
             let rgba = host.render(u32::from(width), u32::from(height), 1.0);
             rgba_to_bgra(rgba, &mut bgra);
-            present_x11(&conn, win, gc, root_depth, u32::from(width), u32::from(height), &bgra)?;
+            present_x11(
+                &conn,
+                win,
+                gc,
+                root_depth,
+                u32::from(width),
+                u32::from(height),
+                &bgra,
+            )?;
+            if host.take_focus_request() {
+                x11_request_focus(&conn, root, win, atoms.net_active_window);
+            }
+            if host.take_attention_request() {
+                x11_request_attention(&conn, win, atoms.wm_hints);
+            }
             if host.should_close() {
                 break;
             }
@@ -275,9 +457,27 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
     Ok(())
 }
 
+fn x11_modifiers(state: KeyButMask) -> (egui::Modifiers, bool) {
+    let shift = state.contains(KeyButMask::SHIFT);
+    let caps_lock = state.contains(KeyButMask::LOCK);
+    let ctrl = state.contains(KeyButMask::CONTROL);
+    let alt = state.contains(KeyButMask::MOD1);
+    (
+        egui::Modifiers {
+            alt,
+            ctrl,
+            shift,
+            mac_cmd: false,
+            command: ctrl,
+        },
+        caps_lock,
+    )
+}
+
 fn handle_x11_event(
     event: XEvent,
     wm_delete: u32,
+    keymap: Option<&X11Keymap>,
     width: &mut u16,
     height: &mut u16,
     pointer: &mut egui::Pos2,
@@ -336,6 +536,27 @@ fn handle_x11_event(
                     pressed: false,
                     modifiers: egui::Modifiers::NONE,
                 });
+            }
+        }
+        XEvent::KeyPress(ev) | XEvent::KeyRelease(ev) => {
+            let pressed = matches!(event, XEvent::KeyPress(_));
+            let (modifiers, caps_lock) = x11_modifiers(ev.state);
+            let sym = keymap.map_or(0, |km| km.keysym(ev.detail, modifiers.shift, caps_lock));
+            let (sym_key, ch) = x11_keysym_to_egui(sym);
+            let key = sym_key.or_else(|| evdev_to_egui_key(u32::from(ev.detail.saturating_sub(8))));
+            if let Some(key) = key {
+                host.push_event(egui::Event::Key {
+                    key,
+                    physical_key: Some(key),
+                    pressed,
+                    repeat: false,
+                    modifiers,
+                });
+            }
+            if pressed && !modifiers.ctrl && !modifiers.alt {
+                if let Some(ch) = ch {
+                    host.push_event(egui::Event::Text(ch.to_string()));
+                }
             }
         }
         XEvent::FocusIn(_) => host.set_focused(true),
@@ -417,6 +638,10 @@ fn run_wayland(spec: NativeWindowSpec, host: FrameHost) -> Result<(), GfxError> 
     window.set_title(spec.title);
     let init_w = (spec.size.0.round().clamp(1.0, 16384.0) as u32).max(1);
     let init_h = (spec.size.1.round().clamp(1.0, 16384.0) as u32).max(1);
+    if !spec.resizable {
+        window.set_min_size(Some((init_w, init_h)));
+        window.set_max_size(Some((init_w, init_h)));
+    }
     window.commit();
     let pool = SlotPool::new(4096, &shm).map_err(backend_error)?;
     let format = if spec.transparent {
@@ -567,9 +792,33 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandApp {
             }
             wl_keyboard::Event::Enter { .. } => state.host.set_focused(true),
             wl_keyboard::Event::Leave { .. } => state.host.set_focused(false),
-            wl_keyboard::Event::Key { key, state: WEnum::Value(wl_keyboard::KeyState::Pressed), .. } => {
-                if let Some(text) = state.keymap.as_ref().and_then(|km| km.text(key)) {
-                    state.host.push_event(egui::Event::Text(text));
+            wl_keyboard::Event::Key { key, state: key_state, .. } => {
+                let pressed = match key_state {
+                    WEnum::Value(wl_keyboard::KeyState::Pressed) => true,
+                    WEnum::Value(wl_keyboard::KeyState::Released) => false,
+                    _ => return,
+                };
+                let mods = state.keymap.as_ref().map(Keymap::mods).unwrap_or_default();
+                let modifiers = egui::Modifiers {
+                    alt: mods.alt,
+                    ctrl: mods.ctrl,
+                    shift: mods.shift,
+                    mac_cmd: false,
+                    command: mods.ctrl,
+                };
+                if let Some(egui_key) = evdev_to_egui_key(key) {
+                    state.host.push_event(egui::Event::Key {
+                        key: egui_key,
+                        physical_key: Some(egui_key),
+                        pressed,
+                        repeat: false,
+                        modifiers,
+                    });
+                }
+                if pressed {
+                    if let Some(text) = state.keymap.as_ref().and_then(|km| km.text(key)) {
+                        state.host.push_event(egui::Event::Text(text));
+                    }
                 }
             }
             wl_keyboard::Event::Modifiers { mods_depressed, mods_latched, mods_locked, group, .. } => {

@@ -218,6 +218,8 @@ pub(crate) struct Shared {
     pub(crate) theme: Option<Theme>,
     pub(crate) close: bool,
     pub(crate) screenshot: bool,
+    pub(crate) request_focus: bool,
+    pub(crate) request_attention: bool,
     /// Whether this surface may open a panel (a layer-shell dock's frame).
     pub(crate) panels: bool,
     /// Whether this surface is a dock (may change its length or monitor).
@@ -239,6 +241,8 @@ impl Shared {
             theme: None,
             close: false,
             screenshot: false,
+            request_focus: false,
+            request_attention: false,
             panels: false,
             dock: false,
             panel: None,
@@ -328,7 +332,30 @@ impl FrameImp<'_> {
         value: &mut String,
         multiline: bool,
     ) -> crate::gfx::SecretInput {
-        secret::field(self.ui, &mut self.shared.events, value, multiline)
+        secret::field(self.ui, &mut self.shared.events, value, multiline, None)
+    }
+
+    pub(crate) fn secret_input_labelled(
+        &mut self,
+        label: &str,
+        value: &mut String,
+        multiline: bool,
+    ) -> crate::gfx::SecretInput {
+        secret::field(
+            self.ui,
+            &mut self.shared.events,
+            value,
+            multiline,
+            Some(label),
+        )
+    }
+
+    pub(crate) fn request_focus(&mut self) {
+        self.shared.request_focus = true;
+    }
+
+    pub(crate) fn request_attention(&mut self) {
+        self.shared.request_attention = true;
     }
 
     pub(crate) fn text_area(&mut self, value: &mut String, rows: usize) -> bool {
@@ -365,6 +392,20 @@ impl FrameImp<'_> {
     pub(crate) fn horizontal(&mut self, body: &mut dyn FnMut(FrameImp<'_>)) {
         let shared = &mut *self.shared;
         self.ui.horizontal(|ui| body(FrameImp { ui, shared }));
+    }
+
+    pub(crate) fn vertical(&mut self, body: &mut dyn FnMut(FrameImp<'_>)) {
+        let shared = &mut *self.shared;
+        self.ui.vertical(|ui| body(FrameImp { ui, shared }));
+    }
+
+    pub(crate) fn right_aligned(&mut self, body: &mut dyn FnMut(FrameImp<'_>)) {
+        let shared = &mut *self.shared;
+        self.ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                body(FrameImp { ui, shared });
+            });
+        });
     }
 
     pub(crate) fn scroll(&mut self, height: f32, body: &mut dyn FnMut(FrameImp<'_>)) {

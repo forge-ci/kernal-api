@@ -49,6 +49,8 @@ pub(crate) struct FrameHost {
     system_theme: Option<egui::Theme>,
     repaint_at: Arc<Mutex<Option<Instant>>>,
     closed: bool,
+    pending_focus: bool,
+    pending_attention: bool,
 }
 
 impl FrameHost {
@@ -76,6 +78,8 @@ impl FrameHost {
             system_theme: None,
             repaint_at: Arc::new(Mutex::new(Some(Instant::now()))),
             closed: false,
+            pending_focus: false,
+            pending_attention: false,
         }
     }
 
@@ -159,7 +163,17 @@ impl FrameHost {
 
     #[allow(dead_code, reason = "used by Linux and Windows window hosts")]
     pub(crate) fn request_close(&mut self) {
-        self.closed = true;
+        if self.app.close_requested() {
+            self.closed = true;
+        }
+    }
+
+    pub(crate) fn take_focus_request(&mut self) -> bool {
+        std::mem::take(&mut self.pending_focus)
+    }
+
+    pub(crate) fn take_attention_request(&mut self) -> bool {
+        std::mem::take(&mut self.pending_attention)
     }
 
     /// Run one `egui` layout/paint pass and rasterize it into an internal
@@ -197,6 +211,8 @@ impl FrameHost {
         let mut requested_close = false;
         let mut requested_screenshot = false;
         let mut requested_theme = None;
+        let mut requested_focus = false;
+        let mut requested_attention = false;
         let mut request_repaint_now = false;
 
         let full = self.ctx.run_ui(raw_input, |ui| {
@@ -232,7 +248,12 @@ impl FrameHost {
             requested_theme = shared.theme;
             requested_screenshot = shared.screenshot;
             requested_close = shared.close;
+            requested_focus = shared.request_focus;
+            requested_attention = shared.request_attention;
         });
+
+        self.pending_focus |= requested_focus;
+        self.pending_attention |= requested_attention;
 
         self.pending_theme = requested_theme;
         if self.pending_theme.is_some() || request_repaint_now {

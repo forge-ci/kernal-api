@@ -17,7 +17,8 @@ use objc2::{class, msg_send, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSColor, NSEvent,
     NSEventMask, NSEventModifierFlags, NSEventSubtype, NSEventType, NSFloatingWindowLevel,
-    NSNormalWindowLevel, NSScreen, NSView, NSWindow, NSWindowStyleMask,
+    NSNormalWindowLevel, NSRequestUserAttentionType, NSScreen, NSView, NSWindow,
+    NSWindowStyleMask,
 };
 use objc2_core_foundation::CFData;
 use objc2_core_graphics::{
@@ -334,6 +335,14 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
         if host.repaint_due() {
             let rgba = host.render(width, height, scale as f32);
             present_rgba(&view, width, height, rgba)?;
+            if host.take_focus_request() {
+                #[allow(deprecated, reason = "cross-version macOS activation for background prompts")]
+                app.activateIgnoringOtherApps(true);
+                window.makeKeyAndOrderFront(None);
+            }
+            if host.take_attention_request() {
+                let _ = app.requestUserAttention(NSRequestUserAttentionType::CriticalRequest);
+            }
         }
         if host.should_close() || !window.isVisible() {
             break;

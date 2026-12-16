@@ -21,7 +21,7 @@ mod window;
 pub use frame::Frame;
 pub use input::{Event, Key, Modifiers, PointerButton};
 pub use theme::{Color, Theme, ThemeMode};
-pub use widgets::{Column, ColumnAlign, Grid, SecretInput, TextRole, TextStyle};
+pub use widgets::{Column, ColumnAlign, Grid, Icon, SecretInput, TextRole, TextStyle};
 pub use window::{
     DockAlign, DockLength, Edge, Monitor, MonitorInfo, PanelOptions, Placement, WindowOptions,
 };
@@ -75,6 +75,24 @@ mod backend {
         pub(crate) fn sparkline(&mut self, _: &[f32], _: f32, _: super::TextRole) {
             match self.0 {}
         }
+        pub(crate) fn radio(&mut self, _: bool, _: &str) -> bool {
+            match self.0 {}
+        }
+        pub(crate) fn primary_button(&mut self, _: &str) -> bool {
+            match self.0 {}
+        }
+        pub(crate) fn secondary_button(&mut self, _: &str) -> bool {
+            match self.0 {}
+        }
+        pub(crate) fn card(&mut self, _: &mut dyn FnMut(FrameImp<'_>)) {
+            match self.0 {}
+        }
+        pub(crate) fn code_box(&mut self, _: &str) {
+            match self.0 {}
+        }
+        pub(crate) fn icon(&mut self, _: super::Icon, _: f32, _: super::TextRole) {
+            match self.0 {}
+        }
 
         pub(crate) fn events(&self) -> &[Event] {
             match self.0 {}
@@ -103,6 +121,20 @@ mod backend {
         pub(crate) fn secret_input(&mut self, _: &mut String, _: bool) -> super::SecretInput {
             match self.0 {}
         }
+        pub(crate) fn secret_input_labelled(
+            &mut self,
+            _: &str,
+            _: &mut String,
+            _: bool,
+        ) -> super::SecretInput {
+            match self.0 {}
+        }
+        pub(crate) fn request_focus(&mut self) {
+            match self.0 {}
+        }
+        pub(crate) fn request_attention(&mut self) {
+            match self.0 {}
+        }
         pub(crate) fn text_area(&mut self, _: &mut String, _: usize) -> bool {
             match self.0 {}
         }
@@ -116,6 +148,12 @@ mod backend {
             match self.0 {}
         }
         pub(crate) fn horizontal(&mut self, _: &mut dyn FnMut(FrameImp<'_>)) {
+            match self.0 {}
+        }
+        pub(crate) fn vertical(&mut self, _: &mut dyn FnMut(FrameImp<'_>)) {
+            match self.0 {}
+        }
+        pub(crate) fn right_aligned(&mut self, _: &mut dyn FnMut(FrameImp<'_>)) {
             match self.0 {}
         }
         pub(crate) fn scroll(&mut self, _: f32, _: &mut dyn FnMut(FrameImp<'_>)) {
