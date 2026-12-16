@@ -264,14 +264,12 @@ Start with cohesive, feature-gated modules. Split private implementation crates
 only when reproducible `soldr cargo` timings show a material win in clean build,
 incremental rebuild, cache reuse, or feature isolation. A release amalgamation
 is also an optimization to prove, not a permanent architectural requirement.
-Optional features must omit their dependency trees when disabled. `window-icon`
-is the one recorded exception, and a surface-only one: `running-process`
-declares `png` and `x11rb` non-optionally on Linux, so gating this crate's own
-GUI capability cannot remove them from the graph. It is therefore proved by
-`tests/facade_policy.rs::window_icon_stays_an_opt_in_gui_capability` rather
-than by a case in `ci/check_compilation_boundary_dependencies.py`, which can
-only assert absence from the graph. The exception ends when the substrate
-gates its own copy.
+Optional features must omit their dependency trees when disabled. That includes
+`window-icon`: `running-process` gates its own Linux GUI copy, `png` and `x11rb`
+are scoped to Linux behind `window-icon`, and both
+`tests/source_policy/facade_policy.rs::window_icon_stays_an_opt_in_gui_capability`
+and `ci/check_compilation_boundary_dependencies.py` enforce the boundary across
+Linux, macOS, and Windows.
 
 ### Current compilation-boundary decision (issue #3)
 

@@ -183,6 +183,65 @@ def platform_dependency_failures() -> list[str]:
             failures.append(f"{target} default unexpectedly contains {package}")
         for package in sorted(expected - enabled):
             failures.append(f"{target} --features {feature} omits {package}")
+    failures.extend(target_scoped_feature_failures())
+    return failures
+
+
+def target_scoped_feature_failures() -> list[str]:
+    """Enforce per-OS scoping for window-icon (#743) and framehop (#749)."""
+    failures = []
+    for target in ("aarch64-apple-darwin", "x86_64-pc-windows-msvc"):
+        default = tree("", target=target)
+        extra = sorted(tree("window-icon", target=target) - default)
+        if extra:
+            failures.append(f"{target} --features window-icon adds unused crates: {', '.join(extra)}")
+        leaked = sorted(tree("full", target=target) & {"png", "fdeflate"})
+        if leaked:
+            failures.append(f"{target} --features full unexpectedly contains {', '.join(leaked)}")
+    linux_full_leaks = sorted(
+        tree("full", target="x86_64-unknown-linux-gnu")
+        & {"zerocopy", "zerocopy-derive", "macho-unwind-info", "pe-unwind-info"}
+    )
+    if linux_full_leaks:
+        failures.append(f"x86_64-unknown-linux-gnu --features full unexpectedly contains {', '.join(linux_full_leaks)}")
+    for target, forbidden in (
+        ("x86_64-unknown-linux-gnu", {"macho-unwind-info", "pe-unwind-info"}),
+        ("aarch64-apple-darwin", {"pe-unwind-info"}),
+        ("x86_64-pc-windows-msvc", {"macho-unwind-info"}),
+    ):
+        all_names = {name for name, _ in packages("", target=target, all_features=True)}
+        present = sorted(all_names & forbidden)
+        if present:
+            failures.append(f"{target} --all-features unexpectedly contains {', '.join(present)}")
+    return failures
+
+
+def trimmed_feature_failures() -> list[str]:
+    """Enforce trimmed default features on clap, serde, and tree-sitter (#751)."""
+    failures = []
+    clap_bloat = sorted(
+        tree("command-schema", target="all")
+        & {
+            "anstream",
+            "anstyle-parse",
+            "anstyle-query",
+            "anstyle-wincon",
+            "colorchoice",
+            "is_terminal_polyfill",
+            "once_cell_polyfill",
+            "strsim",
+            "utf8parse",
+        }
+    )
+    if clap_bloat:
+        failures.append(f"command-schema unexpectedly pulls default clap crates: {', '.join(clap_bloat)}")
+    for feature in ("json", "profile"):
+        if "serde_derive" in tree(feature):
+            failures.append(f"--features {feature} unexpectedly contains serde_derive")
+    if "aho-corasick" in tree("source-cpp"):
+        failures.append("--features source-cpp unexpectedly contains aho-corasick")
+    if "png" in tree("tauri-webview-test-support"):
+        failures.append("--features tauri-webview-test-support unexpectedly contains png in normal graph")
     return failures
 
 
@@ -365,6 +424,7 @@ def main() -> int:  # noqa: C901 -- Existing dependency-boundary checks; ratchet
     failures.extend(elided_runtime_failures())
     failures.extend(platform_dependency_failures())
     failures.extend(wasm_fs_decoupling_failures())
+    failures.extend(trimmed_feature_failures())
     failures.extend(protocol_dependency_failures())
     for feature, package in CASES:
         if package in default_graph:
