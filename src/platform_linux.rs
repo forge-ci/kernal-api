@@ -145,6 +145,14 @@ pub use host::{
 };
 pub use host::login_environment_block as host_login_environment_block;
 
+#[cfg(any(feature = "fs", feature = "wasm-sketch-host"))]
+pub(crate) fn native_replace_file(
+    tmp: &std::path::Path,
+    target: &std::path::Path,
+) -> std::io::Result<()> {
+    std::fs::rename(tmp, target)
+}
+
 #[cfg(feature = "fs")]
 #[path = "platform_linux/fs.rs"]
 pub(crate) mod fs;

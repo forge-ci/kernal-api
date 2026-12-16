@@ -424,6 +424,9 @@ pub use platform_imp::{
     fs_user_runtime_dir, fs_user_state_dir, FsFileIdentity,
 };
 
+#[cfg(feature = "wasm-sketch-host")]
+pub(crate) use platform_imp::native_replace_file as native_fs_replace_file;
+
 #[cfg(feature = "fs")]
 pub(crate) use platform_imp::fs_materialize as native_fs_materialize;
 

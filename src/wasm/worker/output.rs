@@ -100,7 +100,7 @@ impl StagedOutput {
                 cleanup: self.cleanup(),
             });
         }
-        crate::fs_replace_file(&staged, &self.destination)?;
+        crate::native_fs_replace_file(&staged, &self.destination)?;
         Ok(FinalizedOutput {
             stop: None,
             cleanup: self.cleanup(),

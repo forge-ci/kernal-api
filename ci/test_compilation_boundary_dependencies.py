@@ -58,3 +58,18 @@ class CompilationBoundaryTests(unittest.TestCase):
             errors = "\n".join(boundary.protocol_dependency_failures())
         for expected in ("more than four", "broker-client", "broker-v2", "protox"):
             self.assertIn(expected, errors)
+
+    def test_wasm_fs_decoupling_guard_catches_leaks(self):
+        responses = {
+            "wasm-sketch-host": {("cap-std", "v4.0.3"), ("dirs", "v6.0.0"), ("tempfile", "v3.27.0")},
+            "wasm-sketch-worker": {("cap-std", "v4.0.3"), ("io-lifetimes", "v2.0.4")},
+        }
+
+        def graph(feature, *, target=None, normal_only=False, all_features=False):
+            self.assertEqual(target, "all")
+            return responses.get(feature, set())
+
+        with patch.object(boundary, "packages", side_effect=graph):
+            errors = "\n".join(boundary.wasm_fs_decoupling_failures())
+        for expected in ("wasm-sketch-host", "cap-std", "dirs", "tempfile", "wasm-sketch-worker", "io-lifetimes"):
+            self.assertIn(expected, errors)
