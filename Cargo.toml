@@ -531,7 +531,7 @@ x11rb = { version = "=0.14.0", optional = true }
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = { version = "=0.6.2", optional = true }
 objc2 = { version = "=0.6.4", optional = true }
-objc2-app-kit = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "NSApplication", "NSColor", "NSEvent", "NSGraphics", "NSImage", "NSImageRep", "NSGraphicsContext", "NSResponder", "NSRunningApplication", "NSScreen", "NSView", "NSWindow", "objc2-core-foundation", "objc2-core-graphics"] }
+objc2-app-kit = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "NSApplication", "NSColor", "NSEvent", "NSGraphics", "NSImage", "NSImageRep", "NSGraphicsContext", "NSPasteboard", "NSResponder", "NSRunningApplication", "NSScreen", "NSView", "NSWindow", "objc2-core-foundation", "objc2-core-graphics"] }
 objc2-foundation = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSError", "NSGeometry", "NSNotification", "NSString", "NSURL", "NSURLRequest", "NSValue"] }
 objc2-core-foundation = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "CFData", "CFString"] }
 objc2-core-graphics = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "CGColorSpace", "CGDataConsumer", "CGDataProvider", "CGImage"] }
@@ -580,6 +580,7 @@ windows-sys = { version = "=0.61.2", features = [
   "Win32_Security_Authorization",
   "Win32_Storage_FileSystem",
   "Win32_System_Console",
+  "Win32_System_DataExchange",
   "Win32_System_Diagnostics_Debug",
   "Win32_System_Environment",
   "Win32_System_IO",
@@ -588,6 +589,7 @@ windows-sys = { version = "=0.61.2", features = [
   "Win32_System_Kernel",
   "Win32_System_LibraryLoader",
   "Win32_System_Memory",
+  "Win32_System_Ole",
   "Win32_System_Pipes",
   "Win32_System_Registry",
   "Win32_System_SystemInformation",

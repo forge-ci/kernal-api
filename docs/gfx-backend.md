@@ -241,6 +241,12 @@ cache them across theme or size changes.
 `Frame::secret_field(&mut String, multiline)` is an append-only credential
 editor. It renders only bullets (and multiline line breaks), accepts paste and
 committed IME text, and erases Backspace bytes without retaining undo history.
+Paste is Command+V (Ctrl+V on Linux and Windows, Cmd+V on macOS) or
+Shift+Insert: the native host reads the system clipboard (`CF_UNICODETEXT`,
+the general `NSPasteboard`, the X11 `CLIPBOARD` selection, or the Wayland
+selection offer) only in response to that key and delivers it as one paste.
+The X11/Wayland PRIMARY selection is never read, and a clipboard larger than
+1 MiB is dropped rather than truncated (#772).
 There is no copy, reveal or accessibility plaintext. It takes focus when none
 exists, limits input to 65536 UTF-8 bytes, prevents field keys from also
 activating buttons, and zeroizes text in both backend and facade events, even

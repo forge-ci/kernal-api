@@ -41,6 +41,9 @@ pub(crate) mod gfx_window;
 #[cfg(feature = "gfx-egui")]
 #[path = "platform_linux/gfx_keymap.rs"]
 pub(crate) mod gfx_keymap;
+#[cfg(feature = "gfx-egui")]
+#[path = "platform_linux/gfx_clipboard.rs"]
+pub(crate) mod gfx_clipboard;
 
 
 #[cfg(feature = "wasm-sketch-worker")]
