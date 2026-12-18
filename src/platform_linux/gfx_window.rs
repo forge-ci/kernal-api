@@ -8,12 +8,16 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::time::Duration;
 
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState};
+use smithay_client_toolkit::data_device_manager::data_device::{DataDevice, DataDeviceHandler};
+use smithay_client_toolkit::data_device_manager::data_offer::{DataOfferHandler, DragOffer};
+use smithay_client_toolkit::data_device_manager::DataDeviceManagerState;
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
-use smithay_client_toolkit::reexports::calloop::EventLoop;
+use smithay_client_toolkit::reexports::calloop::{EventLoop, LoopHandle, PostAction};
 use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
 use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
 use smithay_client_toolkit::reexports::client::protocol::{
-    wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface,
+    wl_data_device, wl_data_device_manager::DndAction, wl_keyboard, wl_output, wl_pointer,
+    wl_seat, wl_shm, wl_surface,
 };
 use smithay_client_toolkit::reexports::client::{Connection, Dispatch, QueueHandle, WEnum};
 use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
@@ -38,8 +42,11 @@ use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 
 use crate::gfx::{GfxError, GfxErrorKind};
+use zeroize::Zeroizing;
+
 use crate::gfx_egui::runner::{FrameHost, NativeWindowSpec};
 
+use super::gfx_clipboard::{paste_mime_type, read_pipe_chunk, utf8_text, PipeRead, X11Clipboard};
 use super::gfx_keymap::{evdev_to_egui_key, x11_keysym_to_egui, Keymap};
 
 fn backend_error(error: impl std::fmt::Display) -> GfxError {
@@ -381,6 +388,7 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
         mut height,
     } = create_x11_window(&conn, screen_num, &spec)?;
     let keymap = X11Keymap::fetch(&conn);
+    let clipboard = X11Clipboard::new(&conn, win);
 
     let wake = X11WakePipe::new()?;
     let write_fd = wake.write_fd.as_raw_fd();
@@ -396,6 +404,14 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
 
     while !host.should_close() {
         while let Some(ev) = conn.poll_for_event().map_err(backend_error)? {
+            if let (Some(clipboard), XEvent::SelectionNotify(notify)) = (&clipboard, &ev) {
+                if clipboard.answers(notify) {
+                    if let Some(text) = clipboard.receive(&conn, notify) {
+                        host.paste(text);
+                    }
+                    continue;
+                }
+            }
             handle_x11_event(
                 ev,
                 atoms.wm_delete,
@@ -405,6 +421,11 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
                 &mut pointer,
                 &mut host,
             );
+            if host.take_paste_request() {
+                if let Some(clipboard) = &clipboard {
+                    clipboard.request(&conn);
+                }
+            }
         }
         if host.should_close() {
             break;
@@ -583,6 +604,8 @@ struct WaylandApp {
     pointer: Option<wl_pointer::WlPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
     keymap: Option<Keymap>,
+    data_devices: Option<DataDeviceManagerState>,
+    data_device: Option<DataDevice>,
     pointer_pos: egui::Pos2,
     bgra: Vec<u8>,
     host: FrameHost,
@@ -665,6 +688,8 @@ fn run_wayland(spec: NativeWindowSpec, host: FrameHost) -> Result<(), GfxError> 
         pointer: None,
         keyboard: None,
         keymap: None,
+        data_devices: DataDeviceManagerState::bind(&globals, &qh).ok(),
+        data_device: None,
         pointer_pos: egui::Pos2::ZERO,
         bgra: Vec::new(),
         host,
@@ -682,10 +707,56 @@ fn run_wayland(spec: NativeWindowSpec, host: FrameHost) -> Result<(), GfxError> 
         event_loop
             .dispatch(Some(timeout), &mut state)
             .map_err(backend_error)?;
+        if state.host.take_paste_request() {
+            start_wayland_paste(&state, &event_loop.handle());
+        }
         state.maybe_draw()?;
     }
     state.host.detach_dock();
     Ok(())
+}
+
+/// Read the current selection offer as text through a non-blocking pipe
+/// source; the owner writes the clipboard and closes its end, then the text
+/// becomes one `egui::Event::Paste`. No offer or no text type is a no-op.
+fn start_wayland_paste(state: &WaylandApp, handle: &LoopHandle<'_, WaylandApp>) {
+    let Some(offer) = state
+        .data_device
+        .as_ref()
+        .and_then(|device| device.data().selection_offer())
+    else {
+        return;
+    };
+    let Some(mime) = offer.with_mime_types(paste_mime_type) else {
+        return;
+    };
+    let Ok(pipe) = offer.receive(mime) else {
+        return;
+    };
+    let mut buffer = Zeroizing::new(Vec::new());
+    let _ = handle.insert_source(pipe, move |(), file, app| match read_pipe_chunk(&**file, &mut buffer) {
+        PipeRead::More => PostAction::Continue,
+        PipeRead::Done => {
+            if let Some(text) = utf8_text(std::mem::take(&mut buffer)) {
+                app.host.paste(text);
+            }
+            PostAction::Remove
+        }
+        PipeRead::Abort => PostAction::Remove,
+    });
+}
+
+impl DataDeviceHandler for WaylandApp {
+    fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_data_device::WlDataDevice, _: f64, _: f64, _: &wl_surface::WlSurface) {}
+    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_data_device::WlDataDevice) {}
+    fn motion(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_data_device::WlDataDevice, _: f64, _: f64) {}
+    fn selection(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_data_device::WlDataDevice) {}
+    fn drop_performed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_data_device::WlDataDevice) {}
+}
+
+impl DataOfferHandler for WaylandApp {
+    fn source_actions(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &mut DragOffer, _: DndAction) {}
+    fn selected_action(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &mut DragOffer, _: DndAction) {}
 }
 
 impl CompositorHandler for WaylandApp {
@@ -735,6 +806,9 @@ impl SeatHandler for WaylandApp {
         }
         if capability == Capability::Keyboard && self.keyboard.is_none() {
             self.keyboard = Some(seat.get_keyboard(qh, ()));
+            if let (None, Some(manager)) = (&self.data_device, &self.data_devices) {
+                self.data_device = Some(manager.get_data_device(qh, &seat));
+            }
         }
     }
     fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat, capability: Capability) {
