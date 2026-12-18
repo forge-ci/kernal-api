@@ -17,8 +17,8 @@ use objc2::{class, msg_send, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSColor, NSEvent,
     NSEventMask, NSEventModifierFlags, NSEventSubtype, NSEventType, NSFloatingWindowLevel,
-    NSNormalWindowLevel, NSRequestUserAttentionType, NSScreen, NSView, NSWindow,
-    NSWindowStyleMask,
+    NSNormalWindowLevel, NSPasteboard, NSPasteboardTypeString, NSRequestUserAttentionType,
+    NSScreen, NSView, NSWindow, NSWindowStyleMask,
 };
 use objc2_core_foundation::CFData;
 use objc2_core_graphics::{
@@ -27,9 +27,10 @@ use objc2_core_graphics::{
 };
 use objc2_foundation::{ns_string, NSPoint, NSRect, NSSize, NSString};
 use raw_window_handle::{AppKitWindowHandle, RawWindowHandle};
+use zeroize::Zeroizing;
 
 use crate::gfx::{GfxError, GfxErrorKind};
-use crate::gfx_egui::runner::{FrameHost, NativeWindowSpec};
+use crate::gfx_egui::runner::{FrameHost, NativeWindowSpec, CLIPBOARD_TEXT_LIMIT};
 
 unsafe extern "C" {
     static _dispatch_main_q: c_void;
@@ -103,6 +104,17 @@ fn event_pointer_pos(event: &NSEvent, view: &NSView) -> egui::Pos2 {
     egui::pos2(local.x as f32, (bounds.size.height - local.y) as f32)
 }
 
+/// Read the general pasteboard's string for a paste request. `None` when it
+/// holds no string or one longer than [`CLIPBOARD_TEXT_LIMIT`] UTF-16 units
+/// (dropped rather than silently truncated).
+fn read_pasteboard_text() -> Option<Zeroizing<String>> {
+    let pasteboard = NSPasteboard::generalPasteboard();
+    // SAFETY: `NSPasteboardTypeString` is an AppKit constant valid for the
+    // whole process.
+    let text = pasteboard.stringForType(unsafe { NSPasteboardTypeString })?;
+    (text.length() <= CLIPBOARD_TEXT_LIMIT).then(|| Zeroizing::new(text.to_string()))
+}
+
 #[allow(clippy::cast_possible_truncation, reason = "scroll deltas fit in f32")]
 fn forward_ns_event(event: &NSEvent, view: &NSView, host: &mut FrameHost) {
     let modifiers = modifiers_from_flags(event.modifierFlags());
@@ -160,6 +172,11 @@ fn forward_ns_event(event: &NSEvent, view: &NSView, host: &mut FrameHost) {
                     repeat: false,
                     modifiers,
                 });
+            }
+            if host.take_paste_request() {
+                if let Some(text) = read_pasteboard_text() {
+                    host.paste(text);
+                }
             }
             if pressed && !modifiers.ctrl && !modifiers.mac_cmd {
                 if let Some(chars) = event.characters() {
