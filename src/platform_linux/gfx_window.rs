@@ -450,6 +450,11 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
             if host.take_attention_request() {
                 x11_request_attention(&conn, win, atoms.wm_hints);
             }
+            if host.take_paste_request() {
+                if let Some(clipboard) = &clipboard {
+                    clipboard.request(&conn);
+                }
+            }
             if host.should_close() {
                 break;
             }
@@ -709,10 +714,10 @@ fn run_wayland(spec: NativeWindowSpec, host: FrameHost) -> Result<(), GfxError> 
         event_loop
             .dispatch(Some(timeout), &mut state)
             .map_err(backend_error)?;
+        state.maybe_draw()?;
         if state.host.take_paste_request() {
             start_wayland_paste(&state, &event_loop.handle());
         }
-        state.maybe_draw()?;
     }
     state.host.detach_dock();
     Ok(())

@@ -453,6 +453,11 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
             if state.host.repaint_due() {
                 let rgba = state.host.render(state.width, state.height, state.ppp);
                 blit_rgba(hwnd, state.width, state.height, rgba, &mut scratch);
+                if state.host.take_paste_request() {
+                    if let Some(text) = read_clipboard_text() {
+                        state.host.paste(text);
+                    }
+                }
                 if state.host.take_focus_request() {
                     // SAFETY: `hwnd` is this thread's live window.
                     unsafe {

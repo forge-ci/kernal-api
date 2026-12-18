@@ -360,6 +360,11 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
             if host.take_attention_request() {
                 let _ = app.requestUserAttention(NSRequestUserAttentionType::CriticalRequest);
             }
+            if host.take_paste_request() {
+                if let Some(text) = read_pasteboard_text() {
+                    host.paste(text);
+                }
+            }
         }
         if host.should_close() || !window.isVisible() {
             break;

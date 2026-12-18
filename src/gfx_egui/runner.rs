@@ -60,6 +60,18 @@ pub(crate) struct FrameHost {
 /// instead of reading it without bound.
 pub(crate) const CLIPBOARD_TEXT_LIMIT: usize = 1 << 20;
 
+/// Whether a frame asked for the clipboard through egui's
+/// `ViewportCommand::RequestPaste` (a field's right-click Paste item, #773).
+fn requests_paste(full: &egui::FullOutput) -> bool {
+    full.viewport_output
+        .get(&egui::ViewportId::ROOT)
+        .is_some_and(|viewport| {
+            viewport
+                .commands
+                .contains(&egui::ViewportCommand::RequestPaste)
+        })
+}
+
 /// Whether a key press is the platform paste shortcut: Command+V (`command`
 /// is Ctrl on Linux and Windows, Cmd on macOS) or Shift+Insert. The native
 /// hosts do not run `egui-winit`, which is what normally turns this key
@@ -313,6 +325,11 @@ impl FrameHost {
                 self.schedule_repaint(viewport.repaint_delay);
             }
         }
+        if requests_paste(&full) {
+            // A field's Paste menu item: answered like the shortcut.
+            self.pending_paste = true;
+            self.schedule_repaint(Duration::ZERO);
+        }
         if requested_close {
             self.closed = true;
         }
@@ -354,7 +371,7 @@ mod tests {
 
     use zeroize::Zeroizing;
 
-    use super::{is_paste_shortcut, FrameHost};
+    use super::{is_paste_shortcut, requests_paste, FrameHost};
     use crate::gfx::{App, Frame, WindowOptions};
 
     fn key(key: egui::Key, pressed: bool, modifiers: egui::Modifiers) -> egui::Event {
@@ -405,6 +422,23 @@ mod tests {
         assert!(!is_paste_shortcut(&key(Key::Insert, true, CTRL)));
         assert!(!is_paste_shortcut(&key(Key::C, true, CTRL)));
         assert!(!is_paste_shortcut(&egui::Event::Text("v".into())));
+    }
+
+    #[test]
+    fn request_paste_viewport_command_is_a_paste_request() {
+        let ctx = egui::Context::default();
+        let frame = |command: Option<egui::ViewportCommand>| {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                if let Some(command) = command.clone() {
+                    ui.ctx().send_viewport_cmd(command);
+                }
+            })
+        };
+        assert!(!requests_paste(&frame(None)));
+        assert!(!requests_paste(&frame(Some(egui::ViewportCommand::Focus))));
+        assert!(requests_paste(&frame(Some(
+            egui::ViewportCommand::RequestPaste
+        ))));
     }
 
     struct SecretApp(Rc<RefCell<String>>);
