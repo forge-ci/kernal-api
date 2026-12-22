@@ -459,12 +459,11 @@ def build(target: str, archive: Path, work: Path) -> None:
             "--locked",
             "--release",
             "--message-format=json",
-            "--manifest-path",
-            "benchmarks/wasm-sketch/component-tools/Cargo.toml",
             "--features",
             "engine-probe",
             *target_arguments,
-        ]
+        ],
+        cwd=REPO / "benchmarks/wasm-sketch/component-tools",
     )
     manifest["component_tools"] = stage(
         select_executable(tools, "kernal-component-tools", test=False), bundle, "component-tools"
