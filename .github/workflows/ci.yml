@@ -1387,7 +1387,7 @@ jobs:
       actions: write
     env:
       USER: runner
-      DYLINT_TOOLCHAIN: nightly-2026-08-15
+      DYLINT_TOOLCHAIN: nightly-2026-11-13
       # Use runner's libssl-dev instead of compiling vendored OpenSSL C sources twice (Clippy + Dylint).
       OPENSSL_NO_VENDOR: "1"
       # Leave rustc/Clippy/Dylint caching on through soldr, but run cc-rs C
@@ -1439,8 +1439,8 @@ jobs:
           dylint: true
           cargo-registry-cache: false
           dylint-toolchain: ${{ env.DYLINT_TOOLCHAIN }}
-          cargo-dylint-version: 6.2.0
-          dylint-link-version: 6.2.0
+          cargo-dylint-version: 6.6.0
+          dylint-link-version: 6.6.0
       - name: Install native webview development packages
         run: python3 ci/runner_setup.py apt-install libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev
       - name: Restore native pkg-config search path
@@ -1473,7 +1473,7 @@ jobs:
       contents: read
     env:
       USER: runner
-      DYLINT_TOOLCHAIN: nightly-2026-08-15
+      DYLINT_TOOLCHAIN: nightly-2026-11-13
       # Use runner's libssl-dev instead of compiling vendored OpenSSL C sources twice (Clippy + Dylint).
       OPENSSL_NO_VENDOR: "1"
       # Run cc-rs C compiles (e.g. libgit2-sys) directly; rustc caching stays on (soldr#3377).
@@ -1530,8 +1530,8 @@ jobs:
           dylint: true
           cargo-registry-cache: false
           dylint-toolchain: ${{ env.DYLINT_TOOLCHAIN }}
-          cargo-dylint-version: 6.2.0
-          dylint-link-version: 6.2.0
+          cargo-dylint-version: 6.6.0
+          dylint-link-version: 6.6.0
       - name: Select the pinned Dylint compiler
         if: steps.lint_libs.outputs.run == 'true'
         run: python3 ci/dylint_steps.py select-compiler

@@ -1,8 +1,9 @@
-#![feature(rustc_private)]
+#![feature(default_field_values, rustc_private)]
 
 extern crate rustc_ast;
 extern crate rustc_errors;
 extern crate rustc_span;
+extern crate rustc_structures;
 
 mod baseline;
 mod scan;
@@ -50,10 +51,10 @@ impl EarlyLintPass for KernalApiPlatformBoundary {
             cx.sess().opts.crate_types.iter().any(|ty| {
                 matches!(
                     ty,
-                    rustc_session::config::CrateType::Rlib
-                        | rustc_session::config::CrateType::Dylib
-                        | rustc_session::config::CrateType::Cdylib
-                        | rustc_session::config::CrateType::StaticLib
+                    rustc_structures::CrateType::Rlib
+                        | rustc_structures::CrateType::Dylib
+                        | rustc_structures::CrateType::Cdylib
+                        | rustc_structures::CrateType::StaticLib
                 )
             }) || cx.sess().is_test_crate(),
         );
