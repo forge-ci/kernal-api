@@ -408,6 +408,8 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
                 if clipboard.answers(notify) {
                     if let Some(text) = clipboard.receive(&conn, notify) {
                         host.paste(text);
+                    } else if clipboard.should_fallback(notify) {
+                        clipboard.request_string(&conn);
                     }
                     continue;
                 }
@@ -799,7 +801,11 @@ impl WindowHandler for WaylandApp {
 
 impl SeatHandler for WaylandApp {
     fn seat_state(&mut self) -> &mut SeatState { &mut self.seats }
-    fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
+    fn new_seat(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat) {
+        if let (None, Some(manager)) = (&self.data_device, &self.data_devices) {
+            self.data_device = Some(manager.get_data_device(qh, &seat));
+        }
+    }
     fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat, capability: Capability) {
         if capability == Capability::Pointer && self.pointer.is_none() {
             self.pointer = self.seats.get_pointer(qh, &seat).ok();

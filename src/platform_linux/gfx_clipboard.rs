@@ -20,7 +20,13 @@ use zeroize::Zeroizing;
 use crate::gfx_egui::runner::CLIPBOARD_TEXT_LIMIT;
 
 /// Selection-offer MIME types accepted as text, most preferred first.
-const PASTE_MIME_TYPES: [&str; 3] = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"];
+const PASTE_MIME_TYPES: [&str; 5] = [
+    "text/plain;charset=utf-8",
+    "text/plain; charset=utf-8",
+    "UTF8_STRING",
+    "text/plain",
+    "STRING",
+];
 
 /// Decode clipboard bytes as UTF-8. `None` for invalid UTF-8 or more than
 /// [`CLIPBOARD_TEXT_LIMIT`] bytes (dropped rather than silently truncated).
@@ -83,6 +89,17 @@ pub(crate) struct X11Clipboard {
     property: u32,
 }
 
+/// Whether an X11 `SelectionNotify` refusing `UTF8_STRING` (`property == 0`)
+/// should retry once with the legacy `STRING` target.
+fn should_fallback_to_string(property: u32, target: u32, utf8_atom: u32) -> bool {
+    property == 0 && target == utf8_atom
+}
+
+/// Whether an X11 selection property type carries plain text we can decode.
+fn accepts_property_type(reply_type: u32, utf8_atom: u32) -> bool {
+    reply_type == utf8_atom || reply_type == u32::from(AtomEnum::STRING)
+}
+
 impl X11Clipboard {
     /// `None` when the server cannot intern the atoms; paste is then
     /// unavailable but the window still works.
@@ -98,10 +115,19 @@ impl X11Clipboard {
 
     /// Ask the selection owner for the clipboard as UTF-8.
     pub(crate) fn request(&self, conn: &RustConnection) {
+        self.request_target(conn, self.utf8);
+    }
+
+    /// Fallback request using legacy `STRING` when an owner refuses `UTF8_STRING`.
+    pub(crate) fn request_string(&self, conn: &RustConnection) {
+        self.request_target(conn, u32::from(AtomEnum::STRING));
+    }
+
+    fn request_target(&self, conn: &RustConnection, target: u32) {
         let _ = conn.convert_selection(
             self.win,
             self.clipboard,
-            self.utf8,
+            target,
             self.property,
             x11rb::CURRENT_TIME,
         );
@@ -112,6 +138,11 @@ impl X11Clipboard {
     /// (property `None`) also counts, so the caller consumes it.
     pub(crate) fn answers(&self, event: &SelectionNotifyEvent) -> bool {
         event.requestor == self.win && event.selection == self.clipboard
+    }
+
+    /// Whether a refused `UTF8_STRING` conversion should retry once with `STRING`.
+    pub(crate) fn should_fallback(&self, event: &SelectionNotifyEvent) -> bool {
+        should_fallback_to_string(event.property, event.target, self.utf8)
     }
 
     /// Read and delete the converted property. `None` when the owner
@@ -132,7 +163,7 @@ impl X11Clipboard {
             .reply()
             .ok()?;
         let value = Zeroizing::new(reply.value);
-        if reply.type_ != self.utf8 || reply.bytes_after != 0 {
+        if !accepts_property_type(reply.type_, self.utf8) || reply.bytes_after != 0 {
             return None;
         }
         utf8_text(value)
@@ -143,7 +174,11 @@ impl X11Clipboard {
 mod tests {
     use zeroize::Zeroizing;
 
-    use super::{paste_mime_type, read_pipe_chunk, utf8_text, PipeRead};
+    use super::{
+        accepts_property_type, paste_mime_type, read_pipe_chunk, should_fallback_to_string,
+        utf8_text, PipeRead,
+    };
+    use x11rb::protocol::xproto::AtomEnum;
     use crate::gfx_egui::runner::CLIPBOARD_TEXT_LIMIT;
 
     #[test]
@@ -162,8 +197,16 @@ mod tests {
             Some("text/plain;charset=utf-8")
         );
         assert_eq!(
+            paste_mime_type(&offered(&["image/png", "text/plain; charset=utf-8"])).as_deref(),
+            Some("text/plain; charset=utf-8")
+        );
+        assert_eq!(
             paste_mime_type(&offered(&["image/png", "UTF8_STRING"])).as_deref(),
             Some("UTF8_STRING")
+        );
+        assert_eq!(
+            paste_mime_type(&offered(&["image/png", "STRING"])).as_deref(),
+            Some("STRING")
         );
         assert_eq!(paste_mime_type(&offered(&["image/png"])), None);
     }
@@ -180,5 +223,17 @@ mod tests {
         let mut more: &[u8] = b"x";
         assert!(matches!(read_pipe_chunk(&mut more, &mut full), PipeRead::Abort));
         assert!(full.is_empty(), "an oversized read is discarded");
+    }
+
+    #[test]
+    fn x11_fallback_retries_string_only_when_utf8_is_refused() {
+        let utf8 = 400;
+        let string = u32::from(AtomEnum::STRING);
+        assert!(should_fallback_to_string(0, utf8, utf8));
+        assert!(!should_fallback_to_string(99, utf8, utf8));
+        assert!(!should_fallback_to_string(0, string, utf8));
+        assert!(accepts_property_type(utf8, utf8));
+        assert!(accepts_property_type(string, utf8));
+        assert!(!accepts_property_type(999, utf8));
     }
 }
