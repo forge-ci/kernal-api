@@ -3171,18 +3171,18 @@ auto impl UnwindSafe for kernal_api::webview::WindowOptionsError
 auto impl<'a, T> !RefUnwindSafe for kernal_api::async_engine::MutexGuard
 auto impl<'a, T> !UnwindSafe for kernal_api::async_engine::MutexGuard
 auto impl<'a, T> !UnwindSafe for kernal_api::async_engine::RwLockWriteGuard
-auto impl<'a, T> RefUnwindSafe for kernal_api::async_engine::RwLockReadGuard where T: core::panic::unwind_safe::RefUnwindSafe
-auto impl<'a, T> RefUnwindSafe for kernal_api::async_engine::RwLockWriteGuard where T: core::panic::unwind_safe::RefUnwindSafe
-auto impl<'a, T> Send for kernal_api::async_engine::MutexGuard where T: core::marker::Send
-auto impl<'a, T> Send for kernal_api::async_engine::RwLockReadGuard where T: core::marker::Sync
-auto impl<'a, T> Send for kernal_api::async_engine::RwLockWriteGuard where T: core::marker::Send + core::marker::Sync
-auto impl<'a, T> Sync for kernal_api::async_engine::MutexGuard where T: core::marker::Send + core::marker::Sync
-auto impl<'a, T> Sync for kernal_api::async_engine::RwLockReadGuard where T: core::marker::Send + core::marker::Sync
-auto impl<'a, T> Sync for kernal_api::async_engine::RwLockWriteGuard where T: core::marker::Send + core::marker::Sync
-auto impl<'a, T> Unpin for kernal_api::async_engine::MutexGuard
-auto impl<'a, T> Unpin for kernal_api::async_engine::RwLockReadGuard
-auto impl<'a, T> Unpin for kernal_api::async_engine::RwLockWriteGuard
-auto impl<'a, T> UnwindSafe for kernal_api::async_engine::RwLockReadGuard where T: core::panic::unwind_safe::RefUnwindSafe
+auto impl<'a, T> RefUnwindSafe for kernal_api::async_engine::RwLockReadGuard where tokio::sync::rwlock::read_guard::RwLockReadGuard<'a, T>: core::panic::unwind_safe::RefUnwindSafe
+auto impl<'a, T> RefUnwindSafe for kernal_api::async_engine::RwLockWriteGuard where tokio::sync::rwlock::write_guard::RwLockWriteGuard<'a, T>: core::panic::unwind_safe::RefUnwindSafe
+auto impl<'a, T> Send for kernal_api::async_engine::MutexGuard where tokio::sync::mutex::MutexGuard<'a, T>: core::marker::Send
+auto impl<'a, T> Send for kernal_api::async_engine::RwLockReadGuard where tokio::sync::rwlock::read_guard::RwLockReadGuard<'a, T>: core::marker::Send
+auto impl<'a, T> Send for kernal_api::async_engine::RwLockWriteGuard where tokio::sync::rwlock::write_guard::RwLockWriteGuard<'a, T>: core::marker::Send
+auto impl<'a, T> Sync for kernal_api::async_engine::MutexGuard where tokio::sync::mutex::MutexGuard<'a, T>: core::marker::Sync
+auto impl<'a, T> Sync for kernal_api::async_engine::RwLockReadGuard where tokio::sync::rwlock::read_guard::RwLockReadGuard<'a, T>: core::marker::Sync
+auto impl<'a, T> Sync for kernal_api::async_engine::RwLockWriteGuard where tokio::sync::rwlock::write_guard::RwLockWriteGuard<'a, T>: core::marker::Sync
+auto impl<'a, T> Unpin for kernal_api::async_engine::MutexGuard where tokio::sync::mutex::MutexGuard<'a, T>: core::marker::Unpin
+auto impl<'a, T> Unpin for kernal_api::async_engine::RwLockReadGuard where tokio::sync::rwlock::read_guard::RwLockReadGuard<'a, T>: core::marker::Unpin
+auto impl<'a, T> Unpin for kernal_api::async_engine::RwLockWriteGuard where tokio::sync::rwlock::write_guard::RwLockWriteGuard<'a, T>: core::marker::Unpin
+auto impl<'a, T> UnwindSafe for kernal_api::async_engine::RwLockReadGuard where tokio::sync::rwlock::read_guard::RwLockReadGuard<'a, T>: core::panic::unwind_safe::UnwindSafe
 auto impl<'a> !RefUnwindSafe for kernal_api::archive::TarReader
 auto impl<'a> !RefUnwindSafe for kernal_api::async_engine::Notified
 auto impl<'a> !RefUnwindSafe for kernal_api::gfx::Frame
@@ -3360,13 +3360,13 @@ auto impl<F> Unpin for kernal_api::profile::async_profile::CustomAdapter where F
 auto impl<F> UnwindSafe for kernal_api::profile::async_profile::CustomAdapter where F: core::panic::unwind_safe::UnwindSafe
 auto impl<T, F> !RefUnwindSafe for kernal_api::async_engine::BroadcastStream
 auto impl<T, F> !UnwindSafe for kernal_api::async_engine::BroadcastStream
-auto impl<T, F> RefUnwindSafe for kernal_api::async_engine::TaskLocalScope where T: core::panic::unwind_safe::RefUnwindSafe, F: core::panic::unwind_safe::RefUnwindSafe
-auto impl<T, F> Send for kernal_api::async_engine::BroadcastStream where F: core::marker::Send
-auto impl<T, F> Send for kernal_api::async_engine::TaskLocalScope where T: core::marker::Send, F: core::marker::Send
-auto impl<T, F> Sync for kernal_api::async_engine::BroadcastStream where F: core::marker::Sync
-auto impl<T, F> Sync for kernal_api::async_engine::TaskLocalScope where T: core::marker::Sync, F: core::marker::Sync
-auto impl<T, F> Unpin for kernal_api::async_engine::BroadcastStream where F: core::marker::Unpin
-auto impl<T, F> UnwindSafe for kernal_api::async_engine::TaskLocalScope where T: core::panic::unwind_safe::UnwindSafe, F: core::panic::unwind_safe::UnwindSafe
+auto impl<T, F> RefUnwindSafe for kernal_api::async_engine::TaskLocalScope where &'static kernal_api::async_engine::TaskLocal<T>: core::panic::unwind_safe::RefUnwindSafe, core::option::Option<T>: core::panic::unwind_safe::RefUnwindSafe, core::option::Option<core::pin::Pin<alloc::boxed::Box<F>>>: core::panic::unwind_safe::RefUnwindSafe
+auto impl<T, F> Send for kernal_api::async_engine::BroadcastStream where tokio_stream::wrappers::broadcast::BroadcastStream<T>: core::marker::Send, F: core::marker::Send
+auto impl<T, F> Send for kernal_api::async_engine::TaskLocalScope where &'static kernal_api::async_engine::TaskLocal<T>: core::marker::Send, core::option::Option<T>: core::marker::Send, core::option::Option<core::pin::Pin<alloc::boxed::Box<F>>>: core::marker::Send
+auto impl<T, F> Sync for kernal_api::async_engine::BroadcastStream where tokio_stream::wrappers::broadcast::BroadcastStream<T>: core::marker::Sync, F: core::marker::Sync
+auto impl<T, F> Sync for kernal_api::async_engine::TaskLocalScope where &'static kernal_api::async_engine::TaskLocal<T>: core::marker::Sync, core::option::Option<T>: core::marker::Sync, core::option::Option<core::pin::Pin<alloc::boxed::Box<F>>>: core::marker::Sync
+auto impl<T, F> Unpin for kernal_api::async_engine::BroadcastStream where tokio_stream::wrappers::broadcast::BroadcastStream<T>: core::marker::Unpin, F: core::marker::Unpin
+auto impl<T, F> UnwindSafe for kernal_api::async_engine::TaskLocalScope where &'static kernal_api::async_engine::TaskLocal<T>: core::panic::unwind_safe::UnwindSafe, core::option::Option<T>: core::panic::unwind_safe::UnwindSafe, core::option::Option<core::pin::Pin<alloc::boxed::Box<F>>>: core::panic::unwind_safe::UnwindSafe
 auto impl<T> !RefUnwindSafe for kernal_api::async_engine::Mutex
 auto impl<T> !RefUnwindSafe for kernal_api::async_engine::OneshotReceiver
 auto impl<T> !RefUnwindSafe for kernal_api::async_engine::OneshotSender
@@ -3381,107 +3381,107 @@ auto impl<T> !UnwindSafe for kernal_api::async_engine::OwnedMutexGuard
 auto impl<T> !UnwindSafe for kernal_api::async_engine::OwnedRwLockReadGuard
 auto impl<T> !UnwindSafe for kernal_api::async_engine::OwnedRwLockWriteGuard
 auto impl<T> !UnwindSafe for kernal_api::async_engine::RwLock
-auto impl<T> RefUnwindSafe for kernal_api::async_engine::BlockingSendError where T: core::panic::unwind_safe::RefUnwindSafe
-auto impl<T> RefUnwindSafe for kernal_api::async_engine::BroadcastReceiver
-auto impl<T> RefUnwindSafe for kernal_api::async_engine::BroadcastSender
-auto impl<T> RefUnwindSafe for kernal_api::async_engine::Receiver
+auto impl<T> RefUnwindSafe for kernal_api::async_engine::BlockingSendError where T: core::panic::unwind_safe::RefUnwindSafe + core::panic::unwind_safe::RefUnwindSafe + core::panic::unwind_safe::RefUnwindSafe
+auto impl<T> RefUnwindSafe for kernal_api::async_engine::BroadcastReceiver where tokio::sync::broadcast::Receiver<T>: core::panic::unwind_safe::RefUnwindSafe
+auto impl<T> RefUnwindSafe for kernal_api::async_engine::BroadcastSender where tokio::sync::broadcast::Sender<T>: core::panic::unwind_safe::RefUnwindSafe
+auto impl<T> RefUnwindSafe for kernal_api::async_engine::Receiver where tokio::sync::mpsc::bounded::Receiver<T>: core::panic::unwind_safe::RefUnwindSafe
 auto impl<T> RefUnwindSafe for kernal_api::async_engine::SendError where T: core::panic::unwind_safe::RefUnwindSafe
-auto impl<T> RefUnwindSafe for kernal_api::async_engine::SendTimeoutError where T: core::panic::unwind_safe::RefUnwindSafe
-auto impl<T> RefUnwindSafe for kernal_api::async_engine::Sender
-auto impl<T> RefUnwindSafe for kernal_api::async_engine::Task
-auto impl<T> RefUnwindSafe for kernal_api::async_engine::TaskGroup
-auto impl<T> RefUnwindSafe for kernal_api::async_engine::TaskLocal
-auto impl<T> RefUnwindSafe for kernal_api::async_engine::TrySendError where T: core::panic::unwind_safe::RefUnwindSafe
-auto impl<T> RefUnwindSafe for kernal_api::async_engine::UnboundedReceiver
-auto impl<T> RefUnwindSafe for kernal_api::async_engine::UnboundedSender
-auto impl<T> RefUnwindSafe for kernal_api::snapshot::stream::SampleSink
-auto impl<T> Send for kernal_api::async_engine::BlockingSendError where T: core::marker::Send
-auto impl<T> Send for kernal_api::async_engine::BroadcastReceiver where T: core::marker::Send
-auto impl<T> Send for kernal_api::async_engine::BroadcastSender where T: core::marker::Send
-auto impl<T> Send for kernal_api::async_engine::Mutex where T: core::marker::Send
-auto impl<T> Send for kernal_api::async_engine::OneshotReceiver where T: core::marker::Send
-auto impl<T> Send for kernal_api::async_engine::OneshotSender where T: core::marker::Send
-auto impl<T> Send for kernal_api::async_engine::OwnedMutexGuard where T: core::marker::Send
-auto impl<T> Send for kernal_api::async_engine::OwnedRwLockReadGuard where T: core::marker::Send + core::marker::Sync
-auto impl<T> Send for kernal_api::async_engine::OwnedRwLockWriteGuard where T: core::marker::Send + core::marker::Sync
-auto impl<T> Send for kernal_api::async_engine::Receiver where T: core::marker::Send
-auto impl<T> Send for kernal_api::async_engine::RwLock where T: core::marker::Send + core::marker::Sync
+auto impl<T> RefUnwindSafe for kernal_api::async_engine::SendTimeoutError where T: core::panic::unwind_safe::RefUnwindSafe + core::panic::unwind_safe::RefUnwindSafe
+auto impl<T> RefUnwindSafe for kernal_api::async_engine::Sender where tokio::sync::mpsc::bounded::Sender<T>: core::panic::unwind_safe::RefUnwindSafe
+auto impl<T> RefUnwindSafe for kernal_api::async_engine::Task where tokio::runtime::task::join::JoinHandle<T>: core::panic::unwind_safe::RefUnwindSafe
+auto impl<T> RefUnwindSafe for kernal_api::async_engine::TaskGroup where tokio::task::join_set::JoinSet<T>: core::panic::unwind_safe::RefUnwindSafe
+auto impl<T> RefUnwindSafe for kernal_api::async_engine::TaskLocal where &'static std::thread::local::LocalKey<core::cell::RefCell<core::option::Option<T>>>: core::panic::unwind_safe::RefUnwindSafe
+auto impl<T> RefUnwindSafe for kernal_api::async_engine::TrySendError where T: core::panic::unwind_safe::RefUnwindSafe + core::panic::unwind_safe::RefUnwindSafe
+auto impl<T> RefUnwindSafe for kernal_api::async_engine::UnboundedReceiver where tokio::sync::mpsc::unbounded::UnboundedReceiver<T>: core::panic::unwind_safe::RefUnwindSafe
+auto impl<T> RefUnwindSafe for kernal_api::async_engine::UnboundedSender where tokio::sync::mpsc::unbounded::UnboundedSender<T>: core::panic::unwind_safe::RefUnwindSafe
+auto impl<T> RefUnwindSafe for kernal_api::snapshot::stream::SampleSink where alloc::rcs::arc::Arc<Inner<T>>: core::panic::unwind_safe::RefUnwindSafe
+auto impl<T> Send for kernal_api::async_engine::BlockingSendError where T: core::marker::Send + core::marker::Send + core::marker::Send
+auto impl<T> Send for kernal_api::async_engine::BroadcastReceiver where tokio::sync::broadcast::Receiver<T>: core::marker::Send
+auto impl<T> Send for kernal_api::async_engine::BroadcastSender where tokio::sync::broadcast::Sender<T>: core::marker::Send
+auto impl<T> Send for kernal_api::async_engine::Mutex where alloc::rcs::arc::Arc<tokio::sync::mutex::Mutex<T>>: core::marker::Send
+auto impl<T> Send for kernal_api::async_engine::OneshotReceiver where tokio::sync::oneshot::Receiver<T>: core::marker::Send
+auto impl<T> Send for kernal_api::async_engine::OneshotSender where tokio::sync::oneshot::Sender<T>: core::marker::Send
+auto impl<T> Send for kernal_api::async_engine::OwnedMutexGuard where tokio::sync::mutex::OwnedMutexGuard<T>: core::marker::Send, alloc::rcs::arc::Arc<kernal_api::async_engine::Mutex<T>>: core::marker::Send
+auto impl<T> Send for kernal_api::async_engine::OwnedRwLockReadGuard where tokio::sync::rwlock::owned_read_guard::OwnedRwLockReadGuard<T>: core::marker::Send
+auto impl<T> Send for kernal_api::async_engine::OwnedRwLockWriteGuard where tokio::sync::rwlock::owned_write_guard::OwnedRwLockWriteGuard<T>: core::marker::Send
+auto impl<T> Send for kernal_api::async_engine::Receiver where tokio::sync::mpsc::bounded::Receiver<T>: core::marker::Send
+auto impl<T> Send for kernal_api::async_engine::RwLock where alloc::rcs::arc::Arc<tokio::sync::rwlock::RwLock<T>>: core::marker::Send
 auto impl<T> Send for kernal_api::async_engine::SendError where T: core::marker::Send
-auto impl<T> Send for kernal_api::async_engine::SendTimeoutError where T: core::marker::Send
-auto impl<T> Send for kernal_api::async_engine::Sender where T: core::marker::Send
-auto impl<T> Send for kernal_api::async_engine::Task where T: core::marker::Send
-auto impl<T> Send for kernal_api::async_engine::TaskGroup where T: core::marker::Send
-auto impl<T> Send for kernal_api::async_engine::TaskLocal
-auto impl<T> Send for kernal_api::async_engine::TrySendError where T: core::marker::Send
-auto impl<T> Send for kernal_api::async_engine::UnboundedReceiver where T: core::marker::Send
-auto impl<T> Send for kernal_api::async_engine::UnboundedSender where T: core::marker::Send
-auto impl<T> Send for kernal_api::snapshot::stream::SampleSink where T: core::marker::Send
-auto impl<T> Sync for kernal_api::async_engine::BlockingSendError where T: core::marker::Sync
-auto impl<T> Sync for kernal_api::async_engine::BroadcastReceiver where T: core::marker::Send
-auto impl<T> Sync for kernal_api::async_engine::BroadcastSender where T: core::marker::Send
-auto impl<T> Sync for kernal_api::async_engine::Mutex where T: core::marker::Send
-auto impl<T> Sync for kernal_api::async_engine::OneshotReceiver where T: core::marker::Send
-auto impl<T> Sync for kernal_api::async_engine::OneshotSender where T: core::marker::Send
-auto impl<T> Sync for kernal_api::async_engine::OwnedMutexGuard where T: core::marker::Send + core::marker::Sync
-auto impl<T> Sync for kernal_api::async_engine::OwnedRwLockReadGuard where T: core::marker::Send + core::marker::Sync
-auto impl<T> Sync for kernal_api::async_engine::OwnedRwLockWriteGuard where T: core::marker::Send + core::marker::Sync
-auto impl<T> Sync for kernal_api::async_engine::Receiver where T: core::marker::Send
-auto impl<T> Sync for kernal_api::async_engine::RwLock where T: core::marker::Send + core::marker::Sync
+auto impl<T> Send for kernal_api::async_engine::SendTimeoutError where T: core::marker::Send + core::marker::Send
+auto impl<T> Send for kernal_api::async_engine::Sender where tokio::sync::mpsc::bounded::Sender<T>: core::marker::Send
+auto impl<T> Send for kernal_api::async_engine::Task where tokio::runtime::task::join::JoinHandle<T>: core::marker::Send
+auto impl<T> Send for kernal_api::async_engine::TaskGroup where tokio::task::join_set::JoinSet<T>: core::marker::Send
+auto impl<T> Send for kernal_api::async_engine::TaskLocal where &'static std::thread::local::LocalKey<core::cell::RefCell<core::option::Option<T>>>: core::marker::Send
+auto impl<T> Send for kernal_api::async_engine::TrySendError where T: core::marker::Send + core::marker::Send
+auto impl<T> Send for kernal_api::async_engine::UnboundedReceiver where tokio::sync::mpsc::unbounded::UnboundedReceiver<T>: core::marker::Send
+auto impl<T> Send for kernal_api::async_engine::UnboundedSender where tokio::sync::mpsc::unbounded::UnboundedSender<T>: core::marker::Send
+auto impl<T> Send for kernal_api::snapshot::stream::SampleSink where alloc::rcs::arc::Arc<Inner<T>>: core::marker::Send
+auto impl<T> Sync for kernal_api::async_engine::BlockingSendError where T: core::marker::Sync + core::marker::Sync + core::marker::Sync
+auto impl<T> Sync for kernal_api::async_engine::BroadcastReceiver where tokio::sync::broadcast::Receiver<T>: core::marker::Sync
+auto impl<T> Sync for kernal_api::async_engine::BroadcastSender where tokio::sync::broadcast::Sender<T>: core::marker::Sync
+auto impl<T> Sync for kernal_api::async_engine::Mutex where alloc::rcs::arc::Arc<tokio::sync::mutex::Mutex<T>>: core::marker::Sync
+auto impl<T> Sync for kernal_api::async_engine::OneshotReceiver where tokio::sync::oneshot::Receiver<T>: core::marker::Sync
+auto impl<T> Sync for kernal_api::async_engine::OneshotSender where tokio::sync::oneshot::Sender<T>: core::marker::Sync
+auto impl<T> Sync for kernal_api::async_engine::OwnedMutexGuard where tokio::sync::mutex::OwnedMutexGuard<T>: core::marker::Sync, alloc::rcs::arc::Arc<kernal_api::async_engine::Mutex<T>>: core::marker::Sync
+auto impl<T> Sync for kernal_api::async_engine::OwnedRwLockReadGuard where tokio::sync::rwlock::owned_read_guard::OwnedRwLockReadGuard<T>: core::marker::Sync
+auto impl<T> Sync for kernal_api::async_engine::OwnedRwLockWriteGuard where tokio::sync::rwlock::owned_write_guard::OwnedRwLockWriteGuard<T>: core::marker::Sync
+auto impl<T> Sync for kernal_api::async_engine::Receiver where tokio::sync::mpsc::bounded::Receiver<T>: core::marker::Sync
+auto impl<T> Sync for kernal_api::async_engine::RwLock where alloc::rcs::arc::Arc<tokio::sync::rwlock::RwLock<T>>: core::marker::Sync
 auto impl<T> Sync for kernal_api::async_engine::SendError where T: core::marker::Sync
-auto impl<T> Sync for kernal_api::async_engine::SendTimeoutError where T: core::marker::Sync
-auto impl<T> Sync for kernal_api::async_engine::Sender where T: core::marker::Send
-auto impl<T> Sync for kernal_api::async_engine::Task where T: core::marker::Send
-auto impl<T> Sync for kernal_api::async_engine::TaskGroup where T: core::marker::Send
-auto impl<T> Sync for kernal_api::async_engine::TaskLocal
-auto impl<T> Sync for kernal_api::async_engine::TrySendError where T: core::marker::Sync
-auto impl<T> Sync for kernal_api::async_engine::UnboundedReceiver where T: core::marker::Send
-auto impl<T> Sync for kernal_api::async_engine::UnboundedSender where T: core::marker::Send
-auto impl<T> Sync for kernal_api::snapshot::stream::SampleSink where T: core::marker::Send
-auto impl<T> Unpin for kernal_api::async_engine::BlockingSendError where T: core::marker::Unpin
-auto impl<T> Unpin for kernal_api::async_engine::BroadcastReceiver
-auto impl<T> Unpin for kernal_api::async_engine::BroadcastSender
-auto impl<T> Unpin for kernal_api::async_engine::Mutex
-auto impl<T> Unpin for kernal_api::async_engine::OneshotReceiver
-auto impl<T> Unpin for kernal_api::async_engine::OneshotSender
-auto impl<T> Unpin for kernal_api::async_engine::OwnedMutexGuard
-auto impl<T> Unpin for kernal_api::async_engine::OwnedRwLockReadGuard where T: core::marker::Unpin
-auto impl<T> Unpin for kernal_api::async_engine::OwnedRwLockWriteGuard where T: core::marker::Unpin
-auto impl<T> Unpin for kernal_api::async_engine::Receiver
-auto impl<T> Unpin for kernal_api::async_engine::RwLock
+auto impl<T> Sync for kernal_api::async_engine::SendTimeoutError where T: core::marker::Sync + core::marker::Sync
+auto impl<T> Sync for kernal_api::async_engine::Sender where tokio::sync::mpsc::bounded::Sender<T>: core::marker::Sync
+auto impl<T> Sync for kernal_api::async_engine::Task where tokio::runtime::task::join::JoinHandle<T>: core::marker::Sync
+auto impl<T> Sync for kernal_api::async_engine::TaskGroup where tokio::task::join_set::JoinSet<T>: core::marker::Sync
+auto impl<T> Sync for kernal_api::async_engine::TaskLocal where &'static std::thread::local::LocalKey<core::cell::RefCell<core::option::Option<T>>>: core::marker::Sync
+auto impl<T> Sync for kernal_api::async_engine::TrySendError where T: core::marker::Sync + core::marker::Sync
+auto impl<T> Sync for kernal_api::async_engine::UnboundedReceiver where tokio::sync::mpsc::unbounded::UnboundedReceiver<T>: core::marker::Sync
+auto impl<T> Sync for kernal_api::async_engine::UnboundedSender where tokio::sync::mpsc::unbounded::UnboundedSender<T>: core::marker::Sync
+auto impl<T> Sync for kernal_api::snapshot::stream::SampleSink where alloc::rcs::arc::Arc<Inner<T>>: core::marker::Sync
+auto impl<T> Unpin for kernal_api::async_engine::BlockingSendError where T: core::marker::Unpin + core::marker::Unpin + core::marker::Unpin
+auto impl<T> Unpin for kernal_api::async_engine::BroadcastReceiver where tokio::sync::broadcast::Receiver<T>: core::marker::Unpin
+auto impl<T> Unpin for kernal_api::async_engine::BroadcastSender where tokio::sync::broadcast::Sender<T>: core::marker::Unpin
+auto impl<T> Unpin for kernal_api::async_engine::Mutex where alloc::rcs::arc::Arc<tokio::sync::mutex::Mutex<T>>: core::marker::Unpin
+auto impl<T> Unpin for kernal_api::async_engine::OneshotReceiver where tokio::sync::oneshot::Receiver<T>: core::marker::Unpin
+auto impl<T> Unpin for kernal_api::async_engine::OneshotSender where tokio::sync::oneshot::Sender<T>: core::marker::Unpin
+auto impl<T> Unpin for kernal_api::async_engine::OwnedMutexGuard where tokio::sync::mutex::OwnedMutexGuard<T>: core::marker::Unpin, alloc::rcs::arc::Arc<kernal_api::async_engine::Mutex<T>>: core::marker::Unpin
+auto impl<T> Unpin for kernal_api::async_engine::OwnedRwLockReadGuard where tokio::sync::rwlock::owned_read_guard::OwnedRwLockReadGuard<T>: core::marker::Unpin
+auto impl<T> Unpin for kernal_api::async_engine::OwnedRwLockWriteGuard where tokio::sync::rwlock::owned_write_guard::OwnedRwLockWriteGuard<T>: core::marker::Unpin
+auto impl<T> Unpin for kernal_api::async_engine::Receiver where tokio::sync::mpsc::bounded::Receiver<T>: core::marker::Unpin
+auto impl<T> Unpin for kernal_api::async_engine::RwLock where alloc::rcs::arc::Arc<tokio::sync::rwlock::RwLock<T>>: core::marker::Unpin
 auto impl<T> Unpin for kernal_api::async_engine::SendError where T: core::marker::Unpin
-auto impl<T> Unpin for kernal_api::async_engine::SendTimeoutError where T: core::marker::Unpin
-auto impl<T> Unpin for kernal_api::async_engine::Sender
-auto impl<T> Unpin for kernal_api::async_engine::Task
-auto impl<T> Unpin for kernal_api::async_engine::TaskGroup
-auto impl<T> Unpin for kernal_api::async_engine::TaskLocal
-auto impl<T> Unpin for kernal_api::async_engine::TrySendError where T: core::marker::Unpin
-auto impl<T> Unpin for kernal_api::async_engine::UnboundedReceiver
-auto impl<T> Unpin for kernal_api::async_engine::UnboundedSender
-auto impl<T> Unpin for kernal_api::snapshot::stream::SampleSink
-auto impl<T> UnwindSafe for kernal_api::async_engine::BlockingSendError where T: core::panic::unwind_safe::UnwindSafe
-auto impl<T> UnwindSafe for kernal_api::async_engine::BroadcastReceiver
-auto impl<T> UnwindSafe for kernal_api::async_engine::BroadcastSender
-auto impl<T> UnwindSafe for kernal_api::async_engine::Receiver
+auto impl<T> Unpin for kernal_api::async_engine::SendTimeoutError where T: core::marker::Unpin + core::marker::Unpin
+auto impl<T> Unpin for kernal_api::async_engine::Sender where tokio::sync::mpsc::bounded::Sender<T>: core::marker::Unpin
+auto impl<T> Unpin for kernal_api::async_engine::Task where tokio::runtime::task::join::JoinHandle<T>: core::marker::Unpin
+auto impl<T> Unpin for kernal_api::async_engine::TaskGroup where tokio::task::join_set::JoinSet<T>: core::marker::Unpin
+auto impl<T> Unpin for kernal_api::async_engine::TaskLocal where &'static std::thread::local::LocalKey<core::cell::RefCell<core::option::Option<T>>>: core::marker::Unpin
+auto impl<T> Unpin for kernal_api::async_engine::TrySendError where T: core::marker::Unpin + core::marker::Unpin
+auto impl<T> Unpin for kernal_api::async_engine::UnboundedReceiver where tokio::sync::mpsc::unbounded::UnboundedReceiver<T>: core::marker::Unpin
+auto impl<T> Unpin for kernal_api::async_engine::UnboundedSender where tokio::sync::mpsc::unbounded::UnboundedSender<T>: core::marker::Unpin
+auto impl<T> Unpin for kernal_api::snapshot::stream::SampleSink where alloc::rcs::arc::Arc<Inner<T>>: core::marker::Unpin
+auto impl<T> UnwindSafe for kernal_api::async_engine::BlockingSendError where T: core::panic::unwind_safe::UnwindSafe + core::panic::unwind_safe::UnwindSafe + core::panic::unwind_safe::UnwindSafe
+auto impl<T> UnwindSafe for kernal_api::async_engine::BroadcastReceiver where tokio::sync::broadcast::Receiver<T>: core::panic::unwind_safe::UnwindSafe
+auto impl<T> UnwindSafe for kernal_api::async_engine::BroadcastSender where tokio::sync::broadcast::Sender<T>: core::panic::unwind_safe::UnwindSafe
+auto impl<T> UnwindSafe for kernal_api::async_engine::Receiver where tokio::sync::mpsc::bounded::Receiver<T>: core::panic::unwind_safe::UnwindSafe
 auto impl<T> UnwindSafe for kernal_api::async_engine::SendError where T: core::panic::unwind_safe::UnwindSafe
-auto impl<T> UnwindSafe for kernal_api::async_engine::SendTimeoutError where T: core::panic::unwind_safe::UnwindSafe
-auto impl<T> UnwindSafe for kernal_api::async_engine::Sender
-auto impl<T> UnwindSafe for kernal_api::async_engine::Task
-auto impl<T> UnwindSafe for kernal_api::async_engine::TaskGroup
-auto impl<T> UnwindSafe for kernal_api::async_engine::TaskLocal
-auto impl<T> UnwindSafe for kernal_api::async_engine::TrySendError where T: core::panic::unwind_safe::UnwindSafe
-auto impl<T> UnwindSafe for kernal_api::async_engine::UnboundedReceiver
-auto impl<T> UnwindSafe for kernal_api::async_engine::UnboundedSender
-auto impl<T> UnwindSafe for kernal_api::snapshot::stream::SampleSink
+auto impl<T> UnwindSafe for kernal_api::async_engine::SendTimeoutError where T: core::panic::unwind_safe::UnwindSafe + core::panic::unwind_safe::UnwindSafe
+auto impl<T> UnwindSafe for kernal_api::async_engine::Sender where tokio::sync::mpsc::bounded::Sender<T>: core::panic::unwind_safe::UnwindSafe
+auto impl<T> UnwindSafe for kernal_api::async_engine::Task where tokio::runtime::task::join::JoinHandle<T>: core::panic::unwind_safe::UnwindSafe
+auto impl<T> UnwindSafe for kernal_api::async_engine::TaskGroup where tokio::task::join_set::JoinSet<T>: core::panic::unwind_safe::UnwindSafe
+auto impl<T> UnwindSafe for kernal_api::async_engine::TaskLocal where &'static std::thread::local::LocalKey<core::cell::RefCell<core::option::Option<T>>>: core::panic::unwind_safe::UnwindSafe
+auto impl<T> UnwindSafe for kernal_api::async_engine::TrySendError where T: core::panic::unwind_safe::UnwindSafe + core::panic::unwind_safe::UnwindSafe
+auto impl<T> UnwindSafe for kernal_api::async_engine::UnboundedReceiver where tokio::sync::mpsc::unbounded::UnboundedReceiver<T>: core::panic::unwind_safe::UnwindSafe
+auto impl<T> UnwindSafe for kernal_api::async_engine::UnboundedSender where tokio::sync::mpsc::unbounded::UnboundedSender<T>: core::panic::unwind_safe::UnwindSafe
+auto impl<T> UnwindSafe for kernal_api::snapshot::stream::SampleSink where alloc::rcs::arc::Arc<Inner<T>>: core::panic::unwind_safe::UnwindSafe
 auto impl<W> !UnwindSafe for kernal_api::archive::TarWriter
 auto impl<W> !UnwindSafe for kernal_api::archive::ZipWriter
-auto impl<W> RefUnwindSafe for kernal_api::archive::TarWriter where W: core::panic::unwind_safe::RefUnwindSafe
-auto impl<W> RefUnwindSafe for kernal_api::archive::ZipWriter where W: core::panic::unwind_safe::RefUnwindSafe
-auto impl<W> Send for kernal_api::archive::TarWriter where W: core::marker::Send
-auto impl<W> Send for kernal_api::archive::ZipWriter where W: core::marker::Send
-auto impl<W> Sync for kernal_api::archive::TarWriter where W: core::marker::Sync
-auto impl<W> Sync for kernal_api::archive::ZipWriter where W: core::marker::Sync
-auto impl<W> Unpin for kernal_api::archive::TarWriter where W: core::marker::Unpin
-auto impl<W> Unpin for kernal_api::archive::ZipWriter where W: core::marker::Unpin
+auto impl<W> RefUnwindSafe for kernal_api::archive::TarWriter where tar::builder::Builder<TarSink<W>>: core::panic::unwind_safe::RefUnwindSafe
+auto impl<W> RefUnwindSafe for kernal_api::archive::ZipWriter where zip::write::zip_writer::ZipWriter<W>: core::panic::unwind_safe::RefUnwindSafe
+auto impl<W> Send for kernal_api::archive::TarWriter where tar::builder::Builder<TarSink<W>>: core::marker::Send
+auto impl<W> Send for kernal_api::archive::ZipWriter where zip::write::zip_writer::ZipWriter<W>: core::marker::Send
+auto impl<W> Sync for kernal_api::archive::TarWriter where tar::builder::Builder<TarSink<W>>: core::marker::Sync
+auto impl<W> Sync for kernal_api::archive::ZipWriter where zip::write::zip_writer::ZipWriter<W>: core::marker::Sync
+auto impl<W> Unpin for kernal_api::archive::TarWriter where tar::builder::Builder<TarSink<W>>: core::marker::Unpin
+auto impl<W> Unpin for kernal_api::archive::ZipWriter where zip::write::zip_writer::ZipWriter<W>: core::marker::Unpin
 impl alloc::io::read::Read for kernal_api::IpcStream
 impl alloc::io::read::Read for kernal_api::archive::TarEntry<'_, '_>
 impl alloc::io::read::Read for kernal_api::broker_client::BackendConnection
@@ -6088,12 +6088,12 @@ pub async fn kernal_api::async_engine::Receiver::recv(self: &mut Self) -> core::
 pub async fn kernal_api::async_engine::Receiver::recv_within(self: &mut Self, timeout: core::time::Duration) -> core::result::Result<T, kernal_api::async_engine::RecvTimeoutError> [impl<T>]
 pub async fn kernal_api::async_engine::Runtime::wait_for_interrupt(self: &Self) -> core::io::error::Result<()>
 pub async fn kernal_api::async_engine::RwLock::read(self: &Self) -> kernal_api::async_engine::RwLockReadGuard<'_, T> [impl<T>]
-pub async fn kernal_api::async_engine::RwLock::read_owned(self: alloc::sync::Arc<Self>) -> kernal_api::async_engine::OwnedRwLockReadGuard<T> [impl<T>]
-pub async fn kernal_api::async_engine::RwLock::read_owned_within(self: alloc::sync::Arc<Self>, timeout: core::time::Duration) -> core::result::Result<kernal_api::async_engine::OwnedRwLockReadGuard<T>, kernal_api::async_engine::LockTimedOut> [impl<T>]
+pub async fn kernal_api::async_engine::RwLock::read_owned(self: alloc::rcs::arc::Arc<Self>) -> kernal_api::async_engine::OwnedRwLockReadGuard<T> [impl<T>]
+pub async fn kernal_api::async_engine::RwLock::read_owned_within(self: alloc::rcs::arc::Arc<Self>, timeout: core::time::Duration) -> core::result::Result<kernal_api::async_engine::OwnedRwLockReadGuard<T>, kernal_api::async_engine::LockTimedOut> [impl<T>]
 pub async fn kernal_api::async_engine::RwLock::read_within(self: &Self, timeout: core::time::Duration) -> core::result::Result<kernal_api::async_engine::RwLockReadGuard<'_, T>, kernal_api::async_engine::LockTimedOut> [impl<T>]
 pub async fn kernal_api::async_engine::RwLock::write(self: &Self) -> kernal_api::async_engine::RwLockWriteGuard<'_, T> [impl<T>]
-pub async fn kernal_api::async_engine::RwLock::write_owned(self: alloc::sync::Arc<Self>) -> kernal_api::async_engine::OwnedRwLockWriteGuard<T> [impl<T>]
-pub async fn kernal_api::async_engine::RwLock::write_owned_within(self: alloc::sync::Arc<Self>, timeout: core::time::Duration) -> core::result::Result<kernal_api::async_engine::OwnedRwLockWriteGuard<T>, kernal_api::async_engine::LockTimedOut> [impl<T>]
+pub async fn kernal_api::async_engine::RwLock::write_owned(self: alloc::rcs::arc::Arc<Self>) -> kernal_api::async_engine::OwnedRwLockWriteGuard<T> [impl<T>]
+pub async fn kernal_api::async_engine::RwLock::write_owned_within(self: alloc::rcs::arc::Arc<Self>, timeout: core::time::Duration) -> core::result::Result<kernal_api::async_engine::OwnedRwLockWriteGuard<T>, kernal_api::async_engine::LockTimedOut> [impl<T>]
 pub async fn kernal_api::async_engine::RwLock::write_within(self: &Self, timeout: core::time::Duration) -> core::result::Result<kernal_api::async_engine::RwLockWriteGuard<'_, T>, kernal_api::async_engine::LockTimedOut> [impl<T>]
 pub async fn kernal_api::async_engine::Semaphore::acquire(self: &Self) -> kernal_api::async_engine::SemaphorePermit
 pub async fn kernal_api::async_engine::Semaphore::acquire_many(self: &Self, permits: u32) -> kernal_api::async_engine::SemaphorePermit
@@ -6227,12 +6227,12 @@ pub async fn kernal_api::symbolize::SymbolizerWorker::symbolize(self: &Self, cap
 pub async fn kernal_api::symbolize::split::DebugSplit::verify_resolves(self: &Self, worker: &kernal_api::symbolize::SymbolizerWorker, function: &str) -> core::result::Result<kernal_api::symbolize::VerifiedResolution, kernal_api::symbolize::DebugSplitError>
 pub async fn kernal_api::system_tray::TrayHandle::register(options: kernal_api::system_tray::TrayOptions) -> core::result::Result<Self, kernal_api::system_tray::TrayError>
 pub async fn kernal_api::system_tray::TrayHandle::set_title(self: &Self, title: &str) -> core::result::Result<(), kernal_api::system_tray::TrayError>
-pub async fn kernal_api::wasm::AdmittedSketch::execute_threaded_root(self: &alloc::sync::Arc<Self>, runtime: kernal_api::async_engine::RuntimeHandle) -> core::result::Result<kernal_api::wasm::ThreadedRootOutcome, kernal_api::wasm::SketchExecutionError>
-pub async fn kernal_api::wasm::AdmittedSketch::execute_threaded_root_cancellable(self: &alloc::sync::Arc<Self>, runtime: kernal_api::async_engine::RuntimeHandle, cancellation: kernal_api::async_engine::CancellationToken) -> core::result::Result<kernal_api::wasm::ThreadedRootOutcome, kernal_api::wasm::SketchExecutionError>
-pub async fn kernal_api::wasm::AdmittedSketch::execute_threaded_root_contained(self: &alloc::sync::Arc<Self>, runtime: kernal_api::async_engine::RuntimeHandle, config: &kernal_api::wasm::SketchWorkerConfig) -> kernal_api::wasm::SketchWorkerTerminal
-pub async fn kernal_api::wasm::AdmittedSketch::execute_threaded_root_contained_cancellable(self: &alloc::sync::Arc<Self>, runtime: kernal_api::async_engine::RuntimeHandle, config: &kernal_api::wasm::SketchWorkerConfig, cancellation: kernal_api::async_engine::CancellationToken) -> kernal_api::wasm::SketchWorkerTerminal
-pub async fn kernal_api::wasm::AdmittedSketch::execute_threaded_root_with_output(self: &alloc::sync::Arc<Self>, runtime: kernal_api::async_engine::RuntimeHandle, cancellation: kernal_api::async_engine::CancellationToken, destination: std::path::PathBuf) -> core::result::Result<kernal_api::wasm::ThreadedRootOutcome, kernal_api::wasm::SketchExecutionError>
-pub async fn kernal_api::wasm::AdmittedSketch::execute_threaded_root_with_webview(self: &alloc::sync::Arc<Self>, runtime: kernal_api::async_engine::RuntimeHandle, cancellation: kernal_api::async_engine::CancellationToken, client: kernal_api::webview::ExternalWebviewClient, url: kernal_api::webview::WebviewUrlGrant, destination: std::path::PathBuf) -> core::result::Result<kernal_api::wasm::ThreadedRootOutcome, kernal_api::wasm::SketchExecutionError>
+pub async fn kernal_api::wasm::AdmittedSketch::execute_threaded_root(self: &alloc::rcs::arc::Arc<Self>, runtime: kernal_api::async_engine::RuntimeHandle) -> core::result::Result<kernal_api::wasm::ThreadedRootOutcome, kernal_api::wasm::SketchExecutionError>
+pub async fn kernal_api::wasm::AdmittedSketch::execute_threaded_root_cancellable(self: &alloc::rcs::arc::Arc<Self>, runtime: kernal_api::async_engine::RuntimeHandle, cancellation: kernal_api::async_engine::CancellationToken) -> core::result::Result<kernal_api::wasm::ThreadedRootOutcome, kernal_api::wasm::SketchExecutionError>
+pub async fn kernal_api::wasm::AdmittedSketch::execute_threaded_root_contained(self: &alloc::rcs::arc::Arc<Self>, runtime: kernal_api::async_engine::RuntimeHandle, config: &kernal_api::wasm::SketchWorkerConfig) -> kernal_api::wasm::SketchWorkerTerminal
+pub async fn kernal_api::wasm::AdmittedSketch::execute_threaded_root_contained_cancellable(self: &alloc::rcs::arc::Arc<Self>, runtime: kernal_api::async_engine::RuntimeHandle, config: &kernal_api::wasm::SketchWorkerConfig, cancellation: kernal_api::async_engine::CancellationToken) -> kernal_api::wasm::SketchWorkerTerminal
+pub async fn kernal_api::wasm::AdmittedSketch::execute_threaded_root_with_output(self: &alloc::rcs::arc::Arc<Self>, runtime: kernal_api::async_engine::RuntimeHandle, cancellation: kernal_api::async_engine::CancellationToken, destination: std::path::PathBuf) -> core::result::Result<kernal_api::wasm::ThreadedRootOutcome, kernal_api::wasm::SketchExecutionError>
+pub async fn kernal_api::wasm::AdmittedSketch::execute_threaded_root_with_webview(self: &alloc::rcs::arc::Arc<Self>, runtime: kernal_api::async_engine::RuntimeHandle, cancellation: kernal_api::async_engine::CancellationToken, client: kernal_api::webview::ExternalWebviewClient, url: kernal_api::webview::WebviewUrlGrant, destination: std::path::PathBuf) -> core::result::Result<kernal_api::wasm::ThreadedRootOutcome, kernal_api::wasm::SketchExecutionError>
 pub async fn kernal_api::webview::ExternalWebviewClient::monitors(self: &Self) -> core::result::Result<core::option::Option<alloc::vec::Vec<kernal_api::webview::WebviewMonitor>>, kernal_api::webview::WebviewError>
 pub async fn kernal_api::webview::ExternalWebviewClient::open_granted_webview(self: &Self, grant: &kernal_api::webview::WebviewUrlGrant) -> core::result::Result<kernal_api::webview::WebviewHandle, kernal_api::webview::WebviewError>
 pub async fn kernal_api::webview::ExternalWebviewClient::open_webview(self: &Self, url: &str) -> core::result::Result<kernal_api::webview::WebviewHandle, kernal_api::webview::WebviewError>
@@ -6946,10 +6946,10 @@ pub field kernal_api::platform::terminal::TerminalGraphicsProbe.iterm2_capabilit
 pub field kernal_api::platform::terminal::TerminalGraphicsProbe.kitty_graphics: core::option::Option<alloc::string::String>
 pub field kernal_api::platform::terminal::TerminalGraphicsProbe.sixel_da1: core::option::Option<alloc::string::String>
 pub field kernal_api::platform::terminal::TerminalGraphicsProbe.sixel_xtsmgraphics: core::option::Option<alloc::string::String>
-pub field kernal_api::platform::terminal::input::TerminalInputCore.capturing: alloc::sync::Arc<core::sync::atomic::AtomicBool>
-pub field kernal_api::platform::terminal::input::TerminalInputCore.condvar: alloc::sync::Arc<std::sync::poison::condvar::Condvar>
-pub field kernal_api::platform::terminal::input::TerminalInputCore.state: alloc::sync::Arc<std::sync::poison::mutex::Mutex<kernal_api::terminal_input::TerminalInputState>>
-pub field kernal_api::platform::terminal::input::TerminalInputCore.stop: alloc::sync::Arc<core::sync::atomic::AtomicBool>
+pub field kernal_api::platform::terminal::input::TerminalInputCore.capturing: alloc::rcs::arc::Arc<core::sync::atomic::AtomicBool>
+pub field kernal_api::platform::terminal::input::TerminalInputCore.condvar: alloc::rcs::arc::Arc<std::sync::poison::condvar::Condvar>
+pub field kernal_api::platform::terminal::input::TerminalInputCore.state: alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<kernal_api::terminal_input::TerminalInputState>>
+pub field kernal_api::platform::terminal::input::TerminalInputCore.stop: alloc::rcs::arc::Arc<core::sync::atomic::AtomicBool>
 pub field kernal_api::platform::terminal::input::TerminalInputCore.worker: std::sync::poison::mutex::Mutex<core::option::Option<std::thread::join_handle::JoinHandle<()>>>
 pub field kernal_api::platform::terminal::input::TerminalInputEventRecord.alt: bool
 pub field kernal_api::platform::terminal::input::TerminalInputEventRecord.ctrl: bool
@@ -6960,10 +6960,10 @@ pub field kernal_api::platform::terminal::input::TerminalInputEventRecord.submit
 pub field kernal_api::platform::terminal::input::TerminalInputEventRecord.virtual_key_code: u16
 pub field kernal_api::platform::terminal::input::TerminalInputState.closed: bool
 pub field kernal_api::platform::terminal::input::TerminalInputState.events: alloc::collections::vec_deque::VecDeque<kernal_api::terminal_input::TerminalInputEventRecord>
-pub field kernal_api::platform::terminal_input::TerminalInputCore.capturing: alloc::sync::Arc<core::sync::atomic::AtomicBool>
-pub field kernal_api::platform::terminal_input::TerminalInputCore.condvar: alloc::sync::Arc<std::sync::poison::condvar::Condvar>
-pub field kernal_api::platform::terminal_input::TerminalInputCore.state: alloc::sync::Arc<std::sync::poison::mutex::Mutex<kernal_api::terminal_input::TerminalInputState>>
-pub field kernal_api::platform::terminal_input::TerminalInputCore.stop: alloc::sync::Arc<core::sync::atomic::AtomicBool>
+pub field kernal_api::platform::terminal_input::TerminalInputCore.capturing: alloc::rcs::arc::Arc<core::sync::atomic::AtomicBool>
+pub field kernal_api::platform::terminal_input::TerminalInputCore.condvar: alloc::rcs::arc::Arc<std::sync::poison::condvar::Condvar>
+pub field kernal_api::platform::terminal_input::TerminalInputCore.state: alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<kernal_api::terminal_input::TerminalInputState>>
+pub field kernal_api::platform::terminal_input::TerminalInputCore.stop: alloc::rcs::arc::Arc<core::sync::atomic::AtomicBool>
 pub field kernal_api::platform::terminal_input::TerminalInputCore.worker: std::sync::poison::mutex::Mutex<core::option::Option<std::thread::join_handle::JoinHandle<()>>>
 pub field kernal_api::platform::terminal_input::TerminalInputEventRecord.alt: bool
 pub field kernal_api::platform::terminal_input::TerminalInputEventRecord.ctrl: bool
@@ -7181,10 +7181,10 @@ pub field kernal_api::symbolize::wire::SymThread.os_tid: u64
 pub field kernal_api::symbolize::wire::SymThread.py_frames: alloc::vec::Vec<kernal_api::symbolize::wire::PyFrame>
 pub field kernal_api::symbolize::wire::SymbolReport.modules: alloc::vec::Vec<kernal_api::symbolize::wire::ModuleReport>
 pub field kernal_api::symbolize::wire::SymbolReport.threads: alloc::vec::Vec<kernal_api::symbolize::wire::SymThread>
-pub field kernal_api::terminal_input::TerminalInputCore.capturing: alloc::sync::Arc<core::sync::atomic::AtomicBool>
-pub field kernal_api::terminal_input::TerminalInputCore.condvar: alloc::sync::Arc<std::sync::poison::condvar::Condvar>
-pub field kernal_api::terminal_input::TerminalInputCore.state: alloc::sync::Arc<std::sync::poison::mutex::Mutex<kernal_api::terminal_input::TerminalInputState>>
-pub field kernal_api::terminal_input::TerminalInputCore.stop: alloc::sync::Arc<core::sync::atomic::AtomicBool>
+pub field kernal_api::terminal_input::TerminalInputCore.capturing: alloc::rcs::arc::Arc<core::sync::atomic::AtomicBool>
+pub field kernal_api::terminal_input::TerminalInputCore.condvar: alloc::rcs::arc::Arc<std::sync::poison::condvar::Condvar>
+pub field kernal_api::terminal_input::TerminalInputCore.state: alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<kernal_api::terminal_input::TerminalInputState>>
+pub field kernal_api::terminal_input::TerminalInputCore.stop: alloc::rcs::arc::Arc<core::sync::atomic::AtomicBool>
 pub field kernal_api::terminal_input::TerminalInputCore.worker: std::sync::poison::mutex::Mutex<core::option::Option<std::thread::join_handle::JoinHandle<()>>>
 pub field kernal_api::terminal_input::TerminalInputEventRecord.alt: bool
 pub field kernal_api::terminal_input::TerminalInputEventRecord.ctrl: bool
@@ -7445,18 +7445,18 @@ pub fn kernal_api::async_engine::Mutex::blocking_lock(self: &Self) -> kernal_api
 pub fn kernal_api::async_engine::Mutex::blocking_lock_within(self: &Self, timeout: core::time::Duration) -> core::result::Result<kernal_api::async_engine::MutexGuard<'_, T>, kernal_api::async_engine::LockTimedOut> [impl<T>]
 pub fn kernal_api::async_engine::Mutex::holder(self: &Self) -> core::option::Option<kernal_api::async_engine::LockHolder> [impl<T>]
 pub fn kernal_api::async_engine::Mutex::lock(self: &Self) -> impl core::future::future::Future<Output = kernal_api::async_engine::MutexGuard<'_, T>> + '_ [impl<T>]
-pub fn kernal_api::async_engine::Mutex::lock_owned(self: alloc::sync::Arc<Self>) -> impl core::future::future::Future<Output = kernal_api::async_engine::OwnedMutexGuard<T>> [impl<T>]
-pub fn kernal_api::async_engine::Mutex::lock_owned_within(self: alloc::sync::Arc<Self>, timeout: core::time::Duration) -> impl core::future::future::Future<Output = core::result::Result<kernal_api::async_engine::OwnedMutexGuard<T>, kernal_api::async_engine::LockTimedOut>> [impl<T>]
+pub fn kernal_api::async_engine::Mutex::lock_owned(self: alloc::rcs::arc::Arc<Self>) -> impl core::future::future::Future<Output = kernal_api::async_engine::OwnedMutexGuard<T>> [impl<T>]
+pub fn kernal_api::async_engine::Mutex::lock_owned_within(self: alloc::rcs::arc::Arc<Self>, timeout: core::time::Duration) -> impl core::future::future::Future<Output = core::result::Result<kernal_api::async_engine::OwnedMutexGuard<T>, kernal_api::async_engine::LockTimedOut>> [impl<T>]
 pub fn kernal_api::async_engine::Mutex::lock_within(self: &Self, timeout: core::time::Duration) -> impl core::future::future::Future<Output = core::result::Result<kernal_api::async_engine::MutexGuard<'_, T>, kernal_api::async_engine::LockTimedOut>> + '_ [impl<T>]
 pub fn kernal_api::async_engine::Mutex::new(value: T) -> Self [impl<T>]
 pub fn kernal_api::async_engine::Mutex::try_lock(self: &Self) -> core::result::Result<kernal_api::async_engine::MutexGuard<'_, T>, kernal_api::async_engine::MutexTryLockError> [impl<T>]
-pub fn kernal_api::async_engine::Mutex::try_lock_owned(self: alloc::sync::Arc<Self>) -> core::result::Result<kernal_api::async_engine::OwnedMutexGuard<T>, kernal_api::async_engine::MutexTryLockError> [impl<T>]
+pub fn kernal_api::async_engine::Mutex::try_lock_owned(self: alloc::rcs::arc::Arc<Self>) -> core::result::Result<kernal_api::async_engine::OwnedMutexGuard<T>, kernal_api::async_engine::MutexTryLockError> [impl<T>]
 pub fn kernal_api::async_engine::Notified::enable(self: core::pin::Pin<&mut Self>) -> bool [impl<'a>]
 pub fn kernal_api::async_engine::Notify::new() -> Self
 pub fn kernal_api::async_engine::Notify::notified(self: &Self) -> kernal_api::async_engine::Notified<'_>
 pub fn kernal_api::async_engine::Notify::notify_one(self: &Self)
 pub fn kernal_api::async_engine::Notify::notify_waiters(self: &Self)
-pub fn kernal_api::async_engine::Notify::owned_notified(self: alloc::sync::Arc<Self>) -> kernal_api::async_engine::OwnedNotified
+pub fn kernal_api::async_engine::Notify::owned_notified(self: alloc::rcs::arc::Arc<Self>) -> kernal_api::async_engine::OwnedNotified
 pub fn kernal_api::async_engine::OneshotReceiver::try_recv(self: &mut Self) -> core::result::Result<T, kernal_api::async_engine::TryRecvError> [impl<T>]
 pub fn kernal_api::async_engine::OneshotSender::is_closed(self: &Self) -> bool [impl<T>]
 pub fn kernal_api::async_engine::OneshotSender::send(self: Self, value: T) -> core::result::Result<(), T> [impl<T>]
@@ -7491,7 +7491,7 @@ pub fn kernal_api::async_engine::RwLock::blocking_write(self: &Self) -> kernal_a
 pub fn kernal_api::async_engine::RwLock::blocking_write_within(self: &Self, timeout: core::time::Duration) -> core::result::Result<kernal_api::async_engine::RwLockWriteGuard<'_, T>, kernal_api::async_engine::LockTimedOut> [impl<T>]
 pub fn kernal_api::async_engine::RwLock::into_inner(self: Self) -> core::option::Option<T> [impl<T>]
 pub fn kernal_api::async_engine::RwLock::new(value: T) -> Self [impl<T>]
-pub fn kernal_api::async_engine::RwLock::try_read_owned(self: alloc::sync::Arc<Self>) -> core::result::Result<kernal_api::async_engine::OwnedRwLockReadGuard<T>, kernal_api::async_engine::RwLockTryLockError> [impl<T>]
+pub fn kernal_api::async_engine::RwLock::try_read_owned(self: alloc::rcs::arc::Arc<Self>) -> core::result::Result<kernal_api::async_engine::OwnedRwLockReadGuard<T>, kernal_api::async_engine::RwLockTryLockError> [impl<T>]
 pub fn kernal_api::async_engine::Semaphore::available_permits(self: &Self) -> usize
 pub fn kernal_api::async_engine::Semaphore::new(permits: usize) -> Self
 pub fn kernal_api::async_engine::Semaphore::try_acquire(self: &Self) -> core::option::Option<kernal_api::async_engine::SemaphorePermit>
@@ -8675,7 +8675,7 @@ pub fn kernal_api::platform::process::signal_terminate(identity: kernal_api::pla
 pub fn kernal_api::platform::process::soft_terminate_process_group(pid: u32) -> core::io::error::Result<()>
 pub fn kernal_api::platform::process::spawn_sync(command: &mut std::process::Command, stdio: kernal_api::platform::process::SpawnStdio<'_>, environment: kernal_api::platform::process::SyncEnvironment) -> core::io::error::Result<kernal_api::platform::process::SpawnedChild>
 pub fn kernal_api::platform::process::spawn_sync_daemon(command: &mut std::process::Command, stdio: kernal_api::platform::process::DaemonStdio<'_>, environment: kernal_api::platform::process::SyncEnvironment, _breakaway: bool) -> core::io::error::Result<kernal_api::platform::process::DaemonChild>
-pub fn kernal_api::platform::process::start_descendant_monitor(root_pid: u32, stop: alloc::sync::Arc<kernal_api::platform::process::DescendantMonitorStop>, emit: alloc::boxed::Box<dyn core::ops::function::Fn(kernal_api::platform::process::DescendantEvent) + core::marker::Send>) -> core::io::error::Result<()>
+pub fn kernal_api::platform::process::start_descendant_monitor(root_pid: u32, stop: alloc::rcs::arc::Arc<kernal_api::platform::process::DescendantMonitorStop>, emit: alloc::boxed::Box<dyn core::ops::function::Fn(kernal_api::platform::process::DescendantEvent) + core::marker::Send>) -> core::io::error::Result<()>
 pub fn kernal_api::platform::process::start_exact_trace(command: std::process::Command, emit: alloc::boxed::Box<dyn core::ops::function::Fn(kernal_api::platform::process::ExactTraceEvent) + core::marker::Send>, complete: alloc::boxed::Box<dyn core::ops::function::FnOnce() + core::marker::Send>) -> core::io::error::Result<kernal_api::TracedChild>
 pub fn kernal_api::platform::process::sync_child_native_handle(_child: &std::process::Child) -> usize
 pub fn kernal_api::platform::process::trampoline_exit_code(status: std::process::ExitStatus) -> i32
@@ -8713,7 +8713,7 @@ pub fn kernal_api::platform::terminal::input::TerminalInputCore::supported() -> 
 pub fn kernal_api::platform::terminal::input::TerminalInputCore::wait_for_event(self: &Self, timeout: core::option::Option<f64>) -> core::result::Result<kernal_api::terminal_input::TerminalInputEventRecord, kernal_api::terminal_input::TerminalInputError>
 pub fn kernal_api::platform::terminal::input::TerminalInputCore::wait_for_event_within(self: &Self, timeout: core::time::Duration) -> core::result::Result<kernal_api::terminal_input::TerminalInputEventRecord, kernal_api::terminal_input::TerminalInputError>
 pub fn kernal_api::platform::terminal::input::unix_now_seconds() -> f64
-pub fn kernal_api::platform::terminal::input::wait_for_terminal_input_event(state: &alloc::sync::Arc<std::sync::poison::mutex::Mutex<kernal_api::terminal_input::TerminalInputState>>, condvar: &alloc::sync::Arc<std::sync::poison::condvar::Condvar>, timeout: core::option::Option<core::time::Duration>) -> kernal_api::terminal_input::TerminalInputWaitOutcome
+pub fn kernal_api::platform::terminal::input::wait_for_terminal_input_event(state: &alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<kernal_api::terminal_input::TerminalInputState>>, condvar: &alloc::rcs::arc::Arc<std::sync::poison::condvar::Condvar>, timeout: core::option::Option<core::time::Duration>) -> kernal_api::terminal_input::TerminalInputWaitOutcome
 pub fn kernal_api::platform::terminal::input_payload(data: &[u8]) -> alloc::vec::Vec<u8>
 pub fn kernal_api::platform::terminal::is_ignorable_process_control_error(error: &core::io::error::Error) -> bool
 pub fn kernal_api::platform::terminal::kill_pty_process_group(master: &dyn kernal_api::platform::terminal::PtyMaster) -> core::io::error::Result<()>
@@ -8739,7 +8739,7 @@ pub fn kernal_api::platform::terminal_input::TerminalInputCore::supported() -> b
 pub fn kernal_api::platform::terminal_input::TerminalInputCore::wait_for_event(self: &Self, timeout: core::option::Option<f64>) -> core::result::Result<kernal_api::terminal_input::TerminalInputEventRecord, kernal_api::terminal_input::TerminalInputError>
 pub fn kernal_api::platform::terminal_input::TerminalInputCore::wait_for_event_within(self: &Self, timeout: core::time::Duration) -> core::result::Result<kernal_api::terminal_input::TerminalInputEventRecord, kernal_api::terminal_input::TerminalInputError>
 pub fn kernal_api::platform::terminal_input::unix_now_seconds() -> f64
-pub fn kernal_api::platform::terminal_input::wait_for_terminal_input_event(state: &alloc::sync::Arc<std::sync::poison::mutex::Mutex<kernal_api::terminal_input::TerminalInputState>>, condvar: &alloc::sync::Arc<std::sync::poison::condvar::Condvar>, timeout: core::option::Option<core::time::Duration>) -> kernal_api::terminal_input::TerminalInputWaitOutcome
+pub fn kernal_api::platform::terminal_input::wait_for_terminal_input_event(state: &alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<kernal_api::terminal_input::TerminalInputState>>, condvar: &alloc::rcs::arc::Arc<std::sync::poison::condvar::Condvar>, timeout: core::option::Option<core::time::Duration>) -> kernal_api::terminal_input::TerminalInputWaitOutcome
 pub fn kernal_api::platform::window_icon::ico::best_image(bytes: &[u8]) -> core::result::Result<kernal_api::platform::window_icon::ico::ImageSpan, kernal_api::platform::window_icon::ico::IcoError>
 pub fn kernal_api::platform::window_icon::icon_support(scope: kernal_api::platform::window_icon::IconScope) -> kernal_api::platform::window_icon::IconSupport
 pub fn kernal_api::platform::window_icon::set_icon(scope: kernal_api::platform::window_icon::IconScope, source: &kernal_api::platform::window_icon::IconSource) -> core::result::Result<(), kernal_api::platform::window_icon::IconError>
@@ -8755,8 +8755,8 @@ pub fn kernal_api::process_signal::ProcessSignal::is_supported(self: Self) -> bo
 pub fn kernal_api::process_signal::ProcessSignal::raw_number(self: Self) -> core::option::Option<i32>
 pub fn kernal_api::process_signal::on_signal<F>(signals: &[kernal_api::process_signal::ProcessSignal], handler: F) -> core::io::error::Result<kernal_api::process_signal::SignalHandlerGuard> where F: core::ops::function::FnMut(&kernal_api::process_signal::SignalInfo) + core::marker::Send + 'static
 pub fn kernal_api::process_signal::on_signal_chained<F>(signals: &[kernal_api::process_signal::ProcessSignal], handler: F) -> core::io::error::Result<kernal_api::process_signal::SignalHandlerGuard> where F: core::ops::function::FnMut(&kernal_api::process_signal::SignalInfo) -> kernal_api::process_signal::Disposition + core::marker::Send + 'static
-pub fn kernal_api::process_signal::register_counter(signal: kernal_api::process_signal::ProcessSignal, counter: alloc::sync::Arc<core::sync::atomic::AtomicUsize>) -> core::io::error::Result<kernal_api::process_signal::RawRegistration>
-pub fn kernal_api::process_signal::register_flag(signal: kernal_api::process_signal::ProcessSignal, flag: alloc::sync::Arc<core::sync::atomic::AtomicBool>) -> core::io::error::Result<kernal_api::process_signal::RawRegistration>
+pub fn kernal_api::process_signal::register_counter(signal: kernal_api::process_signal::ProcessSignal, counter: alloc::rcs::arc::Arc<core::sync::atomic::AtomicUsize>) -> core::io::error::Result<kernal_api::process_signal::RawRegistration>
+pub fn kernal_api::process_signal::register_flag(signal: kernal_api::process_signal::ProcessSignal, flag: alloc::rcs::arc::Arc<core::sync::atomic::AtomicBool>) -> core::io::error::Result<kernal_api::process_signal::RawRegistration>
 pub fn kernal_api::process_signal::send(pid: u32, signal: kernal_api::process_signal::ProcessSignal) -> core::io::error::Result<()>
 pub fn kernal_api::process_signal::unregister_raw(registration: kernal_api::process_signal::RawRegistration) -> bool
 pub fn kernal_api::process_spawner_lifetime_enforcement() -> kernal_api::platform::process::LifetimeEnforcement
@@ -8772,9 +8772,9 @@ pub fn kernal_api::profile::ProfileRequest::was_clamped(self: Self) -> bool
 pub fn kernal_api::profile::ProfileSession::new(request: kernal_api::profile::ProfileRequest) -> Self
 pub fn kernal_api::profile::ProfileSession::request(self: &Self) -> kernal_api::profile::ProfileRequest
 pub fn kernal_api::profile::ProfileSession::resolve<R: kernal_api::profile::FrameResolver>(self: &Self, resolver: &mut R, metrics: kernal_api::profile::ProfileMetrics) -> kernal_api::profile::SessionResult
-pub fn kernal_api::profile::ProfileSession::ring(self: &Self) -> &alloc::sync::Arc<kernal_api::profile::SampleRing>
+pub fn kernal_api::profile::ProfileSession::ring(self: &Self) -> &alloc::rcs::arc::Arc<kernal_api::profile::SampleRing>
 pub fn kernal_api::profile::ProfileSession::run(self: &Self) -> kernal_api::profile::ProfileMetrics
-pub fn kernal_api::profile::ProfileSession::stop_handle(self: &Self) -> alloc::sync::Arc<core::sync::atomic::AtomicBool>
+pub fn kernal_api::profile::ProfileSession::stop_handle(self: &Self) -> alloc::rcs::arc::Arc<core::sync::atomic::AtomicBool>
 pub fn kernal_api::profile::ProfileSession::with_ring_capacity(request: kernal_api::profile::ProfileRequest, capacity: usize) -> Self
 pub fn kernal_api::profile::SampleRing::accepted(self: &Self) -> u64
 pub fn kernal_api::profile::SampleRing::capacity(self: &Self) -> usize
@@ -8823,9 +8823,9 @@ pub fn kernal_api::profile::session::ProfileRequest::was_clamped(self: Self) -> 
 pub fn kernal_api::profile::session::ProfileSession::new(request: kernal_api::profile::ProfileRequest) -> Self
 pub fn kernal_api::profile::session::ProfileSession::request(self: &Self) -> kernal_api::profile::ProfileRequest
 pub fn kernal_api::profile::session::ProfileSession::resolve<R: kernal_api::profile::FrameResolver>(self: &Self, resolver: &mut R, metrics: kernal_api::profile::ProfileMetrics) -> kernal_api::profile::SessionResult
-pub fn kernal_api::profile::session::ProfileSession::ring(self: &Self) -> &alloc::sync::Arc<kernal_api::profile::SampleRing>
+pub fn kernal_api::profile::session::ProfileSession::ring(self: &Self) -> &alloc::rcs::arc::Arc<kernal_api::profile::SampleRing>
 pub fn kernal_api::profile::session::ProfileSession::run(self: &Self) -> kernal_api::profile::ProfileMetrics
-pub fn kernal_api::profile::session::ProfileSession::stop_handle(self: &Self) -> alloc::sync::Arc<core::sync::atomic::AtomicBool>
+pub fn kernal_api::profile::session::ProfileSession::stop_handle(self: &Self) -> alloc::rcs::arc::Arc<core::sync::atomic::AtomicBool>
 pub fn kernal_api::profile::session::ProfileSession::with_ring_capacity(request: kernal_api::profile::ProfileRequest, capacity: usize) -> Self
 pub fn kernal_api::profile::session::SessionResult::folded(self: &Self) -> alloc::vec::Vec<(alloc::vec::Vec<alloc::string::String>, u64)>
 pub fn kernal_api::profile::symbolize::ModuleResolver::for_current_process() -> core::io::error::Result<Self>
@@ -8923,7 +8923,7 @@ pub fn kernal_api::sqlite::Transaction::commit(self: Self) -> core::result::Resu
 pub fn kernal_api::sqlite::Transaction::execute(self: &mut Self, sql: &str, values: &[kernal_api::sqlite::Value]) -> core::result::Result<usize, kernal_api::sqlite::Error>
 pub fn kernal_api::sqlite::Transaction::query(self: &mut Self, sql: &str, values: &[kernal_api::sqlite::Value], limits: kernal_api::sqlite::QueryLimits) -> core::result::Result<alloc::vec::Vec<kernal_api::sqlite::Row>, kernal_api::sqlite::Error>
 pub fn kernal_api::sqlite::Transaction::rollback(self: Self) -> core::result::Result<(), kernal_api::sqlite::Error>
-pub fn kernal_api::start_descendant_monitor(root_pid: u32, stop: alloc::sync::Arc<kernal_api::platform::process::DescendantMonitorStop>, emit: alloc::boxed::Box<dyn core::ops::function::Fn(kernal_api::platform::process::DescendantEvent) + core::marker::Send>) -> core::io::error::Result<()>
+pub fn kernal_api::start_descendant_monitor(root_pid: u32, stop: alloc::rcs::arc::Arc<kernal_api::platform::process::DescendantMonitorStop>, emit: alloc::boxed::Box<dyn core::ops::function::Fn(kernal_api::platform::process::DescendantEvent) + core::marker::Send>) -> core::io::error::Result<()>
 pub fn kernal_api::start_exact_trace(command: std::process::Command, emit: alloc::boxed::Box<dyn core::ops::function::Fn(kernal_api::platform::process::ExactTraceEvent) + core::marker::Send>, complete: alloc::boxed::Box<dyn core::ops::function::FnOnce() + core::marker::Send>) -> core::io::error::Result<kernal_api::TracedChild>
 pub fn kernal_api::symbolize::DebugSplit::binary(self: &Self) -> &std::path::Path
 pub fn kernal_api::symbolize::DebugSplit::build_identity(self: &Self) -> &str
@@ -8979,7 +8979,7 @@ pub fn kernal_api::terminal_input::TerminalInputCore::supported() -> bool
 pub fn kernal_api::terminal_input::TerminalInputCore::wait_for_event(self: &Self, timeout: core::option::Option<f64>) -> core::result::Result<kernal_api::terminal_input::TerminalInputEventRecord, kernal_api::terminal_input::TerminalInputError>
 pub fn kernal_api::terminal_input::TerminalInputCore::wait_for_event_within(self: &Self, timeout: core::time::Duration) -> core::result::Result<kernal_api::terminal_input::TerminalInputEventRecord, kernal_api::terminal_input::TerminalInputError>
 pub fn kernal_api::terminal_input::unix_now_seconds() -> f64
-pub fn kernal_api::terminal_input::wait_for_terminal_input_event(state: &alloc::sync::Arc<std::sync::poison::mutex::Mutex<kernal_api::terminal_input::TerminalInputState>>, condvar: &alloc::sync::Arc<std::sync::poison::condvar::Condvar>, timeout: core::option::Option<core::time::Duration>) -> kernal_api::terminal_input::TerminalInputWaitOutcome
+pub fn kernal_api::terminal_input::wait_for_terminal_input_event(state: &alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<kernal_api::terminal_input::TerminalInputState>>, condvar: &alloc::rcs::arc::Arc<std::sync::poison::condvar::Condvar>, timeout: core::option::Option<core::time::Duration>) -> kernal_api::terminal_input::TerminalInputWaitOutcome
 pub fn kernal_api::terminal_style::StyledText::new(text: &'a str, foreground: kernal_api::terminal_style::Foreground, enabled: bool) -> Self [impl<'a>]
 pub fn kernal_api::terminal_style::prepare_stderr_ansi() -> core::io::error::Result<bool>
 pub fn kernal_api::terminate_pty_child(pid: u32) -> core::io::error::Result<bool>
@@ -9006,7 +9006,7 @@ pub fn kernal_api::wasm::SketchBlobLimits::new(maximum_chunk_bytes: usize, maxim
 pub fn kernal_api::wasm::SketchBlobLimits::progress_idle_timeout(self: Self) -> core::time::Duration
 pub fn kernal_api::wasm::SketchBlobLimits::with_maximum_transfer_bytes(self: Self, maximum: usize) -> core::result::Result<Self, kernal_api::wasm::SketchCompilerError>
 pub fn kernal_api::wasm::SketchBlobLimits::with_progress_idle_timeout(self: Self, timeout: core::time::Duration) -> core::result::Result<Self, kernal_api::wasm::SketchCompilerError>
-pub fn kernal_api::wasm::SketchCompiler::admit(self: &Self, bytes: &[u8], policy: kernal_api::wasm::SketchModulePolicy) -> core::result::Result<alloc::sync::Arc<kernal_api::wasm::AdmittedSketch>, kernal_api::wasm::SketchModuleError>
+pub fn kernal_api::wasm::SketchCompiler::admit(self: &Self, bytes: &[u8], policy: kernal_api::wasm::SketchModulePolicy) -> core::result::Result<alloc::rcs::arc::Arc<kernal_api::wasm::AdmittedSketch>, kernal_api::wasm::SketchModuleError>
 pub fn kernal_api::wasm::SketchCompiler::compiled_module_count(self: &Self) -> u64
 pub fn kernal_api::wasm::SketchCompiler::execution_limits(self: &Self) -> kernal_api::wasm::SketchExecutionLimits
 pub fn kernal_api::wasm::SketchCompiler::execution_limits_snapshot(self: &Self) -> kernal_api::wasm::SketchExecutionSnapshot
@@ -9693,7 +9693,7 @@ pub type kernal_api::error::Result<T, E = kernal_api::error::Error> = core::resu
 pub type kernal_api::platform::autostart::Registration = std::path::PathBuf
 pub type kernal_api::platform::process::ProcessExit = kernal_api::BoundedProcessExit
 pub type kernal_api::platform::terminal::Backend = kernal_api::platform_linux::terminal::pty::PortablePtyBackend
-pub type kernal_api::platform::terminal::SharedPtyWriter = alloc::sync::Arc<std::sync::poison::mutex::Mutex<alloc::boxed::Box<dyn core::io::write::Write + core::marker::Send>>>
+pub type kernal_api::platform::terminal::SharedPtyWriter = alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<alloc::boxed::Box<dyn core::io::write::Write + core::marker::Send>>>
 pub unsafe fn kernal_api::fs::windows_strings::decode_lossy(text: *const u16) -> alloc::string::String
 pub unsafe fn kernal_api::platform::dylib::Library::symbol<T: core::marker::Copy>(self: &Self, name: &str) -> core::option::Option<T>
 pub unsafe fn kernal_api::platform::fs::windows_strings::decode_lossy(text: *const u16) -> alloc::string::String
@@ -10042,7 +10042,7 @@ pub variant kernal_api::gfx::Event::PanelDismissed
 pub variant kernal_api::gfx::Event::PointerButton { button: kernal_api::gfx::PointerButton, pressed: bool, x: f32, y: f32, modifiers: kernal_api::gfx::Modifiers }
 pub variant kernal_api::gfx::Event::PointerLeft
 pub variant kernal_api::gfx::Event::PointerMoved { x: f32, y: f32 }
-pub variant kernal_api::gfx::Event::Screenshot { width: u32, height: u32, rgba: alloc::sync::Arc<[u8]> }
+pub variant kernal_api::gfx::Event::Screenshot { width: u32, height: u32, rgba: alloc::rcs::arc::Arc<[u8]> }
 pub variant kernal_api::gfx::Event::Scroll { dx: f32, dy: f32 }
 pub variant kernal_api::gfx::Event::Text(alloc::string::String)
 pub variant kernal_api::gfx::GfxErrorKind::Backend
