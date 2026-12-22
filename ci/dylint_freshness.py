@@ -21,7 +21,15 @@ class Result:
 def check(root: Path, *, value: str = "A", feature: bool = False) -> Result:
     """Capture to a file so an inherited pipe cannot hold the caller open."""
     # setup-soldr enables colour globally; fixture diagnostics are machine-read.
-    env = dict(os.environ, PROBE_VALUE=value, CARGO_TERM_COLOR="never")
+    # Cargo 1.102+ (nightly-2026-11-13) requires build.fingerprint=content alongside
+    # [unstable] checksum-freshness = true; passed via env so stable 1.95.0 does not
+    # warn on an unused config key in .cargo/config.toml.
+    env = dict(
+        os.environ,
+        PROBE_VALUE=value,
+        CARGO_TERM_COLOR="never",
+        CARGO_BUILD_FINGERPRINT="content",
+    )
     command = [
         "soldr",
         "rustup",

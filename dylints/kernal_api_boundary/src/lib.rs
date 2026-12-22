@@ -1,8 +1,10 @@
-#![feature(rustc_private)]
+#![feature(default_field_values, rustc_private)]
 
+extern crate rustc_attr_ir;
 extern crate rustc_errors;
 extern crate rustc_hir;
 extern crate rustc_lint;
+extern crate rustc_lint_defs;
 extern crate rustc_middle;
 extern crate rustc_session;
 extern crate rustc_span;
@@ -12,7 +14,7 @@ use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::{DefId, LocalDefId, LOCAL_CRATE};
 use rustc_hir::{
     AmbigArg, Closure, ClosureKind, CoroutineDesugaring, CoroutineKind, Expr, ExprKind, HirId,
-    ImplItem, Item, ItemKind, LetStmt, PatKind, TraitItem, Ty, TyKind, UseKind,
+    ImplItem, Item, ItemKind, LetStmt, PatKind, TraitItem, Ty, TyKind,
 };
 use rustc_lint::{LateContext, LateLintPass, LintContext};
 use rustc_middle::ty;
@@ -23,7 +25,7 @@ use std::path::Path;
 
 dylint_linting::dylint_library!();
 
-rustc_session::declare_lint! {
+rustc_lint_defs::declare_lint! {
     /// ### What it does
     ///
     /// Rejects client references to implementation crates owned by
@@ -47,7 +49,7 @@ rustc_session::declare_lint! {
     "require systems and async APIs owned by kernal-api to pass through its facades"
 }
 
-rustc_session::declare_lint! {
+rustc_lint_defs::declare_lint! {
     /// ### What it does
     ///
     /// Rejects client calls to a kernal-api wait that has no time budget when a
@@ -62,7 +64,7 @@ rustc_session::declare_lint! {
     "require the bounded form of a kernal-api wait"
 }
 
-rustc_session::declare_lint! {
+rustc_lint_defs::declare_lint! {
     /// ### What it does
     ///
     /// Rejects a client `async` body that keeps a kernal-api lock guard alive
@@ -77,7 +79,7 @@ rustc_session::declare_lint! {
     "release kernal-api lock guards before awaiting"
 }
 
-rustc_session::declare_lint! {
+rustc_lint_defs::declare_lint! {
     /// ### What it does
     ///
     /// Rejects a client call to a blocking kernal-api operation -- a runtime
@@ -91,7 +93,7 @@ rustc_session::declare_lint! {
     "keep blocking kernal-api calls out of async bodies"
 }
 
-rustc_session::declare_lint! {
+rustc_lint_defs::declare_lint! {
     /// ### What it does
     ///
     /// Rejects production rendezvous `Barrier` (`std::sync::Barrier`,
@@ -104,7 +106,7 @@ rustc_session::declare_lint! {
     "ban production rendezvous Barrier; use CompletionLatch or monotonic join"
 }
 
-rustc_session::declare_lint! {
+rustc_lint_defs::declare_lint! {
     /// ### What it does
     ///
     /// Rejects production `rayon::ThreadPool::spawn`, `rayon::ThreadPool::spawn_fifo`,
@@ -117,7 +119,7 @@ rustc_session::declare_lint! {
     "ban unstructured rayon::spawn / ThreadPool::spawn in production code"
 }
 
-rustc_session::declare_lint! {
+rustc_lint_defs::declare_lint! {
     /// ### What it does
     ///
     /// Rejects `let _ = <bounded wait>` (`*_within` / `*_for`) in production
@@ -127,7 +129,7 @@ rustc_session::declare_lint! {
     "do not discard bounded wait results with `let _ =`"
 }
 
-rustc_session::declare_lint! {
+rustc_lint_defs::declare_lint! {
     /// ### What it does
     ///
     /// Rejects blocking exclusive file locks (`std::fs::File::lock`,
@@ -138,7 +140,7 @@ rustc_session::declare_lint! {
     "ban blocking exclusive file locks; use non-blocking try_lock_exclusive or bounded facade"
 }
 
-rustc_session::declare_lint_pass!(KernalApiBoundary => [
+rustc_lint_defs::declare_lint_pass!(KernalApiBoundary => [
     KERNAL_API_BOUNDARY,
     KERNAL_API_UNBOUNDED_WAIT,
     KERNAL_API_GUARD_ACROSS_AWAIT,
@@ -440,24 +442,22 @@ impl<'tcx> LateLintPass<'tcx> for KernalApiBoundary {
         if is_facade_owner(cx) {
             check_public_signature(cx, item.owner_id.def_id);
             check_owned_trait_impl(cx, item.owner_id.def_id);
-            // A braced list lowers to one item per leaf plus a stem naming only
-            // the shared prefix; checking the leaves reports each re-export once.
-            if let ItemKind::Use(path, kind) = item.kind {
-                if !matches!(kind, UseKind::ListStem) {
-                    check_public_reexport(cx, item, path);
-                }
+            if let ItemKind::Use(tree) = item.kind {
+                check_public_reexport(cx, item, &tree);
             }
             return;
         }
         if is_boundary_source(cx, item.span) {
             return;
         }
-        let ItemKind::Use(path, _) = item.kind else {
+        let ItemKind::Use(tree) = item.kind else {
             return;
         };
-        for resolution in path.res.into_iter().flatten() {
-            if let Res::Def(_, def_id) = resolution {
-                check_def(cx, item.span, def_id);
+        for res in tree.resolutions() {
+            for resolution in res.into_iter().flatten() {
+                if let Res::Def(_, def_id) = resolution {
+                    check_def(cx, item.span, def_id);
+                }
             }
         }
     }
@@ -578,8 +578,26 @@ fn check_public_signature(cx: &LateContext<'_>, def_id: LocalDefId) {
 /// resolves to the same backend definition, so clients still receive the
 /// backend type and inherit its versioning. Private and `pub(crate)` imports,
 /// and `pub use` inside a module no client can reach, publish nothing.
-fn check_public_reexport(cx: &LateContext<'_>, item: &Item<'_>, path: &rustc_hir::UsePath<'_>) {
-    let def_id = item.owner_id.def_id;
+fn check_public_reexport(cx: &LateContext<'_>, item: &Item<'_>, tree: &rustc_hir::UseTree<'_>) {
+    check_public_reexport_tree(cx, item.owner_id.def_id, item.span, tree);
+}
+
+fn check_public_reexport_tree(
+    cx: &LateContext<'_>,
+    def_id: LocalDefId,
+    span: Span,
+    tree: &rustc_hir::UseTree<'_>,
+) {
+    if let rustc_hir::UseKind::Nested { items } = tree.kind {
+        for (sub_tree, _, leaf_def_id) in items {
+            let leaf_span = match sub_tree.kind {
+                rustc_hir::UseKind::Single(ident) => sub_tree.prefix.span.to(ident.span),
+                _ => sub_tree.prefix.span,
+            };
+            check_public_reexport_tree(cx, *leaf_def_id, leaf_span, sub_tree);
+        }
+        return;
+    }
     let tcx = cx.tcx;
     let exported = cx.effective_visibilities.is_exported(def_id)
         || (tcx.visibility(def_id).is_public()
@@ -590,9 +608,9 @@ fn check_public_reexport(cx: &LateContext<'_>, item: &Item<'_>, path: &rustc_hir
         return;
     }
     let mut leaks = OwnedTypeLeaks::default();
-    for resolution in path.res.into_iter().flatten() {
+    for resolution in tree.prefix.res.into_iter().flatten() {
         if let Res::Def(_, resolved) = resolution {
-            leaks.record_def(cx, item.span, resolved);
+            leaks.record_def(cx, span, resolved);
         }
     }
     for (crate_name, span) in leaks.found {
@@ -859,7 +877,7 @@ fn data_guard_in<'tcx>(
             visited.push(did);
             for field in definition.all_fields() {
                 if let Some(guard) =
-                    data_guard_in(cx, field.ty(tcx, arguments).skip_normalization(), visited)
+                    data_guard_in(cx, field.ty(tcx, *arguments).skip_normalization(), visited)
                 {
                     return Some(guard);
                 }
@@ -1109,15 +1127,24 @@ fn is_test_module_node(cx: &LateContext<'_>, hir_id: HirId) -> bool {
     name == "tests" || name.ends_with("_tests") || name.ends_with("_test")
 }
 
-fn attr_is_cfg_test(attr: &rustc_hir::Attribute) -> bool {
-    if !attr.has_name(sym::cfg) {
-        return false;
+fn cfg_entry_is_test(entry: &rustc_attr_ir::CfgEntry) -> bool {
+    match entry {
+        rustc_attr_ir::CfgEntry::NameValue {
+            name, value: None, ..
+        } => *name == sym::test,
+        rustc_attr_ir::CfgEntry::All(subs, _) | rustc_attr_ir::CfgEntry::Any(subs, _) => {
+            subs.iter().any(cfg_entry_is_test)
+        }
+        _ => false,
     }
-    let Some(list) = attr.meta_item_list() else {
-        return false;
-    };
-    list.iter()
-        .any(|nested| nested.ident().is_some_and(|id| id.as_str() == "test"))
+}
+
+fn attr_is_cfg_test(attr: &rustc_attr_ir::Attribute) -> bool {
+    matches!(
+        attr,
+        rustc_attr_ir::Attribute::Parsed(rustc_attr_ir::AttributeKind::CfgTrace(entries))
+            if entries.iter().any(|(entry, _)| cfg_entry_is_test(entry))
+    )
 }
 
 fn path_ends_with(path: &[Symbol], expected: &[&str]) -> bool {
