@@ -40,11 +40,13 @@ class FakeCargo:
         self.root = root
         self.host = host
         self.calls = []
+        self.cwds = []
         self.deadlines = []
 
     def __call__(self, arguments, *, env=None, cwd=proof.REPO):
         arguments = [str(argument) for argument in arguments]
         self.calls.append(arguments)
+        self.cwds.append(Path(cwd))
         if arguments[:3] == ["soldr", "rustc", "-vV"]:
             return f"release: 1.95.0\nhost: {self.host}\n"
         out = self.root / f"call-{len(self.calls)}"
@@ -56,7 +58,7 @@ class FakeCargo:
             return path
 
         lines = ["not a Cargo message"]
-        if "benchmarks/wasm-sketch/component-tools/Cargo.toml" in arguments:
+        if Path(cwd) == proof.REPO / "benchmarks/wasm-sketch/component-tools":
             lines.append(compiler_artifact("kernal-component-tools", executable("kernal-component-tools")))
             return "\n".join(lines)
         graph = next(name for name, cargo in proof.GRAPHS.items() if arguments[-len(cargo) :] == list(cargo))
@@ -190,6 +192,7 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(command[command.index("--target") + 1], "aarch64-pc-windows-msvc")
         for command in cargo[:-1]:
             self.assertIn("--no-run", command)
+        self.assertNotIn("--manifest-path", cargo[-1])
         self.assertEqual(manifest["target"], "aarch64-pc-windows-msvc")
         self.assertEqual(set(manifest["roles"]), {role.name for role in proof.ROLES})
         self.assertEqual(set(manifest["roles"]["screenshot"]["bins"]), {"kernal-wasm-worker", "kernal-api-wasm-tauri"})
