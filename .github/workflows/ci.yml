@@ -1388,6 +1388,7 @@ jobs:
     env:
       USER: runner
       DYLINT_TOOLCHAIN: nightly-2026-11-13
+      CARGO_BUILD_FINGERPRINT: content
       # Use runner's libssl-dev instead of compiling vendored OpenSSL C sources twice (Clippy + Dylint).
       OPENSSL_NO_VENDOR: "1"
       # Leave rustc/Clippy/Dylint caching on through soldr, but run cc-rs C
@@ -1474,6 +1475,7 @@ jobs:
     env:
       USER: runner
       DYLINT_TOOLCHAIN: nightly-2026-11-13
+      CARGO_BUILD_FINGERPRINT: content
       # Use runner's libssl-dev instead of compiling vendored OpenSSL C sources twice (Clippy + Dylint).
       OPENSSL_NO_VENDOR: "1"
       # Run cc-rs C compiles (e.g. libgit2-sys) directly; rustc caching stays on (soldr#3377).
