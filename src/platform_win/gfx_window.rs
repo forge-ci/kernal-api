@@ -451,33 +451,7 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
                 return (true, None);
             };
             if state.host.repaint_due() {
-                let rgba = state.host.render(state.width, state.height, state.ppp);
-                blit_rgba(hwnd, state.width, state.height, rgba, &mut scratch);
-                if state.host.take_paste_request() {
-                    if let Some(text) = read_clipboard_text() {
-                        state.host.paste(text);
-                    }
-                }
-                if state.host.take_focus_request() {
-                    // SAFETY: `hwnd` is this thread's live window.
-                    unsafe {
-                        let _ = BringWindowToTop(hwnd);
-                        let _ = SetForegroundWindow(hwnd);
-                    }
-                }
-                if state.host.take_attention_request() {
-                    let info = FLASHWINFO {
-                        cbSize: u32::try_from(std::mem::size_of::<FLASHWINFO>()).unwrap_or(0),
-                        hwnd,
-                        dwFlags: FLASHW_ALL | FLASHW_TIMERNOFG,
-                        uCount: 3,
-                        dwTimeout: 0,
-                    };
-                    // SAFETY: `info` points to a valid `FLASHWINFO` for this live window.
-                    unsafe {
-                        let _ = FlashWindowEx(&info);
-                    }
-                }
+                paint_win_frame(hwnd, state, &mut scratch);
             }
             (state.host.should_close(), state.host.next_repaint_delay())
         });
@@ -504,4 +478,34 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
         let _ = DestroyWindow(hwnd);
     }
     Ok(())
+}
+
+fn paint_win_frame(hwnd: HWND, state: &mut WinHostState, scratch: &mut Vec<u8>) {
+    let rgba = state.host.render(state.width, state.height, state.ppp);
+    blit_rgba(hwnd, state.width, state.height, rgba, scratch);
+    if state.host.take_paste_request() {
+        if let Some(text) = read_clipboard_text() {
+            state.host.paste(text);
+        }
+    }
+    if state.host.take_focus_request() {
+        // SAFETY: `hwnd` is this thread's live window.
+        unsafe {
+            let _ = BringWindowToTop(hwnd);
+            let _ = SetForegroundWindow(hwnd);
+        }
+    }
+    if state.host.take_attention_request() {
+        let info = FLASHWINFO {
+            cbSize: u32::try_from(std::mem::size_of::<FLASHWINFO>()).unwrap_or(0),
+            hwnd,
+            dwFlags: FLASHW_ALL | FLASHW_TIMERNOFG,
+            uCount: 3,
+            dwTimeout: 0,
+        };
+        // SAFETY: `info` points to a valid `FLASHWINFO` for this live window.
+        unsafe {
+            let _ = FlashWindowEx(&info);
+        }
+    }
 }
