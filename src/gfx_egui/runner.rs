@@ -333,6 +333,16 @@ impl FrameHost {
         if requested_close {
             self.closed = true;
         }
+        self.rasterize(w, h, full, requested_screenshot)
+    }
+
+    fn rasterize(
+        &mut self,
+        w: u32,
+        h: u32,
+        full: egui::FullOutput,
+        requested_screenshot: bool,
+    ) -> &[u8] {
         let clear = clear_color(&self.ctx, self.theme, self.transparent);
         let jobs = self.ctx.tessellate(full.shapes, full.pixels_per_point);
         for (id, delta) in &full.textures_delta.set {

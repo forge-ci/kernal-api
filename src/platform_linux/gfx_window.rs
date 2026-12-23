@@ -459,30 +459,33 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
                 break;
             }
         }
-        let timeout_ms = host
-            .next_repaint_delay()
-            .map_or(1000, |d| i32::try_from(d.as_millis().min(1000)).unwrap_or(1000));
-        let mut pfds = [
-            libc::pollfd {
-                fd: x11_fd,
-                events: libc::POLLIN,
-                revents: 0,
-            },
-            libc::pollfd {
-                fd: wake.read_fd.as_raw_fd(),
-                events: libc::POLLIN,
-                revents: 0,
-            },
-        ];
-        let _ = unsafe { libc::poll(pfds.as_mut_ptr(), 2, timeout_ms) };
-        if pfds[1].revents & libc::POLLIN != 0 {
-            wake.drain();
-        }
+        wait_x11_or_wake(x11_fd, &wake, host.next_repaint_delay());
     }
     host.detach_dock();
     let _ = conn.destroy_window(win);
     let _ = conn.flush();
     Ok(())
+}
+
+fn wait_x11_or_wake(x11_fd: i32, wake: &X11WakePipe, next_delay: Option<Duration>) {
+    let timeout_ms = next_delay
+        .map_or(1000, |d| i32::try_from(d.as_millis().min(1000)).unwrap_or(1000));
+    let mut pfds = [
+        libc::pollfd {
+            fd: x11_fd,
+            events: libc::POLLIN,
+            revents: 0,
+        },
+        libc::pollfd {
+            fd: wake.read_fd.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        },
+    ];
+    let _ = unsafe { libc::poll(pfds.as_mut_ptr(), 2, timeout_ms) };
+    if pfds[1].revents & libc::POLLIN != 0 {
+        wake.drain();
+    }
 }
 
 fn x11_modifiers(state: KeyButMask) -> (egui::Modifiers, bool) {
