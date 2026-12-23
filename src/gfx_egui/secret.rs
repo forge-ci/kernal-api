@@ -71,6 +71,9 @@ pub(super) fn field(
     if response.clicked() {
         all_selected = false;
     }
+    if ui.is_enabled() {
+        super::widgets::paste_menu(&response);
+    }
     let focused = ui.is_enabled() && response.has_focus();
     let window_focused = ui.ctx().input(|i| i.focused);
     let mut outcome = SecretInput {
@@ -811,5 +814,123 @@ mod tests {
         let dump = format!("{:?}", update.nodes);
         assert!(!dump.contains("hunter2"));
         assert!(!dump.contains('•'), "no node may reveal masked length");
+    }
+
+    /// One accesskit-enabled frame of an unlabelled secret field.
+    fn run_menu(
+        ctx: &egui::Context,
+        time: f64,
+        events: Vec<egui::Event>,
+        value: &mut String,
+    ) -> (egui::FullOutput, SecretInput) {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(400.0, 300.0),
+            )),
+            time: Some(time),
+            focused: true,
+            events,
+            ..egui::RawInput::default()
+        };
+        let mut outcome = SecretInput::default();
+        let mut output = ctx.run_ui(input, |ui| {
+            outcome = field(ui, &mut Vec::new(), value, false, None);
+        });
+        output.textures_delta.clear();
+        (output, outcome)
+    }
+
+    fn click(pos: egui::Pos2, button: egui::PointerButton) -> Vec<egui::Event> {
+        let press = |pressed| egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        vec![egui::Event::PointerMoved(pos), press(true), press(false)]
+    }
+
+    fn button_labels(output: &egui::FullOutput) -> Vec<(String, egui::Pos2)> {
+        let update = output
+            .platform_output
+            .accesskit_update
+            .as_ref()
+            .expect("accesskit enabled");
+        update
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.role() == egui::accesskit::Role::Button)
+            .filter_map(|(_, node)| {
+                let bounds = node.bounds()?;
+                let center = egui::pos2(
+                    ((bounds.x0 + bounds.x1) / 2.0) as f32,
+                    ((bounds.y0 + bounds.y1) / 2.0) as f32,
+                );
+                Some((node.label()?.to_owned(), center))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn right_click_offers_only_paste_and_requests_the_clipboard() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut value = "ab".to_owned();
+        let (first, _) = run_menu(&ctx, 0.0, vec![], &mut value);
+        let field_center = first
+            .platform_output
+            .accesskit_update
+            .as_ref()
+            .and_then(|update| {
+                update
+                    .nodes
+                    .iter()
+                    .find(|(_, node)| node.role() == egui::accesskit::Role::PasswordInput)
+                    .and_then(|(_, node)| node.bounds())
+            })
+            .map(|b| egui::pos2(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32))
+            .expect("password field bounds");
+        assert!(
+            button_labels(&first).is_empty(),
+            "no menu before a right-click"
+        );
+
+        run_menu(
+            &ctx,
+            0.1,
+            click(field_center, egui::PointerButton::Secondary),
+            &mut value,
+        );
+        let (menu, _) = run_menu(&ctx, 0.2, vec![], &mut value);
+        let buttons = button_labels(&menu);
+        let labels: Vec<&str> = buttons.iter().map(|(label, _)| label.as_str()).collect();
+        assert_eq!(
+            labels,
+            ["Paste"],
+            "the menu offers Paste and nothing that reveals the value"
+        );
+
+        let (clicked, _) = run_menu(
+            &ctx,
+            0.3,
+            click(buttons[0].1, egui::PointerButton::Primary),
+            &mut value,
+        );
+        let commands = &clicked.viewport_output[&egui::ViewportId::ROOT].commands;
+        assert!(
+            commands.contains(&egui::ViewportCommand::RequestPaste),
+            "{commands:?}"
+        );
+        assert_eq!(value, "ab", "the menu itself types nothing");
+
+        let (closed, outcome) =
+            run_menu(&ctx, 0.4, vec![egui::Event::Paste("cd".into())], &mut value);
+        assert!(
+            button_labels(&closed).is_empty(),
+            "the menu closes after Paste"
+        );
+        assert!(outcome.focused, "the field keeps focus for the pasted text");
+        assert_eq!(value, "abcd");
     }
 }

@@ -30,14 +30,21 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_LAYERED, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_OVERLAPPEDWINDOW,
     WS_POPUP, WS_THICKFRAME,
 };
+use windows_sys::Win32::System::DataExchange::{
+    CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+};
+use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_F12,
     VK_HOME, VK_INSERT, VK_LEFT, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT,
     VK_SPACE, VK_TAB, VK_UP,
 };
 
+use zeroize::Zeroizing;
+
 use crate::gfx::{GfxError, GfxErrorKind};
-use crate::gfx_egui::runner::{FrameHost, NativeWindowSpec};
+use crate::gfx_egui::runner::{FrameHost, NativeWindowSpec, CLIPBOARD_TEXT_LIMIT};
 
 const WM_WAKE_REPAINT: u32 = WM_APP + 1;
 
@@ -110,6 +117,43 @@ fn map_vk(vk: u16) -> Option<egui::Key> {
     }
 }
 
+/// Read the clipboard's `CF_UNICODETEXT` for a paste request. `None` when the
+/// clipboard holds no text, is held open by another process, or is larger
+/// than [`CLIPBOARD_TEXT_LIMIT`] (dropped rather than silently truncated).
+fn read_clipboard_text() -> Option<Zeroizing<String>> {
+    let format = u32::from(CF_UNICODETEXT);
+    // SAFETY: plain Win32 clipboard queries on the UI thread; a null owner
+    // associates the open clipboard with this task.
+    if unsafe { IsClipboardFormatAvailable(format) } == 0
+        || unsafe { OpenClipboard(std::ptr::null_mut()) } == 0
+    {
+        return None;
+    }
+    // SAFETY: the clipboard is open, so the handle stays valid until
+    // `CloseClipboard`; the lock is released before closing.
+    let text = unsafe {
+        let handle = GetClipboardData(format);
+        let units = if handle.is_null() { 0 } else { GlobalSize(handle) / 2 };
+        let data = if units == 0 || units > CLIPBOARD_TEXT_LIMIT {
+            std::ptr::null_mut()
+        } else {
+            GlobalLock(handle).cast::<u16>()
+        };
+        let text = (!data.is_null()).then(|| {
+            let wide = std::slice::from_raw_parts(data, units);
+            let len = wide.iter().position(|&unit| unit == 0).unwrap_or(units);
+            Zeroizing::new(String::from_utf16_lossy(&wide[..len]))
+        });
+        if !data.is_null() {
+            GlobalUnlock(handle);
+        }
+        text
+    };
+    // SAFETY: closes the clipboard this function opened.
+    unsafe { CloseClipboard() };
+    text
+}
+
 fn dispatch_win_message(state: &mut WinHostState, msg: u32, wparam: WPARAM, lparam: LPARAM) {
     match msg {
         WM_SIZE => {
@@ -165,6 +209,11 @@ fn dispatch_win_message(state: &mut WinHostState, msg: u32, wparam: WPARAM, lpar
                     repeat: false,
                     modifiers: current_modifiers(),
                 });
+            }
+            if state.host.take_paste_request() {
+                if let Some(text) = read_clipboard_text() {
+                    state.host.paste(text);
+                }
             }
         }
         WM_CHAR => {
@@ -402,28 +451,7 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
                 return (true, None);
             };
             if state.host.repaint_due() {
-                let rgba = state.host.render(state.width, state.height, state.ppp);
-                blit_rgba(hwnd, state.width, state.height, rgba, &mut scratch);
-                if state.host.take_focus_request() {
-                    // SAFETY: `hwnd` is this thread's live window.
-                    unsafe {
-                        let _ = BringWindowToTop(hwnd);
-                        let _ = SetForegroundWindow(hwnd);
-                    }
-                }
-                if state.host.take_attention_request() {
-                    let info = FLASHWINFO {
-                        cbSize: u32::try_from(std::mem::size_of::<FLASHWINFO>()).unwrap_or(0),
-                        hwnd,
-                        dwFlags: FLASHW_ALL | FLASHW_TIMERNOFG,
-                        uCount: 3,
-                        dwTimeout: 0,
-                    };
-                    // SAFETY: `info` points to a valid `FLASHWINFO` for this live window.
-                    unsafe {
-                        let _ = FlashWindowEx(&info);
-                    }
-                }
+                paint_win_frame(hwnd, state, &mut scratch);
             }
             (state.host.should_close(), state.host.next_repaint_delay())
         });
@@ -450,4 +478,34 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
         let _ = DestroyWindow(hwnd);
     }
     Ok(())
+}
+
+fn paint_win_frame(hwnd: HWND, state: &mut WinHostState, scratch: &mut Vec<u8>) {
+    let rgba = state.host.render(state.width, state.height, state.ppp);
+    blit_rgba(hwnd, state.width, state.height, rgba, scratch);
+    if state.host.take_paste_request() {
+        if let Some(text) = read_clipboard_text() {
+            state.host.paste(text);
+        }
+    }
+    if state.host.take_focus_request() {
+        // SAFETY: `hwnd` is this thread's live window.
+        unsafe {
+            let _ = BringWindowToTop(hwnd);
+            let _ = SetForegroundWindow(hwnd);
+        }
+    }
+    if state.host.take_attention_request() {
+        let info = FLASHWINFO {
+            cbSize: u32::try_from(std::mem::size_of::<FLASHWINFO>()).unwrap_or(0),
+            hwnd,
+            dwFlags: FLASHW_ALL | FLASHW_TIMERNOFG,
+            uCount: 3,
+            dwTimeout: 0,
+        };
+        // SAFETY: `info` points to a valid `FLASHWINFO` for this live window.
+        unsafe {
+            let _ = FlashWindowEx(&info);
+        }
+    }
 }

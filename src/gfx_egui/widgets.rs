@@ -5,6 +5,26 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 static SYSTEM_THEME: AtomicU8 = AtomicU8::new(0);
 
+/// Right-click menu for an editable field offering only **Paste** (#773).
+/// A secondary click focuses the field; choosing Paste sends egui's
+/// `ViewportCommand::RequestPaste`, which the frame host answers like the
+/// keyboard shortcut, so the clipboard text arrives as `Event::Paste` in a
+/// following frame. Never offers Copy or Cut: a secret field must not hand
+/// its value back out.
+pub(super) fn paste_menu(response: &egui::Response) {
+    if response.secondary_clicked() {
+        response.request_focus();
+    }
+    response.context_menu(|ui| {
+        if ui.button("Paste").clicked() {
+            response.request_focus();
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+            ui.close();
+        }
+    });
+}
+
 pub(super) fn observe_system_theme(ctx: &egui::Context) {
     let value = match ctx.system_theme() {
         None => 0,

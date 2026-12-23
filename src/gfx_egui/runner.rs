@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use raw_window_handle::RawWindowHandle;
+use zeroize::Zeroizing;
 
 use crate::gfx::{App, Event, GfxError, Theme, WindowOptions};
 
@@ -51,6 +52,47 @@ pub(crate) struct FrameHost {
     closed: bool,
     pending_focus: bool,
     pending_attention: bool,
+    pending_paste: bool,
+}
+
+/// Most clipboard bytes a host reads for one paste. The secret field keeps at
+/// most 65536 bytes; the slack lets a host drop an oversized clipboard
+/// instead of reading it without bound.
+pub(crate) const CLIPBOARD_TEXT_LIMIT: usize = 1 << 20;
+
+/// Whether a frame asked for the clipboard through egui's
+/// `ViewportCommand::RequestPaste` (a field's right-click Paste item, #773).
+fn requests_paste(full: &egui::FullOutput) -> bool {
+    full.viewport_output
+        .get(&egui::ViewportId::ROOT)
+        .is_some_and(|viewport| {
+            viewport
+                .commands
+                .contains(&egui::ViewportCommand::RequestPaste)
+        })
+}
+
+/// Whether a key press is the platform paste shortcut: Command+V (`command`
+/// is Ctrl on Linux and Windows, Cmd on macOS) or Shift+Insert. The native
+/// hosts do not run `egui-winit`, which is what normally turns this key
+/// into `egui::Event::Paste`, so [`FrameHost::push_event`] does it here.
+pub(crate) fn is_paste_shortcut(event: &egui::Event) -> bool {
+    let egui::Event::Key {
+        key,
+        pressed: true,
+        modifiers,
+        ..
+    } = event
+    else {
+        return false;
+    };
+    match key {
+        egui::Key::V => modifiers.command && !modifiers.alt,
+        egui::Key::Insert => {
+            modifiers.shift && !modifiers.ctrl && !modifiers.alt && !modifiers.command
+        }
+        _ => false,
+    }
 }
 
 impl FrameHost {
@@ -80,6 +122,7 @@ impl FrameHost {
             closed: false,
             pending_focus: false,
             pending_attention: false,
+            pending_paste: false,
         }
     }
 
@@ -110,8 +153,26 @@ impl FrameHost {
     }
 
     pub(crate) fn push_event(&mut self, event: egui::Event) {
+        self.pending_paste |= is_paste_shortcut(&event);
         self.raw_events.push(event);
         self.schedule_repaint(Duration::ZERO);
+    }
+
+    /// The user pressed the paste shortcut since the last call. The native
+    /// host answers by reading the system clipboard (now or when the
+    /// selection arrives) and calling [`Self::paste`].
+    pub(crate) fn take_paste_request(&mut self) -> bool {
+        std::mem::take(&mut self.pending_paste)
+    }
+
+    /// Deliver clipboard text read for a paste request as one
+    /// `egui::Event::Paste`. The buffer moves into the event without a copy;
+    /// the secret field scrubs it after the frame. Empty text is ignored.
+    pub(crate) fn paste(&mut self, mut text: Zeroizing<String>) {
+        if text.is_empty() {
+            return;
+        }
+        self.push_event(egui::Event::Paste(std::mem::take(&mut *text)));
     }
 
     pub(crate) fn set_focused(&mut self, focused: bool) {
@@ -264,9 +325,24 @@ impl FrameHost {
                 self.schedule_repaint(viewport.repaint_delay);
             }
         }
+        if requests_paste(&full) {
+            // A field's Paste menu item: answered like the shortcut.
+            self.pending_paste = true;
+            self.schedule_repaint(Duration::ZERO);
+        }
         if requested_close {
             self.closed = true;
         }
+        self.rasterize(w, h, full, requested_screenshot)
+    }
+
+    fn rasterize(
+        &mut self,
+        w: u32,
+        h: u32,
+        full: egui::FullOutput,
+        requested_screenshot: bool,
+    ) -> &[u8] {
         let clear = clear_color(&self.ctx, self.theme, self.transparent);
         let jobs = self.ctx.tessellate(full.shapes, full.pixels_per_point);
         for (id, delta) in &full.textures_delta.set {
@@ -296,4 +372,128 @@ pub(crate) fn run_window(
 ) -> Result<(), GfxError> {
     let host = FrameHost::new(options, app, dock);
     crate::native_gfx_window::run(spec, host)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use zeroize::Zeroizing;
+
+    use super::{is_paste_shortcut, requests_paste, FrameHost};
+    use crate::gfx::{App, Frame, WindowOptions};
+
+    fn key(key: egui::Key, pressed: bool, modifiers: egui::Modifiers) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    const CTRL: egui::Modifiers = egui::Modifiers {
+        alt: false,
+        ctrl: true,
+        shift: false,
+        mac_cmd: false,
+        command: true,
+    };
+    const MAC_CMD: egui::Modifiers = egui::Modifiers {
+        alt: false,
+        ctrl: false,
+        shift: false,
+        mac_cmd: true,
+        command: true,
+    };
+
+    #[test]
+    fn paste_shortcut_matches_command_v_and_shift_insert_only() {
+        use egui::{Key, Modifiers};
+        assert!(is_paste_shortcut(&key(Key::V, true, CTRL)));
+        assert!(is_paste_shortcut(&key(Key::V, true, MAC_CMD)));
+        assert!(is_paste_shortcut(&key(
+            Key::V,
+            true,
+            CTRL | Modifiers::SHIFT
+        )));
+        assert!(is_paste_shortcut(&key(Key::Insert, true, Modifiers::SHIFT)));
+
+        assert!(!is_paste_shortcut(&key(Key::V, false, CTRL)), "release");
+        assert!(!is_paste_shortcut(&key(Key::V, true, Modifiers::NONE)));
+        assert!(!is_paste_shortcut(&key(
+            Key::V,
+            true,
+            CTRL | Modifiers::ALT
+        )));
+        assert!(!is_paste_shortcut(&key(Key::Insert, true, Modifiers::NONE)));
+        assert!(!is_paste_shortcut(&key(Key::Insert, true, CTRL)));
+        assert!(!is_paste_shortcut(&key(Key::C, true, CTRL)));
+        assert!(!is_paste_shortcut(&egui::Event::Text("v".into())));
+    }
+
+    #[test]
+    fn request_paste_viewport_command_is_a_paste_request() {
+        let ctx = egui::Context::default();
+        let frame = |command: Option<egui::ViewportCommand>| {
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                if let Some(command) = command.clone() {
+                    ui.ctx().send_viewport_cmd(command);
+                }
+            })
+        };
+        assert!(!requests_paste(&frame(None)));
+        assert!(!requests_paste(&frame(Some(egui::ViewportCommand::Focus))));
+        assert!(requests_paste(&frame(Some(
+            egui::ViewportCommand::RequestPaste
+        ))));
+    }
+
+    struct SecretApp(Rc<RefCell<String>>);
+    impl App for SecretApp {
+        fn frame(&mut self, frame: &mut Frame<'_>) {
+            frame.secret_input_labelled("Password", &mut self.0.borrow_mut(), false);
+        }
+    }
+
+    fn secret_host() -> (FrameHost, Rc<RefCell<String>>) {
+        let value = Rc::new(RefCell::new(String::new()));
+        let options = WindowOptions::new("paste").size(260.0, 80.0);
+        let host = FrameHost::new(&options, Box::new(SecretApp(Rc::clone(&value))), None);
+        (host, value)
+    }
+
+    #[test]
+    fn command_v_requests_one_paste_and_plain_keys_do_not() {
+        let (mut host, _) = secret_host();
+        host.push_event(key(egui::Key::V, true, egui::Modifiers::NONE));
+        host.push_event(egui::Event::Text("v".into()));
+        assert!(!host.take_paste_request());
+
+        host.push_event(key(egui::Key::V, true, CTRL));
+        host.push_event(key(egui::Key::V, false, CTRL));
+        assert!(host.take_paste_request());
+        assert!(!host.take_paste_request(), "a request is taken once");
+    }
+
+    #[test]
+    fn pasted_clipboard_text_reaches_the_secret_field() {
+        let (mut host, value) = secret_host();
+        host.render(260, 80, 1.0);
+        host.push_event(key(egui::Key::V, true, CTRL));
+        assert!(host.take_paste_request());
+        host.paste(Zeroizing::new("hunter2-from-clipboard".to_owned()));
+        host.render(260, 80, 1.0);
+        assert_eq!(*value.borrow(), "hunter2-from-clipboard");
+
+        host.paste(Zeroizing::new(String::new()));
+        host.render(260, 80, 1.0);
+        assert_eq!(
+            *value.borrow(),
+            "hunter2-from-clipboard",
+            "empty paste is a no-op"
+        );
+    }
 }

@@ -312,6 +312,9 @@ impl FrameImp<'_> {
         if self.ui.is_enabled() && self.ui.ctx().memory(|memory| memory.focused().is_none()) {
             response.request_focus();
         }
+        if self.ui.is_enabled() {
+            widgets::paste_menu(&response);
+        }
         response.changed()
     }
 
