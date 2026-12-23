@@ -137,24 +137,26 @@ class CrossLaneEnvTests(unittest.TestCase):
         lower = "/opt/forge-cache/soldr-lower"
         resource = f"{lower}/bin/llvm/lib/clang/21"
         kept = "/imsvc/sdk/crt/include -vfsoverlay /sdk/overlay.yaml -DUSER=1"
-        key = "CFLAGS_aarch64_pc_windows_msvc"
         flags = f"/clang:-resource-dir={resource} /imsvc{resource}/include {kept}"
-        cc = "CC_aarch64_pc_windows_msvc"
-        cxx = "CXX_aarch64_pc_windows_msvc"
-        env = {
-            "SOLDR_TOOLCHAIN_LOWER": lower,
-            key: flags,
-            cc: "/soldr/bin/cc-driver/v2/arm/clang-cl",
-            "CXXFLAGS_aarch64_pc_windows_msvc": flags,
-            cxx: "custom-compiler",
-        }
-        result = compile_lane.cross_dylint_env(env)
-        self.assertEqual(result[key], kept)
-        self.assertEqual(result["CXXFLAGS_aarch64_pc_windows_msvc"], kept)
-        self.assertNotIn(cc, result)
-        self.assertEqual(result[cxx], "custom-compiler")
-        self.assertEqual(env[key], flags)
-        self.assertEqual(compile_lane.cross_dylint_env({key: flags})[key], flags)
+        for target in ("aarch64_pc_windows_msvc", "x86_64_pc_windows_msvc"):
+            key = f"CFLAGS_{target}"
+            cxx_key = f"CXXFLAGS_{target}"
+            cc = f"CC_{target}"
+            cxx = f"CXX_{target}"
+            env = {
+                "SOLDR_TOOLCHAIN_LOWER": lower,
+                key: flags,
+                cc: f"/soldr/bin/cc-driver/v2/{target}/clang-cl",
+                cxx_key: flags,
+                cxx: "custom-compiler",
+            }
+            result = compile_lane.cross_dylint_env(env)
+            self.assertEqual(result[key], kept)
+            self.assertEqual(result[cxx_key], kept)
+            self.assertNotIn(cc, result)
+            self.assertEqual(result[cxx], "custom-compiler")
+            self.assertEqual(env[key], flags)
+            self.assertEqual(compile_lane.cross_dylint_env({key: flags})[key], flags)
 
     def test_dylint_channel_is_the_lint_libraries_declared_nightly(self):
         from ci import compile_lane
