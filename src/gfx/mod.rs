@@ -247,6 +247,15 @@ mod backend {
         ) -> super::ScrollMetrics {
             match self.0 {}
         }
+        pub(crate) fn scroll_rows(
+            &mut self,
+            _: super::ScrollOptions<'_>,
+            _: f32,
+            _: usize,
+            _: &mut dyn FnMut(FrameImp<'_>, usize),
+        ) -> super::ScrollMetrics {
+            match self.0 {}
+        }
         pub(crate) fn list(&mut self, _: &mut dyn FnMut(FrameImp<'_>)) {
             match self.0 {}
         }

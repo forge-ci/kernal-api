@@ -2,7 +2,7 @@
 
 use super::{color32, corner, FrameImp};
 use crate::gfx::layout::PaneSize;
-use crate::gfx::{ButtonKind, Edge, PaneOptions, Rect, RegionStyle};
+use crate::gfx::{ButtonKind, Edge, PaneOptions, Rect, RegionStyle, ScrollMetrics, ScrollOptions};
 
 /// Until which frame [`FrameImp::focus_next_field`] holds (a frame number).
 const FOCUS_NEXT: &str = "kernal-focus-next";
@@ -83,6 +83,47 @@ impl FrameImp<'_> {
                 }
                 body(FrameImp { ui, shared });
             });
+    }
+
+    pub(crate) fn scroll_rows(
+        &mut self,
+        options: ScrollOptions<'_>,
+        row_height: f32,
+        rows: usize,
+        body: &mut dyn FnMut(FrameImp<'_>, usize),
+    ) -> ScrollMetrics {
+        let row_height = row_height.max(1.0);
+        let mut area = super::steered_scroll_area(self.ui, options);
+        if options.scroll_to_bottom {
+            // The last rows are not laid out unless they are in view, so
+            // there is no cursor to scroll to: ask for the far end instead.
+            #[allow(clippy::cast_precision_loss, reason = "a row count")]
+            let end = (row_height + self.ui.spacing().item_spacing.y) * rows as f32;
+            area = area.vertical_scroll_offset(end);
+        }
+        let shared = &mut *self.shared;
+        let output = area.show_rows(self.ui, row_height, rows, |ui, visible| {
+            for index in visible {
+                let size = egui::vec2(ui.available_width(), row_height);
+                let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                // Ids follow the row's index, not its place among the rows
+                // in view, so a row keeps its state while it scrolls.
+                let mut row = ui.new_child(
+                    egui::UiBuilder::new()
+                        .id_salt(index)
+                        .max_rect(rect)
+                        .layout(egui::Layout::top_down(egui::Align::Min)),
+                );
+                body(
+                    FrameImp {
+                        ui: &mut row,
+                        shared,
+                    },
+                    index,
+                );
+            }
+        });
+        super::scroll_metrics(&output)
     }
 
     pub(crate) fn region(&mut self, style: &RegionStyle, body: &mut dyn FnMut(FrameImp<'_>)) {
@@ -386,6 +427,65 @@ mod tests {
         harness.text("c");
         harness.run(&mut app, 2);
         assert_eq!((app.search.as_str(), app.draft.as_str()), ("c", ""));
+    }
+
+    struct Sessions {
+        drawn: Vec<usize>,
+        picked: Option<usize>,
+        content_height: f32,
+        jump: bool,
+    }
+
+    impl App for Sessions {
+        fn frame(&mut self, f: &mut Frame<'_>) {
+            self.drawn.clear();
+            let region = ScrollOptions::fill("sessions").scroll_to_bottom(self.jump);
+            let scrolled = f.scroll_rows(&region, 24.0, 10_000, |f, index| {
+                self.drawn.push(index);
+                if f.selectable_row(&format!("session {index}"), self.picked == Some(index)) {
+                    self.picked = Some(index);
+                }
+            });
+            self.content_height = scrolled.content_height;
+        }
+    }
+
+    #[test]
+    fn scroll_rows_lays_out_only_the_rows_in_view() {
+        let mut app = Sessions {
+            drawn: Vec::new(),
+            picked: None,
+            content_height: 0.0,
+            jump: false,
+        };
+        let mut harness = harness();
+        harness.run(&mut app, 3);
+        // A 300 px window shows about a dozen 24 px rows of the 10,000.
+        assert_eq!(app.drawn.first(), Some(&0));
+        assert!((8..=16).contains(&app.drawn.len()), "{:?}", app.drawn);
+        assert!(app.content_height > 240_000.0, "{}", app.content_height);
+        let first = harness.find_text("session 0").expect("first row");
+        let second = harness.find_text("session 1").expect("second row");
+        assert!(second.y - first.y >= 24.0, "rows keep their height");
+
+        harness.pointer_move(100.0, 100.0);
+        harness.step(&mut app);
+        harness.scroll(0.0, -2400.0);
+        harness.run(&mut app, 40);
+        let top = *app.drawn.first().expect("rows in view");
+        assert!(top > 50 && app.drawn.len() <= 16, "{:?}", app.drawn);
+        assert!(harness.click_text(&mut app, &format!("session {}", top + 3)));
+        assert_eq!(
+            app.picked,
+            Some(top + 3),
+            "a row far down the list is clickable"
+        );
+
+        app.jump = true;
+        harness.step(&mut app);
+        app.jump = false;
+        harness.run(&mut app, 2);
+        assert_eq!(app.drawn.last(), Some(&9_999), "jumped to the end");
     }
 
     struct Swatches {

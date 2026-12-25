@@ -116,6 +116,51 @@ impl Frame<'_> {
             None => unreachable!("the backend runs the scroll body exactly once"),
         }
     }
+
+    /// A [`Frame::scroll_with`] region over `rows` rows that are all
+    /// `row_height` logical pixels tall, laying out only the rows in view:
+    /// `row` is called with the index of each one, top to bottom. The cost
+    /// of a frame follows the height of the region, not the length of the
+    /// list, so it suits session lists and logs of any size.
+    ///
+    /// Each row gets a box exactly `row_height` tall and as wide as the
+    /// region; content taller than that overlaps the next row. Measure a
+    /// row once with [`Frame::tracked`] rather than guessing its height.
+    /// The gap between rows is the theme spacing. Rows out of view are not
+    /// drawn, so a row cannot scroll itself into view when it becomes
+    /// selected, and [`Harness::find_text`](super::Harness::find_text) does
+    /// not find them. Rows of differing heights (a transcript) belong in
+    /// [`Frame::scroll_with`].
+    ///
+    /// ```no_run
+    /// # use kernal_api::gfx::{Frame, ScrollOptions};
+    /// # fn ui(frame: &mut Frame<'_>, titles: &[String], selected: &mut usize) {
+    /// frame.scroll_rows(&ScrollOptions::fill("sessions"), 26.0, titles.len(), |frame, index| {
+    ///     if frame.selectable_row(&titles[index], index == *selected) {
+    ///         *selected = index;
+    ///     }
+    /// });
+    /// # }
+    /// ```
+    pub fn scroll_rows(
+        &mut self,
+        options: &ScrollOptions<'_>,
+        row_height: f32,
+        rows: usize,
+        mut row: impl FnMut(&mut Frame<'_>, usize),
+    ) -> Scrolled<()> {
+        let metrics = self
+            .imp
+            .scroll_rows(*options, row_height, rows, &mut |imp, index| {
+                row(&mut Frame { imp }, index);
+            });
+        Scrolled {
+            inner: (),
+            at_bottom: metrics.at_bottom(),
+            offset: metrics.offset,
+            content_height: metrics.content_height,
+        }
+    }
 }
 
 #[cfg(test)]

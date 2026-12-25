@@ -153,6 +153,35 @@ pub(crate) fn apply_theme(ctx: &egui::Context, theme: Theme) {
     });
 }
 
+/// The scroll area behind `scroll_with` and `scroll_rows`.
+fn steered_scroll_area(ui: &egui::Ui, options: crate::gfx::ScrollOptions<'_>) -> egui::ScrollArea {
+    // `ScrollOptions::fill`: whatever height this layout has left.
+    let height = if options.height.is_finite() {
+        options.height.max(0.0)
+    } else {
+        ui.available_height().max(0.0)
+    };
+    egui::ScrollArea::vertical()
+        .id_salt(options.id)
+        .max_height(height)
+        .min_scrolled_height(height)
+        .auto_shrink([false, false])
+        .stick_to_bottom(options.stick_to_bottom)
+        // Dragging selects text; it must not also scroll the content.
+        .scroll_source(egui::scroll_area::ScrollSource {
+            drag: false,
+            ..egui::scroll_area::ScrollSource::ALL
+        })
+}
+
+fn scroll_metrics<R>(output: &egui::scroll_area::ScrollAreaOutput<R>) -> crate::gfx::ScrollMetrics {
+    crate::gfx::ScrollMetrics {
+        offset: output.state.offset.y,
+        content_height: output.content_size.y,
+        viewport_height: output.inner_rect.height(),
+    }
+}
+
 /// Vertical gap between list rows: half the theme spacing.
 fn list_spacing(spacing: f32) -> f32 {
     (spacing / 2.0).max(0.0)
@@ -492,37 +521,16 @@ impl FrameImp<'_> {
         body: &mut dyn FnMut(FrameImp<'_>),
     ) -> crate::gfx::ScrollMetrics {
         let shared = &mut *self.shared;
-        // `ScrollOptions::fill`: whatever height this layout has left.
-        let height = if options.height.is_finite() {
-            options.height.max(0.0)
-        } else {
-            self.ui.available_height().max(0.0)
-        };
-        let output = egui::ScrollArea::vertical()
-            .id_salt(options.id)
-            .max_height(height)
-            .min_scrolled_height(height)
-            .auto_shrink([false, false])
-            .stick_to_bottom(options.stick_to_bottom)
-            // Dragging selects text; it must not also scroll the content.
-            .scroll_source(egui::scroll_area::ScrollSource {
-                drag: false,
-                ..egui::scroll_area::ScrollSource::ALL
-            })
-            .show(self.ui, |ui| {
-                body(FrameImp { ui, shared });
-                if options.scroll_to_bottom {
-                    ui.scroll_to_cursor_animation(
-                        Some(egui::Align::BOTTOM),
-                        egui::style::ScrollAnimation::none(),
-                    );
-                }
-            });
-        crate::gfx::ScrollMetrics {
-            offset: output.state.offset.y,
-            content_height: output.content_size.y,
-            viewport_height: output.inner_rect.height(),
-        }
+        let output = steered_scroll_area(self.ui, options).show(self.ui, |ui| {
+            body(FrameImp { ui, shared });
+            if options.scroll_to_bottom {
+                ui.scroll_to_cursor_animation(
+                    Some(egui::Align::BOTTOM),
+                    egui::style::ScrollAnimation::none(),
+                );
+            }
+        });
+        scroll_metrics(&output)
     }
 
     pub(crate) fn list(&mut self, body: &mut dyn FnMut(FrameImp<'_>)) {

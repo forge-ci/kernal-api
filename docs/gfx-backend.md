@@ -22,7 +22,7 @@ a public type position or `pub use`s one.
 | --- | --- | --- |
 | App / event loop ownership | `gfx::run(WindowOptions, impl App) -> Result<(), GfxError>` | `run` owns the event loop on the calling thread (the main thread on macOS) until the window closes. One window per `run`; `run` may be called again on the same thread after it returns (a resident app opens a fresh window per show). No async: a GUI loop is not a Tokio task. |
 | Window description | `WindowOptions` (builder): title, size, resizable, decorations, always-on-top, transparent, click-through, `Placement` (`Default`, `Centered`, `At`, `Monitor`, `Dock { edge: Edge, thickness }`), initial `Theme` | Fields are private; the builder is the contract, so fields can be added without breaking callers. |
-| App shell layout | `Frame::pane(&PaneOptions, ..)`; `PaneOptions::fixed(id, Edge, size)`, `::resizable(id, Edge, initial, min, max)`, `::fit(id, Edge)`, `.fill(Color)`, `.padding(f32)`, `.divider(bool)`; `ScrollOptions::fill(id)`; `Frame::region(&RegionStyle, ..)`; `Frame::tracked(..) -> Tracked<R> { inner, rect }`; `Theme::window_margin` | Panes are carved from the edges of the space left and bound their children; a fill scroll region takes what remains. See "App shell". |
+| App shell layout | `Frame::pane(&PaneOptions, ..)`; `PaneOptions::fixed(id, Edge, size)`, `::resizable(id, Edge, initial, min, max)`, `::fit(id, Edge)`, `.fill(Color)`, `.padding(f32)`, `.divider(bool)`; `ScrollOptions::fill(id)`; `Frame::scroll_rows(&ScrollOptions, row_height, rows, ..)`; `Frame::region(&RegionStyle, ..)`; `Frame::tracked(..) -> Tracked<R> { inner, rect }`; `Theme::window_margin` | Panes are carved from the edges of the space left and bound their children; a fill scroll region takes what remains. See "App shell". |
 | Variants and focus | `Frame::button_with(&str, ButtonKind::{Standard, Primary, Secondary, Subtle, Ghost})`, `Frame::sized_label(&str, f32, TextStyle)`, `Theme::selection`, `Frame::set_auto_focus(bool)`, `Frame::focus_next_field()` | Still tokens and roles, not a style tree. See "App shell". |
 | Headless input | `Harness::new(&WindowOptions)`, `Harness::with_options(&WindowOptions, &SnapshotOptions)`, `push(Event)`, `pointer_move`, `pointer_button`, `scroll`, `key`, `text`, `step`, `run`, `advance`, `click`, `click_text`, `find_text -> Option<Rect>`, `find_all_text`, `snapshot`, `clipboard`, `set_clipboard`, `closed` | The snapshot path with input: no window, a simulated clock, a clipboard the harness holds. See "Headless input harness". |
 | Drop-down panels | `Frame::show_panel(&PanelOptions) -> Result<(), GfxError>`, `App::panel(&mut Frame)`, `Event::PanelDismissed`, `PanelOptions::new(w, h).edge(Edge).offset(f32)`, `Capabilities::panels` | One panel at a time, beside a running dock. See "Panels". |
@@ -523,6 +523,14 @@ frame.scroll_with(&ScrollOptions::fill("transcript").stick_to_bottom(true), |f| 
   that starts exactly at that edge and takes presses itself (selectable
   text) wins on its side of the line; padding on the neighbour keeps the
   whole zone free.
+
+`Frame::scroll_rows(&ScrollOptions, row_height, rows, |f, index| ..)` is
+the same region over rows of one fixed height, laying out only those in
+view: a frame costs what the region's height costs, whatever the length of
+the list. Each row gets a box exactly `row_height` tall; rows out of view
+are not drawn, so they cannot scroll themselves into view on selection.
+Rows of differing heights stay in `scroll_with`, where `markdown` already
+skips the drawing of blocks out of view.
 
 `Frame::region(&RegionStyle, ..)` is the plain box: optional fill, one-pixel
 border, corner radius and padding, hugging its content or `full_width`. It
