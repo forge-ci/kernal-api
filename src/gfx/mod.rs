@@ -15,8 +15,10 @@
 mod frame;
 mod harness;
 mod input;
+pub(crate) mod layout;
 mod markdown;
 mod scroll;
+mod style;
 mod text_area;
 mod theme;
 mod widgets;
@@ -25,9 +27,11 @@ mod window;
 pub use frame::{Frame, Waker};
 pub use harness::{Harness, Rect};
 pub use input::{Event, Key, Modifiers, PointerButton};
+pub use layout::{PaneOptions, RegionStyle, Tracked};
 pub use markdown::{MarkdownOptions, MarkdownOutput};
 pub(crate) use scroll::ScrollMetrics;
 pub use scroll::{ScrollOptions, Scrolled};
+pub use style::ButtonKind;
 pub use text_area::{TextAreaOptions, TextAreaOutput};
 pub use theme::{Color, Theme, ThemeMode};
 pub use widgets::{Column, ColumnAlign, Grid, Icon, SecretInput, TextRole, TextStyle};
@@ -185,6 +189,27 @@ mod backend {
             match self.0 {}
         }
         pub(crate) fn text_area(&mut self, _: &mut String, _: usize) -> bool {
+            match self.0 {}
+        }
+        pub(crate) fn tracked(&mut self, _: &mut dyn FnMut(FrameImp<'_>)) -> super::Rect {
+            match self.0 {}
+        }
+        pub(crate) fn pane(&mut self, _: &super::PaneOptions<'_>, _: &mut dyn FnMut(FrameImp<'_>)) {
+            match self.0 {}
+        }
+        pub(crate) fn region(&mut self, _: &super::RegionStyle, _: &mut dyn FnMut(FrameImp<'_>)) {
+            match self.0 {}
+        }
+        pub(crate) fn button_with(&mut self, _: &str, _: super::ButtonKind) -> bool {
+            match self.0 {}
+        }
+        pub(crate) fn sized_label(&mut self, _: &str, _: f32, _: super::TextStyle) {
+            match self.0 {}
+        }
+        pub(crate) fn set_auto_focus(&mut self, _: bool) {
+            match self.0 {}
+        }
+        pub(crate) fn focus_next_field(&mut self) {
             match self.0 {}
         }
         pub(crate) fn text_area_with(

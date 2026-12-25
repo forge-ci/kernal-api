@@ -3,6 +3,7 @@
 
 pub(crate) mod harness;
 pub(crate) mod input;
+mod layout;
 mod markdown;
 mod markdown_view;
 pub(crate) mod offscreen;
@@ -119,7 +120,7 @@ pub(crate) fn apply_theme(ctx: &egui::Context, theme: Theme) {
         ThemeMode::Dark | ThemeMode::FollowSystem => egui::Visuals::dark(),
     };
     let accent = color32(theme.accent);
-    visuals.selection.bg_fill = accent;
+    visuals.selection.bg_fill = theme.selection.map_or(accent, color32);
     visuals.widgets.active.bg_fill = accent;
     visuals.hyperlink_color = accent;
     if let Some(background) = theme.background {
@@ -202,11 +203,18 @@ pub(crate) fn draw(
     body: &mut dyn FnMut(&mut crate::gfx::Frame<'_>),
 ) {
     widgets::refresh_system_theme(ui);
+    let margin = ui
+        .ctx()
+        .data(|data| data.get_temp::<Theme>(egui::Id::new("kernal-theme")))
+        .and_then(|theme| theme.window_margin);
     let panel = egui::CentralPanel::default();
-    let panel = if transparent {
-        panel.frame(egui::Frame::NONE)
-    } else {
-        panel
+    let panel = match (transparent, margin) {
+        (true, None) => panel.frame(egui::Frame::NONE),
+        (true, Some(margin)) => panel.frame(egui::Frame::NONE.inner_margin(margin.max(0.0))),
+        (false, None) => panel,
+        (false, Some(margin)) => {
+            panel.frame(egui::Frame::central_panel(ui.style()).inner_margin(margin.max(0.0)))
+        }
     };
     panel.show_inside(ui, |ui| {
         let mut frame = crate::gfx::Frame {
@@ -313,7 +321,7 @@ impl FrameImp<'_> {
 
     pub(crate) fn text_field(&mut self, value: &mut String) -> bool {
         let response = self.ui.text_edit_singleline(value);
-        if self.ui.is_enabled() && self.ui.ctx().memory(|memory| memory.focused().is_none()) {
+        if layout::wants_focus(self.ui) {
             response.request_focus();
         }
         if self.ui.is_enabled() {
@@ -371,7 +379,7 @@ impl FrameImp<'_> {
             .desired_rows(rows.max(1))
             .desired_width(f32::INFINITY);
         let response = self.ui.add(edit);
-        if self.ui.is_enabled() && self.ui.ctx().memory(|memory| memory.focused().is_none()) {
+        if layout::wants_focus(self.ui) {
             response.request_focus();
         }
         response.changed()
@@ -413,7 +421,7 @@ impl FrameImp<'_> {
             }
             None => self.ui.add(edit),
         };
-        if self.ui.is_enabled() && self.ui.ctx().memory(|memory| memory.focused().is_none()) {
+        if layout::wants_focus(self.ui) {
             response.request_focus();
         }
         // Read from the key event: the hosts report modifiers per event and
@@ -484,7 +492,12 @@ impl FrameImp<'_> {
         body: &mut dyn FnMut(FrameImp<'_>),
     ) -> crate::gfx::ScrollMetrics {
         let shared = &mut *self.shared;
-        let height = options.height.max(0.0);
+        // `ScrollOptions::fill`: whatever height this layout has left.
+        let height = if options.height.is_finite() {
+            options.height.max(0.0)
+        } else {
+            self.ui.available_height().max(0.0)
+        };
         let output = egui::ScrollArea::vertical()
             .id_salt(options.id)
             .max_height(height)

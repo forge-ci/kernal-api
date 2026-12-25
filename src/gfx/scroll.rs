@@ -32,6 +32,15 @@ impl<'a> ScrollOptions<'a> {
         }
     }
 
+    /// A region as tall as the space its layout has left when it is drawn,
+    /// so nothing is measured by the caller. Draw it last: declare the
+    /// strips around it first ([`Frame::pane`]), then the region fills what
+    /// remains, and inside a pane it fills the pane. `id` as in
+    /// [`ScrollOptions::new`].
+    pub fn fill(id: &'a str) -> Self {
+        Self::new(id, f32::INFINITY)
+    }
+
     /// Follow new content: the region starts at its bottom and stays there
     /// as the content grows, until the user scrolls up. Scrolling back to
     /// the bottom (or [`ScrollOptions::scroll_to_bottom`]) resumes following.

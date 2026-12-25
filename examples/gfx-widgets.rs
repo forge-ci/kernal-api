@@ -78,17 +78,22 @@ mod panel {
             frames: 0,
         };
         let chat = WindowOptions::new("chat")
-            .size(460.0, 640.0)
-            .theme(Theme::with_mode(theme));
+            .size(640.0, 640.0)
+            .theme(Theme::with_mode(theme).with_window_margin(0.0));
+        let chat_scene = || {
+            let mut scene = super::scene::ChatPanel::new();
+            scene.dark = theme == ThemeMode::Dark;
+            scene
+        };
         match (mode.as_deref(), path) {
             (Some("chat-snapshot"), Some(path)) => {
-                let shot = gfx::snapshot(&chat, &mut super::scene::ChatPanel::new())?;
+                let shot = gfx::snapshot(&chat, &mut chat_scene())?;
                 write_pam(path.as_ref(), shot.width(), shot.height(), shot.rgba())
                     .expect("write snapshot");
                 Ok(())
             }
             (Some("chat-drive"), Some(path)) => {
-                let mut scene = super::scene::ChatPanel::new();
+                let mut scene = chat_scene();
                 let mut harness = gfx::Harness::new(&chat)?;
                 harness.run(&mut scene, 3);
                 let clicked = harness.click_text(&mut scene, "Copy reply");
@@ -99,10 +104,7 @@ mod panel {
                     .expect("write snapshot");
                 Ok(())
             }
-            (Some("chat"), _) => gfx::run(
-                chat.theme(Theme::with_mode(ThemeMode::FollowSystem)),
-                super::scene::ChatPanel::new(),
-            ),
+            (Some("chat"), _) => gfx::run(chat, chat_scene()),
             (Some("snapshot"), Some(path)) => {
                 let shot = gfx::snapshot(&options, &mut app)?;
                 write_pam(path.as_ref(), shot.width(), shot.height(), shot.rgba())

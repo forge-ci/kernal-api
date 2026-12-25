@@ -22,6 +22,8 @@ a public type position or `pub use`s one.
 | --- | --- | --- |
 | App / event loop ownership | `gfx::run(WindowOptions, impl App) -> Result<(), GfxError>` | `run` owns the event loop on the calling thread (the main thread on macOS) until the window closes. One window per `run`; `run` may be called again on the same thread after it returns (a resident app opens a fresh window per show). No async: a GUI loop is not a Tokio task. |
 | Window description | `WindowOptions` (builder): title, size, resizable, decorations, always-on-top, transparent, click-through, `Placement` (`Default`, `Centered`, `At`, `Monitor`, `Dock { edge: Edge, thickness }`), initial `Theme` | Fields are private; the builder is the contract, so fields can be added without breaking callers. |
+| App shell layout | `Frame::pane(&PaneOptions, ..)`; `PaneOptions::fixed(id, Edge, size)`, `::resizable(id, Edge, initial, min, max)`, `::fit(id, Edge)`, `.fill(Color)`, `.padding(f32)`, `.divider(bool)`; `ScrollOptions::fill(id)`; `Frame::region(&RegionStyle, ..)`; `Frame::tracked(..) -> Tracked<R> { inner, rect }`; `Theme::window_margin` | Panes are carved from the edges of the space left and bound their children; a fill scroll region takes what remains. See "App shell". |
+| Variants and focus | `Frame::button_with(&str, ButtonKind::{Standard, Primary, Secondary, Subtle, Ghost})`, `Frame::sized_label(&str, f32, TextStyle)`, `Theme::selection`, `Frame::set_auto_focus(bool)`, `Frame::focus_next_field()` | Still tokens and roles, not a style tree. See "App shell". |
 | Headless input | `Harness::new(&WindowOptions)`, `Harness::with_options(&WindowOptions, &SnapshotOptions)`, `push(Event)`, `pointer_move`, `pointer_button`, `scroll`, `key`, `text`, `step`, `run`, `advance`, `click`, `click_text`, `find_text -> Option<Rect>`, `find_all_text`, `snapshot`, `clipboard`, `set_clipboard`, `closed` | The snapshot path with input: no window, a simulated clock, a clipboard the harness holds. See "Headless input harness". |
 | Drop-down panels | `Frame::show_panel(&PanelOptions) -> Result<(), GfxError>`, `App::panel(&mut Frame)`, `Event::PanelDismissed`, `PanelOptions::new(w, h).edge(Edge).offset(f32)`, `Capabilities::panels` | One panel at a time, beside a running dock. See "Panels". |
 | Dock length | `WindowOptions::dock_length(DockLength::{Full, Fixed(f32)})`, `WindowOptions::dock_align(DockAlign::{Start, Center, End})`, `Frame::set_dock_length(DockLength) -> Result<(), GfxError>` | Default `Full` (today's behaviour). A shorter dock still reserves exactly its thickness; panel offsets are measured from the dock's start. See "Docks". |
@@ -482,6 +484,74 @@ is drawn as a link with its alt text. Bold is drawn by a second glyph pass
   newline. The app sends and clears the text, or ignores the press. Enter
   on the keypad counts. Without the option Enter inserts a newline.
 
+## App shell
+
+A chat window is a sidebar, a transcript and a composer, and each needs a
+bounded size of its own. `Frame::pane` carves a strip off one edge of the
+space the layout has left and lays its contents out inside it; what is
+added afterwards goes in the remainder. So panes come first and the main
+content last:
+
+```rust
+frame.pane(&PaneOptions::resizable("sidebar", Edge::Left, 240.0, 160.0, 420.0).fill(side), |f| {
+    f.scroll_with(&ScrollOptions::fill("sessions"), |f| sessions(f));
+});
+frame.pane(&PaneOptions::fit("composer", Edge::Bottom).padding(8.0), |f| composer(f));
+frame.scroll_with(&ScrollOptions::fill("transcript").stick_to_bottom(true), |f| transcript(f));
+```
+
+- *Sizes.* `fixed` is exact; `resizable` is dragged by its inner edge
+  within its limits and remembered by id for the life of the window; `fit`
+  is as tall as its content, one frame late when the content grows (a
+  composer gaining a line). A pane clips content that does not fit.
+- *Bounded children.* A left or right pane is as tall as the space left, so
+  a `ScrollOptions::fill` region inside it scrolls inside the pane.
+  `ScrollOptions::fill(id)` is "as tall as what this layout has left when
+  the region is drawn": it needs nothing measured, and so is never a frame
+  late. It must be the last thing in its layout; declare what goes below it
+  as a bottom pane first. (`ScrollOptions::new(id, height)` stays for a
+  region of a known height in the middle of a layout.)
+- *Order matters.* A pane takes its strip from what is left when it is
+  called: a left pane declared before a bottom pane runs the full height,
+  declared after it stops above the strip. Call `pane` from the window's
+  top-level layout or directly inside another pane, before widgets are
+  added beside it.
+- *Edges.* The window keeps a margin around its content. Set
+  `Theme::window_margin` to `Some(0.0)` for pane fills that reach the
+  window's edge, and give each pane its own `padding`.
+- *Resize grab.* The grab zone straddles the pane's inner edge. Content
+  that starts exactly at that edge and takes presses itself (selectable
+  text) wins on its side of the line; padding on the neighbour keeps the
+  whole zone free.
+
+`Frame::region(&RegionStyle, ..)` is the plain box: optional fill, one-pixel
+border, corner radius and padding, hugging its content or `full_width`. It
+is what a message bubble or a banner is made of; `Frame::card` remains the
+themed one. `Frame::separator` is the hairline.
+
+`Frame::tracked(|f| ..) -> Tracked<R>` lays its contents out as usual and
+reports the rectangle they took (`rect`, logical pixels from the window's
+top-left, the units of pointer events) next to the closure's result
+(`inner`). It is how an app anchors something to a widget and how a
+`Harness` test clicks a widget that has no text to find.
+
+**Variants.** `Frame::button_with(text, ButtonKind)` adds `Subtle` (soft
+fill, no border) and `Ghost` (nothing until hovered) to the three existing
+buttons. `Frame::sized_label(text, size, TextStyle)` is a styled label at an
+explicit size in logical pixels, for section headers and display headings.
+`Theme::selection` separates the fill of a selected row and of selected
+text from `Theme::accent`, which keeps the primary button, links and the
+active widget; unset, it is the accent, as before.
+
+**Focus.** By default a text field, text area or secret field takes
+keyboard focus when nothing has it, which suits a prompt with one field and
+is wrong for an app with a search box above its composer.
+`Frame::set_auto_focus(false)` turns that off for the window (a secret
+field then no longer takes focus on its first frame either), and
+`Frame::focus_next_field()` gives focus to the next field drawn in the same
+frame: call it right before the field, on the frame something should focus
+it. A click focuses a field either way.
+
 ## Headless input harness
 
 `gfx::snapshot` shows what an app draws before anyone touches it.
@@ -512,8 +582,8 @@ let pixels = harness.snapshot();               // RGBA8 of the last frame
 - *Finding widgets* is by drawn text: `find_text` scans what the last frame
   painted and returns the visible part of the first match in logical
   pixels, or `None` when the text was not drawn or is entirely clipped
-  (scrolled out of a region). It sees text only: an icon-only button or an
-  empty field is found relative to a neighbour. Text a backend draws from
+  (scrolled out of a region). It sees text only: for an icon-only button or
+  an empty field, have the app record `Frame::tracked(..).rect`. Text a backend draws from
   several runs (a markdown sentence with a bold word in it) is found run by
   run, not across them.
 - `gfx::snapshot` is three input-less harness frames, so the two cannot

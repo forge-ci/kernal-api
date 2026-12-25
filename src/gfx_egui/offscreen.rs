@@ -88,11 +88,12 @@ mod tests {
     fn chat_fixture_renders_markdown_in_both_palettes() {
         for mode in [crate::gfx::ThemeMode::Dark, crate::gfx::ThemeMode::Light] {
             let options = WindowOptions::new("chat")
-                .size(460.0, 640.0)
-                .theme(crate::gfx::Theme::with_mode(mode));
+                .size(640.0, 640.0)
+                .theme(crate::gfx::Theme::with_mode(mode).with_window_margin(0.0));
             let mut chat = super::widget_fixture::ChatPanel::new();
+            chat.dark = mode == crate::gfx::ThemeMode::Dark;
             let shot = crate::gfx::snapshot(&options, &mut chat).expect("software snapshot");
-            assert_eq!((shot.width(), shot.height()), (460, 640));
+            assert_eq!((shot.width(), shot.height()), (640, 640));
             let bg = &shot.rgba()[..4];
             let painted = shot
                 .rgba()
