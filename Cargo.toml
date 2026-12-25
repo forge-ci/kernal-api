@@ -664,6 +664,9 @@ await_holding_invalid_type = "deny"
 # The six supported targets, identical to ci.toml's [platforms] (ci-lint
 # CT-006). Soldr reads this only for `soldr lint`'s cross-target Clippy.
 [workspace.metadata.soldr]
+# The root builds on a nightly, but the published crate must compile on its
+# stable MSRV: soldr rejects `#![feature(...)]` in workspace crates.
+allow_features = []
 targets = [
     "x86_64-unknown-linux-gnu",
     "aarch64-unknown-linux-gnu",

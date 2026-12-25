@@ -52,11 +52,11 @@ def target_env(target: str) -> dict[str, str]:
         ["soldr", "env", "--target", target, "--json"], cwd=ROOT, check=True, text=True, stdout=subprocess.PIPE
     ).stdout
     env = gha.drop_global_target_rustflags({**os.environ, **json.loads(output)["env"]})
-    # setup-soldr exports the stable pin as RUSTUP_TOOLCHAIN. Nested soldr
+    # setup-soldr exports the root pin as RUSTUP_TOOLCHAIN. Nested soldr
     # invocations inside a lint library rank it above the library's own
-    # rust-toolchain.toml and derive an undriveable nightly from it
-    # (nightly-2026-05-28 for 1.98.1; soldr#4611). Let every directory's
-    # rust-toolchain.toml choose instead; the root still pins the stable.
+    # rust-toolchain.toml; a stable root once derived an undriveable nightly
+    # that way (soldr#4611). Let every directory's
+    # rust-toolchain.toml choose instead.
     env.pop("RUSTUP_TOOLCHAIN", None)
     return env
 
@@ -107,8 +107,8 @@ def cross_dylint_env(env: dict[str, str]) -> dict[str, str]:
 def dylint_channel(root: Path = ROOT) -> str:
     """The one nightly every lint library's rust-toolchain.toml declares.
 
-    `soldr cargo dylint` otherwise derived a nightly from the workspace's
-    stable pin (nightly-2026-05-28 for 1.98.1), which has no catalogued driver
+    `soldr cargo dylint` once derived a nightly from the workspace's then
+    stable pin, which has no catalogued driver
     and whose bare name the local driver build cannot parse (full CI
     47508816819). Naming it explicitly selects the declared channel.
     """

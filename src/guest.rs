@@ -13,16 +13,24 @@ std::cfg_select! {
         mod component_hash;
         use component_hash::Blake3Hasher as HashBackend;
     }
-    _ => { use bindings::Blake3Hasher as HashBackend; }
+    _ => {
+        use bindings::Blake3Hasher as HashBackend;
+    }
 }
 
 std::cfg_select! {
     all(target_family = "wasm", feature = "wasm-component-compiler-experiment") => {
         #[path = "guest_component_compiler.rs"]
         mod component_compiler;
-        use component_compiler::{CompilerGrant as CompilerGrantBackend, CompilerProcess as CompilerProcessBackend};
+        use component_compiler::{
+            CompilerGrant as CompilerGrantBackend, CompilerProcess as CompilerProcessBackend,
+        };
     }
-    _ => { use bindings::{CompilerGrant as CompilerGrantBackend, CompilerProcess as CompilerProcessBackend}; }
+    _ => {
+        use bindings::{
+            CompilerGrant as CompilerGrantBackend, CompilerProcess as CompilerProcessBackend,
+        };
+    }
 }
 
 /// A kernel operation's terminal failure.
