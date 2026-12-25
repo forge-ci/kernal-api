@@ -9,9 +9,10 @@ undoes one fails here instead of on a runner bill.
 """
 
 import re
-import tomllib
 import unittest
 from pathlib import Path
+
+import tomllib
 
 from ci import native_proof, runner_setup
 
