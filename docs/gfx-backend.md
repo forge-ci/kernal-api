@@ -467,6 +467,21 @@ is drawn as a link with its alt text. Bold is drawn by a second glyph pass
   64 columns), and any byte sequence parses without panicking, including
   every prefix of a document.
 
+### Composer
+
+`Frame::text_area_with(&mut String, &TextAreaOptions) -> TextAreaOutput` is
+`text_area` with the options a message composer needs:
+`TextAreaOptions::new().placeholder("Message").rows(1, 8).submit_on_enter(true)`.
+
+- It uses the interface font unless `monospace(true)`.
+- `rows(min, max)`: the area is `min` rows tall, grows with its text up to
+  `max`, and scrolls inside itself beyond that. Without it the area grows
+  without limit.
+- `submit_on_enter(true)`: Enter sets `TextAreaOutput::submitted` and leaves
+  the text alone, with no trailing newline; Shift+Enter inserts the
+  newline. The app sends and clears the text, or ignores the press. Enter
+  on the keypad counts. Without the option Enter inserts a newline.
+
 ## Headless input harness
 
 `gfx::snapshot` shows what an app draws before anyone touches it.

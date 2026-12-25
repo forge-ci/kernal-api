@@ -243,7 +243,8 @@ pub(crate) fn pixel_size((width, height): (f32, f32)) -> (u32, u32) {
 #[cfg(test)]
 mod tests {
     use crate::gfx::{
-        App, Frame, Harness, Key, Modifiers, ScrollOptions, SnapshotOptions, WindowOptions,
+        App, Frame, Harness, Key, Modifiers, ScrollOptions, SnapshotOptions, TextAreaOptions,
+        WindowOptions,
     };
 
     #[derive(Default)]
@@ -362,6 +363,77 @@ mod tests {
         harness.run(&mut app, 30);
         assert!(app.offset > 100.0, "offset {}", app.offset);
         assert!(harness.find_text("row 0").is_none(), "scrolled out");
+    }
+
+    #[derive(Default)]
+    struct Composer {
+        draft: String,
+        sent: Vec<String>,
+        below: f32,
+    }
+
+    impl App for Composer {
+        fn frame(&mut self, frame: &mut Frame<'_>) {
+            let options = TextAreaOptions::new()
+                .placeholder("Write a message")
+                .rows(1, 4)
+                .submit_on_enter(true);
+            if frame.text_area_with(&mut self.draft, &options).submitted {
+                self.sent.push(std::mem::take(&mut self.draft));
+            }
+            self.below = frame.available_height();
+        }
+    }
+
+    #[test]
+    fn a_composer_submits_on_enter_and_breaks_the_line_on_shift_enter() {
+        let shift = Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        };
+        let mut app = Composer::default();
+        let mut harness = harness();
+        harness.run(&mut app, 2);
+        assert!(
+            harness.find_text("Write a message").is_some(),
+            "placeholder"
+        );
+
+        harness.text("one");
+        harness.key(Key::Enter, shift);
+        harness.text("two");
+        harness.run(&mut app, 2);
+        assert_eq!(app.draft, "one\ntwo");
+        assert!(app.sent.is_empty());
+        assert!(harness.find_text("Write a message").is_none());
+
+        harness.key(Key::Enter, Modifiers::default());
+        harness.run(&mut app, 2);
+        assert_eq!(app.sent, ["one\ntwo"], "sent without a trailing newline");
+        assert_eq!(app.draft, "");
+
+        // The field keeps focus for the next message.
+        harness.text("three");
+        harness.run(&mut app, 2);
+        assert_eq!(app.draft, "three");
+    }
+
+    #[test]
+    fn a_composer_grows_with_its_text_up_to_its_row_limit() {
+        let mut app = Composer::default();
+        let mut harness = harness();
+        let mut below = |lines: usize, app: &mut Composer| {
+            app.draft = vec!["line"; lines].join("\n");
+            harness.run(app, 3);
+            app.below
+        };
+        let one = below(1, &mut app);
+        let three = below(3, &mut app);
+        let four = below(4, &mut app);
+        let thirty = below(30, &mut app);
+        assert!(three < one - 20.0, "grew: {one} -> {three}");
+        assert!(four < three - 8.0, "grew: {three} -> {four}");
+        assert!((four - thirty).abs() < 1.0, "capped: {four} vs {thirty}");
     }
 
     #[test]

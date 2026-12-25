@@ -17,6 +17,7 @@ mod harness;
 mod input;
 mod markdown;
 mod scroll;
+mod text_area;
 mod theme;
 mod widgets;
 mod window;
@@ -27,6 +28,7 @@ pub use input::{Event, Key, Modifiers, PointerButton};
 pub use markdown::{MarkdownOptions, MarkdownOutput};
 pub(crate) use scroll::ScrollMetrics;
 pub use scroll::{ScrollOptions, Scrolled};
+pub use text_area::{TextAreaOptions, TextAreaOutput};
 pub use theme::{Color, Theme, ThemeMode};
 pub use widgets::{Column, ColumnAlign, Grid, Icon, SecretInput, TextRole, TextStyle};
 pub use window::{
@@ -183,6 +185,13 @@ mod backend {
             match self.0 {}
         }
         pub(crate) fn text_area(&mut self, _: &mut String, _: usize) -> bool {
+            match self.0 {}
+        }
+        pub(crate) fn text_area_with(
+            &mut self,
+            _: &mut String,
+            _: &super::TextAreaOptions<'_>,
+        ) -> (bool, bool) {
             match self.0 {}
         }
         pub(crate) fn slider(&mut self, _: &mut f64, _: RangeInclusive<f64>, _: &str) -> bool {

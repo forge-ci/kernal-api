@@ -1,6 +1,7 @@
 //! Shared deterministic scene for live parity, offscreen tests and screenshots.
 use super::gfx::{
-    App, Column, ColumnAlign, Frame, MarkdownOptions, ScrollOptions, TextRole, TextStyle, Waker,
+    App, Column, ColumnAlign, Frame, MarkdownOptions, ScrollOptions, TextAreaOptions, TextRole,
+    TextStyle, Waker,
 };
 
 pub struct StatusPanel;
@@ -157,6 +158,12 @@ impl App for ChatPanel {
             };
             f.status(text, tone);
         });
-        f.text_field(&mut self.draft);
+        let composer = TextAreaOptions::new()
+            .placeholder("Message (Enter sends, Shift+Enter breaks the line)")
+            .rows(1, 5)
+            .submit_on_enter(true);
+        if f.text_area_with(&mut self.draft, &composer).submitted {
+            self.draft.clear();
+        }
     }
 }

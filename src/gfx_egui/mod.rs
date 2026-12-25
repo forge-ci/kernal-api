@@ -377,6 +377,60 @@ impl FrameImp<'_> {
         response.changed()
     }
 
+    /// Returns `(changed, submitted)`.
+    pub(crate) fn text_area_with(
+        &mut self,
+        value: &mut String,
+        options: &crate::gfx::TextAreaOptions<'_>,
+    ) -> (bool, bool) {
+        let style = if options.monospace {
+            egui::TextStyle::Monospace
+        } else {
+            egui::TextStyle::Body
+        };
+        let mut edit = egui::TextEdit::multiline(value)
+            .font(style.clone())
+            .lock_focus(options.monospace)
+            .hint_text(options.placeholder.to_owned())
+            .desired_rows(options.min_rows)
+            .desired_width(f32::INFINITY);
+        if options.submit_on_enter {
+            let newline = egui::KeyboardShortcut::new(egui::Modifiers::SHIFT, egui::Key::Enter);
+            edit = edit.return_key(Some(newline));
+        }
+        let response = match options.max_rows {
+            // The field grows with its text; past the cap it scrolls inside
+            // a region of that height, which follows the caret.
+            Some(max_rows) => {
+                #[allow(clippy::cast_precision_loss, reason = "a row count")]
+                let height = self.ui.text_style_height(&style) * max_rows as f32
+                    + 2.0 * self.ui.spacing().button_padding.y;
+                egui::ScrollArea::vertical()
+                    .id_salt("kernal-text-area")
+                    .max_height(height)
+                    .show(self.ui, |ui| ui.add(edit))
+                    .inner
+            }
+            None => self.ui.add(edit),
+        };
+        if self.ui.is_enabled() && self.ui.ctx().memory(|memory| memory.focused().is_none()) {
+            response.request_focus();
+        }
+        // Read from the key event: the hosts report modifiers per event and
+        // leave egui's frame-wide modifier state unset.
+        let plain_enter = |event: &egui::Event| {
+            matches!(
+                event,
+                egui::Event::Key { key: egui::Key::Enter, pressed: true, modifiers, .. }
+                    if !modifiers.shift
+            )
+        };
+        let submitted = options.submit_on_enter
+            && response.has_focus()
+            && self.ui.input(|input| input.events.iter().any(plain_enter));
+        (response.changed(), submitted)
+    }
+
     pub(crate) fn slider(
         &mut self,
         value: &mut f64,
