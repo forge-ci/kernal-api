@@ -19,7 +19,9 @@ The `crypto-*` features (#669) are additive to `crypto` and do not require it.
 `crypto-x25519` and `crypto-aead` enable `secret-bytes`. Their failures are one
 `crypto::CryptoError` (`InvalidLength`, `AuthenticationFailed`,
 `NonContributory`, `EntropyUnavailable`); messages never contain key,
-plaintext or tag bytes. `hash-sha256` keeps its own `sha2` 0.10 pin.
+plaintext or tag bytes. `hash-sha256` has no
+backend crate: it uses the CPU's SHA-256 instructions (SHA-NI, ARMv8 SHA2)
+when detected at runtime and a portable loop otherwise.
 
 ## HMAC-SHA-256 (`crypto`)
 

@@ -449,6 +449,9 @@ pub use platform_imp::{
 
 pub use platform_imp::host_login_environment_block;
 
+#[cfg(feature = "hash-sha256")]
+pub(crate) use platform_imp::sha256::compress_accelerated as host_sha256_compress_accelerated;
+
 pub use platform_imp::terminal_input;
 
 #[cfg(feature = "ipc")]

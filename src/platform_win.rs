@@ -122,6 +122,8 @@ pub(crate) mod spawn_helper_session;
 
 #[path = "platform_win/host.rs"]
 pub(crate) mod host;
+#[cfg(feature = "hash-sha256")]
+pub(crate) mod sha256;
 pub use host::login_environment_block as host_login_environment_block;
 pub use host::{
     cpu_compatibility_features as host_cpu_compatibility_features,
