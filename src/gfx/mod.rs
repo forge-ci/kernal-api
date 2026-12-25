@@ -13,6 +13,7 @@
 //! the egui implementation.
 
 mod frame;
+mod harness;
 mod input;
 mod markdown;
 mod scroll;
@@ -21,6 +22,7 @@ mod widgets;
 mod window;
 
 pub use frame::{Frame, Waker};
+pub use harness::{Harness, Rect};
 pub use input::{Event, Key, Modifiers, PointerButton};
 pub use markdown::{MarkdownOptions, MarkdownOutput};
 pub(crate) use scroll::ScrollMetrics;
@@ -47,6 +49,46 @@ mod backend {
 
     /// Uninhabited: no frame is ever produced without a backend.
     pub(crate) struct FrameImp<'a>(Infallible, PhantomData<&'a mut ()>);
+
+    /// Uninhabited: no harness is ever built without a backend.
+    pub(crate) struct HarnessImp(Infallible);
+
+    #[allow(
+        clippy::unused_self,
+        reason = "uninhabited; mirrors the backend signatures"
+    )]
+    impl HarnessImp {
+        pub(crate) fn new(_: &WindowOptions, _: &super::SnapshotOptions) -> Result<Self, GfxError> {
+            Err(GfxError::new(GfxErrorKind::NoBackend, NO_BACKEND))
+        }
+        pub(crate) fn push(&mut self, _: &Event) {
+            match self.0 {}
+        }
+        pub(crate) fn advance(&mut self, _: core::time::Duration) {
+            match self.0 {}
+        }
+        pub(crate) fn time(&self) -> f64 {
+            match self.0 {}
+        }
+        pub(crate) fn clipboard(&self) -> Option<&str> {
+            match self.0 {}
+        }
+        pub(crate) fn set_clipboard(&mut self, _: Option<String>) {
+            match self.0 {}
+        }
+        pub(crate) fn closed(&self) -> bool {
+            match self.0 {}
+        }
+        pub(crate) fn step_at(&mut self, _: &mut dyn App, _: f64) {
+            match self.0 {}
+        }
+        pub(crate) fn snapshot(&mut self) -> super::Snapshot {
+            match self.0 {}
+        }
+        pub(crate) fn find_text(&self, _: &str) -> Vec<super::Rect> {
+            match self.0 {}
+        }
+    }
 
     #[allow(
         clippy::unused_self,
@@ -557,6 +599,15 @@ pub fn snapshot_with(
     snapshot_options: &SnapshotOptions,
     app: &mut impl App,
 ) -> Result<Snapshot, GfxError> {
+    validate_headless(options, snapshot_options)?;
+    backend::snapshot(options, snapshot_options, app)
+}
+
+/// The option checks shared by [`snapshot_with`] and [`Harness`].
+fn validate_headless(
+    options: &WindowOptions,
+    snapshot_options: &SnapshotOptions,
+) -> Result<(), GfxError> {
     // No surface is created, so where a window would be placed is moot: a
     // dock renders on a host that cannot show one.
     let caps = Capabilities {
@@ -565,8 +616,7 @@ pub fn snapshot_with(
         ..capabilities()
     };
     options.validate(&caps)?;
-    snapshot_options.validate()?;
-    backend::snapshot(options, snapshot_options, app)
+    snapshot_options.validate()
 }
 
 /// Last system appearance reported by a live window backend. `None` before a

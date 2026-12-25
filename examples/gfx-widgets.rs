@@ -3,7 +3,8 @@
 //! Add `light` after the path for a light snapshot. `window OUT.pam` captures
 //! the same frame from a live window, like gfx-parity (requires a compositor).
 //! `chat` opens the chat scene (sticky transcript, streamed markdown, copy);
-//! `chat-snapshot OUT.pam` renders it without a window.
+//! `chat-snapshot OUT.pam` renders it without a window, and
+//! `chat-drive OUT.pam` clicks its copy button through `gfx::Harness` first.
 #[cfg(feature = "gfx-egui")]
 #[path = "../tests/support/gfx_widgets.rs"]
 mod scene;
@@ -82,6 +83,18 @@ mod panel {
         match (mode.as_deref(), path) {
             (Some("chat-snapshot"), Some(path)) => {
                 let shot = gfx::snapshot(&chat, &mut super::scene::ChatPanel::new())?;
+                write_pam(path.as_ref(), shot.width(), shot.height(), shot.rgba())
+                    .expect("write snapshot");
+                Ok(())
+            }
+            (Some("chat-drive"), Some(path)) => {
+                let mut scene = super::scene::ChatPanel::new();
+                let mut harness = gfx::Harness::new(&chat)?;
+                harness.run(&mut scene, 3);
+                let clicked = harness.click_text(&mut scene, "Copy reply");
+                let copied = harness.clipboard().map_or(0, str::len);
+                println!("clicked Copy reply: {clicked}; clipboard holds {copied} bytes");
+                let shot = harness.snapshot();
                 write_pam(path.as_ref(), shot.width(), shot.height(), shot.rgba())
                     .expect("write snapshot");
                 Ok(())

@@ -1,6 +1,7 @@
 //! Private egui backend for [`crate::gfx`]. Every egui and winit name stays
 //! inside this module tree.
 
+pub(crate) mod harness;
 pub(crate) mod input;
 mod markdown;
 mod markdown_view;
@@ -11,6 +12,7 @@ mod secret;
 mod widgets;
 pub(crate) mod window_dock;
 
+pub(crate) use harness::HarnessImp;
 pub(crate) use offscreen::snapshot;
 pub(crate) use widgets::system_theme;
 

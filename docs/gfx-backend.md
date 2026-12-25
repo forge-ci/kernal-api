@@ -22,6 +22,7 @@ a public type position or `pub use`s one.
 | --- | --- | --- |
 | App / event loop ownership | `gfx::run(WindowOptions, impl App) -> Result<(), GfxError>` | `run` owns the event loop on the calling thread (the main thread on macOS) until the window closes. One window per `run`; `run` may be called again on the same thread after it returns (a resident app opens a fresh window per show). No async: a GUI loop is not a Tokio task. |
 | Window description | `WindowOptions` (builder): title, size, resizable, decorations, always-on-top, transparent, click-through, `Placement` (`Default`, `Centered`, `At`, `Monitor`, `Dock { edge: Edge, thickness }`), initial `Theme` | Fields are private; the builder is the contract, so fields can be added without breaking callers. |
+| Headless input | `Harness::new(&WindowOptions)`, `Harness::with_options(&WindowOptions, &SnapshotOptions)`, `push(Event)`, `pointer_move`, `pointer_button`, `scroll`, `key`, `text`, `step`, `run`, `advance`, `click`, `click_text`, `find_text -> Option<Rect>`, `find_all_text`, `snapshot`, `clipboard`, `set_clipboard`, `closed` | The snapshot path with input: no window, a simulated clock, a clipboard the harness holds. See "Headless input harness". |
 | Drop-down panels | `Frame::show_panel(&PanelOptions) -> Result<(), GfxError>`, `App::panel(&mut Frame)`, `Event::PanelDismissed`, `PanelOptions::new(w, h).edge(Edge).offset(f32)`, `Capabilities::panels` | One panel at a time, beside a running dock. See "Panels". |
 | Dock length | `WindowOptions::dock_length(DockLength::{Full, Fixed(f32)})`, `WindowOptions::dock_align(DockAlign::{Start, Center, End})`, `Frame::set_dock_length(DockLength) -> Result<(), GfxError>` | Default `Full` (today's behaviour). A shorter dock still reserves exactly its thickness; panel offsets are measured from the dock's start. See "Docks". |
 | Frame lifecycle | `App::frame(&mut Frame)` once per frame; `App::close_requested() -> bool` | Immediate mode: the app owns all state; a frame is a pure function of state plus events. `Frame::close`, `Frame::request_repaint`, `Frame::request_repaint_after(Duration)` drive the loop. |
@@ -465,6 +466,48 @@ is drawn as a link with its alt text. Bold is drawn by a second glyph pass
   target 2,000, emphasis pairing 1,024 tokens, container nesting 12, tables
   64 columns), and any byte sequence parses without panicking, including
   every prefix of a document.
+
+## Headless input harness
+
+`gfx::snapshot` shows what an app draws before anyone touches it.
+`gfx::Harness` is the same path with input, so a consumer can test its own
+UI (click this, type that, did the right thing appear) without a compositor:
+
+```rust
+let mut harness = Harness::new(&WindowOptions::new("test").size(400.0, 300.0))?;
+harness.run(&mut app, 2);                      // lay out
+assert!(harness.click_text(&mut app, "Send")); // find the caption, click its centre
+harness.text("hello");                         // typed into the focused field
+harness.step(&mut app);
+assert!(harness.find_text("hello").is_some());
+let pixels = harness.snapshot();               // RGBA8 of the last frame
+```
+
+- *Input* is the facade's own `Event` vocabulary (`push`), with shorthands
+  for a pointer move, a button, the wheel, a key press-and-release and typed
+  text. Queued events reach the next `step`, in order. `click` is move,
+  press, release and one settling frame, each in a frame of its own, which
+  is what a widget needs to see a click.
+- *Time* is simulated: a step is 1/60 s and `advance` adds more. Nothing
+  reads the wall clock, so a run is reproducible, and two runs over the
+  same input produce the same pixels.
+- *Clipboard* is a string the harness holds. Command+C, X and V, a field's
+  context menu and `Frame::copy_text` act on it as they act on the system
+  clipboard in a window; the translation is the code `FrameHost` runs.
+- *Finding widgets* is by drawn text: `find_text` scans what the last frame
+  painted and returns the visible part of the first match in logical
+  pixels, or `None` when the text was not drawn or is entirely clipped
+  (scrolled out of a region). It sees text only: an icon-only button or an
+  empty field is found relative to a neighbour. Text a backend draws from
+  several runs (a markdown sentence with a bold word in it) is found run by
+  run, not across them.
+- `gfx::snapshot` is three input-less harness frames, so the two cannot
+  drift apart.
+
+Not simulated: window-manager behaviour (resize, placement, docks and
+panels as surfaces, monitors), `Waker` delivery from another thread (a wake
+has nothing to interrupt; step again instead), IME composition, and the
+native hosts' own event translation, which the per-platform tests cover.
 
 ## Deliberately not portable
 
