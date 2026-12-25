@@ -25,10 +25,10 @@ class ModeTests(unittest.TestCase):
         text = WORKFLOW.read_text(encoding="utf-8")
         summary = re.search(r"(?ms)^  ci-summary:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
         self.assertNotIn("uses:", summary)
-        for part in ("curl -fsS", "--max-time", "--retry-max-time",
-                     "/$GITHUB_REPOSITORY/$GITHUB_SHA/ci/ci_summary.py",
-                     "GITHUB_TOKEN: ${{ github.token }}"):
-            self.assertIn(part, summary)
+        fetch = 'timeout 25 gh api -H "Accept: application/vnd.github.raw+json"'
+        self.assertEqual(summary.count(fetch), 1)
+        self.assertIn('contents/ci/ci_summary.py?ref=$GITHUB_SHA"', summary)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", summary)
 
     def test_queue_tier_gates_are_jobs_not_skipped_steps(self):
         """Cheap deterministic gates run pre-merge as their own jobs (runs 41989719729,

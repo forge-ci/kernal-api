@@ -1653,16 +1653,15 @@ jobs:
       actions: read
     steps:
       # One script at this run's commit, no checkout: forge-quick gives a job
-      # 120 s on a shared host (signal#363). A failed fetch fails the job.
+      # 120 s on a shared host (signal#363). A failed or slow fetch fails the job.
       - name: Fetch the summary script
+        id: fetch
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: >-
-          curl -fsS --connect-timeout 5 --max-time 15
-          --retry 2 --retry-all-errors --retry-max-time 40
-          -H "Authorization: Bearer $GITHUB_TOKEN"
-          -o "$RUNNER_TEMP/ci_summary.py"
-          "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/ci/ci_summary.py"
+          timeout 25 gh api -H "Accept: application/vnd.github.raw+json"
+          "repos/$GITHUB_REPOSITORY/contents/ci/ci_summary.py?ref=$GITHUB_SHA"
+          > "$RUNNER_TEMP/ci_summary.py"
       - name: Fail on any unsuccessful job of this run attempt
         env:
           GITHUB_TOKEN: ${{ github.token }}
