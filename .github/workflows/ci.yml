@@ -1652,15 +1652,21 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (forge-quick allowlist)
-        with:
-          persist-credentials: false
-          sparse-checkout: ci/ci_summary.py
-          sparse-checkout-cone-mode: false
+      # One script at this run's commit, no checkout: forge-quick gives a job
+      # 120 s on a shared host (signal#363). A failed fetch fails the job.
+      - name: Fetch the summary script
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          curl -fsS --connect-timeout 5 --max-time 15
+          --retry 2 --retry-all-errors --retry-max-time 40
+          -H "Authorization: Bearer $GITHUB_TOKEN"
+          -o "$RUNNER_TEMP/ci_summary.py"
+          "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/ci/ci_summary.py"
       - name: Fail on any unsuccessful job of this run attempt
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 ci/ci_summary.py
+        run: python3 "$RUNNER_TEMP/ci_summary.py"
 
   # setup-soldr cook bases restore exact-only and include the runtime Soldr
   # version in the key. After every producer job has completed its post-step,

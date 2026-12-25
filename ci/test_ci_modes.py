@@ -18,7 +18,17 @@ class ModeTests(unittest.TestCase):
         self.assertIn("|| 'ubuntu-24.04'", summary)
         self.assertIn("timeout-minutes: 2", summary)
         self.assertIn("if: ${{ always() }}", summary)
-        self.assertIn("run: python3 ci/ci_summary.py", summary)
+        self.assertIn('python3 "$RUNNER_TEMP/ci_summary.py"', summary)
+
+    def test_summary_fetches_one_script_instead_of_checking_out(self):
+        """signal#363: the checkout and its post step took most of the 120 s."""
+        text = WORKFLOW.read_text(encoding="utf-8")
+        summary = re.search(r"(?ms)^  ci-summary:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
+        self.assertNotIn("uses:", summary)
+        for part in ("curl -fsS", "--max-time", "--retry-max-time",
+                     "/$GITHUB_REPOSITORY/$GITHUB_SHA/ci/ci_summary.py",
+                     "GITHUB_TOKEN: ${{ github.token }}"):
+            self.assertIn(part, summary)
 
     def test_queue_tier_gates_are_jobs_not_skipped_steps(self):
         """Cheap deterministic gates run pre-merge as their own jobs (runs 41989719729,
