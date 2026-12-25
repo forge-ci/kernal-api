@@ -76,11 +76,22 @@ impl FrameImp<'_> {
     }
 
     pub(crate) fn styled_label(&mut self, text: &str, style: TextStyle) {
+        self.text_label(text, None, style);
+    }
+
+    pub(crate) fn sized_label(&mut self, text: &str, size: f32, style: TextStyle) {
+        self.text_label(text, Some(size.max(1.0)), style);
+    }
+
+    /// A styled label at `size` logical pixels, or at the theme's size.
+    fn text_label(&mut self, text: &str, size: Option<f32>, style: TextStyle) {
         let color = style
             .color
             .unwrap_or_else(|| self.widget_theme().role_color(style.role));
         let mut rich = egui::RichText::new(text).color(color32(color));
-        if style.small {
+        if let Some(size) = size {
+            rich = rich.size(size);
+        } else if style.small {
             rich = rich.small();
         }
         let (pos, galley, response) = egui::Label::new(rich)

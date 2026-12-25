@@ -1,11 +1,9 @@
-//! Windowless rendering for [`crate::gfx::snapshot`]: egui laid out over a
-//! fixed screen rect and painted by [`super::rasterizer::SoftwareRenderer`]
-//! into an offscreen RGBA8 buffer, so no compositor, GPU, or frame callback
-//! is involved.
+//! Windowless rendering for [`crate::gfx::snapshot`]: a few input-less
+//! frames of the headless harness, painted into an offscreen RGBA8 buffer,
+//! so no compositor, GPU, or frame callback is involved.
 
-use super::rasterizer::SoftwareRenderer;
-use super::{apply_theme, draw, screenshot_event, Shared};
-use crate::gfx::{App, Event, GfxError, Snapshot, SnapshotOptions, WindowOptions};
+use super::harness::HarnessImp;
+use crate::gfx::{App, GfxError, Snapshot, SnapshotOptions, WindowOptions};
 
 /// Frames laid out before painting: enough for egui's first-frame sizing
 /// pass, text-field focus and scroll-to-selection to settle.
@@ -16,89 +14,22 @@ pub(crate) fn snapshot(
     snapshot_options: &SnapshotOptions,
     app: &mut dyn App,
 ) -> Result<Snapshot, GfxError> {
-    let ppp = snapshot_options.scale_factor;
-    let (width, height) = pixel_size((options.size.0 * ppp, options.size.1 * ppp));
-    let ctx = egui::Context::default();
-    ctx.set_pixels_per_point(ppp);
-    let mut theme = options.theme;
-    apply_theme(&ctx, theme);
-
-    let mut renderer = SoftwareRenderer::new();
-    let mut output = None;
+    let mut harness = HarnessImp::new(options, snapshot_options)?;
     for frame_index in 0..SETTLE_FRAMES {
+        // Settle at t = 0; only the captured frame sees the injected clock.
         let frame_time = if frame_index + 1 == SETTLE_FRAMES {
             snapshot_options.time_secs.unwrap_or(0.0)
         } else {
             0.0
         };
-        let mut input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(options.size.0, options.size.1),
-            )),
-            time: Some(frame_time),
-            focused: true,
-            ..egui::RawInput::default()
-        };
-        input
-            .viewports
-            .entry(egui::ViewportId::ROOT)
-            .or_default()
-            .native_pixels_per_point = Some(ppp);
-        let mut shared = Shared::new(Vec::new());
-        let mut full = ctx.run_ui(input, |ui| {
-            draw(ui, options.transparent, &mut shared, &mut |frame| {
-                app.frame(frame)
-            });
-        });
-        for (id, delta) in &full.textures_delta.set {
-            renderer.update_texture(*id, delta);
-        }
-        for id in &full.textures_delta.free {
-            renderer.free_texture(id);
-        }
-        full.textures_delta.clear();
-        output = Some(full);
-        if let Some(next) = shared.theme {
-            theme = next;
-            apply_theme(&ctx, theme);
-        }
+        harness.step_at(app, frame_time);
     }
-    let Some(output) = output else {
-        unreachable!("SETTLE_FRAMES is non-zero");
-    };
-    let jobs = ctx.tessellate(output.shapes, ppp);
-    let clear = super::clear_color(&ctx, theme, options.transparent);
-    renderer.paint(width, height, ppp, &jobs, clear);
-    let image = renderer.snapshot_image(width, height);
-    match screenshot_event(&image) {
-        Event::Screenshot {
-            width,
-            height,
-            rgba,
-        } => Ok(Snapshot::new(width, height, rgba)),
-        _ => unreachable!("screenshot_event builds Event::Screenshot"),
-    }
-}
-
-/// Logical size to whole pixels at one pixel per point, at least 1x1.
-fn pixel_size((width, height): (f32, f32)) -> (u32, u32) {
-    let clamp = |value: f32| {
-        // Validated finite and positive by `WindowOptions::validate`.
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "clamped"
-        )]
-        let pixels = value.round().clamp(1.0, 16384.0) as u32;
-        pixels
-    };
-    (clamp(width), clamp(height))
+    Ok(harness.snapshot())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::pixel_size;
+    use super::super::harness::pixel_size;
     use crate::gfx::{App, Frame, WindowOptions};
 
     struct Ui(u32);
@@ -150,6 +81,32 @@ mod tests {
                 .0
                 .iter()
                 .all(|px| px == bg));
+        }
+    }
+
+    #[test]
+    fn chat_fixture_renders_markdown_in_both_palettes() {
+        for mode in [crate::gfx::ThemeMode::Dark, crate::gfx::ThemeMode::Light] {
+            let options = WindowOptions::new("chat")
+                .size(640.0, 640.0)
+                .theme(crate::gfx::Theme::with_mode(mode).with_window_margin(0.0));
+            let mut chat = super::widget_fixture::ChatPanel::new();
+            chat.dark = mode == crate::gfx::ThemeMode::Dark;
+            let shot = crate::gfx::snapshot(&options, &mut chat).expect("software snapshot");
+            assert_eq!((shot.width(), shot.height()), (640, 640));
+            let bg = &shot.rgba()[..4];
+            let painted = shot
+                .rgba()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|px| *px != bg)
+                .count();
+            assert!(painted > 8000, "{mode:?}: {painted} painted pixels");
+            assert!(chat.waker.is_some(), "the scene took its repaint handle");
+            // A shorter stream state of the same reply renders too.
+            chat.shown = super::widget_fixture::CHAT_REPLY.len() / 2;
+            crate::gfx::snapshot(&options, &mut chat).expect("mid-stream snapshot");
         }
     }
 

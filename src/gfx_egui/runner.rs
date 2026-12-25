@@ -53,6 +53,7 @@ pub(crate) struct FrameHost {
     pending_focus: bool,
     pending_attention: bool,
     pending_paste: bool,
+    pending_copy: Option<String>,
 }
 
 /// Most clipboard bytes a host reads for one paste. The secret field keeps at
@@ -62,7 +63,7 @@ pub(crate) const CLIPBOARD_TEXT_LIMIT: usize = 1 << 20;
 
 /// Whether a frame asked for the clipboard through egui's
 /// `ViewportCommand::RequestPaste` (a field's right-click Paste item, #773).
-fn requests_paste(full: &egui::FullOutput) -> bool {
+pub(crate) fn requests_paste(full: &egui::FullOutput) -> bool {
     full.viewport_output
         .get(&egui::ViewportId::ROOT)
         .is_some_and(|viewport| {
@@ -95,6 +96,67 @@ pub(crate) fn is_paste_shortcut(event: &egui::Event) -> bool {
     }
 }
 
+/// The clipboard event a key press stands for: Command+C or Ctrl+Insert
+/// copies, Command+X or Shift+Delete cuts. As with [`is_paste_shortcut`],
+/// `egui-winit` normally does this translation; text fields and selectable
+/// labels act on `egui::Event::Copy` / `Cut`, never on the key itself.
+pub(crate) fn clipboard_shortcut(event: &egui::Event) -> Option<egui::Event> {
+    let egui::Event::Key {
+        key,
+        pressed: true,
+        modifiers,
+        ..
+    } = event
+    else {
+        return None;
+    };
+    let command_only = modifiers.command && !modifiers.alt;
+    let lone = |held: bool, others: [bool; 3]| held && others.iter().all(|other| !other);
+    match key {
+        egui::Key::C if command_only => Some(egui::Event::Copy),
+        egui::Key::X if command_only => Some(egui::Event::Cut),
+        egui::Key::Insert
+            if lone(
+                modifiers.ctrl,
+                [modifiers.shift, modifiers.alt, modifiers.mac_cmd],
+            ) =>
+        {
+            Some(egui::Event::Copy)
+        }
+        egui::Key::Delete
+            if lone(
+                modifiers.shift,
+                [modifiers.ctrl, modifiers.alt, modifiers.command],
+            ) =>
+        {
+            Some(egui::Event::Cut)
+        }
+        _ => None,
+    }
+}
+
+/// The text a frame asked to put on the system clipboard: a field's or
+/// label's answer to Copy / Cut, or `Frame::copy_text`. The last one wins.
+pub(crate) fn copied_text(output: &mut egui::PlatformOutput) -> Option<String> {
+    let mut copied = None;
+    output.commands.retain_mut(|command| match command {
+        egui::OutputCommand::CopyText(text) => {
+            copied = Some(std::mem::take(text));
+            false
+        }
+        _ => true,
+    });
+    copied
+}
+
+impl Drop for FrameHost {
+    fn drop(&mut self) {
+        // A `gfx::Waker` keeps the context alive past the window; from here
+        // on its wakes must not reach a host loop that no longer exists.
+        self.ctx.set_request_repaint_callback(|_| {});
+    }
+}
+
 impl FrameHost {
     pub(crate) fn new(
         options: &WindowOptions,
@@ -123,6 +185,7 @@ impl FrameHost {
             pending_focus: false,
             pending_attention: false,
             pending_paste: false,
+            pending_copy: None,
         }
     }
 
@@ -154,7 +217,9 @@ impl FrameHost {
 
     pub(crate) fn push_event(&mut self, event: egui::Event) {
         self.pending_paste |= is_paste_shortcut(&event);
+        let clipboard = clipboard_shortcut(&event);
         self.raw_events.push(event);
+        self.raw_events.extend(clipboard);
         self.schedule_repaint(Duration::ZERO);
     }
 
@@ -173,6 +238,13 @@ impl FrameHost {
             return;
         }
         self.push_event(egui::Event::Paste(std::mem::take(&mut *text)));
+    }
+
+    /// Text the app copied since the last call (Ctrl+C / Ctrl+X in a field
+    /// or over selected label text, a context-menu Copy, `Frame::copy_text`).
+    /// The native host answers by taking ownership of the system clipboard.
+    pub(crate) fn take_copy_request(&mut self) -> Option<String> {
+        self.pending_copy.take()
     }
 
     pub(crate) fn set_focused(&mut self, focused: bool) {
@@ -276,7 +348,7 @@ impl FrameHost {
         let mut requested_attention = false;
         let mut request_repaint_now = false;
 
-        let full = self.ctx.run_ui(raw_input, |ui| {
+        let mut full = self.ctx.run_ui(raw_input, |ui| {
             let ctx = ui.ctx().clone();
             widgets::observe_system_theme(&ctx);
             self.events.clear();
@@ -324,6 +396,9 @@ impl FrameHost {
             if viewport.repaint_delay < Duration::MAX {
                 self.schedule_repaint(viewport.repaint_delay);
             }
+        }
+        if let Some(text) = copied_text(&mut full.platform_output) {
+            self.pending_copy = Some(text);
         }
         if requests_paste(&full) {
             // A field's Paste menu item: answered like the shortcut.
@@ -381,7 +456,7 @@ mod tests {
 
     use zeroize::Zeroizing;
 
-    use super::{is_paste_shortcut, requests_paste, FrameHost};
+    use super::{clipboard_shortcut, is_paste_shortcut, requests_paste, FrameHost};
     use crate::gfx::{App, Frame, WindowOptions};
 
     fn key(key: egui::Key, pressed: bool, modifiers: egui::Modifiers) -> egui::Event {
@@ -449,6 +524,130 @@ mod tests {
         assert!(requests_paste(&frame(Some(
             egui::ViewportCommand::RequestPaste
         ))));
+    }
+
+    #[test]
+    fn clipboard_shortcuts_become_copy_and_cut_events() {
+        use egui::{Event, Key, Modifiers};
+        let copy = |event: &Event| matches!(clipboard_shortcut(event), Some(Event::Copy));
+        let cut = |event: &Event| matches!(clipboard_shortcut(event), Some(Event::Cut));
+        assert!(copy(&key(Key::C, true, CTRL)));
+        assert!(copy(&key(Key::C, true, MAC_CMD)));
+        assert!(copy(&key(Key::Insert, true, Modifiers::CTRL)));
+        assert!(cut(&key(Key::X, true, CTRL)));
+        assert!(cut(&key(Key::Delete, true, Modifiers::SHIFT)));
+
+        assert!(
+            clipboard_shortcut(&key(Key::C, false, CTRL)).is_none(),
+            "release"
+        );
+        assert!(clipboard_shortcut(&key(Key::C, true, Modifiers::NONE)).is_none());
+        assert!(clipboard_shortcut(&key(Key::C, true, CTRL | Modifiers::ALT)).is_none());
+        assert!(clipboard_shortcut(&key(Key::Delete, true, Modifiers::NONE)).is_none());
+        assert!(clipboard_shortcut(&key(Key::V, true, CTRL)).is_none());
+    }
+
+    struct CopyApp {
+        text: Rc<RefCell<String>>,
+        copy_button: Option<&'static str>,
+    }
+    impl App for CopyApp {
+        fn frame(&mut self, frame: &mut Frame<'_>) {
+            frame.text_field(&mut self.text.borrow_mut());
+            if let Some(text) = self.copy_button.take() {
+                frame.copy_text(text);
+            }
+        }
+    }
+
+    #[test]
+    fn copy_and_cut_in_a_text_field_reach_the_host_clipboard() {
+        let text = Rc::new(RefCell::new(String::from("copy me")));
+        let options = WindowOptions::new("copy").size(260.0, 80.0);
+        let app = CopyApp {
+            text: Rc::clone(&text),
+            copy_button: None,
+        };
+        let mut host = FrameHost::new(&options, Box::new(app), None);
+        host.render(260, 80, 1.0);
+        assert_eq!(host.take_copy_request(), None, "nothing copied yet");
+
+        host.push_event(key(egui::Key::A, true, CTRL));
+        host.render(260, 80, 1.0);
+        host.push_event(key(egui::Key::C, true, CTRL));
+        host.render(260, 80, 1.0);
+        assert_eq!(host.take_copy_request().as_deref(), Some("copy me"));
+        assert_eq!(host.take_copy_request(), None, "a request is taken once");
+        assert_eq!(*text.borrow(), "copy me", "copy leaves the text");
+
+        host.push_event(key(egui::Key::X, true, CTRL));
+        host.render(260, 80, 1.0);
+        assert_eq!(host.take_copy_request().as_deref(), Some("copy me"));
+        assert_eq!(*text.borrow(), "", "cut removes the selection");
+    }
+
+    #[test]
+    fn copy_text_reaches_the_host_clipboard() {
+        let options = WindowOptions::new("copy").size(260.0, 80.0);
+        let app = CopyApp {
+            text: Rc::new(RefCell::new(String::new())),
+            copy_button: Some("from a button"),
+        };
+        let mut host = FrameHost::new(&options, Box::new(app), None);
+        host.render(260, 80, 1.0);
+        assert_eq!(host.take_copy_request().as_deref(), Some("from a button"));
+    }
+
+    struct WakerApp(std::sync::mpsc::Sender<crate::gfx::Waker>);
+    impl App for WakerApp {
+        fn frame(&mut self, frame: &mut Frame<'_>) {
+            let _ = self.0.send(frame.waker());
+        }
+    }
+
+    #[test]
+    fn a_waker_schedules_a_frame_from_another_thread_until_the_window_closes() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let options = WindowOptions::new("waker").size(120.0, 60.0);
+        let mut host = FrameHost::new(&options, Box::new(WakerApp(sender)), None);
+        let woken = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&woken);
+        host.set_wake_callback(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        });
+        host.render(120, 60, 1.0);
+        let waker = receiver.recv().expect("the app took a waker");
+        // Run the frames egui asks for itself until the window is idle:
+        // a wake while a frame is already due is coalesced into it.
+        for _ in 0..8 {
+            if host.repaint_due() {
+                host.render(120, 60, 1.0);
+            }
+        }
+        assert!(!host.repaint_due(), "the window settled");
+        let before = woken.load(Ordering::SeqCst);
+
+        let remote = waker.clone();
+        std::thread::spawn(move || remote.wake())
+            .join()
+            .expect("the worker woke the window");
+        assert!(
+            woken.load(Ordering::SeqCst) > before,
+            "host loop interrupted"
+        );
+        assert!(host.repaint_due(), "a frame is due at once");
+
+        drop(host);
+        let after_close = woken.load(Ordering::SeqCst);
+        waker.wake();
+        assert_eq!(
+            woken.load(Ordering::SeqCst),
+            after_close,
+            "a closed window is not woken"
+        );
     }
 
     struct SecretApp(Rc<RefCell<String>>);
