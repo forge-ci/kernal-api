@@ -123,6 +123,8 @@ pub(crate) mod spawn_helper_session;
 
 #[path = "platform_macos/host.rs"]
 pub(crate) mod host;
+#[cfg(feature = "hash-sha256")]
+pub(crate) mod sha256;
 pub use host::{
     cpu_compatibility_features as host_cpu_compatibility_features,
     boot_id as host_boot_id, current_process_privilege as host_current_process_privilege,
