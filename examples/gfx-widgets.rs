@@ -2,6 +2,8 @@
 //! `soldr cargo run --example gfx-widgets --features gfx-egui -- snapshot OUT.pam`
 //! Add `light` after the path for a light snapshot. `window OUT.pam` captures
 //! the same frame from a live window, like gfx-parity (requires a compositor).
+//! `chat` opens the chat scene (sticky transcript, streamed markdown, copy);
+//! `chat-snapshot OUT.pam` renders it without a window.
 #[cfg(feature = "gfx-egui")]
 #[path = "../tests/support/gfx_widgets.rs"]
 mod scene;
@@ -74,7 +76,20 @@ mod panel {
             output: None,
             frames: 0,
         };
+        let chat = WindowOptions::new("chat")
+            .size(460.0, 640.0)
+            .theme(Theme::with_mode(theme));
         match (mode.as_deref(), path) {
+            (Some("chat-snapshot"), Some(path)) => {
+                let shot = gfx::snapshot(&chat, &mut super::scene::ChatPanel::new())?;
+                write_pam(path.as_ref(), shot.width(), shot.height(), shot.rgba())
+                    .expect("write snapshot");
+                Ok(())
+            }
+            (Some("chat"), _) => gfx::run(
+                chat.theme(Theme::with_mode(ThemeMode::FollowSystem)),
+                super::scene::ChatPanel::new(),
+            ),
             (Some("snapshot"), Some(path)) => {
                 let shot = gfx::snapshot(&options, &mut app)?;
                 write_pam(path.as_ref(), shot.width(), shot.height(), shot.rgba())

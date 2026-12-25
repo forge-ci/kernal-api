@@ -31,9 +31,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_POPUP, WS_THICKFRAME,
 };
 use windows_sys::Win32::System::DataExchange::{
-    CloseClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+    CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
+    SetClipboardData,
 };
-use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+use windows_sys::Win32::Foundation::GlobalFree;
+use windows_sys::Win32::System::Memory::{
+    GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
+};
 use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_F12,
@@ -152,6 +156,34 @@ fn read_clipboard_text() -> Option<Zeroizing<String>> {
     // SAFETY: closes the clipboard this function opened.
     unsafe { CloseClipboard() };
     text
+}
+
+/// Replace the clipboard with `text` as `CF_UNICODETEXT` for a copy request.
+/// A clipboard held open by another process drops the copy.
+fn write_clipboard_text(text: &str) {
+    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: plain Win32 clipboard calls on the UI thread. The block is
+    // sized for `wide`, written while locked, and owned by the system once
+    // `SetClipboardData` succeeds; it is freed here only when it does not.
+    unsafe {
+        if OpenClipboard(std::ptr::null_mut()) == 0 {
+            return;
+        }
+        let block = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2);
+        if !block.is_null() {
+            let data = GlobalLock(block).cast::<u16>();
+            let stored = !data.is_null() && {
+                std::ptr::copy_nonoverlapping(wide.as_ptr(), data, wide.len());
+                GlobalUnlock(block);
+                EmptyClipboard() != 0
+                    && !SetClipboardData(u32::from(CF_UNICODETEXT), block).is_null()
+            };
+            if !stored {
+                GlobalFree(block);
+            }
+        }
+        CloseClipboard();
+    }
 }
 
 fn dispatch_win_message(state: &mut WinHostState, msg: u32, wparam: WPARAM, lparam: LPARAM) {
@@ -483,6 +515,9 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
 fn paint_win_frame(hwnd: HWND, state: &mut WinHostState, scratch: &mut Vec<u8>) {
     let rgba = state.host.render(state.width, state.height, state.ppp);
     blit_rgba(hwnd, state.width, state.height, rgba, scratch);
+    if let Some(text) = state.host.take_copy_request() {
+        write_clipboard_text(&text);
+    }
     if state.host.take_paste_request() {
         if let Some(text) = read_clipboard_text() {
             state.host.paste(text);

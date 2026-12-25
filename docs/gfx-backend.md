@@ -9,7 +9,7 @@ records the decisions; the rustdoc on `src/gfx/` is the API reference.
 | Feature    | Adds                                                                    |
 | ---------- | ----------------------------------------------------------------------- |
 | `gfx`      | The neutral vocabulary only. No dependencies. `run` returns `NoBackend`. |
-| `gfx-egui` | `gfx` plus the private egui backend (eframe, egui, egui-wgpu, wgpu, winit; on Linux also smithay-client-toolkit and raw-window-handle for docks). |
+| `gfx-egui` | `gfx` plus the private egui backend: egui for layout, a pure-Rust CPU rasterizer, and a native window host per platform (Win32, AppKit through objc2, X11 through x11rb, Wayland through smithay-client-toolkit). No GPU, no eframe, winit or wgpu. |
 
 Neither is default. Every backend crate is an optional `dep:` and lives in
 `OWNED_IMPLEMENTATION_CRATES`, so the `kernal_api_boundary` Dylint rejects a
@@ -30,6 +30,10 @@ a public type position or `pub use`s one.
 | Input | `Frame::events() -> &[Event]`: `Key`, `Text`, `PointerMoved`, `PointerButton`, `PointerLeft`, `Scroll` (pixels), `Focused`, `Screenshot`, `PanelDismissed` | Logical pixels, delivery order. `Frame::request_screenshot()` reads back the window's own rendered framebuffer (not the compositor's) and delivers it in a later frame as `Event::Screenshot { width, height, rgba }` (physical pixels, straight-alpha sRGB); it works wherever the renderer does, including llvmpipe, so CI can prove what was drawn. Backend-specific events (IME, touch, accessibility, clipboard) are dropped, not passed through. |
 | Theme tokens | `Theme { mode, accent, background, foreground, panel, text_size, spacing, corner_radius }`, `Color`; builders `with_mode/with_accent/with_background/with_foreground/with_panel`, `for_panel()` | Tokens, not a style tree. A backend maps them onto its own style system. `foreground` overrides body text; `panel` fills drop-down panels (`for_panel()` is the theme a panel surface draws with: `background` replaced by `panel`). Added for talos-bar's `[theme]` config: `#[non_exhaustive]`, so callers outside the crate build a `Theme` from `default()`/`with_mode()` and the builders. |
 | Windowless render | `gfx::snapshot(&WindowOptions, &mut impl App) -> Result<Snapshot, GfxError>`; `Snapshot::{width, height, rgba}` | Lays the UI out at `options.size` (one pixel per point) over three input-less settling frames and paints it offscreen. No window, no compositor, so it works on a locked or display-less session where `request_screenshot` cannot. Same pixel layout as `Event::Screenshot`; fields are private. It draws what a **focused** window shows (see "Snapshot parity"). Placement is ignored, so a `Dock` renders on any host. |
+| Cross-thread repaint | `Frame::waker() -> Waker`, `Waker::wake()` (`Clone + Send + Sync`) | The only way a worker thread reaches the event loop. See "Chat-grade widgets". |
+| Clipboard | `Frame::copy_text(&str)`; Ctrl/Cmd+C, X, V in text fields, areas and selected label text | Text only. The app never reads the clipboard; paste arrives in the focused field. |
+| Steered scrolling | `Frame::scroll_with(&ScrollOptions, ..) -> Scrolled<R>`; `ScrollOptions::new(id, height).stick_to_bottom(bool).scroll_to_bottom(bool)` | For transcripts and logs. |
+| Rich text | `Frame::markdown(&str) -> MarkdownOutput`, `Frame::markdown_with(&str, &MarkdownOptions)`; `MarkdownOptions::new().streaming(bool)`; `MarkdownOutput::link` | A CommonMark subset parsed in-tree; a clicked link is reported, never opened. |
 | Capability query | `gfx::capabilities() -> Capabilities` of `Support::{Supported, BestEffort, Unsupported}` | `run` validates options against it first and fails with `GfxErrorKind::Unsupported`; it never silently degrades. |
 
 Every public enum and `Capabilities` is `#[non_exhaustive]`. The frame
@@ -45,17 +49,21 @@ windowing system lets the window draw:
 - On first show, on input, after `Frame::request_repaint` (or a backend
   repaint for `set_theme` / `request_screenshot`), **if** the window is being
   painted.
-- On Wayland, frames are paced by the compositor. After each present the
-  backend (winit, via egui-wgpu's `pre_present_notify`) waits for the
-  compositor's `wl_surface.frame` callback before running the next frame. A
-  surface the compositor is not painting (locked session, minimised or
-  hidden window, and on some compositors an off-screen workspace) gets no
-  callback, so **no frames run at all** until it is painted again.
-  `request_repaint` cannot override this, and a pending
-  `request_screenshot` is delivered only when frames resume. Present mode
-  makes no difference. See issue #561 for the trace.
-- X11 and Xvfb have no frame callbacks, so frames run on request. A Vulkan
-  present to an unmapped XWayland window can still block.
+- A Wayland **dock** (and its panel) is paced by the compositor: after each
+  present it waits for the `wl_surface.frame` callback before running the
+  next frame. A surface the compositor is not painting (locked session,
+  hidden output) gets no callback, so **no frames run at all** until it is
+  painted again; `request_repaint` cannot override this, and a pending
+  `request_screenshot` is delivered only when frames resume. See issue #561
+  for the trace, taken when ordinary windows behaved the same way.
+- An ordinary Wayland window (`src/platform_linux/gfx_window.rs`) renders
+  into a `wl_shm` buffer whenever a frame is due and does not wait for frame
+  callbacks, so frames run on request.
+- X11 and Xvfb have no frame callbacks either, so frames run on request.
+
+A frame is requested from another thread with a `gfx::Waker` (see
+"Chat-grade widgets"): it interrupts the host's event loop, which is
+otherwise asleep until input or the next deadline.
 
 `Frame::request_repaint_after(d)` asks for a frame no later than `d` from
 now: the backend wakes the app no later than this; a compositor that is not
@@ -82,8 +90,9 @@ for the same app, size and focus state they produce the same pixels.
 `examples/gfx-parity.rs` renders one popover-shaped UI both ways. Under
 `kwin_wayland --virtual` the two 640x400 captures differ in 260 of 256,000
 pixels, every one by less than 8 of 255 in each channel, all on glyph edges
-(antialiasing; the window and the snapshot may get different adapters and
-surface formats). Geometry, insets and widget states are identical.
+(antialiasing). That measurement predates the CPU rasterizer; a window and
+a snapshot now share one renderer. Geometry, insets and widget states are
+identical.
 
 The one input that changes the picture is **keyboard focus**. A snapshot is
 laid out as a focused window: the text field that takes focus draws its
@@ -92,36 +101,12 @@ field dark with no outline. An earlier windowed capture taken under a locked
 session, where the window never got keyboard focus, looked different for
 that reason alone. Rendering the snapshot with focus off reproduces it.
 
-### Which adapter a snapshot uses
+### Snapshots need no GPU
 
-wgpu picks the adapter, and its environment variables steer it:
-`WGPU_BACKEND` (`vulkan`, `gl`), `WGPU_ADAPTER_NAME` (substring match),
-`WGPU_POWER_PREF`, plus the Vulkan loader's `VK_ICD_FILENAMES`.
-
-**"Parent device is lost"** from `gfx::snapshot` means wgpu's **GL** backend
-running on **NVIDIA's EGL** (`libEGL_nvidia`, chosen by glvnd). Measured on
-a two-NVIDIA-GPU NixOS host (2026-11-02). GL on Mesa's EGL works, and Vulkan
-works on either NVIDIA GPU and on lavapipe. Load and adapter choice make no
-difference. A process ends up on GL when it cannot dlopen `libvulkan.so.1`,
-which a NixOS binary outside a dev shell cannot do by default:
-
-| Environment | Result |
-| --- | --- |
-| nothing (no Vulkan loader on the path → GL → NVIDIA EGL) | Parent device is lost |
-| `WGPU_BACKEND=gl` (+ `LIBGL_ALWAYS_SOFTWARE=1`, still NVIDIA EGL) | Parent device is lost |
-| `WGPU_ADAPTER_NAME=3060` / `=llvmpipe` without the loader | Parent device is lost (still GL) |
-| `WGPU_BACKEND=gl __EGL_VENDOR_LIBRARY_FILENAMES=…/50_mesa.json` | works |
-| `LD_LIBRARY_PATH=/run/current-system/sw/share/nix-ld/lib` (Vulkan, NVIDIA) | works |
-| same + `WGPU_ADAPTER_NAME=2080` / `WGPU_POWER_PREF=low` | works |
-| same + `WGPU_BACKEND=vulkan VK_ICD_FILENAMES=…/lvp_icd.x86_64.json` (lavapipe) | works, 3/3 |
-
-CI and any host-independent render should pin software Vulkan:
-
-    WGPU_BACKEND=vulkan VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json   # Debian/Ubuntu mesa-vulkan-drivers
-
-On NixOS put the Vulkan loader on the path
-(`LD_LIBRARY_PATH=/run/current-system/sw/share/nix-ld/lib`) and use
-`/run/opengl-driver/share/vulkan/icd.d/lvp_icd.x86_64.json`.
+A snapshot is painted by the same `SoftwareRenderer`
+(`src/gfx_egui/rasterizer.rs`) that paints a window, into memory. There is no
+adapter to choose and no environment variable to set: it works in CI
+containers and on display-less hosts as is.
 
 ## Docks
 
@@ -137,10 +122,11 @@ surface kind from a window on every host:
 | macOS | borderless window at `NSStatusWindowLevel` on the screen's visible frame | **no**: AppKit has no exclusive zone | `BestEffort` | `Unsupported` |
 | Linux, GNOME (Mutter has no layer-shell), X11; every other host | none | — | `Unsupported` | `Unsupported` |
 
-**Windows and macOS: a dock is an eframe window.** On those hosts a dock is a
-property of an ordinary top-level window, so `src/gfx_egui/window_dock.rs`
-runs it through eframe like any window (same `Adapter`, `draw`, `FrameImp`)
-and the host's `gfx_dock.rs` makes the native calls after the window exists:
+**Windows and macOS: a dock is an ordinary window.** On those hosts a dock is
+a property of a top-level window, so `src/gfx_egui/window_dock.rs` runs it
+through the native window host like any window (same `FrameHost`, `draw`,
+`FrameImp`) and the host's `gfx_dock.rs` makes the native calls after the
+window exists:
 
 - **Windows** registers the window as an AppBar (`ABM_NEW`), negotiates its
   band of the chosen monitor (`GetMonitorInfoW` rectangle, thickness scaled by
@@ -157,7 +143,7 @@ and the host's `gfx_dock.rs` makes the native calls after the window exists:
   the window cycle, along the edge of the screen's `visibleFrame` (below the
   menu bar, beside the system Dock). Nothing is reserved: other windows can
   be placed or maximised under it. That is why it is `BestEffort`, not
-  `Supported`. The window is winit's `NSWindow`, not an `NSPanel`, so a click
+  `Supported`. The window is an `NSWindow`, not an `NSPanel`, so a click
   may still activate the app. Monitors are named by `NSScreen.localizedName`;
   the primary is the menu-bar screen.
 
@@ -170,27 +156,21 @@ connects to `WAYLAND_DISPLAY` once and looks for the layer-shell global.
 `run` returns `GfxErrorKind::Unsupported` with the exact reason, for example
 `Placement::Dock: not a Wayland session (no reachable WAYLAND_DISPLAY)`.
 
-**Why it is not eframe.** winit 0.30 creates every Wayland window as an
-`xdg_toplevel` (`platform_impl/linux/wayland/window/mod.rs`,
-`xdg_shell.create_window`). Its Wayland extension traits expose only the
-toplevel pointer and the app id (`WindowExtWayland::xdg_toplevel`,
-`WindowAttributesExtWayland::with_name`), and a `wl_surface` that has taken
-the xdg role can never take the layer-shell role. eframe 0.37 builds on that
-window and has no hook to replace it. So a dock cannot be made from the
+**Why it is a separate surface path.** An ordinary Wayland window is an
+`xdg_toplevel`, and a `wl_surface` that has taken the xdg role can never take
+the layer-shell role a dock needs. So a dock cannot be made from the
 `gfx::run` window path at all.
 
-**What it is instead.** `src/platform_linux/gfx_dock.rs` is a second surface
-path that does not use winit: smithay-client-toolkit opens its own Wayland
-connection and layer surface, wgpu renders into that `wl_surface` through raw
-window handles, and egui-wgpu paints the frame. The frame itself is the egui
-backend's `draw` and `FrameImp`, so an `App` cannot tell which path it runs
-on: widgets, theme, `Event::Pointer*`, `Scroll`, `request_repaint`,
-`request_screenshot` and `close` all behave the same. Frames are paced by
-`wl_surface.frame` like the eframe path. The dock never takes keyboard focus
+**What it is instead.** `src/platform_linux/gfx_dock.rs` opens its own
+Wayland connection and layer surface with smithay-client-toolkit, and the
+software rasterizer paints each frame into a `wl_shm` buffer. The frame
+itself is the egui backend's `draw` and `FrameImp`, so an `App` cannot tell
+which path it runs on: widgets, theme, `Event::Pointer*`, `Scroll`,
+`request_repaint`, `request_screenshot` and `close` all behave the same.
+Frames are paced by `wl_surface.frame`. The dock never takes keyboard focus
 (`KeyboardInteractivity::None`), so it gets no key or text events; its
-panels do (see "Panels"). This is
-the same structure as voxtype's `voxtype-osd-native`. Both crates were
-already in the tree under winit, and they are pinned to winit's versions.
+panels do (see "Panels"). This is the same structure as voxtype's
+`voxtype-osd-native`.
 
 Proven under `kwin_wayland --virtual` (1280x800, on a private D-Bus):
 `examples/gfx-dock.rs` configures at 1280x36 and draws its label and clock.
@@ -270,7 +250,8 @@ Added for result lists (the talos-bar search popover is the first consumer):
 
 - `Frame::scroll(height, |f| ..)`: a vertical region `height` logical pixels
   tall and layout-wide; taller content is clipped and scrolls (wheel, drag,
-  bar). No horizontal scrolling, no programmatic offset.
+  bar). No horizontal scrolling. `Frame::scroll_with` adds a stable id,
+  stick-to-bottom and a jump to the bottom (see "Chat-grade widgets").
 - `Frame::list(|f| ..)`: the list convention. Rows are stacked with
   `Theme::spacing / 2` between them; groups are split with `separator`. No
   other list styling exists, so consumers do not invent any.
@@ -327,7 +308,7 @@ impl App for Bar {
   receives named keys (`Escape`, arrows, Enter, Tab, Home/End, Page keys,
   Backspace/Delete, Space), mapped from evdev codes, and typed text: the
   compositor's XKB keymap is compiled with libxkbcommon, loaded at run time
-  as winit loads it (`src/platform_linux/gfx_keymap.rs`), so a `text_field`
+  (`src/platform_linux/gfx_keymap.rs`), so a `text_field`
   in a panel types in the user's layout. Shortcuts (Ctrl/Alt/Super held)
   type nothing. A held key repeats on the client, as Wayland requires, at the
   delay and rate the compositor sends in `wl_keyboard.repeat_info` (the
@@ -341,9 +322,9 @@ impl App for Bar {
   state the panel changed (Esc) reaches `frame` at once.
 - **Where.** `Capabilities::panels` equals `Capabilities::dock`: on Linux it
   is a second `zwlr_layer_shell_v1` surface (layer `top`) of the same
-  connection, rendered on the dock's wgpu device with its own swapchain,
-  egui context and frame clock. `show_panel` returns `Unsupported` from an
-  app not run as a dock (an eframe window, `snapshot`) and on hosts without
+  connection, rendered with its own shm buffers, egui context and frame
+  clock. `show_panel` returns `Unsupported` from an
+  app not run as a dock (an ordinary window, `snapshot`) and on hosts without
   docks. A panel's content can still be snapshotted by rendering the same
   drawing code in `App::frame` of a `snapshot`.
 
@@ -379,7 +360,7 @@ reappears; an app that wants that watches `Frame::monitors` and calls
 `MonitorInfo { name, current }` (no entry is called primary: Wayland gives
 clients no such notion), and `Frame::set_monitor(Monitor)` moves the dock
 after the frame. A name not in the list is `GfxErrorKind::UnknownMonitor` and
-changes nothing; off a dock (snapshot, eframe windows, `App::panel`) the list
+changes nothing; off a dock (snapshot, ordinary windows, `App::panel`) the list
 is empty and the call is `Unsupported`, as `Capabilities::dock_relocation`
 says. A layer surface's output is fixed when it is created, so the backend
 destroys the main surface (the compositor drops its exclusive zone on the old
@@ -408,10 +389,87 @@ before. Under nested KWin a dock and a panel with background
 captured as `93,97,99`; solving `out = a*S + (1-a)*D` per channel gives
 `a = 0.705, 0.698, 0.700` against the requested `179/255 = 0.702`.
 
+## Chat-grade widgets
+
+Added for a native chat UI (a transcript that streams model output, a
+composer, copy buttons). `examples/gfx-widgets.rs chat` shows them together;
+its scene (`tests/support/gfx_widgets.rs`, `ChatPanel`) is also rendered by
+the offscreen tests.
+
+**`Waker`.** `Frame::waker()` returns a `Clone + Send + Sync` handle whose
+`wake()` schedules a frame from any thread, exactly like
+`Frame::request_repaint` on the UI thread. It is egui's own repaint request
+reaching the host's wake callback: a self-pipe on X11, a calloop ping on
+Wayland, a posted message on Windows, a main-queue dispatch on macOS. Wakes
+coalesce into the next frame. After the window closes a wake does nothing
+(the host disconnects the callback when it is dropped), and under `snapshot`
+there is no loop to wake. A layer-shell dock and its panel have the same
+ping; a wake there still waits for the compositor's frame callback.
+
+**Clipboard.** The native hosts do not run `egui-winit`, so `FrameHost`
+performs its key translation: Command+C / Ctrl+Insert become egui's `Copy`
+event, Command+X / Shift+Delete become `Cut`, and Command+V / Shift+Insert
+ask the host for a paste (`Command` is Ctrl on Linux and Windows, Cmd on
+macOS). A text field, a text area or selected label text answers with the
+text, `Frame::copy_text` produces the same request, and the host puts it on
+the system clipboard: `CF_UNICODETEXT`, the general `NSPasteboard`, X11
+`CLIPBOARD` ownership (answering `TARGETS`, `UTF8_STRING`,
+`text/plain;charset=utf-8` and `STRING`; no `INCR`, so a text larger than
+one request is refused), or a Wayland `wl_data_source` set with the serial
+of the latest key or button press and written from a short-lived thread so
+a slow reader cannot stall the UI. On X11 and Wayland the window serves the
+text, so it is gone when the window closes unless a clipboard manager kept
+it. PRIMARY is never written, and the secret fields never copy.
+
+**`scroll_with`.** `ScrollOptions::new(id, height)` names the region, so its
+position survives widgets appearing above it. `stick_to_bottom(true)` starts
+at the end and follows growing content until the user scrolls up; scrolling
+back down, or `scroll_to_bottom(true)` for one frame, resumes following.
+`Scrolled { inner, at_bottom, offset, content_height }` lets the app draw a
+"jump to latest" affordance. Dragging the content does not scroll these
+regions, so text in them can be selected by dragging.
+
+**`markdown`.** `src/gfx_egui/markdown.rs` is a small parser written for
+model output; no dependency was added for it. It reads paragraphs (soft and
+hard breaks), ATX headings, `*`/`_` emphasis and strong emphasis by
+CommonMark's delimiter rules, `~~strikethrough~~`, inline code, fenced code
+blocks, nested bullet and numbered lists, block quotes, inline links,
+`<autolinks>` and bare `http(s)://` addresses, thematic breaks and pipe
+tables (column alignment is ignored). Setext headings, indented code,
+reference links, footnotes and HTML are drawn as the text they are; an image
+is drawn as a link with its alt text. Bold is drawn by a second glyph pass
+(the default fonts have no bold face), as `styled_label` does.
+
+- *Selection and links.* Each paragraph is one egui label, so text is
+  selectable across blocks and copies with Ctrl+C. A click is mapped to the
+  character under the pointer; if that character belongs to a link,
+  `MarkdownOutput::link` carries its target. Nothing is opened by the
+  backend: the text is untrusted and the app owns the policy. A fenced block
+  has a Copy button that copies its text.
+- *Streaming.* `MarkdownOptions::streaming(true)` reads the last block
+  leniently: an unterminated fence is a code block, an unterminated emphasis
+  or code marker styles the rest of the block instead of showing, a marker
+  at the very end is held back, a table is a table as soon as its delimiter
+  row starts, and a link whose target is incomplete shows its text. The
+  remaining reflows are structural (a paragraph that turns out to be a list
+  item or a table header on its next line).
+- *Cost.* The text is split into top-level pieces at blank lines (outside
+  fences, before an unindented line). Each piece is parsed once and kept by
+  content hash together with its laid-out galleys for the current width and
+  style; a streamed reply re-parses only its last piece. A piece outside the
+  clip rectangle is not drawn: its remembered size is allocated instead.
+  Pieces not drawn for four frames are dropped. Per frame, what remains for
+  a settled transcript is one hash of its text and one rectangle test per
+  piece.
+- *Bounds.* Every scan is linear or capped (link text 1,000 bytes, link
+  target 2,000, emphasis pairing 1,024 tokens, container nesting 12, tables
+  64 columns), and any byte sequence parses without panicking, including
+  every prefix of a document.
+
 ## Deliberately not portable
 
-- **Custom painting / raw GPU access.** No canvas, mesh, texture or
-  `wgpu::Device` handle. Exposing one would make the renderer the contract.
+- **Custom painting / renderer access.** No canvas, mesh, texture or
+  renderer handle. Exposing one would make the renderer the contract.
 - **Backend widgets, layouts, IDs and response objects.** Anything outside the
   subset needs a facade widget first.
 - **Fine-grained styling.** Arbitrary fonts and strokes; per-label colour,
@@ -421,23 +479,36 @@ captured as `93,97,99`; solving `out = a*S + (1-a)*D` per channel gives
   `webview` remain separate capabilities.
 - **Window-manager behaviour.** Docks are their own capability (see "Docks").
   Transparency, click-through, always-on-top and
-  absolute placement are `BestEffort` under egui: winit forwards the request
-  and the compositor may refuse (Wayland ignores client positioning;
-  transparency needs a compositor). Monitor selection is `Unsupported` under
-  egui, because eframe creates the window before monitors can be enumerated.
+  absolute placement are `BestEffort` under egui: the native window host
+  forwards the request and the compositor may refuse (Wayland ignores client
+  positioning; transparency needs a compositor). Monitor selection is
+  `Unsupported` under egui: no window host implements it.
 - **Raw window handles.** Embedding a foreign surface is not in the facade.
 
 ## The egui backend
 
-`src/gfx_egui/` (private, `gfx-egui`) adapts `eframe` with the wgpu renderer:
-`WindowOptions` becomes an `egui::ViewportBuilder`, `App` is wrapped in an
-`eframe::App` adapter that renders inside a `CentralPanel`, egui events are
-translated to `gfx::Event` and the theme tokens to `egui::Visuals`/`Style`.
-eframe is used instead of hand-wiring egui-winit and egui-wgpu because it
-already owns the winit loop, surface lifecycle and DPI handling; the other
-four crates are declared so their versions are pinned alongside it and the
-lint names them. No host `cfg` is needed: winit does the host selection, so
-the backend sits outside the platform trees by the platform-boundary rule.
+`src/gfx_egui/` (private, `gfx-egui`) is egui 0.34 without eframe, winit or
+wgpu:
+
+- `runner.rs` holds `FrameHost`, the neutral per-window state: an
+  `egui::Context`, the app, the pending input events and the software
+  renderer. One `render(width, height, scale)` call runs an egui pass and
+  rasterizes it into an RGBA buffer. It also does what `egui-winit` would:
+  turns the paste, copy and cut shortcuts into egui's clipboard events and
+  collects the text a frame copied.
+- `rasterizer.rs` is the pure-Rust CPU renderer for egui's meshes. Every
+  frame redraws the whole window, so a widget that can skip work it does not
+  show (`Frame::markdown`) does.
+- The window itself is the platform's own:
+  `src/platform_{linux,macos,win}/gfx_window.rs` create it, translate native
+  input into egui events, present the buffer (`wl_shm`, X11 `PutImage`,
+  `CGImage`, GDI), and own the clipboard. They sit in the platform trees, as
+  the platform-boundary rule requires; everything under `src/gfx_egui/` is
+  host-neutral.
+- `offscreen.rs` runs the same pass with no window for `gfx::snapshot`.
+- `mod.rs` and `widgets.rs` implement `FrameImp`, the crate-private widget
+  surface the facade's `Frame` forwards to; `input.rs` translates egui events
+  to `gfx::Event`, and theme tokens become `egui::Visuals`/`Style`.
 
 ## A second backend
 
@@ -521,7 +592,7 @@ and falls back to dark when unknown. `gfx::system_theme() -> Option<ThemeMode>`
 returns the last observation from a live window (`Dark` or `Light` only), not an
 OS probe: `None` before a report, without a backend, or on unsupported desktops.
 Snapshots do not update the observation and use dark for an unknown preference.
-System-theme changes reported by eframe update the palette on its next frame.
+System-theme changes reported by the native window host update the palette on its next frame.
 The independent layer-shell dock path does not report a system preference yet.
 
 ### Example and fixture parity

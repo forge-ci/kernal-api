@@ -8,13 +8,24 @@
 //! The PRIMARY selection is deliberately never read: a password field must
 //! not pick up whatever text was last highlighted.
 //!
+//!
+//! Copy and cut go the other way: `take_copy_request` hands the host the
+//! text, and the window then owns the selection (X11 `CLIPBOARD`, a Wayland
+//! `wl_data_source`) and serves it to whoever pastes. Nothing outlives the
+//! window; a clipboard manager, where one runs, keeps its own copy.
+//!
 //! [`FrameHost`]: crate::gfx_egui::runner::FrameHost
 
-use std::io::Read;
+use std::io::{Read, Write};
+use std::os::fd::{AsFd, AsRawFd};
 
-use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, SelectionNotifyEvent};
+use x11rb::protocol::xproto::{
+    AtomEnum, ConnectionExt as _, EventMask, PropMode, SelectionClearEvent, SelectionNotifyEvent,
+    SelectionRequestEvent, SELECTION_NOTIFY_EVENT,
+};
+use x11rb::wrapper::ConnectionExt as _;
 use x11rb::rust_connection::RustConnection;
-use x11rb::connection::Connection as _;
+use x11rb::connection::{Connection as _, RequestConnection as _};
 use zeroize::Zeroizing;
 
 use crate::gfx_egui::runner::CLIPBOARD_TEXT_LIMIT;
@@ -27,6 +38,42 @@ const PASTE_MIME_TYPES: [&str; 5] = [
     "text/plain",
     "STRING",
 ];
+
+/// MIME types a copied text is offered as on Wayland, in the order offered.
+pub(crate) const COPY_MIME_TYPES: [&str; 5] = [
+    "text/plain;charset=utf-8",
+    "UTF8_STRING",
+    "text/plain",
+    "TEXT",
+    "STRING",
+];
+
+/// Write `bytes` to a selection pipe and close it. The reader chose the
+/// pipe's flags, so a non-blocking one is waited on instead of dropped; a
+/// reader that went away ends the write quietly. Called off the UI thread:
+/// a pipe holds 64 KiB and the reader drains it at its own pace.
+pub(crate) fn write_selection(mut pipe: impl Write + AsFd, bytes: &[u8]) {
+    let mut rest = bytes;
+    while !rest.is_empty() {
+        match pipe.write(rest) {
+            Ok(0) => return,
+            Ok(written) => rest = &rest[written..],
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                let mut poll = libc::pollfd {
+                    fd: pipe.as_fd().as_raw_fd(),
+                    events: libc::POLLOUT,
+                    revents: 0,
+                };
+                // SAFETY: one valid pollfd for a descriptor `pipe` keeps open.
+                if unsafe { libc::poll(&raw mut poll, 1, 5_000) } <= 0 {
+                    return;
+                }
+            }
+            Err(_) => return,
+        }
+    }
+}
 
 /// Decode clipboard bytes as UTF-8. `None` for invalid UTF-8 or more than
 /// [`CLIPBOARD_TEXT_LIMIT`] bytes (dropped rather than silently truncated).
@@ -87,6 +134,21 @@ pub(crate) struct X11Clipboard {
     clipboard: u32,
     utf8: u32,
     property: u32,
+    targets: u32,
+    text_plain_utf8: u32,
+    /// The text this window serves while it owns `CLIPBOARD`.
+    owned: Option<String>,
+}
+
+/// What a `SelectionRequest` for an owned text is answered with.
+#[derive(Debug, PartialEq, Eq)]
+enum CopyReply {
+    /// The list of supported targets.
+    Targets,
+    /// The text itself.
+    Text,
+    /// Not a target this owner converts to.
+    Refuse,
 }
 
 /// Whether an X11 `SelectionNotify` refusing `UTF8_STRING` (`property == 0`)
@@ -110,7 +172,92 @@ impl X11Clipboard {
             clipboard: atom(b"CLIPBOARD")?,
             utf8: atom(b"UTF8_STRING")?,
             property: atom(b"KERNAL_GFX_PASTE")?,
+            targets: atom(b"TARGETS")?,
+            text_plain_utf8: atom(b"text/plain;charset=utf-8")?,
+            owned: None,
         })
+    }
+
+    /// Take ownership of `CLIPBOARD` and serve `text` from now on.
+    pub(crate) fn set_text(&mut self, conn: &RustConnection, text: String) {
+        let owner = conn.set_selection_owner(self.win, self.clipboard, x11rb::CURRENT_TIME);
+        self.owned = owner.is_ok().then_some(text);
+        let _ = conn.flush();
+    }
+
+    /// Another client took the selection: stop serving.
+    pub(crate) fn clear(&mut self, event: &SelectionClearEvent) {
+        if event.selection == self.clipboard {
+            self.owned = None;
+        }
+    }
+
+    fn reply_kind(&self, target: u32) -> CopyReply {
+        if target == self.targets {
+            CopyReply::Targets
+        } else if target == self.utf8
+            || target == self.text_plain_utf8
+            || target == u32::from(AtomEnum::STRING)
+        {
+            CopyReply::Text
+        } else {
+            CopyReply::Refuse
+        }
+    }
+
+    /// Answer a paste from another client (or this one) with the owned
+    /// text. A refusal is still answered, with property `None`, so the
+    /// requestor is not left waiting. Text too large for one request is
+    /// refused: `INCR` transfers are not implemented.
+    pub(crate) fn serve(&self, conn: &RustConnection, request: &SelectionRequestEvent) {
+        // Obsolete clients send property `None` and expect the target atom.
+        let property = if request.property == 0 {
+            request.target
+        } else {
+            request.property
+        };
+        let text = self
+            .owned
+            .as_deref()
+            .filter(|_| request.selection == self.clipboard)
+            .filter(|text| text.len() + 64 <= conn.maximum_request_bytes());
+        let stored = text.is_some_and(|text| match self.reply_kind(request.target) {
+            CopyReply::Targets => conn
+                .change_property32(
+                    PropMode::REPLACE,
+                    request.requestor,
+                    property,
+                    AtomEnum::ATOM,
+                    &[
+                        self.targets,
+                        self.utf8,
+                        self.text_plain_utf8,
+                        u32::from(AtomEnum::STRING),
+                    ],
+                )
+                .is_ok(),
+            CopyReply::Text => conn
+                .change_property8(
+                    PropMode::REPLACE,
+                    request.requestor,
+                    property,
+                    request.target,
+                    text.as_bytes(),
+                )
+                .is_ok(),
+            CopyReply::Refuse => false,
+        });
+        let notify = SelectionNotifyEvent {
+            response_type: SELECTION_NOTIFY_EVENT,
+            sequence: 0,
+            time: request.time,
+            requestor: request.requestor,
+            selection: request.selection,
+            target: request.target,
+            property: if stored { property } else { 0 },
+        };
+        let _ = conn.send_event(false, request.requestor, EventMask::NO_EVENT, notify);
+        let _ = conn.flush();
     }
 
     /// Ask the selection owner for the clipboard as UTF-8.
@@ -223,6 +370,42 @@ mod tests {
         let mut more: &[u8] = b"x";
         assert!(matches!(read_pipe_chunk(&mut more, &mut full), PipeRead::Abort));
         assert!(full.is_empty(), "an oversized read is discarded");
+    }
+
+    #[test]
+    fn x11_copy_answers_targets_and_text_and_refuses_the_rest() {
+        use super::{CopyReply, X11Clipboard};
+        let clipboard = X11Clipboard {
+            win: 1,
+            clipboard: 2,
+            utf8: 400,
+            property: 3,
+            targets: 401,
+            text_plain_utf8: 402,
+            owned: Some("copied".to_owned()),
+        };
+        assert_eq!(clipboard.reply_kind(401), CopyReply::Targets);
+        assert_eq!(clipboard.reply_kind(400), CopyReply::Text);
+        assert_eq!(clipboard.reply_kind(402), CopyReply::Text);
+        assert_eq!(
+            clipboard.reply_kind(u32::from(AtomEnum::STRING)),
+            CopyReply::Text
+        );
+        assert_eq!(clipboard.reply_kind(999), CopyReply::Refuse, "an image target");
+    }
+
+    #[test]
+    fn a_selection_write_delivers_everything_through_a_small_pipe() {
+        use std::io::Read as _;
+        let (mut reader, writer) = std::io::pipe().expect("pipe");
+        // Larger than a pipe buffer, so the write must wait on the reader.
+        let text = "clipboard ".repeat(20_000);
+        let sent = text.clone();
+        let worker = std::thread::spawn(move || super::write_selection(writer, sent.as_bytes()));
+        let mut received = String::new();
+        reader.read_to_string(&mut received).expect("read selection");
+        worker.join().expect("writer finished");
+        assert_eq!(received, text);
     }
 
     #[test]

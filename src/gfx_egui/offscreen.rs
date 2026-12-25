@@ -154,6 +154,31 @@ mod tests {
     }
 
     #[test]
+    fn chat_fixture_renders_markdown_in_both_palettes() {
+        for mode in [crate::gfx::ThemeMode::Dark, crate::gfx::ThemeMode::Light] {
+            let options = WindowOptions::new("chat")
+                .size(460.0, 640.0)
+                .theme(crate::gfx::Theme::with_mode(mode));
+            let mut chat = super::widget_fixture::ChatPanel::new();
+            let shot = crate::gfx::snapshot(&options, &mut chat).expect("software snapshot");
+            assert_eq!((shot.width(), shot.height()), (460, 640));
+            let bg = &shot.rgba()[..4];
+            let painted = shot
+                .rgba()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|px| *px != bg)
+                .count();
+            assert!(painted > 8000, "{mode:?}: {painted} painted pixels");
+            assert!(chat.waker.is_some(), "the scene took its repaint handle");
+            // A shorter stream state of the same reply renders too.
+            chat.shown = super::widget_fixture::CHAT_REPLY.len() / 2;
+            crate::gfx::snapshot(&options, &mut chat).expect("mid-stream snapshot");
+        }
+    }
+
+    #[test]
     fn pixel_size_rounds_and_clamps() {
         assert_eq!(pixel_size((640.4, 479.6)), (640, 480));
         assert_eq!(pixel_size((0.2, 1.0e9)), (1, 16384));

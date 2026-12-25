@@ -5,19 +5,23 @@
 //! windows via `x11rb` + `poll(2)` when `DISPLAY` is set.
 
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState};
 use smithay_client_toolkit::data_device_manager::data_device::{DataDevice, DataDeviceHandler};
 use smithay_client_toolkit::data_device_manager::data_offer::{DataOfferHandler, DragOffer};
+use smithay_client_toolkit::data_device_manager::data_source::{CopyPasteSource, DataSourceHandler};
+use smithay_client_toolkit::data_device_manager::WritePipe;
 use smithay_client_toolkit::data_device_manager::DataDeviceManagerState;
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
+use smithay_client_toolkit::reexports::calloop::ping::make_ping;
 use smithay_client_toolkit::reexports::calloop::{EventLoop, LoopHandle, PostAction};
 use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
 use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
 use smithay_client_toolkit::reexports::client::protocol::{
-    wl_data_device, wl_data_device_manager::DndAction, wl_keyboard, wl_output, wl_pointer,
-    wl_seat, wl_shm, wl_surface,
+    wl_data_device, wl_data_device_manager::DndAction, wl_data_source, wl_keyboard, wl_output,
+    wl_pointer, wl_seat, wl_shm, wl_surface,
 };
 use smithay_client_toolkit::reexports::client::{Connection, Dispatch, QueueHandle, WEnum};
 use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
@@ -46,7 +50,11 @@ use zeroize::Zeroizing;
 
 use crate::gfx_egui::runner::{FrameHost, NativeWindowSpec};
 
-use super::gfx_clipboard::{paste_mime_type, read_pipe_chunk, utf8_text, PipeRead, X11Clipboard};
+use super::gfx_clipboard::{
+    paste_mime_type, read_pipe_chunk, utf8_text, write_selection, PipeRead, X11Clipboard,
+    COPY_MIME_TYPES,
+};
+use super::gfx_dock::{key_repeats, next_repeat, Repeat, REPEAT};
 use super::gfx_keymap::{evdev_to_egui_key, x11_keysym_to_egui, Keymap};
 
 fn backend_error(error: impl std::fmt::Display) -> GfxError {
@@ -82,7 +90,7 @@ pub(crate) fn run(spec: NativeWindowSpec, host: FrameHost) -> Result<(), GfxErro
 
 struct X11WakePipe {
     read_fd: OwnedFd,
-    write_fd: OwnedFd,
+    write_fd: Arc<OwnedFd>,
 }
 
 impl X11WakePipe {
@@ -94,7 +102,7 @@ impl X11WakePipe {
         // SAFETY: `pipe2` returned two valid owned file descriptors.
         Ok(Self {
             read_fd: unsafe { OwnedFd::from_raw_fd(fds[0]) },
-            write_fd: unsafe { OwnedFd::from_raw_fd(fds[1]) },
+            write_fd: Arc::new(unsafe { OwnedFd::from_raw_fd(fds[1]) }),
         })
     }
 
@@ -388,13 +396,15 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
         mut height,
     } = create_x11_window(&conn, screen_num, &spec)?;
     let keymap = X11Keymap::fetch(&conn);
-    let clipboard = X11Clipboard::new(&conn, win);
+    let mut clipboard = X11Clipboard::new(&conn, win);
 
     let wake = X11WakePipe::new()?;
-    let write_fd = wake.write_fd.as_raw_fd();
+    // The callback owns its end of the pipe: a `gfx::Waker` on another
+    // thread may still be inside it while this function returns.
+    let write_end = Arc::clone(&wake.write_fd);
     host.set_wake_callback(move || {
         let byte = 1u8;
-        let _ = unsafe { libc::write(write_fd, (&byte as *const u8).cast(), 1) };
+        let _ = unsafe { libc::write(write_end.as_raw_fd(), (&byte as *const u8).cast(), 1) };
     });
 
     let x11_fd = conn.stream().as_raw_fd();
@@ -404,6 +414,17 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
 
     while !host.should_close() {
         while let Some(ev) = conn.poll_for_event().map_err(backend_error)? {
+            match (&mut clipboard, &ev) {
+                (Some(clipboard), XEvent::SelectionRequest(request)) => {
+                    clipboard.serve(&conn, request);
+                    continue;
+                }
+                (Some(clipboard), XEvent::SelectionClear(cleared)) => {
+                    clipboard.clear(cleared);
+                    continue;
+                }
+                _ => {}
+            }
             if let (Some(clipboard), XEvent::SelectionNotify(notify)) = (&clipboard, &ev) {
                 if clipboard.answers(notify) {
                     if let Some(text) = clipboard.receive(&conn, notify) {
@@ -454,6 +475,9 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
                 if let Some(clipboard) = &clipboard {
                     clipboard.request(&conn);
                 }
+            }
+            if let (Some(text), Some(clipboard)) = (host.take_copy_request(), &mut clipboard) {
+                clipboard.set_text(&conn, text);
             }
             if host.should_close() {
                 break;
@@ -616,6 +640,16 @@ struct WaylandApp {
     keymap: Option<Keymap>,
     data_devices: Option<DataDeviceManagerState>,
     data_device: Option<DataDevice>,
+    /// The selection this window owns after a copy, and the text it serves.
+    copy: Option<(CopyPasteSource, Arc<str>)>,
+    /// Serial of the latest key or button press: what a compositor checks
+    /// before it lets a client set the selection.
+    input_serial: u32,
+    /// The desktop's key repeat setting. Wayland leaves repeating a held
+    /// key to the client, unlike X11, where the server sends the presses.
+    repeat: Repeat,
+    /// The evdev code of the held key and when it next repeats.
+    held: Option<(u32, Instant)>,
     pointer_pos: egui::Pos2,
     bgra: Vec<u8>,
     host: FrameHost,
@@ -700,6 +734,10 @@ fn run_wayland(spec: NativeWindowSpec, host: FrameHost) -> Result<(), GfxError> 
         keymap: None,
         data_devices: DataDeviceManagerState::bind(&globals, &qh).ok(),
         data_device: None,
+        copy: None,
+        input_serial: 0,
+        repeat: REPEAT,
+        held: None,
         pointer_pos: egui::Pos2::ZERO,
         bgra: Vec::new(),
         host,
@@ -708,18 +746,34 @@ fn run_wayland(spec: NativeWindowSpec, host: FrameHost) -> Result<(), GfxError> 
     WaylandSource::new(conn, queue)
         .insert(event_loop.handle())
         .map_err(|error| backend_error(error.error))?;
+    // Interrupts `dispatch` when another thread asks for a frame (a
+    // `gfx::Waker`, or egui's own repaint requests).
+    let (ping, ping_source) = make_ping().map_err(backend_error)?;
+    event_loop
+        .handle()
+        .insert_source(ping_source, |(), &mut (), _| {})
+        .map_err(|error| backend_error(error.error))?;
+    state.host.set_wake_callback(move || ping.ping());
     while !state.host.should_close() {
-        let timeout = state
-            .host
-            .next_repaint_delay()
+        let until_repeat = state
+            .held
+            .map(|(_, at)| at.saturating_duration_since(Instant::now()));
+        let timeout = [state.host.next_repaint_delay(), until_repeat]
+            .into_iter()
+            .flatten()
+            .min()
             .unwrap_or(Duration::from_millis(250))
             .min(Duration::from_millis(250));
         event_loop
             .dispatch(Some(timeout), &mut state)
             .map_err(backend_error)?;
+        state.repeat_held();
         state.maybe_draw()?;
         if state.host.take_paste_request() {
             start_wayland_paste(&state, &event_loop.handle());
+        }
+        if let Some(text) = state.host.take_copy_request() {
+            state.set_selection(&qh, text);
         }
     }
     state.host.detach_dock();
@@ -754,6 +808,89 @@ fn start_wayland_paste(state: &WaylandApp, handle: &LoopHandle<'_, WaylandApp>) 
         }
         PipeRead::Abort => PostAction::Remove,
     });
+}
+
+impl WaylandApp {
+    /// Queue one key press, release or repeat and the text it types.
+    /// Returns whether the key types text.
+    fn push_key(&mut self, code: u32, pressed: bool, repeat: bool) -> bool {
+        let mods = self.keymap.as_ref().map(Keymap::mods).unwrap_or_default();
+        let modifiers = egui::Modifiers {
+            alt: mods.alt,
+            ctrl: mods.ctrl,
+            shift: mods.shift,
+            mac_cmd: false,
+            command: mods.ctrl,
+        };
+        if let Some(key) = evdev_to_egui_key(code) {
+            self.host.push_event(egui::Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed,
+                repeat,
+                modifiers,
+            });
+        }
+        let text = self.keymap.as_ref().filter(|_| pressed).and_then(|keymap| keymap.text(code));
+        let types_text = text.is_some();
+        if let Some(text) = text {
+            self.host.push_event(egui::Event::Text(text));
+        }
+        types_text
+    }
+
+    /// Repeat the held key once its time has come.
+    fn repeat_held(&mut self) {
+        let Some((code, at)) = self.held else {
+            return;
+        };
+        let now = Instant::now();
+        if at > now {
+            return;
+        }
+        let Some(interval) = self.repeat.interval else {
+            self.held = None;
+            return;
+        };
+        self.push_key(code, true, true);
+        self.held = Some((code, next_repeat(at, interval, now)));
+    }
+
+    /// Own the selection and serve `text` to whoever pastes. Without a data
+    /// device (no seat yet) the copy is dropped.
+    fn set_selection(&mut self, qh: &QueueHandle<Self>, text: String) {
+        let (Some(manager), Some(device)) = (&self.data_devices, &self.data_device) else {
+            return;
+        };
+        let source = manager.create_copy_paste_source(qh, COPY_MIME_TYPES);
+        source.set_selection(device, self.input_serial);
+        // Replacing the previous source destroys it.
+        self.copy = Some((source, text.into()));
+    }
+}
+
+impl DataSourceHandler for WaylandApp {
+    fn accept_mime(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_data_source::WlDataSource, _: Option<String>) {}
+    fn send_request(&mut self, _: &Connection, _: &QueueHandle<Self>, source: &wl_data_source::WlDataSource, _: String, pipe: WritePipe) {
+        let Some((_, text)) = self.copy.as_ref().filter(|(own, _)| own.inner() == source) else {
+            return;
+        };
+        let text = Arc::clone(text);
+        // The reader drains the pipe at its own pace (and may be this
+        // window's own paste), so the write must not hold the event loop.
+        let pipe = std::fs::File::from(OwnedFd::from(pipe));
+        let _ = std::thread::Builder::new()
+            .name("gfx-clipboard".to_owned())
+            .spawn(move || write_selection(pipe, text.as_bytes()));
+    }
+    fn cancelled(&mut self, _: &Connection, _: &QueueHandle<Self>, source: &wl_data_source::WlDataSource) {
+        if self.copy.as_ref().is_some_and(|(own, _)| own.inner() == source) {
+            self.copy = None;
+        }
+    }
+    fn dnd_dropped(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_data_source::WlDataSource) {}
+    fn dnd_finished(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_data_source::WlDataSource) {}
+    fn action(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_data_source::WlDataSource, _: DndAction) {}
 }
 
 impl DataDeviceHandler for WaylandApp {
@@ -844,8 +981,11 @@ impl PointerHandler for WaylandApp {
                 PointerEventKind::Leave { .. } => {
                     self.host.push_event(egui::Event::PointerGone);
                 }
-                PointerEventKind::Press { button, .. } | PointerEventKind::Release { button, .. } => {
+                PointerEventKind::Press { button, serial, .. } | PointerEventKind::Release { button, serial, .. } => {
                     let pressed = matches!(ev.kind, PointerEventKind::Press { .. });
+                    if pressed {
+                        self.input_serial = serial;
+                    }
                     let btn = match button {
                         BTN_LEFT => egui::PointerButton::Primary,
                         BTN_RIGHT => egui::PointerButton::Secondary,
@@ -879,34 +1019,34 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandApp {
                 state.keymap = Keymap::from_fd(fd, size);
             }
             wl_keyboard::Event::Enter { .. } => state.host.set_focused(true),
-            wl_keyboard::Event::Leave { .. } => state.host.set_focused(false),
-            wl_keyboard::Event::Key { key, state: key_state, .. } => {
+            wl_keyboard::Event::Leave { .. } => {
+                // The release goes to whoever has focus next.
+                state.held = None;
+                state.host.set_focused(false);
+            }
+            wl_keyboard::Event::RepeatInfo { rate, delay } => {
+                state.repeat = Repeat::from_info(rate, delay);
+                if state.repeat.interval.is_none() {
+                    state.held = None;
+                }
+            }
+            wl_keyboard::Event::Key { key, state: key_state, serial, .. } => {
                 let pressed = match key_state {
                     WEnum::Value(wl_keyboard::KeyState::Pressed) => true,
                     WEnum::Value(wl_keyboard::KeyState::Released) => false,
                     _ => return,
                 };
-                let mods = state.keymap.as_ref().map(Keymap::mods).unwrap_or_default();
-                let modifiers = egui::Modifiers {
-                    alt: mods.alt,
-                    ctrl: mods.ctrl,
-                    shift: mods.shift,
-                    mac_cmd: false,
-                    command: mods.ctrl,
-                };
-                if let Some(egui_key) = evdev_to_egui_key(key) {
-                    state.host.push_event(egui::Event::Key {
-                        key: egui_key,
-                        physical_key: Some(egui_key),
-                        pressed,
-                        repeat: false,
-                        modifiers,
-                    });
-                }
                 if pressed {
-                    if let Some(text) = state.keymap.as_ref().and_then(|km| km.text(key)) {
-                        state.host.push_event(egui::Event::Text(text));
-                    }
+                    state.input_serial = serial;
+                }
+                let types_text = state.push_key(key, pressed, false);
+                if pressed {
+                    // A new press takes over the repeat, as on every desktop.
+                    let repeats = state.repeat.interval.is_some()
+                        && key_repeats(evdev_to_egui_key(key), types_text);
+                    state.held = repeats.then(|| (key, Instant::now() + state.repeat.delay));
+                } else if state.held.is_some_and(|(held, _)| held == key) {
+                    state.held = None;
                 }
             }
             wl_keyboard::Event::Modifiers { mods_depressed, mods_latched, mods_locked, group, .. } => {

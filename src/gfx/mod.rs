@@ -14,12 +14,17 @@
 
 mod frame;
 mod input;
+mod markdown;
+mod scroll;
 mod theme;
 mod widgets;
 mod window;
 
-pub use frame::Frame;
+pub use frame::{Frame, Waker};
 pub use input::{Event, Key, Modifiers, PointerButton};
+pub use markdown::{MarkdownOptions, MarkdownOutput};
+pub(crate) use scroll::ScrollMetrics;
+pub use scroll::{ScrollOptions, Scrolled};
 pub use theme::{Color, Theme, ThemeMode};
 pub use widgets::{Column, ColumnAlign, Grid, Icon, SecretInput, TextRole, TextStyle};
 pub use window::{
@@ -159,6 +164,13 @@ mod backend {
         pub(crate) fn scroll(&mut self, _: f32, _: &mut dyn FnMut(FrameImp<'_>)) {
             match self.0 {}
         }
+        pub(crate) fn scroll_with(
+            &mut self,
+            _: super::ScrollOptions<'_>,
+            _: &mut dyn FnMut(FrameImp<'_>),
+        ) -> super::ScrollMetrics {
+            match self.0 {}
+        }
         pub(crate) fn list(&mut self, _: &mut dyn FnMut(FrameImp<'_>)) {
             match self.0 {}
         }
@@ -172,6 +184,15 @@ mod backend {
             match self.0 {}
         }
         pub(crate) fn request_repaint(&mut self) {
+            match self.0 {}
+        }
+        pub(crate) fn waker(&self) -> super::Waker {
+            match self.0 {}
+        }
+        pub(crate) fn copy_text(&mut self, _: &str) {
+            match self.0 {}
+        }
+        pub(crate) fn markdown(&mut self, _: &str, _: super::MarkdownOptions) -> Option<String> {
             match self.0 {}
         }
         pub(crate) fn request_screenshot(&mut self) {

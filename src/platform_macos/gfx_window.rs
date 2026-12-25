@@ -115,6 +115,17 @@ fn read_pasteboard_text() -> Option<Zeroizing<String>> {
     (text.length() <= CLIPBOARD_TEXT_LIMIT).then(|| Zeroizing::new(text.to_string()))
 }
 
+/// Replace the general pasteboard's contents with `text` for a copy request.
+fn write_pasteboard_text(text: &str) {
+    let pasteboard = NSPasteboard::generalPasteboard();
+    pasteboard.clearContents();
+    // SAFETY: `NSPasteboardTypeString` is an AppKit constant valid for the
+    // whole process.
+    let _ = pasteboard.setString_forType(&NSString::from_str(text), unsafe {
+        NSPasteboardTypeString
+    });
+}
+
 #[allow(clippy::cast_possible_truncation, reason = "scroll deltas fit in f32")]
 fn forward_ns_event(event: &NSEvent, view: &NSView, host: &mut FrameHost) {
     let modifiers = modifiers_from_flags(event.modifierFlags());
@@ -364,6 +375,9 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
                 if let Some(text) = read_pasteboard_text() {
                     host.paste(text);
                 }
+            }
+            if let Some(text) = host.take_copy_request() {
+                write_pasteboard_text(&text);
             }
         }
         if host.should_close() || !window.isVisible() {

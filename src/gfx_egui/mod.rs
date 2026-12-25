@@ -2,6 +2,8 @@
 //! inside this module tree.
 
 pub(crate) mod input;
+mod markdown;
+mod markdown_view;
 pub(crate) mod offscreen;
 pub(crate) mod rasterizer;
 pub(crate) mod runner;
@@ -420,6 +422,40 @@ impl FrameImp<'_> {
             .show(self.ui, |ui| body(FrameImp { ui, shared }));
     }
 
+    pub(crate) fn scroll_with(
+        &mut self,
+        options: crate::gfx::ScrollOptions<'_>,
+        body: &mut dyn FnMut(FrameImp<'_>),
+    ) -> crate::gfx::ScrollMetrics {
+        let shared = &mut *self.shared;
+        let height = options.height.max(0.0);
+        let output = egui::ScrollArea::vertical()
+            .id_salt(options.id)
+            .max_height(height)
+            .min_scrolled_height(height)
+            .auto_shrink([false, false])
+            .stick_to_bottom(options.stick_to_bottom)
+            // Dragging selects text; it must not also scroll the content.
+            .scroll_source(egui::scroll_area::ScrollSource {
+                drag: false,
+                ..egui::scroll_area::ScrollSource::ALL
+            })
+            .show(self.ui, |ui| {
+                body(FrameImp { ui, shared });
+                if options.scroll_to_bottom {
+                    ui.scroll_to_cursor_animation(
+                        Some(egui::Align::BOTTOM),
+                        egui::style::ScrollAnimation::none(),
+                    );
+                }
+            });
+        crate::gfx::ScrollMetrics {
+            offset: output.state.offset.y,
+            content_height: output.content_size.y,
+            viewport_height: output.inner_rect.height(),
+        }
+    }
+
     pub(crate) fn list(&mut self, body: &mut dyn FnMut(FrameImp<'_>)) {
         let shared = &mut *self.shared;
         self.ui.vertical(|ui| {
@@ -458,6 +494,25 @@ impl FrameImp<'_> {
 
     pub(crate) fn request_repaint(&mut self) {
         self.ui.ctx().request_repaint();
+    }
+
+    pub(crate) fn markdown(
+        &mut self,
+        text: &str,
+        options: crate::gfx::MarkdownOptions,
+    ) -> Option<String> {
+        markdown_view::show(self.ui, text, options.streaming)
+    }
+
+    pub(crate) fn copy_text(&mut self, text: &str) {
+        self.ui.ctx().copy_text(text.to_owned());
+    }
+
+    pub(crate) fn waker(&self) -> crate::gfx::Waker {
+        // `Context` is a shared handle: `request_repaint` runs the host's
+        // wake callback on the calling thread, which interrupts its loop.
+        let ctx = self.ui.ctx().clone();
+        crate::gfx::Waker::new(move || ctx.request_repaint())
     }
 
     pub(crate) fn request_screenshot(&mut self) {
@@ -790,6 +845,97 @@ mod tests {
             (100.0..120.0).contains(&used),
             "region takes ~100 px, took {used}"
         );
+    }
+
+    /// Draw `rows` rows in a 100 px sticky region and report the frame.
+    fn sticky_frame(
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+        rows: usize,
+        jump: bool,
+    ) -> crate::gfx::Scrolled<()> {
+        let mut scrolled = None;
+        frame(ctx, events, |f| {
+            let options = crate::gfx::ScrollOptions::new("log", 100.0)
+                .stick_to_bottom(true)
+                .scroll_to_bottom(jump);
+            scrolled = Some(f.scroll_with(&options, |f| {
+                for i in 0..rows {
+                    f.label(&format!("line {i}"));
+                }
+            }));
+        });
+        scrolled.expect("the frame ran")
+    }
+
+    #[test]
+    fn sticky_scroll_follows_new_content_until_the_user_scrolls_up() {
+        let ctx = egui::Context::default();
+        for _ in 0..3 {
+            sticky_frame(&ctx, Vec::new(), 40, false);
+        }
+        let settled = sticky_frame(&ctx, Vec::new(), 40, false);
+        assert!(settled.at_bottom, "starts at the end: {settled:?}");
+        assert!(settled.offset > 100.0, "{settled:?}");
+
+        // Content grows: still at the (new) end.
+        sticky_frame(&ctx, Vec::new(), 60, false);
+        let grown = sticky_frame(&ctx, Vec::new(), 60, false);
+        assert!(grown.at_bottom, "{grown:?}");
+        assert!(grown.offset > settled.offset, "{grown:?} vs {settled:?}");
+        assert!(grown.content_height > settled.content_height);
+
+        // The user scrolls up; new content no longer drags the view down.
+        let over = egui::pos2(50.0, 50.0);
+        sticky_frame(&ctx, vec![egui::Event::PointerMoved(over)], 60, false);
+        let wheel = egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, 300.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+        };
+        sticky_frame(&ctx, vec![wheel], 60, false);
+        let mut up = sticky_frame(&ctx, Vec::new(), 60, false);
+        for _ in 0..30 {
+            up = sticky_frame(&ctx, Vec::new(), 60, false);
+        }
+        assert!(!up.at_bottom, "scrolled away: {up:?}");
+        let mut more = sticky_frame(&ctx, Vec::new(), 90, false);
+        for _ in 0..3 {
+            more = sticky_frame(&ctx, Vec::new(), 90, false);
+        }
+        assert!(!more.at_bottom, "{more:?}");
+        assert!((more.offset - up.offset).abs() < 1.0, "{more:?} vs {up:?}");
+
+        // An explicit jump returns to the end and resumes following.
+        sticky_frame(&ctx, Vec::new(), 90, true);
+        let jumped = sticky_frame(&ctx, Vec::new(), 90, false);
+        assert!(jumped.at_bottom, "{jumped:?}");
+        sticky_frame(&ctx, Vec::new(), 120, false);
+        let following = sticky_frame(&ctx, Vec::new(), 120, false);
+        assert!(following.at_bottom, "{following:?}");
+    }
+
+    #[test]
+    fn scroll_position_follows_the_region_id_not_its_place_in_the_layout() {
+        let ctx = egui::Context::default();
+        let mut offsets = Vec::new();
+        for banner in [false, false, false, true, true] {
+            frame(&ctx, Vec::new(), |f| {
+                if banner {
+                    f.label("a banner appeared above the transcript");
+                }
+                let options = crate::gfx::ScrollOptions::new("log", 100.0).stick_to_bottom(true);
+                let scrolled = f.scroll_with(&options, |f| {
+                    for i in 0..40 {
+                        f.label(&format!("line {i}"));
+                    }
+                });
+                offsets.push(scrolled.offset);
+            });
+        }
+        let last = offsets[offsets.len() - 1];
+        assert!(last > 100.0, "kept its position: {offsets:?}");
     }
 
     #[test]
