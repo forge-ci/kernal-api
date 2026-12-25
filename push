@@ -5,7 +5,7 @@ import os
 import sys
 from pathlib import Path
 
-PROOFT = "git+https://github.com/forge-ci/prooft@a129070b29dfc05fddd4efe39fb151e584c03451"
+PROOFT = "git+https://github.com/forge-ci/prooft@1a869b3b1afafdad73b5661acc7eb3a1611ebc29"
 raw = sys.argv[1:]
 argv = [arg for arg in raw if arg != "--local"]
 env = dict(os.environ)

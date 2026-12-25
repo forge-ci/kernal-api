@@ -5,7 +5,7 @@
 # yet meet this contract are tracked in zackees/ci.yml, not silenced here.
 schema  = 3
 profile = "rust-library"                          # a Rust facade crate + a hatchling Python package; not a native-CLI PyPI app
-linter  = "forge-ci/ci.yml@8041281e77d5f57083e5051ce1359240732df99b"
+linter  = "forge-ci/ci.yml@5cc9e0a2ccbb526c5b3683e496551fcb5910e84f"
 
 # -- Platforms: the six hosts `linux` + `test` (x5) run on --------------------
 [platforms]
