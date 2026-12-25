@@ -20,7 +20,7 @@ package and repository identity on crates.io, PyPI, and GitHub.
 
 ## Compatibility
 
-- Rust 1.95.0, edition 2021
+- Rust 1.95.0 or newer, edition 2021
 - Python 3.10 or newer for the PyPI companion package
 - Linux, macOS, and Windows
 - x86-64 and ARM64

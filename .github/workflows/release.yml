@@ -125,6 +125,12 @@ jobs:
         run: python3 ci/release_symbols.py conpty --out target/conpty-assets
       - name: Test every facility together
         run: soldr cargo test --locked --all-features
+      # Everything else builds on the pinned nightly, so this is what holds the
+      # crate to its rust-version (forge-ci/soldr#5277).
+      - name: Install the MSRV toolchain
+        run: soldr rustup toolchain install 1.95.0 --profile minimal
+      - name: Check the crate on its MSRV
+        run: soldr cargo +1.95.0 check --locked --all-features --target-dir target/msrv
       - name: Package exact Rust source
         # Registry consumers do not inherit this checkout's Git patches. Check
         # the extracted package with every advertised feature before publishing.

@@ -9,6 +9,7 @@ undoes one fails here instead of on a runner bill.
 """
 
 import re
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -483,6 +484,27 @@ class NativeProofJobsTests(unittest.TestCase):
         unified = self.step("lint", "Run unified soldr lint")
         self.assertIn("soldr lint rust --host-only --check --locked --all-features", unified)
         self.assertNotIn("--target", unified)
+
+    def test_root_and_dylint_share_one_nightly(self):
+        """Builds, Clippy and Dylint share dependencies only on one compiler (forge-ci/soldr#5277)."""
+        pins = {
+            str(path): tomllib.loads(path.read_text(encoding="utf-8"))["toolchain"]["channel"]
+            for path in [Path("rust-toolchain.toml"), *sorted(Path("dylints").glob("*/rust-toolchain.toml"))]
+        }
+        self.assertGreater(len(pins), 1)
+        self.assertEqual(len(set(pins.values())), 1, pins)
+        self.assertRegex(pins["rust-toolchain.toml"], r"^nightly-\d{4}-\d{2}-\d{2}$")
+        # A `toolchain:` input overrides rust-toolchain.toml for the whole job.
+        for job in ("lint", "dylint_library_tests"):
+            with self.subTest(job=job):
+                self.assertNotRegex(self.job(job), r"(?m)^          toolchain: ")
+        # The published crate still promises its MSRV; only a stable check proves it.
+        msrv = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))["package"]["rust-version"]
+        release = Path(".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertIn(f"cargo +{msrv} check", release)
+        # Workspace crates stay off unstable features, so that check can pass.
+        manifest = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["workspace"]["metadata"]["soldr"].get("allow_features"), [])
 
 
 if __name__ == "__main__":

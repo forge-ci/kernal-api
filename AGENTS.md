@@ -13,7 +13,10 @@
 - Route Python tools through `uv run --no-project`; never invoke `python` or
   `python3` directly. Build packages with `uv build --clear` so a prior
   namespace-reservation artifact cannot enter a release directory.
-- Rust 1.95.0 is the MSRV and pinned toolchain. Python support starts at 3.10.
+- Rust 1.95.0 is the MSRV. Builds, Clippy, Dylint and tests use the nightly in
+  `rust-toolchain.toml`, which must equal every `dylints/*/rust-toolchain.toml`.
+  Unstable features are rejected, and the release workflow compiles the crate on
+  the MSRV. Python support starts at 3.10.
 - Support Linux, macOS, and Windows on x86-64 and ARM64.
 - Keep heavyweight facilities feature-gated. `default = []` must remain a
   useful async process/host HAL without profiling dependencies.

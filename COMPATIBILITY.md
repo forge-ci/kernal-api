@@ -7,7 +7,7 @@ implementations of these facilities.
 
 | Contract | Supported baseline |
 |---|---|
-| Rust | exactly the project's 1.95.0 MSRV/toolchain floor or newer |
+| Rust | 1.95.0 (MSRV) or newer; the project itself builds on the nightly in `rust-toolchain.toml` |
 | Python | 3.10+ |
 | Operating systems | Linux, macOS, Windows |
 | Architectures | x86-64, ARM64 |

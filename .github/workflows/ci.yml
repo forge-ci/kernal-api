@@ -1433,13 +1433,15 @@ jobs:
         with:
           save-cache-remote: ${{ steps.plan.outputs.cache_save }}
           cache-key-pr: ${{ steps.plan.outputs.cache_key_pr }}
-          toolchain: 1.95.0
           cache: true
           build-cache: false
           prebuild-deps: none
           dylint: true
           cargo-registry-cache: false
           dylint-toolchain: ${{ env.DYLINT_TOOLCHAIN }}
+          # The Dylint cache key ignores the root toolchain, and a nightly saved
+          # by a stable-root run lacks clippy.
+          cache-key-suffix: lint-nightly
           cargo-dylint-version: 6.6.0
           dylint-link-version: 6.6.0
       - name: Install native webview development packages
@@ -1525,13 +1527,15 @@ jobs:
         with:
           save-cache: "false"
           cache-key-pr: ${{ steps.plan.outputs.cache_key_pr }}
-          toolchain: 1.95.0
           cache: true
           build-cache: false
           prebuild-deps: none
           dylint: true
           cargo-registry-cache: false
           dylint-toolchain: ${{ env.DYLINT_TOOLCHAIN }}
+          # The Dylint cache key ignores the root toolchain, and a nightly saved
+          # by a stable-root run lacks clippy.
+          cache-key-suffix: lint-nightly
           cargo-dylint-version: 6.6.0
           dylint-link-version: 6.6.0
       - name: Select the pinned Dylint compiler
