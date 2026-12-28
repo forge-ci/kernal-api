@@ -29,7 +29,7 @@ NEXTEST_BIN=cargo-nextest
 # constant, and none of the guest's files live there. They assert on source
 # text that is identical on every host, and ci.yml's Linux `test-run` lanes
 # already run them. Mirrors the Linux `test-run` lanes in ci.yml.
-POLICY_FILTER='not binary(source_policy)'
+POLICY_FILTER='not test(/^source_policy::/)'
 
 # ---------------------------------------------------------------------------
 # Tests that cannot pass in this guest, grouped by cause.

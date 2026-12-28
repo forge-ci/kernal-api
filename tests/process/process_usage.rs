@@ -114,11 +114,13 @@ fn tree_reading_counts_a_memory_heavy_grandchild() {
     let mut root = probe("root");
     wait_ready(&mut root);
     let pid = root.id();
+    let expected_delta = (HEAVY_BYTES as u64) / 2;
+    let baseline_own_peak = peak_rss_bytes_for_pid(pid).expect("root peak");
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut tree = 0;
     while Instant::now() < deadline {
         tree = tree_rss_bytes_for_pid(pid).unwrap_or(0);
-        if tree >= (HEAVY_BYTES as u64) / 2 {
+        if tree >= baseline_own_peak.saturating_add(expected_delta) {
             break;
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -127,12 +129,8 @@ fn tree_reading_counts_a_memory_heavy_grandchild() {
     drop(root.stdin.take());
     let _ = root.wait();
     assert!(
-        tree >= (HEAVY_BYTES as u64) / 2,
-        "tree reading includes the grandchild, got {tree}"
-    );
-    assert!(
-        own_peak < (HEAVY_BYTES as u64) / 2,
-        "the root itself stayed small, got {own_peak}"
+        tree >= own_peak.saturating_add(expected_delta),
+        "tree reading ({tree}) must exceed root's own peak ({own_peak}) by at least {expected_delta} bytes from the grandchild"
     );
 }
 

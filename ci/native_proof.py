@@ -51,8 +51,8 @@ THREADED_TEST = "supplied_threaded_artifact_admits_and_executes_the_public_profi
 # Without --module the default CLI builds and admits its own guest through
 # Soldr, which compiles. CI's screenshot-cli-guest-build job runs it on Linux;
 # the native hosts skip it and run every other screenshot proof.
-GUEST_BUILDING_SCREENSHOT_TEST = "default_screenshot_cli_uses_containment_and_commits_output"
-PARENT_DEATH_TEST = "failure_proof::d4_parent_death_kills_exact_worker"
+GUEST_BUILDING_SCREENSHOT_TEST = "wasm_tauri_screenshot::default_screenshot_cli_uses_containment_and_commits_output"
+PARENT_DEATH_TEST = "wasm_worker_containment::failure_proof::d4_parent_death_kills_exact_worker"
 
 
 # Two `cargo test --no-run` feature graphs yield every proof executable.
@@ -70,14 +70,12 @@ PARENT_DEATH_TEST = "failure_proof::d4_parent_death_kills_exact_worker"
 TARGET_FEATURES = os.environ.get("KERNAL_TARGET_FEATURES", "")
 ALL_FEATURES = ("--features", TARGET_FEATURES) if TARGET_FEATURES else ("--all-features",)
 GRAPHS = {
-    "all": (*ALL_FEATURES, "--lib", "--test", "wasm_tauri_screenshot", "--test", "wasm_worker_containment"),
+    "all": (*ALL_FEATURES, "--lib", "--test", "integration"),
     "production": (
         "--features",
         "wasm-sketch-worker",
         "--test",
-        "wasm_tauri_screenshot",
-        "--test",
-        "wasm_worker_containment",
+        "integration",
     ),
 }
 
@@ -96,10 +94,10 @@ ROLES = (
     # The library harness also runs the threaded artifact admission test.
     Role("compiler-host", "all", "kernal_api"),
     Role("component-host", "all", "kernal_api"),
-    Role("screenshot", "all", "wasm_tauri_screenshot", ("kernal-wasm-worker", "kernal-api-wasm-tauri")),
-    Role("screenshot-admission", "production", "wasm_tauri_screenshot"),
-    Role("worker-containment", "production", "wasm_worker_containment", ("kernal-wasm-worker",)),
-    Role("worker-containment-support", "all", "wasm_worker_containment", ("kernal-wasm-worker",)),
+    Role("screenshot", "all", "integration", ("kernal-wasm-worker", "kernal-api-wasm-tauri")),
+    Role("screenshot-admission", "production", "integration"),
+    Role("worker-containment", "production", "integration", ("kernal-wasm-worker",)),
+    Role("worker-containment-support", "all", "integration", ("kernal-wasm-worker",)),
 )
 
 GUESTS = {
@@ -685,11 +683,24 @@ def run_screenshot(root: Path, manifest: dict, guest_dir: Path, work: Path, nati
     )
     screenshot = role_test(root, manifest, "screenshot")
     screenshot_env = role_env(root, manifest, "screenshot", base)
-    stream([screenshot], env=screenshot_env, deadline=PROOF_DEADLINE, what="the screenshot unit tests")
+    stream(
+        [screenshot, "wasm_tauri_screenshot::"],
+        env=screenshot_env,
+        deadline=PROOF_DEADLINE,
+        what="the screenshot unit tests",
+    )
     output = display_proof(
         lambda: stream(
             with_display(
-                [screenshot, "--ignored", "--nocapture", "--test-threads=1", "--skip", GUEST_BUILDING_SCREENSHOT_TEST],
+                [
+                    screenshot,
+                    "wasm_tauri_screenshot::",
+                    "--ignored",
+                    "--nocapture",
+                    "--test-threads=1",
+                    "--skip",
+                    GUEST_BUILDING_SCREENSHOT_TEST,
+                ],
                 screenshot_env,
             ),
             env=screenshot_env,
@@ -709,7 +720,13 @@ def run_screenshot(root: Path, manifest: dict, guest_dir: Path, work: Path, nati
     display_proof(
         lambda: stream(
             with_display(
-                [role_test(root, manifest, "screenshot-admission"), "--ignored", "--nocapture", "--test-threads=1"],
+                [
+                    role_test(root, manifest, "screenshot-admission"),
+                    "wasm_tauri_screenshot::",
+                    "--ignored",
+                    "--nocapture",
+                    "--test-threads=1",
+                ],
                 admission_env,
             ),
             env=admission_env,
@@ -725,7 +742,7 @@ def run_screenshot(root: Path, manifest: dict, guest_dir: Path, work: Path, nati
     output = stream(
         [
             role_test(root, manifest, "worker-containment"),
-            "cargo_built_threaded_guest_",
+            "wasm_worker_containment::cargo_built_threaded_guest_",
             "--ignored",
             "--test-threads=1",
         ],
@@ -734,7 +751,10 @@ def run_screenshot(root: Path, manifest: dict, guest_dir: Path, work: Path, nati
     require_passed(output, "threaded worker containment")
     support = role_test(root, manifest, "worker-containment-support")
     support_env = role_env(root, manifest, "worker-containment-support", base)
-    output = stream([support, "cargo_built_threaded_guest_forced_output_cleanup", "--ignored"], env=support_env)
+    output = stream(
+        [support, "wasm_worker_containment::cargo_built_threaded_guest_forced_output_cleanup", "--ignored"],
+        env=support_env,
+    )
     require_passed(output, "forced output cleanup")
     # An external process-lifecycle proof: the worker must die with its parent.
     require_listed(support, PARENT_DEATH_TEST, ignored=False, env=support_env)
