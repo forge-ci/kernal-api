@@ -21,7 +21,14 @@ class SoldrLintMetadataTests(unittest.TestCase):
         manifest = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
         lint = manifest["workspace"]["metadata"]["soldr"]["lint"]
         self.assertEqual(lint["steps"], ["fmt", "clippy", "dylint", "python", "shell"])
-        self.assertNotIn("extra", lint)
+        self.assertEqual(
+            lint["extra"],
+            [
+                ["python3", "ci/env_access_ratchet.py"],
+                ["python3", "ci/env_flag_boundary.py"],
+                ["python3", "ci/lint_stringly.py"],
+            ],
+        )
         self.assertEqual(lint["python"]["ruff"]["version"], "0.16.7")
         self.assertTrue(lint["python"]["ruff"]["check"])
         self.assertTrue(lint["python"]["ruff"]["black"])

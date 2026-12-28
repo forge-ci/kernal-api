@@ -377,14 +377,18 @@ class CachePolicyTests(unittest.TestCase):
         [cache.family].
         """
         text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
-        linux = re.search(r"(?ms)^  linux:\n(.*?)(?=^  [\w-]+:\n|\Z)", text).group(1)
+        linux_match = re.search(r"(?ms)^  linux:\n(.*?)(?=^  [\w-]+:\n|\Z)", text)
+        assert linux_match is not None
+        linux = linux_match.group(1)
         self.assertIn("      cache_save: 'false'\n", linux.split("steps:", 1)[0])
         for step in self.steps():
             if step["inputs"].get("save-cache") not in PUSH_ONLY_SAVE_POLICIES:
                 continue
             with self.subTest(workflow=step["workflow"], job=step["job"]):
                 self.assertEqual(step["workflow"], "ci.yml")
-                body = re.search(rf"(?ms)^  {step['job']}:\n(.*?)(?=^  [\w-]+:\n|\Z)", text).group(1)
+                body_match = re.search(rf"(?ms)^  {step['job']}:\n(.*?)(?=^  [\w-]+:\n|\Z)", text)
+                assert body_match is not None
+                body = body_match.group(1)
                 if step["job"] in {"linux", "lint", "linux-cache-writer"}:
                     self.assertRegex(body, r"(?m)^    runs-on: .*ubuntu-24\.04")
                 else:

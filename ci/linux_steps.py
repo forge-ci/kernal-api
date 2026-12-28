@@ -46,6 +46,8 @@ CI_GUARD_MODULES = (
     "ci.test_workflow_steps",
     "ci.test_host_steps",
     "ci.test_api_surface",
+    "ci.test_env_guards",
+    "ci.test_lint_stringly",
     "ci.test_push",
     "ci.test_soldr_lint_cached",
 )

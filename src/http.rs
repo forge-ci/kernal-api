@@ -58,15 +58,9 @@ pub fn set_default_platform_roots(enabled: bool) {
 }
 
 /// Whether an environment value opts in to platform roots.
+#[cfg(test)]
 fn env_requests_platform_roots(value: Option<&std::ffi::OsStr>) -> bool {
-    value
-        .and_then(std::ffi::OsStr::to_str)
-        .map(str::trim)
-        .is_some_and(|value| {
-            ["1", "true", "yes", "on"]
-                .iter()
-                .any(|accepted| value.eq_ignore_ascii_case(accepted))
-        })
+    crate::env::flag_from_os(value)
 }
 
 /// Initial `platform_roots` for a new builder. Off unless the feature is
@@ -76,7 +70,7 @@ fn env_requests_platform_roots(value: Option<&std::ffi::OsStr>) -> bool {
 fn default_platform_roots() -> bool {
     cfg!(feature = "http-client-platform-roots")
         && (DEFAULT_PLATFORM_ROOTS.load(std::sync::atomic::Ordering::Relaxed)
-            || env_requests_platform_roots(std::env::var_os(PLATFORM_ROOTS_ENV).as_deref()))
+            || crate::env::EnvKey::KernalApiTlsPlatformRoots.flag())
 }
 
 use connect::{Resolver, TcpConnector};

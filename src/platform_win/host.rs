@@ -121,7 +121,6 @@ fn is_local_system_sid(sid: &[u8]) -> bool {
     sid == LOCAL_SYSTEM_SID
 }
 
-
 /// A stable identity for this user on this machine.
 ///
 /// The current user's SID already scopes both, so nothing else is mixed in.
@@ -277,7 +276,10 @@ fn boot_counter() -> Option<u32> {
     select_boot_counter(registry_boot_counter(), process_boot_counter)
 }
 
-fn select_boot_counter(registry: Option<u32>, process: impl FnOnce() -> Option<u32>) -> Option<u32> {
+fn select_boot_counter(
+    registry: Option<u32>,
+    process: impl FnOnce() -> Option<u32>,
+) -> Option<u32> {
     registry.or_else(process)
 }
 
@@ -645,7 +647,7 @@ pub fn environment_keys_are_case_insensitive() -> bool {
 
 /// Best-effort login name for the user running this process.
 pub fn current_user() -> Option<String> {
-    std::env::var("USERNAME").ok()
+    crate::env::EnvKey::Username.get_string()
 }
 
 /// Best-effort home directory for the user running this process.
@@ -656,8 +658,9 @@ pub fn current_user() -> Option<String> {
 /// wants [`crate::fs_user_data_dir`] and its siblings, which synthesize a
 /// fallback path instead of reporting `None`.
 pub fn home_dir() -> Option<std::path::PathBuf> {
-    std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
+    crate::env::EnvKey::UserProfile
+        .get_os()
+        .or_else(|| crate::env::EnvKey::Home.get_os())
         .map(std::path::PathBuf::from)
 }
 

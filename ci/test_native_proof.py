@@ -574,7 +574,7 @@ class ProofDeadlineTests(unittest.TestCase):
 
     def test_every_display_bound_screenshot_invocation_carries_a_deadline_under_the_step_budget(self):
         host = FakeHost()
-        RunTests.run_suite(self, "screenshot", host, system="Linux")
+        RunTests.run_suite(self, "screenshot", host, system="Linux")  # type: ignore[arg-type]
         bounded = dict(host.deadlines)
         for what in ("the native screenshot proof", "the screenshot admission proof"):
             self.assertIsNotNone(bounded.get(what), what)

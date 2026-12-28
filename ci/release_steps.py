@@ -18,7 +18,6 @@ import argparse
 import glob
 import hashlib
 import json
-import os
 import re
 import shutil
 import sys
@@ -28,11 +27,14 @@ import urllib.request
 from pathlib import Path
 
 try:
-    from ci import check_compilation_boundary_dependencies, gha, release_symbols
+    from ci import _env, check_compilation_boundary_dependencies, gha, release_symbols
+    from ci._env import EnvKey
 except ImportError:  # run as a script: ci/ is sys.path[0]
+    import _env
     import check_compilation_boundary_dependencies
     import gha
     import release_symbols
+    from _env import EnvKey
 
 CONPTY_DIR = "target/conpty-assets"
 JsonValue = None | bool | int | float | str | list["JsonValue"] | dict[str, "JsonValue"]
@@ -101,10 +103,12 @@ def pypi_release(version: str) -> JsonValue:
 
 def published_digests(release: JsonValue) -> set[tuple[str, str]]:
     urls = release.get("urls", []) if isinstance(release, dict) else []
-    pairs = set()
+    pairs: set[tuple[str, str]] = set()
     for entry in urls if isinstance(urls, list) else []:
-        if isinstance(entry, dict) and isinstance(entry.get("digests"), dict):
-            pairs.add((str(entry.get("filename")), str(entry["digests"].get("sha256"))))
+        if isinstance(entry, dict):
+            digests = entry.get("digests")
+            if isinstance(digests, dict):
+                pairs.add((str(entry.get("filename")), str(digests.get("sha256"))))
     return pairs
 
 
@@ -132,8 +136,8 @@ def existing_release(tag: str, repository: str) -> JsonValue:
 
 
 def release_assets() -> int:
-    tag = os.environ["RELEASE_TAG"]
-    repository = os.environ["GITHUB_REPOSITORY"]
+    tag = _env.require(EnvKey.RELEASE_TAG)
+    repository = _env.require(EnvKey.GITHUB_REPOSITORY)
     # REL-009: a missing debug-symbol sidecar fails the release; SHA256SUMS
     # lists every asset, sidecars included.
     try:
@@ -153,7 +157,7 @@ def release_assets() -> int:
                 "--repo",
                 repository,
                 "--target",
-                os.environ["RELEASE_SHA"],
+                _env.require(EnvKey.RELEASE_SHA),
                 "--generate-notes",
             ]
         )

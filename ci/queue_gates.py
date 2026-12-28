@@ -39,7 +39,7 @@ def desktop_status() -> int:
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("lockfiles").add_argument("--checks-only", action="store_true")
     sub.add_parser("desktop-status")

@@ -101,7 +101,9 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     # Imported here so the CI guard suite can import this module without it; the
     # lane installs it (uv --with running-process), the Pylint job does not.
-    from running_process import RunningProcess  # pylint: disable=import-outside-toplevel,import-error
+    from running_process import (  # pyright: ignore[reportMissingImports]
+        RunningProcess,  # pylint: disable=import-outside-toplevel,import-error
+    )
 
     cache_file = args.cache_file if args.cache_file.is_absolute() else ROOT / args.cache_file
     use_fp = not args.no_cache

@@ -25,6 +25,7 @@ use std::path::PathBuf;
 use std::process::ExitStatus;
 
 mod process_adapter;
+pub(crate) mod env;
 pub mod spawn_helper;
 use platform_imp::spawn_helper as native_spawn_helper;
 use platform_imp::spawn_helper_session as native_spawn_helper_session;

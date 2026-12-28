@@ -4,8 +4,8 @@ import copy
 import unittest
 from pathlib import Path
 
-from ci_lint.cargo_messages import JsonValue
-from ci_lint.workflow_scan import as_dict, jobs_of, load, steps_of
+from ci_lint.cargo_messages import JsonValue  # pyright: ignore[reportMissingImports]
+from ci_lint.workflow_scan import as_dict, jobs_of, load, steps_of  # pyright: ignore[reportMissingImports]
 
 from ci.replay_evidence import LINUX, VERIFY, verify_checks
 

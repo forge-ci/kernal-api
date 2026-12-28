@@ -489,6 +489,8 @@ auto impl RefUnwindSafe for kernal_api::platform::fs_watch::WatchNotification
 auto impl RefUnwindSafe for kernal_api::platform::fs_watch::Watcher
 auto impl RefUnwindSafe for kernal_api::platform::host::PrivilegedIdentity
 auto impl RefUnwindSafe for kernal_api::platform::host::ProcessTarget
+auto impl RefUnwindSafe for kernal_api::platform::host::TargetArch
+auto impl RefUnwindSafe for kernal_api::platform::host::TargetOs
 auto impl RefUnwindSafe for kernal_api::platform::host_processes::CpuSampler
 auto impl RefUnwindSafe for kernal_api::platform::host_processes::ProcessSummary
 auto impl RefUnwindSafe for kernal_api::platform::ipc::AsyncListener
@@ -526,6 +528,7 @@ auto impl RefUnwindSafe for kernal_api::platform::process::ExactTraceEventKind
 auto impl RefUnwindSafe for kernal_api::platform::process::LifetimeEnforcement
 auto impl RefUnwindSafe for kernal_api::platform::process::LifetimeOwner
 auto impl RefUnwindSafe for kernal_api::platform::process::NativeJobserver
+auto impl RefUnwindSafe for kernal_api::platform::process::NonInvasiveBackend
 auto impl RefUnwindSafe for kernal_api::platform::process::NonInvasiveObservationGrade
 auto impl RefUnwindSafe for kernal_api::platform::process::ObserverBackend
 auto impl RefUnwindSafe for kernal_api::platform::process::ObserverCategory
@@ -556,6 +559,7 @@ auto impl RefUnwindSafe for kernal_api::platform::process::SpawnedChild
 auto impl RefUnwindSafe for kernal_api::platform::process::StreamMode
 auto impl RefUnwindSafe for kernal_api::platform::process::SyncEnvironment
 auto impl RefUnwindSafe for kernal_api::platform::process::TraceOriginArtifact
+auto impl RefUnwindSafe for kernal_api::platform::process::TraceRegisterFormat
 auto impl RefUnwindSafe for kernal_api::platform::process::TracedChild
 auto impl RefUnwindSafe for kernal_api::platform::process::UnixSignalKind
 auto impl RefUnwindSafe for kernal_api::platform::process::WindowsJobHandle
@@ -1093,6 +1097,8 @@ auto impl Send for kernal_api::platform::fs_watch::WatchNotification
 auto impl Send for kernal_api::platform::fs_watch::Watcher
 auto impl Send for kernal_api::platform::host::PrivilegedIdentity
 auto impl Send for kernal_api::platform::host::ProcessTarget
+auto impl Send for kernal_api::platform::host::TargetArch
+auto impl Send for kernal_api::platform::host::TargetOs
 auto impl Send for kernal_api::platform::host_processes::CpuSampler
 auto impl Send for kernal_api::platform::host_processes::ProcessSummary
 auto impl Send for kernal_api::platform::ipc::AsyncListener
@@ -1132,6 +1138,7 @@ auto impl Send for kernal_api::platform::process::ExactTraceEventKind
 auto impl Send for kernal_api::platform::process::LifetimeEnforcement
 auto impl Send for kernal_api::platform::process::LifetimeOwner
 auto impl Send for kernal_api::platform::process::NativeJobserver
+auto impl Send for kernal_api::platform::process::NonInvasiveBackend
 auto impl Send for kernal_api::platform::process::NonInvasiveObservationGrade
 auto impl Send for kernal_api::platform::process::ObserverBackend
 auto impl Send for kernal_api::platform::process::ObserverCategory
@@ -1171,6 +1178,7 @@ auto impl Send for kernal_api::platform::process::SpawnedChild
 auto impl Send for kernal_api::platform::process::StreamMode
 auto impl Send for kernal_api::platform::process::SyncEnvironment
 auto impl Send for kernal_api::platform::process::TraceOriginArtifact
+auto impl Send for kernal_api::platform::process::TraceRegisterFormat
 auto impl Send for kernal_api::platform::process::TracedChild
 auto impl Send for kernal_api::platform::process::UnixSignalKind
 auto impl Send for kernal_api::platform::process::WindowsJobHandle
@@ -1718,6 +1726,8 @@ auto impl Sync for kernal_api::platform::fs_watch::WatchNotification
 auto impl Sync for kernal_api::platform::fs_watch::Watcher
 auto impl Sync for kernal_api::platform::host::PrivilegedIdentity
 auto impl Sync for kernal_api::platform::host::ProcessTarget
+auto impl Sync for kernal_api::platform::host::TargetArch
+auto impl Sync for kernal_api::platform::host::TargetOs
 auto impl Sync for kernal_api::platform::host_processes::CpuSampler
 auto impl Sync for kernal_api::platform::host_processes::ProcessSummary
 auto impl Sync for kernal_api::platform::ipc::AsyncListener
@@ -1757,6 +1767,7 @@ auto impl Sync for kernal_api::platform::process::ExactTraceEventKind
 auto impl Sync for kernal_api::platform::process::LifetimeEnforcement
 auto impl Sync for kernal_api::platform::process::LifetimeOwner
 auto impl Sync for kernal_api::platform::process::NativeJobserver
+auto impl Sync for kernal_api::platform::process::NonInvasiveBackend
 auto impl Sync for kernal_api::platform::process::NonInvasiveObservationGrade
 auto impl Sync for kernal_api::platform::process::ObserverBackend
 auto impl Sync for kernal_api::platform::process::ObserverCategory
@@ -1796,6 +1807,7 @@ auto impl Sync for kernal_api::platform::process::SpawnedChild
 auto impl Sync for kernal_api::platform::process::StreamMode
 auto impl Sync for kernal_api::platform::process::SyncEnvironment
 auto impl Sync for kernal_api::platform::process::TraceOriginArtifact
+auto impl Sync for kernal_api::platform::process::TraceRegisterFormat
 auto impl Sync for kernal_api::platform::process::TracedChild
 auto impl Sync for kernal_api::platform::process::UnixSignalKind
 auto impl Sync for kernal_api::platform::process::WindowsJobHandle
@@ -2347,6 +2359,8 @@ auto impl Unpin for kernal_api::platform::fs_watch::WatchNotification
 auto impl Unpin for kernal_api::platform::fs_watch::Watcher
 auto impl Unpin for kernal_api::platform::host::PrivilegedIdentity
 auto impl Unpin for kernal_api::platform::host::ProcessTarget
+auto impl Unpin for kernal_api::platform::host::TargetArch
+auto impl Unpin for kernal_api::platform::host::TargetOs
 auto impl Unpin for kernal_api::platform::host_processes::CpuSampler
 auto impl Unpin for kernal_api::platform::host_processes::ProcessSummary
 auto impl Unpin for kernal_api::platform::ipc::AsyncListener
@@ -2386,6 +2400,7 @@ auto impl Unpin for kernal_api::platform::process::ExactTraceEventKind
 auto impl Unpin for kernal_api::platform::process::LifetimeEnforcement
 auto impl Unpin for kernal_api::platform::process::LifetimeOwner
 auto impl Unpin for kernal_api::platform::process::NativeJobserver
+auto impl Unpin for kernal_api::platform::process::NonInvasiveBackend
 auto impl Unpin for kernal_api::platform::process::NonInvasiveObservationGrade
 auto impl Unpin for kernal_api::platform::process::ObserverBackend
 auto impl Unpin for kernal_api::platform::process::ObserverCategory
@@ -2425,6 +2440,7 @@ auto impl Unpin for kernal_api::platform::process::SpawnedChild
 auto impl Unpin for kernal_api::platform::process::StreamMode
 auto impl Unpin for kernal_api::platform::process::SyncEnvironment
 auto impl Unpin for kernal_api::platform::process::TraceOriginArtifact
+auto impl Unpin for kernal_api::platform::process::TraceRegisterFormat
 auto impl Unpin for kernal_api::platform::process::TracedChild
 auto impl Unpin for kernal_api::platform::process::UnixSignalKind
 auto impl Unpin for kernal_api::platform::process::WindowsJobHandle
@@ -2934,6 +2950,8 @@ auto impl UnwindSafe for kernal_api::platform::fs_watch::WatchNotification
 auto impl UnwindSafe for kernal_api::platform::fs_watch::Watcher
 auto impl UnwindSafe for kernal_api::platform::host::PrivilegedIdentity
 auto impl UnwindSafe for kernal_api::platform::host::ProcessTarget
+auto impl UnwindSafe for kernal_api::platform::host::TargetArch
+auto impl UnwindSafe for kernal_api::platform::host::TargetOs
 auto impl UnwindSafe for kernal_api::platform::host_processes::CpuSampler
 auto impl UnwindSafe for kernal_api::platform::host_processes::ProcessSummary
 auto impl UnwindSafe for kernal_api::platform::ipc::AsyncListener
@@ -2971,6 +2989,7 @@ auto impl UnwindSafe for kernal_api::platform::process::ExactTraceEventKind
 auto impl UnwindSafe for kernal_api::platform::process::LifetimeEnforcement
 auto impl UnwindSafe for kernal_api::platform::process::LifetimeOwner
 auto impl UnwindSafe for kernal_api::platform::process::NativeJobserver
+auto impl UnwindSafe for kernal_api::platform::process::NonInvasiveBackend
 auto impl UnwindSafe for kernal_api::platform::process::NonInvasiveObservationGrade
 auto impl UnwindSafe for kernal_api::platform::process::ObserverBackend
 auto impl UnwindSafe for kernal_api::platform::process::ObserverCategory
@@ -3001,6 +3020,7 @@ auto impl UnwindSafe for kernal_api::platform::process::SpawnedChild
 auto impl UnwindSafe for kernal_api::platform::process::StreamMode
 auto impl UnwindSafe for kernal_api::platform::process::SyncEnvironment
 auto impl UnwindSafe for kernal_api::platform::process::TraceOriginArtifact
+auto impl UnwindSafe for kernal_api::platform::process::TraceRegisterFormat
 auto impl UnwindSafe for kernal_api::platform::process::TracedChild
 auto impl UnwindSafe for kernal_api::platform::process::UnixSignalKind
 auto impl UnwindSafe for kernal_api::platform::process::WindowsJobHandle
@@ -3727,6 +3747,8 @@ impl core::clone::Clone for kernal_api::platform::fs_watch::RenameSide
 impl core::clone::Clone for kernal_api::platform::fs_watch::RescanRequired
 impl core::clone::Clone for kernal_api::platform::fs_watch::WatchNotification
 impl core::clone::Clone for kernal_api::platform::host::ProcessTarget
+impl core::clone::Clone for kernal_api::platform::host::TargetArch
+impl core::clone::Clone for kernal_api::platform::host::TargetOs
 impl core::clone::Clone for kernal_api::platform::host_processes::ProcessSummary
 impl core::clone::Clone for kernal_api::platform::ipc::EndpointAddressCandidates
 impl core::clone::Clone for kernal_api::platform::ipc::EndpointNameLimit
@@ -3744,6 +3766,7 @@ impl core::clone::Clone for kernal_api::platform::process::ExactTraceEvent
 impl core::clone::Clone for kernal_api::platform::process::ExactTraceEventKind
 impl core::clone::Clone for kernal_api::platform::process::LifetimeEnforcement
 impl core::clone::Clone for kernal_api::platform::process::LifetimeOwner
+impl core::clone::Clone for kernal_api::platform::process::NonInvasiveBackend
 impl core::clone::Clone for kernal_api::platform::process::NonInvasiveObservationGrade
 impl core::clone::Clone for kernal_api::platform::process::ObserverBackend
 impl core::clone::Clone for kernal_api::platform::process::ObserverCategory
@@ -3760,6 +3783,7 @@ impl core::clone::Clone for kernal_api::platform::process::ProcessIdentityUnavai
 impl core::clone::Clone for kernal_api::platform::process::ProcessInspectErrorKind
 impl core::clone::Clone for kernal_api::platform::process::SyncEnvironment
 impl core::clone::Clone for kernal_api::platform::process::TraceOriginArtifact
+impl core::clone::Clone for kernal_api::platform::process::TraceRegisterFormat
 impl core::clone::Clone for kernal_api::platform::process::UnixSignalKind
 impl core::clone::Clone for kernal_api::platform::resources::InodeCapacity
 impl core::clone::Clone for kernal_api::platform::terminal::PtyInputChunk
@@ -4055,6 +4079,8 @@ impl core::cmp::Eq for kernal_api::platform::fs_watch::RenameSide
 impl core::cmp::Eq for kernal_api::platform::fs_watch::RescanRequired
 impl core::cmp::Eq for kernal_api::platform::fs_watch::WatchNotification
 impl core::cmp::Eq for kernal_api::platform::host::ProcessTarget
+impl core::cmp::Eq for kernal_api::platform::host::TargetArch
+impl core::cmp::Eq for kernal_api::platform::host::TargetOs
 impl core::cmp::Eq for kernal_api::platform::ipc::EndpointAddressCandidates
 impl core::cmp::Eq for kernal_api::platform::ipc::EndpointNameLimit
 impl core::cmp::Eq for kernal_api::platform::ipc::EndpointNameTooLong
@@ -4069,6 +4095,7 @@ impl core::cmp::Eq for kernal_api::platform::process::ExactTraceEvent
 impl core::cmp::Eq for kernal_api::platform::process::ExactTraceEventKind
 impl core::cmp::Eq for kernal_api::platform::process::LifetimeEnforcement
 impl core::cmp::Eq for kernal_api::platform::process::LifetimeOwner
+impl core::cmp::Eq for kernal_api::platform::process::NonInvasiveBackend
 impl core::cmp::Eq for kernal_api::platform::process::NonInvasiveObservationGrade
 impl core::cmp::Eq for kernal_api::platform::process::OwnerDeathCleanup
 impl core::cmp::Eq for kernal_api::platform::process::OwnerDeathCleanupStage
@@ -4081,6 +4108,7 @@ impl core::cmp::Eq for kernal_api::platform::process::ProcessIdentityUnavailable
 impl core::cmp::Eq for kernal_api::platform::process::ProcessInspectErrorKind
 impl core::cmp::Eq for kernal_api::platform::process::SyncEnvironment
 impl core::cmp::Eq for kernal_api::platform::process::TraceOriginArtifact
+impl core::cmp::Eq for kernal_api::platform::process::TraceRegisterFormat
 impl core::cmp::Eq for kernal_api::platform::process::UnixSignalKind
 impl core::cmp::Eq for kernal_api::platform::resources::InodeCapacity
 impl core::cmp::Eq for kernal_api::platform::terminal::PtyInputChunk
@@ -4369,6 +4397,8 @@ impl core::cmp::PartialEq for kernal_api::platform::fs_watch::RenameSide
 impl core::cmp::PartialEq for kernal_api::platform::fs_watch::RescanRequired
 impl core::cmp::PartialEq for kernal_api::platform::fs_watch::WatchNotification
 impl core::cmp::PartialEq for kernal_api::platform::host::ProcessTarget
+impl core::cmp::PartialEq for kernal_api::platform::host::TargetArch
+impl core::cmp::PartialEq for kernal_api::platform::host::TargetOs
 impl core::cmp::PartialEq for kernal_api::platform::host_processes::ProcessSummary
 impl core::cmp::PartialEq for kernal_api::platform::ipc::EndpointAddressCandidates
 impl core::cmp::PartialEq for kernal_api::platform::ipc::EndpointNameLimit
@@ -4384,6 +4414,7 @@ impl core::cmp::PartialEq for kernal_api::platform::process::ExactTraceEvent
 impl core::cmp::PartialEq for kernal_api::platform::process::ExactTraceEventKind
 impl core::cmp::PartialEq for kernal_api::platform::process::LifetimeEnforcement
 impl core::cmp::PartialEq for kernal_api::platform::process::LifetimeOwner
+impl core::cmp::PartialEq for kernal_api::platform::process::NonInvasiveBackend
 impl core::cmp::PartialEq for kernal_api::platform::process::NonInvasiveObservationGrade
 impl core::cmp::PartialEq for kernal_api::platform::process::OwnerDeathCleanup
 impl core::cmp::PartialEq for kernal_api::platform::process::OwnerDeathCleanupStage
@@ -4396,6 +4427,7 @@ impl core::cmp::PartialEq for kernal_api::platform::process::ProcessIdentityUnav
 impl core::cmp::PartialEq for kernal_api::platform::process::ProcessInspectErrorKind
 impl core::cmp::PartialEq for kernal_api::platform::process::SyncEnvironment
 impl core::cmp::PartialEq for kernal_api::platform::process::TraceOriginArtifact
+impl core::cmp::PartialEq for kernal_api::platform::process::TraceRegisterFormat
 impl core::cmp::PartialEq for kernal_api::platform::process::UnixSignalKind
 impl core::cmp::PartialEq for kernal_api::platform::resources::InodeCapacity
 impl core::cmp::PartialEq for kernal_api::platform::terminal::PtyInputChunk
@@ -4605,6 +4637,7 @@ impl core::default::Default for kernal_api::platform::process::DescendantMonitor
 impl core::default::Default for kernal_api::platform::process::ProcessCommandConfig
 impl core::default::Default for kernal_api::platform::process::SpawnStdio<'_>
 impl core::default::Default for kernal_api::platform::process::TraceOriginArtifact
+impl core::default::Default for kernal_api::platform::process::TraceRegisterFormat
 impl core::default::Default for kernal_api::platform::terminal::TerminalGraphicsProbe
 impl core::default::Default for kernal_api::profile::ProfileMetrics
 impl core::default::Default for kernal_api::profile::ProfileRequest
@@ -5015,6 +5048,8 @@ impl core::fmt::Debug for kernal_api::platform::fs_watch::RenameSide
 impl core::fmt::Debug for kernal_api::platform::fs_watch::RescanRequired
 impl core::fmt::Debug for kernal_api::platform::fs_watch::WatchNotification
 impl core::fmt::Debug for kernal_api::platform::host::ProcessTarget
+impl core::fmt::Debug for kernal_api::platform::host::TargetArch
+impl core::fmt::Debug for kernal_api::platform::host::TargetOs
 impl core::fmt::Debug for kernal_api::platform::host_processes::CpuSampler
 impl core::fmt::Debug for kernal_api::platform::host_processes::ProcessSummary
 impl core::fmt::Debug for kernal_api::platform::ipc::EndpointAddressCandidates
@@ -5032,6 +5067,7 @@ impl core::fmt::Debug for kernal_api::platform::process::ExactTraceEvent
 impl core::fmt::Debug for kernal_api::platform::process::ExactTraceEventKind
 impl core::fmt::Debug for kernal_api::platform::process::LifetimeEnforcement
 impl core::fmt::Debug for kernal_api::platform::process::LifetimeOwner
+impl core::fmt::Debug for kernal_api::platform::process::NonInvasiveBackend
 impl core::fmt::Debug for kernal_api::platform::process::NonInvasiveObservationGrade
 impl core::fmt::Debug for kernal_api::platform::process::OwnerDeathCleanup
 impl core::fmt::Debug for kernal_api::platform::process::OwnerDeathCleanupError
@@ -5049,6 +5085,7 @@ impl core::fmt::Debug for kernal_api::platform::process::ProcessInspectErrorKind
 impl core::fmt::Debug for kernal_api::platform::process::ShutdownRequest
 impl core::fmt::Debug for kernal_api::platform::process::SyncEnvironment
 impl core::fmt::Debug for kernal_api::platform::process::TraceOriginArtifact
+impl core::fmt::Debug for kernal_api::platform::process::TraceRegisterFormat
 impl core::fmt::Debug for kernal_api::platform::process::UnixSignalKind
 impl core::fmt::Debug for kernal_api::platform::resources::InodeCapacity
 impl core::fmt::Debug for kernal_api::platform::terminal::PtyInputChunk
@@ -5238,11 +5275,15 @@ impl core::fmt::Display for kernal_api::hash::Sha256Digest
 impl core::fmt::Display for kernal_api::json::Error
 impl core::fmt::Display for kernal_api::p2p::PeerId
 impl core::fmt::Display for kernal_api::platform::autostart::AutostartError
+impl core::fmt::Display for kernal_api::platform::host::TargetArch
+impl core::fmt::Display for kernal_api::platform::host::TargetOs
 impl core::fmt::Display for kernal_api::platform::ipc::HandoffTransferError
+impl core::fmt::Display for kernal_api::platform::process::NonInvasiveBackend
 impl core::fmt::Display for kernal_api::platform::process::OwnerDeathCleanupError
 impl core::fmt::Display for kernal_api::platform::process::ProcessId
 impl core::fmt::Display for kernal_api::platform::process::ProcessIdentityActionError
 impl core::fmt::Display for kernal_api::platform::process::ProcessInspectError
+impl core::fmt::Display for kernal_api::platform::process::TraceRegisterFormat
 impl core::fmt::Display for kernal_api::platform::window_icon::IconError
 impl core::fmt::Display for kernal_api::platform::window_icon::ico::IcoError
 impl core::fmt::Display for kernal_api::profile::async_profile::AsyncUnavailable
@@ -5292,10 +5333,14 @@ impl core::hash::Hash for kernal_api::platform::fs_watch::EntryKind
 impl core::hash::Hash for kernal_api::platform::fs_watch::RecursiveMode
 impl core::hash::Hash for kernal_api::platform::fs_watch::RenameSide
 impl core::hash::Hash for kernal_api::platform::host::ProcessTarget
+impl core::hash::Hash for kernal_api::platform::host::TargetArch
+impl core::hash::Hash for kernal_api::platform::host::TargetOs
 impl core::hash::Hash for kernal_api::platform::process::LifetimeEnforcement
 impl core::hash::Hash for kernal_api::platform::process::LifetimeOwner
+impl core::hash::Hash for kernal_api::platform::process::NonInvasiveBackend
 impl core::hash::Hash for kernal_api::platform::process::ProcessId
 impl core::hash::Hash for kernal_api::platform::process::ProcessIdentity
+impl core::hash::Hash for kernal_api::platform::process::TraceRegisterFormat
 impl core::hash::Hash for kernal_api::process_signal::Disposition
 impl core::hash::Hash for kernal_api::process_signal::ProcessSignal
 impl core::hash::Hash for kernal_api::process_signal::RawRegistration
@@ -5450,6 +5495,8 @@ impl core::marker::Copy for kernal_api::platform::fs_watch::EntryKind
 impl core::marker::Copy for kernal_api::platform::fs_watch::RecursiveMode
 impl core::marker::Copy for kernal_api::platform::fs_watch::RenameSide
 impl core::marker::Copy for kernal_api::platform::host::ProcessTarget
+impl core::marker::Copy for kernal_api::platform::host::TargetArch
+impl core::marker::Copy for kernal_api::platform::host::TargetOs
 impl core::marker::Copy for kernal_api::platform::ipc::EndpointNameLimit
 impl core::marker::Copy for kernal_api::platform::ipc::EndpointNameTooLong
 impl core::marker::Copy for kernal_api::platform::ipc::HandoffAttachment
@@ -5460,6 +5507,7 @@ impl core::marker::Copy for kernal_api::platform::process::CaptureStream
 impl core::marker::Copy for kernal_api::platform::process::DescendantEvent
 impl core::marker::Copy for kernal_api::platform::process::LifetimeEnforcement
 impl core::marker::Copy for kernal_api::platform::process::LifetimeOwner
+impl core::marker::Copy for kernal_api::platform::process::NonInvasiveBackend
 impl core::marker::Copy for kernal_api::platform::process::NonInvasiveObservationGrade
 impl core::marker::Copy for kernal_api::platform::process::ObserverBackend
 impl core::marker::Copy for kernal_api::platform::process::ObserverCategory
@@ -5474,6 +5522,7 @@ impl core::marker::Copy for kernal_api::platform::process::ProcessIdentity
 impl core::marker::Copy for kernal_api::platform::process::ProcessIdentityAction
 impl core::marker::Copy for kernal_api::platform::process::ProcessIdentityUnavailable
 impl core::marker::Copy for kernal_api::platform::process::ProcessInspectErrorKind
+impl core::marker::Copy for kernal_api::platform::process::TraceRegisterFormat
 impl core::marker::Copy for kernal_api::platform::process::UnixSignalKind
 impl core::marker::Copy for kernal_api::platform::resources::InodeCapacity
 impl core::marker::Copy for kernal_api::platform::terminal::PtySize
@@ -5726,6 +5775,8 @@ impl core::marker::StructuralPartialEq for kernal_api::platform::fs_watch::Renam
 impl core::marker::StructuralPartialEq for kernal_api::platform::fs_watch::RescanRequired
 impl core::marker::StructuralPartialEq for kernal_api::platform::fs_watch::WatchNotification
 impl core::marker::StructuralPartialEq for kernal_api::platform::host::ProcessTarget
+impl core::marker::StructuralPartialEq for kernal_api::platform::host::TargetArch
+impl core::marker::StructuralPartialEq for kernal_api::platform::host::TargetOs
 impl core::marker::StructuralPartialEq for kernal_api::platform::host_processes::ProcessSummary
 impl core::marker::StructuralPartialEq for kernal_api::platform::ipc::EndpointAddressCandidates
 impl core::marker::StructuralPartialEq for kernal_api::platform::ipc::EndpointNameLimit
@@ -5741,6 +5792,7 @@ impl core::marker::StructuralPartialEq for kernal_api::platform::process::ExactT
 impl core::marker::StructuralPartialEq for kernal_api::platform::process::ExactTraceEventKind
 impl core::marker::StructuralPartialEq for kernal_api::platform::process::LifetimeEnforcement
 impl core::marker::StructuralPartialEq for kernal_api::platform::process::LifetimeOwner
+impl core::marker::StructuralPartialEq for kernal_api::platform::process::NonInvasiveBackend
 impl core::marker::StructuralPartialEq for kernal_api::platform::process::NonInvasiveObservationGrade
 impl core::marker::StructuralPartialEq for kernal_api::platform::process::OwnerDeathCleanup
 impl core::marker::StructuralPartialEq for kernal_api::platform::process::OwnerDeathCleanupStage
@@ -5753,6 +5805,7 @@ impl core::marker::StructuralPartialEq for kernal_api::platform::process::Proces
 impl core::marker::StructuralPartialEq for kernal_api::platform::process::ProcessInspectErrorKind
 impl core::marker::StructuralPartialEq for kernal_api::platform::process::SyncEnvironment
 impl core::marker::StructuralPartialEq for kernal_api::platform::process::TraceOriginArtifact
+impl core::marker::StructuralPartialEq for kernal_api::platform::process::TraceRegisterFormat
 impl core::marker::StructuralPartialEq for kernal_api::platform::process::UnixSignalKind
 impl core::marker::StructuralPartialEq for kernal_api::platform::resources::InodeCapacity
 impl core::marker::StructuralPartialEq for kernal_api::platform::terminal::PtyInputChunk
@@ -6292,11 +6345,18 @@ pub const fn kernal_api::ipc_nonblocking_zero_read_is_pending() -> bool
 pub const fn kernal_api::platform::fs::FileTime::nanoseconds(self: Self) -> u32
 pub const fn kernal_api::platform::fs::FileTime::unix_seconds(self: Self) -> i64
 pub const fn kernal_api::platform::fs::file_id_width() -> u32
+pub const fn kernal_api::platform::host::ProcessTarget::architecture_kind(self: Self) -> kernal_api::platform::host::TargetArch
+pub const fn kernal_api::platform::host::ProcessTarget::os_kind(self: Self) -> kernal_api::platform::host::TargetOs
+pub const fn kernal_api::platform::host::TargetArch::as_str(self: Self) -> &'static str
+pub const fn kernal_api::platform::host::TargetArch::current() -> Self
+pub const fn kernal_api::platform::host::TargetOs::as_str(self: Self) -> &'static str
+pub const fn kernal_api::platform::host::TargetOs::current() -> Self
 pub const fn kernal_api::platform::host::process_target() -> kernal_api::platform::host::ProcessTarget
 pub const fn kernal_api::platform::host::target_is_linux() -> bool
 pub const fn kernal_api::platform::host::target_is_macos() -> bool
 pub const fn kernal_api::platform::host::target_is_windows() -> bool
 pub const fn kernal_api::platform::process::LifetimeEnforcement::is_kernel_enforced(self: Self) -> bool
+pub const fn kernal_api::platform::process::NonInvasiveBackend::as_str(self: Self) -> &'static str
 pub const fn kernal_api::platform::process::ProcessId::get(self: Self) -> u32
 pub const fn kernal_api::platform::process::ProcessIdentity::pid(self: Self) -> u32
 pub const fn kernal_api::platform::process::ProcessOutputFault::kind(self: &Self) -> core::io::error::ErrorKind
@@ -6528,6 +6588,8 @@ pub enum kernal_api::platform::fs_watch::RecursiveMode
 pub enum kernal_api::platform::fs_watch::RenameSide
 pub enum kernal_api::platform::fs_watch::WatchNotification
 pub enum kernal_api::platform::host::PrivilegedIdentity
+pub enum kernal_api::platform::host::TargetArch
+pub enum kernal_api::platform::host::TargetOs
 pub enum kernal_api::platform::ipc::HandoffTransferErrorKind
 pub enum kernal_api::platform::ipc::ListenerNonblockingMode
 pub enum kernal_api::platform::ipc::OwnerPrivateDirectoryOutcome
@@ -6539,6 +6601,7 @@ pub enum kernal_api::platform::process::DescendantEvent
 pub enum kernal_api::platform::process::ExactTraceEventKind
 pub enum kernal_api::platform::process::LifetimeEnforcement
 pub enum kernal_api::platform::process::LifetimeOwner
+pub enum kernal_api::platform::process::NonInvasiveBackend
 pub enum kernal_api::platform::process::NonInvasiveObservationGrade
 pub enum kernal_api::platform::process::ObserverCategory
 pub enum kernal_api::platform::process::ObserverScope
@@ -6560,6 +6623,7 @@ pub enum kernal_api::platform::process::ProcessPriority
 pub enum kernal_api::platform::process::StdioSource<'a>
 pub enum kernal_api::platform::process::StreamMode
 pub enum kernal_api::platform::process::SyncEnvironment
+pub enum kernal_api::platform::process::TraceRegisterFormat
 pub enum kernal_api::platform::process::UnixSignalKind
 pub enum kernal_api::platform::terminal::ConPtyBackendKind
 pub enum kernal_api::platform::terminal::input::TerminalInputError
@@ -6878,7 +6942,7 @@ pub field kernal_api::platform::process::DaemonStdio.stderr: kernal_api::platfor
 pub field kernal_api::platform::process::DaemonStdio.stdout: kernal_api::platform::process::DaemonStdioSource<'a>
 pub field kernal_api::platform::process::ExactTraceCapability.available: bool
 pub field kernal_api::platform::process::ExactTraceCapability.backend: &'static str
-pub field kernal_api::platform::process::ExactTraceCapability.non_invasive_backend: &'static str
+pub field kernal_api::platform::process::ExactTraceCapability.non_invasive_backend: kernal_api::platform::process::NonInvasiveBackend
 pub field kernal_api::platform::process::ExactTraceCapability.non_invasive_grade: kernal_api::platform::process::NonInvasiveObservationGrade
 pub field kernal_api::platform::process::ExactTraceCapability.reason: &'static str
 pub field kernal_api::platform::process::ExactTraceEvent.argv: core::option::Option<alloc::vec::Vec<std::ffi::os_str::OsString>>
@@ -6923,7 +6987,7 @@ pub field kernal_api::platform::process::TraceOriginArtifact.instruction_pointer
 pub field kernal_api::platform::process::TraceOriginArtifact.module_map: alloc::vec::Vec<u8>
 pub field kernal_api::platform::process::TraceOriginArtifact.module_map_truncated: bool
 pub field kernal_api::platform::process::TraceOriginArtifact.origin_pid: u32
-pub field kernal_api::platform::process::TraceOriginArtifact.register_format: alloc::string::String
+pub field kernal_api::platform::process::TraceOriginArtifact.register_format: kernal_api::platform::process::TraceRegisterFormat
 pub field kernal_api::platform::process::TraceOriginArtifact.registers: alloc::vec::Vec<u8>
 pub field kernal_api::platform::process::TraceOriginArtifact.stack: alloc::vec::Vec<u8>
 pub field kernal_api::platform::process::TraceOriginArtifact.stack_pointer: core::option::Option<u64>
@@ -8622,6 +8686,7 @@ pub fn kernal_api::platform::process::SpawnedChild::kill(self: &mut Self) -> cor
 pub fn kernal_api::platform::process::SpawnedChild::try_wait(self: &mut Self) -> core::io::error::Result<core::option::Option<i32>>
 pub fn kernal_api::platform::process::SpawnedChild::wait(self: &mut Self) -> core::io::error::Result<i32>
 pub fn kernal_api::platform::process::SpawnedChild::wait_within(self: &mut Self, timeout: core::time::Duration) -> core::io::error::Result<i32>
+pub fn kernal_api::platform::process::TraceRegisterFormat::as_str(self: Self) -> alloc::borrow::Cow<'static, str>
 pub fn kernal_api::platform::process::TracedChild::id(self: &Self) -> u32
 pub fn kernal_api::platform::process::TracedChild::kill(self: &mut Self) -> core::io::error::Result<()>
 pub fn kernal_api::platform::process::TracedChild::take_stderr(self: &mut Self) -> core::option::Option<std::process::ChildStderr>
@@ -10203,6 +10268,13 @@ pub variant kernal_api::platform::fs_watch::WatchNotification::Change(kernal_api
 pub variant kernal_api::platform::fs_watch::WatchNotification::RescanRequired(kernal_api::platform::fs_watch::RescanRequired)
 pub variant kernal_api::platform::host::PrivilegedIdentity::UnixRoot
 pub variant kernal_api::platform::host::PrivilegedIdentity::WindowsLocalSystem
+pub variant kernal_api::platform::host::TargetArch::Aarch64
+pub variant kernal_api::platform::host::TargetArch::Other(&'static str)
+pub variant kernal_api::platform::host::TargetArch::X86_64
+pub variant kernal_api::platform::host::TargetOs::Linux
+pub variant kernal_api::platform::host::TargetOs::Macos
+pub variant kernal_api::platform::host::TargetOs::Other(&'static str)
+pub variant kernal_api::platform::host::TargetOs::Windows
 pub variant kernal_api::platform::ipc::HandoffTransferErrorKind::BackendUnavailable
 pub variant kernal_api::platform::ipc::HandoffTransferErrorKind::Failed
 pub variant kernal_api::platform::ipc::HandoffTransferErrorKind::PermissionDenied
@@ -10236,6 +10308,9 @@ pub variant kernal_api::platform::process::LifetimeEnforcement::ParentDeathSigna
 pub variant kernal_api::platform::process::LifetimeEnforcement::Watcher
 pub variant kernal_api::platform::process::LifetimeOwner::Process(kernal_api::platform::process::ProcessId)
 pub variant kernal_api::platform::process::LifetimeOwner::Spawner
+pub variant kernal_api::platform::process::NonInvasiveBackend::JobObjectIocp
+pub variant kernal_api::platform::process::NonInvasiveBackend::KqueueProcSnapshot
+pub variant kernal_api::platform::process::NonInvasiveBackend::ProcDescendantSnapshot
 pub variant kernal_api::platform::process::NonInvasiveObservationGrade::KernelHintReconciled
 pub variant kernal_api::platform::process::NonInvasiveObservationGrade::KernelNotification
 pub variant kernal_api::platform::process::NonInvasiveObservationGrade::SnapshotInferred
@@ -10300,6 +10375,8 @@ pub variant kernal_api::platform::process::StreamMode::Piped
 pub variant kernal_api::platform::process::SyncEnvironment::Explicit(alloc::vec::Vec<(std::ffi::os_str::OsString, std::ffi::os_str::OsString)>)
 pub variant kernal_api::platform::process::SyncEnvironment::Inherit
 pub variant kernal_api::platform::process::SyncEnvironment::UserBaseline
+pub variant kernal_api::platform::process::TraceRegisterFormat::LinuxNtPrstatus(kernal_api::platform::host::TargetArch)
+pub variant kernal_api::platform::process::TraceRegisterFormat::Unspecified
 pub variant kernal_api::platform::process::UnixSignalKind::Interrupt
 pub variant kernal_api::platform::process::UnixSignalKind::Kill
 pub variant kernal_api::platform::process::UnixSignalKind::Terminate

@@ -43,6 +43,13 @@ import urllib.error
 import urllib.request
 import uuid
 from collections.abc import Callable, Iterable
+
+try:
+    from ci import _env
+    from ci._env import EnvKey
+except ImportError:  # run as a script: ci/ is sys.path[0]
+    import _env
+    from _env import EnvKey
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -117,7 +124,7 @@ def run_tool(args: list[str]) -> None:
 def llvm_search_dirs() -> list[Path]:
     """Ubuntu's versioned LLVM installs, newest first, then rustup's llvm-tools."""
     dirs = sorted((Path(p) for p in glob.glob("/usr/lib/llvm-*/bin")), key=lambda p: p.parent.name, reverse=True)
-    rustup = os.environ.get("RUSTUP_HOME") or str(Path.home() / ".rustup")
+    rustup = _env.get(EnvKey.RUSTUP_HOME) or str(Path.home() / ".rustup")
     dirs += [Path(p) for p in sorted(glob.glob(f"{rustup}/toolchains/*/lib/rustlib/*/bin"))]
     return dirs
 
@@ -186,7 +193,7 @@ def collect_worker_symbols(target: str, release_dir: Path, stage: Path, binary: 
 
 
 def pack_sidecar(stage: Path, archive: Path) -> Path:
-    build_conpty_assets.pack(stage, archive, os.environ.get("SOURCE_DATE_EPOCH") or "0")
+    build_conpty_assets.pack(stage, archive, _env.get(EnvKey.SOURCE_DATE_EPOCH) or "0")
     shutil.rmtree(stage)
     print(f"wrote {archive} ({archive.stat().st_size} bytes)")
     return archive
@@ -316,7 +323,7 @@ def registry_check(directory: Path) -> int:
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
     one = sub.add_parser("worker")
     one.add_argument("--target", required=True)

@@ -10,10 +10,16 @@ QUEUE_TIER_IF = "github.event_name != 'pull_request' || contains(github.event.pu
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml"
 
 
+def _job_body(text: str, name: str) -> str:
+    match = re.search(rf"(?ms)^  {re.escape(name)}:\n(.*?)(?=^  [\w-]+:|\Z)", text)
+    assert match is not None, f"missing job {name}"
+    return match.group(1)
+
+
 class ModeTests(unittest.TestCase):
     def test_summary_uses_quick_runner_without_changing_the_verdict(self):
         text = WORKFLOW.read_text(encoding="utf-8")
-        summary = re.search(r"(?ms)^  ci-summary:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
+        summary = _job_body(text, "ci-summary")
         self.assertIn("fromJSON(vars.FORGE_QUICK_LABELS)", summary)
         self.assertIn("|| 'ubuntu-24.04'", summary)
         self.assertIn("timeout-minutes: 2", summary)
@@ -28,16 +34,16 @@ class ModeTests(unittest.TestCase):
         from ci import linux_steps, queue_gates
 
         text = WORKFLOW.read_text(encoding="utf-8")
-        linux = re.search(r"(?ms)^  linux:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
+        linux = _job_body(text, "linux")
         for moved in ("dependency-boundary", "external-consumers", "desktop-status --full"):
             self.assertNotIn(f"linux_steps.py {moved}", linux)
-        summary = re.search(r"(?ms)^  ci-summary:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
+        summary = _job_body(text, "ci-summary")
         for key, command in (
             ("lockfiles", "lockfiles"),
             ("wasm-guests", "wasm-guests"),
             ("desktop-status", "desktop-status"),
         ):
-            job = re.search(rf"(?ms)^  {key}:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
+            job = _job_body(text, key)
             condition = f"if: {QUEUE_TIER_IF}"
             self.assertIn(condition, job)
             self.assertIn("needs: [verify, pool-", job.split("steps:", 1)[0])
@@ -111,7 +117,7 @@ class ModeTests(unittest.TestCase):
         # `linux` validation on a superseded main push is cancellable; `lint`
         # and `linux-cache-writer` own main's remote saves and never cancel (CACHE-016).
         for job in ("linux",):
-            body = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
+            body = _job_body(text, job)
             with self.subTest(job=job):
                 self.assertIn(
                     f"group: ${{{{ github.event_name == 'push' && '{job}-main-push' || format('{job}-{{0}}', github.run_id) }}}}",
@@ -119,13 +125,13 @@ class ModeTests(unittest.TestCase):
                 )
                 self.assertIn("cancel-in-progress: ${{ github.event_name == 'push' }}", body)
         for job in ("lint", "linux-cache-writer", "cache-retention", "cache-janitor"):
-            body = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
+            body = _job_body(text, job)
             with self.subTest(job=job):
                 self.assertNotIn("-main-push'", body)
 
     def test_full_linux_reclaims_unused_sdks_before_restoring_or_compiling(self):
         text = WORKFLOW.read_text(encoding="utf-8")
-        linux = re.search(r"(?ms)^  linux:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
+        linux = _job_body(text, "linux")
         reclaim = linux.split("- name: Reclaim runner disk for full Linux builds\n", 1)[1].split("\n      #", 1)[0]
         self.assertIn("if: steps.mode.outputs.mode == 'full'", reclaim)
         self.assertIn("uses: jlumbroso/free-disk-space@54081f138730dfa15788a46383842cd2f914a1be", reclaim)
@@ -166,11 +172,11 @@ class ModeTests(unittest.TestCase):
         )
         self.assertIn('ci/verify_source_sha.py "${{ steps.mode.outputs.sha }}"', text)
         for job in ("build", "test"):
-            body = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
+            body = _job_body(text, job)
             self.assertIn("needs.linux.outputs.mode == 'full'", body)
             self.assertIn("ref: ${{ needs.linux.outputs.sha }}", body)
         # Unified `lint` runs beside `linux`, so it selects its mode and SHA itself.
-        lint_job = re.search(r"(?ms)^  lint:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
+        lint_job = _job_body(text, "lint")
         self.assertNotIn("needs.linux", lint_job)
         self.assertIn("python 3.12 ci/ci_mode.py", lint_job)
         self.assertIn('ci/verify_source_sha.py "${{ steps.mode.outputs.sha }}"', lint_job)
@@ -196,7 +202,7 @@ class ModeTests(unittest.TestCase):
         self.assertIn("raise gha.StepError(f\"Dylint lanes failed: {' '.join(failed)}\")", lanes)
         self.assertIn('workspace_log = logs / "workspace-dylint.log"', lanes)
         self.assertEqual(text.count('ci/verify_source_sha.py "${{ needs.linux.outputs.sha }}"'), 3)
-        linux = re.search(r"(?ms)^  linux:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
+        linux = _job_body(text, "linux")
         for name in (
             "Run real semantic webview lifecycle and capture proofs",
             "Build the target-independent Wasm guests once",
@@ -237,9 +243,9 @@ class FullCoverageTests(unittest.TestCase):
 
     def test_required_legs_match_workflow_matrices(self):
         text = WORKFLOW.read_text(encoding="utf-8")
-        build = re.search(r"(?ms)^  build:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
-        test = re.search(r"(?ms)^  test:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
-        lint_job = re.search(r"(?ms)^  lint:\n(.*?)(?=^  [\w-]+:|\Z)", text).group(1)
+        build = _job_body(text, "build")
+        test = _job_body(text, "test")
+        lint_job = _job_body(text, "lint")
         self.assertEqual(
             set(re.findall(r"^            target: (\S+)$", build, re.MULTILINE)),
             set(full_coverage.TARGETS),
