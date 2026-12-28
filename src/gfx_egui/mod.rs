@@ -430,7 +430,10 @@ impl FrameImp<'_> {
             .lock_focus(options.monospace)
             .hint_text(options.placeholder.to_owned())
             .desired_rows(options.min_rows)
-            .desired_width(f32::INFINITY);
+            .desired_width(options.desired_width.unwrap_or(f32::INFINITY));
+        if options.frameless {
+            edit = edit.frame(egui::Frame::NONE);
+        }
         if options.submit_on_enter {
             let newline = egui::KeyboardShortcut::new(egui::Modifiers::SHIFT, egui::Key::Enter);
             edit = edit.return_key(Some(newline));

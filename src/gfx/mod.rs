@@ -146,6 +146,12 @@ mod backend {
         pub(crate) fn icon(&mut self, _: super::Icon, _: f32, _: super::TextRole) {
             match self.0 {}
         }
+        pub(crate) fn icon_color(&mut self, _: super::Icon, _: f32, _: super::Color) {
+            match self.0 {}
+        }
+        pub(crate) fn install_fonts(&mut self, _: Option<&'static [u8]>, _: Option<&'static [u8]>) {
+            match self.0 {}
+        }
 
         pub(crate) fn events(&self) -> &[Event] {
             match self.0 {}
@@ -198,6 +204,22 @@ mod backend {
             match self.0 {}
         }
         pub(crate) fn region(&mut self, _: &super::RegionStyle, _: &mut dyn FnMut(FrameImp<'_>)) {
+            match self.0 {}
+        }
+        pub(crate) fn clickable_region(
+            &mut self,
+            _: &super::RegionStyle,
+            _: &mut dyn FnMut(FrameImp<'_>),
+        ) -> bool {
+            match self.0 {}
+        }
+        pub(crate) fn centered_column(&mut self, _: f32, _: f32, _: &mut dyn FnMut(FrameImp<'_>)) {
+            match self.0 {}
+        }
+        pub(crate) fn gradient_bar(&mut self, _: &[super::Color], _: f32) {
+            match self.0 {}
+        }
+        pub(crate) fn divider_line(&mut self, _: super::Color) {
             match self.0 {}
         }
         pub(crate) fn button_with(&mut self, _: &str, _: super::ButtonKind) -> bool {

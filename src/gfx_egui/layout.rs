@@ -38,6 +38,62 @@ fn rect_of(rect: egui::Rect) -> Rect {
     }
 }
 
+fn margin_i8(v: f32) -> i8 {
+    if v.is_finite() {
+        #[allow(clippy::cast_possible_truncation, reason = "clamped to i8 range")]
+        let clamped = v.round().clamp(0.0, f32::from(i8::MAX)) as i8;
+        clamped
+    } else {
+        0
+    }
+}
+
+fn region_frame(style: &RegionStyle, dark: bool) -> egui::Frame {
+    let margin = match (style.padding_x, style.padding_y) {
+        (Some(x), Some(y)) => egui::Margin::symmetric(margin_i8(x), margin_i8(y)),
+        _ => egui::Margin::same(margin_i8(style.padding)),
+    };
+    let mut frame = egui::Frame::NONE
+        .inner_margin(margin)
+        .corner_radius(egui::CornerRadius::same(corner(style.corner_radius)));
+    if let Some(fill) = style.fill {
+        frame = frame.fill(color32(fill));
+    }
+    if let Some(border) = style.border {
+        let w = if style.border_width > 0.0 {
+            style.border_width
+        } else {
+            1.0
+        };
+        frame = frame.stroke(egui::Stroke::new(w, color32(border)));
+    }
+    if style.shadow {
+        let alpha = if dark { 72 } else { 22 };
+        frame = frame.shadow(egui::Shadow {
+            offset: [0, 4],
+            blur: 14,
+            spread: 0,
+            color: egui::Color32::from_rgba_unmultiplied(10, 14, 40, alpha),
+        });
+    }
+    frame
+}
+
+fn apply_region_size(ui: &mut egui::Ui, style: &RegionStyle) {
+    if let Some(w) = style.width {
+        let w = w.min(ui.available_width().max(w));
+        ui.set_min_width(w);
+        ui.set_max_width(w);
+    } else if style.full_width {
+        ui.set_min_width(ui.available_width());
+    }
+    if style.fill_height {
+        ui.set_min_height(ui.available_height());
+    } else if let Some(h) = style.min_height {
+        ui.set_min_height(h);
+    }
+}
+
 impl FrameImp<'_> {
     pub(crate) fn tracked(&mut self, body: &mut dyn FnMut(FrameImp<'_>)) -> Rect {
         let shared = &mut *self.shared;
@@ -127,23 +183,135 @@ impl FrameImp<'_> {
     }
 
     pub(crate) fn region(&mut self, style: &RegionStyle, body: &mut dyn FnMut(FrameImp<'_>)) {
-        let mut frame = egui::Frame::NONE
-            .inner_margin(style.padding.max(0.0))
-            .corner_radius(egui::CornerRadius::same(corner(style.corner_radius)));
-        if let Some(fill) = style.fill {
-            frame = frame.fill(color32(fill));
-        }
-        if let Some(border) = style.border {
-            frame = frame.stroke(egui::Stroke::new(1.0_f32, color32(border)));
-        }
-        let full_width = style.full_width;
+        let frame = region_frame(style, self.ui.visuals().dark_mode);
         let shared = &mut *self.shared;
         frame.show(self.ui, |ui| {
-            if full_width {
-                ui.set_min_width(ui.available_width());
-            }
+            apply_region_size(ui, style);
             body(FrameImp { ui, shared });
         });
+    }
+
+    pub(crate) fn clickable_region(
+        &mut self,
+        style: &RegionStyle,
+        body: &mut dyn FnMut(FrameImp<'_>),
+    ) -> bool {
+        let dark = self.ui.visuals().dark_mode;
+        let frame = region_frame(style, dark);
+        let shared = &mut *self.shared;
+        let prepared = frame.begin(self.ui);
+        let mut prepared = prepared;
+        apply_region_size(&mut prepared.content_ui, style);
+        body(FrameImp {
+            ui: &mut prepared.content_ui,
+            shared,
+        });
+        let response = prepared.allocate_space(self.ui);
+        let click = self
+            .ui
+            .interact(response.rect, response.id, egui::Sense::click());
+        if click.hovered() && style.fill.is_none() {
+            let tint = if dark {
+                egui::Color32::from_white_alpha(12)
+            } else {
+                egui::Color32::from_black_alpha(10)
+            };
+            prepared.frame = prepared.frame.fill(tint);
+        }
+        prepared.paint(self.ui);
+        click.clicked()
+    }
+
+    pub(crate) fn centered_column(
+        &mut self,
+        max_width: f32,
+        min_inset: f32,
+        body: &mut dyn FnMut(FrameImp<'_>),
+    ) {
+        let avail = self.ui.available_width();
+        let inset = min_inset.max(0.0);
+        let col_w = (avail - 2.0 * inset).min(max_width.max(120.0)).max(120.0);
+        let gutter = ((avail - col_w) * 0.5).max(inset);
+        let shared = &mut *self.shared;
+        self.ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            if gutter > 0.0 {
+                ui.add_space(gutter);
+            }
+            ui.allocate_ui_with_layout(
+                egui::vec2(col_w, 0.0),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    ui.set_min_width(col_w);
+                    ui.set_max_width(col_w);
+                    body(FrameImp { ui, shared });
+                },
+            );
+        });
+    }
+
+    pub(crate) fn gradient_bar(&mut self, stops: &[crate::gfx::Color], height: f32) {
+        let h = height.max(1.0);
+        let w = self.ui.available_width().max(1.0);
+        let (rect, _) = self
+            .ui
+            .allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
+        if !self.ui.is_rect_visible(rect) || stops.is_empty() {
+            return;
+        }
+        let painter = self.ui.painter();
+        if stops.len() == 1 {
+            painter.rect_filled(rect, egui::CornerRadius::ZERO, color32(stops[0]));
+            return;
+        }
+        let segments = 32usize;
+        let seg_w = rect.width() / segments as f32;
+        for i in 0..segments {
+            let t = (i as f32 + 0.5) / segments as f32;
+            let scaled = t * (stops.len() - 1) as f32;
+            let idx = (scaled.floor() as usize).min(stops.len() - 2);
+            let frac = scaled - idx as f32;
+            let a = stops[idx];
+            let b = stops[idx + 1];
+            let lerp = |u: u8, v: u8| -> u8 {
+                (f32::from(u) + (f32::from(v) - f32::from(u)) * frac)
+                    .round()
+                    .clamp(0.0, 255.0) as u8
+            };
+            let c = egui::Color32::from_rgba_unmultiplied(
+                lerp(a.r, b.r),
+                lerp(a.g, b.g),
+                lerp(a.b, b.b),
+                lerp(a.a, b.a),
+            );
+            let x0 = rect.left() + i as f32 * seg_w;
+            let x1 = if i + 1 == segments {
+                rect.right()
+            } else {
+                x0 + seg_w + 0.5
+            };
+            painter.rect_filled(
+                egui::Rect::from_min_max(egui::pos2(x0, rect.top()), egui::pos2(x1, rect.bottom())),
+                egui::CornerRadius::ZERO,
+                c,
+            );
+        }
+    }
+
+    pub(crate) fn divider_line(&mut self, color: crate::gfx::Color) {
+        let w = self.ui.available_width().max(1.0);
+        let (rect, _) = self
+            .ui
+            .allocate_exact_size(egui::vec2(w, 1.0), egui::Sense::hover());
+        if self.ui.is_rect_visible(rect) {
+            self.ui.painter().line_segment(
+                [
+                    egui::pos2(rect.left(), rect.center().y),
+                    egui::pos2(rect.right(), rect.center().y),
+                ],
+                egui::Stroke::new(1.0_f32, color32(color)),
+            );
+        }
     }
 
     pub(crate) fn button_with(&mut self, text: &str, kind: ButtonKind) -> bool {

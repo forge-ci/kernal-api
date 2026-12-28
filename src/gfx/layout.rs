@@ -120,15 +120,25 @@ impl<'a> PaneOptions<'a> {
 pub struct RegionStyle {
     pub(crate) fill: Option<Color>,
     pub(crate) border: Option<Color>,
+    pub(crate) border_width: f32,
     pub(crate) corner_radius: f32,
     pub(crate) padding: f32,
+    pub(crate) padding_x: Option<f32>,
+    pub(crate) padding_y: Option<f32>,
     pub(crate) full_width: bool,
+    pub(crate) fill_height: bool,
+    pub(crate) width: Option<f32>,
+    pub(crate) min_height: Option<f32>,
+    pub(crate) shadow: bool,
 }
 
 impl RegionStyle {
     /// The default described on the type.
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            border_width: 1.0,
+            ..Self::default()
+        }
     }
 
     /// Fill behind the content and its padding.
@@ -137,9 +147,18 @@ impl RegionStyle {
         self
     }
 
-    /// A one-pixel border in this colour.
+    /// A border in this colour (1px unless [`Self::border_width`] changes it).
     pub fn border(mut self, border: Color) -> Self {
         self.border = Some(border);
+        if self.border_width <= 0.0 {
+            self.border_width = 1.0;
+        }
+        self
+    }
+
+    /// Border thickness in logical pixels.
+    pub fn border_width(mut self, width: f32) -> Self {
+        self.border_width = width.max(0.0);
         self
     }
 
@@ -149,15 +168,48 @@ impl RegionStyle {
         self
     }
 
-    /// Space between the region's edge and its content, in logical pixels.
+    /// Uniform space between the region's edge and its content, in logical pixels.
     pub fn padding(mut self, padding: f32) -> Self {
         self.padding = padding;
+        self.padding_x = None;
+        self.padding_y = None;
+        self
+    }
+
+    /// Asymmetric horizontal and vertical inner padding in logical pixels.
+    pub fn padding_xy(mut self, x: f32, y: f32) -> Self {
+        self.padding_x = Some(x);
+        self.padding_y = Some(y);
         self
     }
 
     /// Stretch to the width of the layout instead of hugging the content.
     pub fn full_width(mut self, full_width: bool) -> Self {
         self.full_width = full_width;
+        self
+    }
+
+    /// Stretch vertically to fill the remaining height of the parent layout.
+    pub fn fill_height(mut self, fill_height: bool) -> Self {
+        self.fill_height = fill_height;
+        self
+    }
+
+    /// Pin the inner content width to `width` logical pixels.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width.max(0.0));
+        self
+    }
+
+    /// Minimum inner height in logical pixels.
+    pub fn min_height(mut self, height: f32) -> Self {
+        self.min_height = Some(height.max(0.0));
+        self
+    }
+
+    /// Soft drop shadow beneath the region.
+    pub fn shadow(mut self, shadow: bool) -> Self {
+        self.shadow = shadow;
         self
     }
 }
@@ -240,5 +292,42 @@ impl Frame<'_> {
         contents: impl FnOnce(&mut Frame<'_>) -> R,
     ) -> R {
         once(contents, |body| self.imp.region(style, body)).0
+    }
+
+    /// Like [`Frame::region`], but the whole box acts as a clickable control
+    /// with pointer hover feedback. Returns `true` when clicked.
+    pub fn clickable_region(
+        &mut self,
+        style: &RegionStyle,
+        contents: impl FnOnce(&mut Frame<'_>),
+    ) -> bool {
+        once(contents, |body| self.imp.clickable_region(style, body)).1
+    }
+
+    /// Lay `contents` out inside a horizontally centred column of at most
+    /// `max_width` logical pixels, keeping at least `min_inset` pixels from
+    /// both edges.
+    pub fn centered_column<R>(
+        &mut self,
+        max_width: f32,
+        min_inset: f32,
+        contents: impl FnOnce(&mut Frame<'_>) -> R,
+    ) -> R {
+        once(contents, |body| {
+            self.imp.centered_column(max_width, min_inset, body)
+        })
+        .0
+    }
+
+    /// Paint a horizontal multi-stop gradient strip spanning the available
+    /// width, `height` logical pixels tall.
+    pub fn gradient_bar(&mut self, stops: &[Color], height: f32) {
+        self.imp.gradient_bar(stops, height);
+    }
+
+    /// Paint a crisp 1px horizontal hairline across the available width in
+    /// `color`.
+    pub fn divider_line(&mut self, color: Color) {
+        self.imp.divider_line(color);
     }
 }

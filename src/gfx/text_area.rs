@@ -14,6 +14,8 @@ pub struct TextAreaOptions<'a> {
     pub(crate) max_rows: Option<usize>,
     pub(crate) submit_on_enter: bool,
     pub(crate) monospace: bool,
+    pub(crate) frameless: bool,
+    pub(crate) desired_width: Option<f32>,
 }
 
 impl Default for TextAreaOptions<'_> {
@@ -32,6 +34,8 @@ impl<'a> TextAreaOptions<'a> {
             max_rows: None,
             submit_on_enter: false,
             monospace: false,
+            frameless: false,
+            desired_width: None,
         }
     }
 
@@ -65,6 +69,21 @@ impl<'a> TextAreaOptions<'a> {
     #[must_use]
     pub fn monospace(mut self, monospace: bool) -> Self {
         self.monospace = monospace;
+        self
+    }
+
+    /// Omit the default input box border/fill so the field blends into an
+    /// enclosing custom region.
+    #[must_use]
+    pub fn frameless(mut self, frameless: bool) -> Self {
+        self.frameless = frameless;
+        self
+    }
+
+    /// Explicit width in logical pixels (defaults to filling available width).
+    #[must_use]
+    pub fn desired_width(mut self, width: f32) -> Self {
+        self.desired_width = Some(width.max(24.0));
         self
     }
 }
