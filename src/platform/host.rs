@@ -33,6 +33,77 @@ pub use crate::host_login_environment_block as login_environment_block;
 /// an existing one may not be renamed or reordered.
 pub use crate::host_cpu_compatibility_features as cpu_compatibility_features;
 
+/// Operating system a binary was compiled for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum TargetOs {
+    Windows,
+    Macos,
+    Linux,
+    Other(&'static str),
+}
+
+impl TargetOs {
+    /// Operating system this binary was compiled for.
+    pub const fn current() -> Self {
+        match std::env::consts::OS.as_bytes() {
+            b"windows" => Self::Windows,
+            b"macos" => Self::Macos,
+            b"linux" => Self::Linux,
+            _ => Self::Other(std::env::consts::OS),
+        }
+    }
+
+    /// Rust's `std::env::consts::OS` spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Windows => "windows",
+            Self::Macos => "macos",
+            Self::Linux => "linux",
+            Self::Other(os) => os,
+        }
+    }
+}
+
+impl std::fmt::Display for TargetOs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// CPU architecture a binary was compiled for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum TargetArch {
+    X86_64,
+    Aarch64,
+    Other(&'static str),
+}
+
+impl TargetArch {
+    /// Architecture this binary was compiled for.
+    pub const fn current() -> Self {
+        match std::env::consts::ARCH.as_bytes() {
+            b"x86_64" => Self::X86_64,
+            b"aarch64" => Self::Aarch64,
+            _ => Self::Other(std::env::consts::ARCH),
+        }
+    }
+
+    /// Rust's `std::env::consts::ARCH` spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::X86_64 => "x86_64",
+            Self::Aarch64 => "aarch64",
+            Self::Other(arch) => arch,
+        }
+    }
+}
+
+impl std::fmt::Display for TargetArch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// Compile target of this executing binary, not the physical host hardware.
 ///
 /// Names follow Rust's target vocabulary (for example `windows`, `macos`,
@@ -46,6 +117,27 @@ pub struct ProcessTarget {
     pub architecture: &'static str,
 }
 
+impl ProcessTarget {
+    /// Typed operating system of this compile target.
+    pub const fn os_kind(self) -> TargetOs {
+        match self.os.as_bytes() {
+            b"windows" => TargetOs::Windows,
+            b"macos" => TargetOs::Macos,
+            b"linux" => TargetOs::Linux,
+            _ => TargetOs::Other(self.os),
+        }
+    }
+
+    /// Typed CPU architecture of this compile target.
+    pub const fn architecture_kind(self) -> TargetArch {
+        match self.architecture.as_bytes() {
+            b"x86_64" => TargetArch::X86_64,
+            b"aarch64" => TargetArch::Aarch64,
+            _ => TargetArch::Other(self.architecture),
+        }
+    }
+}
+
 /// Report the executing binary's compile target without probing the host.
 ///
 /// An x86-64 binary running under emulation on ARM64 still reports `x86_64`.
@@ -53,8 +145,8 @@ pub struct ProcessTarget {
 /// or ABI details such as libc. No subprocess or environment lookup is used.
 pub const fn process_target() -> ProcessTarget {
     ProcessTarget {
-        os: std::env::consts::OS,
-        architecture: std::env::consts::ARCH,
+        os: TargetOs::current().as_str(),
+        architecture: TargetArch::current().as_str(),
     }
 }
 
@@ -62,25 +154,25 @@ pub const fn process_target() -> ProcessTarget {
 ///
 /// A predicate over [`process_target`], not a probe: an x86-64 Windows binary
 /// running under emulation still reports `true`. Written against
-/// [`std::env::consts::OS`] rather than a `cfg!` so host selection stays in
+/// [`TargetOs::current`] rather than a `cfg!` so host selection stays in
 /// the one selector this crate has, and so the answer is the same fact
 /// [`process_target`] already reports.
 pub const fn target_is_windows() -> bool {
-    matches!(std::env::consts::OS.as_bytes(), b"windows")
+    matches!(TargetOs::current(), TargetOs::Windows)
 }
 
 /// Whether this binary was compiled for macOS, in a constant expression.
 ///
 /// See [`target_is_windows`] for what this does and does not answer.
 pub const fn target_is_macos() -> bool {
-    matches!(std::env::consts::OS.as_bytes(), b"macos")
+    matches!(TargetOs::current(), TargetOs::Macos)
 }
 
 /// Whether this binary was compiled for Linux, in a constant expression.
 ///
 /// See [`target_is_windows`] for what this does and does not answer.
 pub const fn target_is_linux() -> bool {
-    matches!(std::env::consts::OS.as_bytes(), b"linux")
+    matches!(TargetOs::current(), TargetOs::Linux)
 }
 
 /// Logical concurrency this host exposes to this process.

@@ -682,6 +682,11 @@ libraries = [{ path = "dylints/*" }]
 # (SOLDR_REENTRANCY_GUARD), so ci/lint_lane.py runs it.
 [workspace.metadata.soldr.lint]
 steps = ["fmt", "clippy", "dylint", "python", "shell"]
+extra = [
+    ["python3", "ci/env_access_ratchet.py"],
+    ["python3", "ci/env_flag_boundary.py"],
+    ["python3", "ci/lint_stringly.py"],
+]
 
 [workspace.metadata.soldr.lint.python]
 ruff = { check = true, black = true, isort = true, version = "0.16.7" }

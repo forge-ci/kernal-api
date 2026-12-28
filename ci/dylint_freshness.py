@@ -9,6 +9,13 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+try:
+    from ci import _env
+    from ci._env import EnvKey
+except ImportError:  # run as a script: ci/ is sys.path[0]
+    import _env
+    from _env import EnvKey
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -24,17 +31,18 @@ def check(root: Path, *, value: str = "A", feature: bool = False) -> Result:
     # Cargo 1.102+ (nightly-2026-11-13) requires build.fingerprint=content alongside
     # [unstable] checksum-freshness = true; passed via env so stable 1.95.0 does not
     # warn on an unused config key in .cargo/config.toml.
-    env = dict(
-        os.environ,
-        PROBE_VALUE=value,
-        CARGO_TERM_COLOR="never",
-        CARGO_BUILD_FINGERPRINT="content",
+    env = _env.child_env(
+        {
+            EnvKey.PROBE_VALUE: value,
+            EnvKey.CARGO_TERM_COLOR: "never",
+            EnvKey.CARGO_BUILD_FINGERPRINT: "content",
+        }
     )
     command = [
         "soldr",
         "rustup",
         "run",
-        os.environ["DYLINT_TOOLCHAIN"],
+        _env.require(EnvKey.DYLINT_TOOLCHAIN),
         "cargo",
         "check",
         "--offline",

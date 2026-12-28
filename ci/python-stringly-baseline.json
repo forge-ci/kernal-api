@@ -1,0 +1,56 @@
+{
+  "_comment": "Shrink-only Python stringly-typed closed-set ratchet (STR-04..06, forge-ci/ci.yml#767). Counts may only decrease; new files start at 0; STR004/STR005 are zero-tolerance. Regenerate with `python3 ci/lint_stringly.py --update-baseline`.",
+  "files": {
+    "ci/check_compilation_boundary_dependencies.py": {
+      "STR001": 9
+    },
+    "ci/check_release_process_substrate.py": {
+      "STR001": 2
+    },
+    "ci/ci_mode.py": {
+      "STR001": 5
+    },
+    "ci/ci_summary.py": {
+      "STR002": 2
+    },
+    "ci/env_access_ratchet.py": {
+      "STR001": 3
+    },
+    "ci/env_flag_boundary.py": {
+      "STR001": 1
+    },
+    "ci/full_coverage.py": {
+      "STR001": 3
+    },
+    "ci/host_steps.py": {
+      "STR001": 1
+    },
+    "ci/lint_stringly.py": {
+      "STR001": 1
+    },
+    "ci/linux_steps.py": {
+      "STR001": 2
+    },
+    "ci/macos-x64/verify-guest-results.py": {
+      "STR001": 1
+    },
+    "ci/native_proof.py": {
+      "STR001": 2
+    },
+    "ci/release_ci_gate.py": {
+      "STR001": 4
+    },
+    "ci/release_symbols.py": {
+      "STR001": 1
+    },
+    "ci/replay_evidence.py": {
+      "STR001": 1
+    },
+    "ci/runner_setup.py": {
+      "STR001": 1
+    },
+    "ci/target_features.py": {
+      "STR001": 1
+    }
+  }
+}

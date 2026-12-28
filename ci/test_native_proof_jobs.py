@@ -88,6 +88,7 @@ class NativeProofJobsTests(unittest.TestCase):
             re.MULTILINE | re.DOTALL,
         )
         self.assertIsNotNone(match, f"missing job {name}")
+        assert match is not None
         return match.group(1)
 
     def step(self, job, name):
@@ -150,7 +151,9 @@ class NativeProofJobsTests(unittest.TestCase):
         """GEN-022: the janitor follows every job, even failed ones, one sweep at a time."""
         job = self.job("cache-janitor")
         others = EXPECTED_JOBS - {"cache-janitor"}
-        needs = set(re.search(r"needs: \[(.*)\]", job).group(1).split(", "))
+        needs_match = re.search(r"needs: \[(.*)\]", job)
+        assert needs_match is not None
+        needs = set(needs_match.group(1).split(", "))
         self.assertEqual(needs, others)
         self.assertIn("if: always() && github.event_name != 'pull_request'", job)
         self.assertIn("group: cache-janitor\n      cancel-in-progress: false", job)
@@ -476,7 +479,9 @@ class NativeProofJobsTests(unittest.TestCase):
         )
         self.assertIn("dylint-toolchain: ${{ env.DYLINT_TOOLCHAIN }}", lint)
         # Each lint's rust-toolchain.toml is the pin; the job must agree.
-        pinned = re.search(r"(?m)^      DYLINT_TOOLCHAIN: (\S+)$", lint).group(1)
+        pinned_match = re.search(r"(?m)^      DYLINT_TOOLCHAIN: (\S+)$", lint)
+        assert pinned_match is not None
+        pinned = pinned_match.group(1)
         for toolchain in sorted(Path("dylints").glob("*/rust-toolchain.toml")):
             with self.subTest(toolchain=str(toolchain)):
                 self.assertIn(f'channel = "{pinned}"', toolchain.read_text())

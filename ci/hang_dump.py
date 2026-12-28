@@ -23,6 +23,13 @@ import tempfile
 import time
 from pathlib import Path
 
+try:
+    from ci import _env
+    from ci._env import EnvKey
+except ImportError:  # run as a script: ci/ is sys.path[0]
+    import _env
+    from _env import EnvKey
+
 STACK_BUDGET = 90
 
 
@@ -121,7 +128,7 @@ def main(argv: list[str]) -> int:
     text = dump(root, label)
     sys.stderr.write(text)
     directory = Path(
-        os.environ.get("KERNAL_API_SCREENSHOT_PROOF_DIR") or os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()
+        _env.get(EnvKey.KERNAL_API_SCREENSHOT_PROOF_DIR) or _env.get(EnvKey.RUNNER_TEMP) or tempfile.gettempdir()
     )
     try:
         directory.mkdir(parents=True, exist_ok=True)

@@ -33,6 +33,7 @@ jobs:
     timeout-minutes: 10
     outputs:
       should_release: ${{ steps.detect.outputs.should_release }}
+      publish_crates: ${{ steps.detect.outputs.publish_crates }}
       tag: ${{ steps.detect.outputs.tag }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -50,6 +51,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_BEFORE: ${{ github.event.before }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          PUBLISH_CRATES_IO: ${{ vars.PUBLISH_CRATES_IO == 'true' }}
         run: uv run --no-project --python 3.13 ci/auto_release.py
 
   full-ci-gate:
@@ -77,9 +80,7 @@ jobs:
 
   release:
     needs: [prepare, full-ci-gate]
-    if: >-
-      always() && needs.prepare.outputs.should_release == 'true'
-      && (inputs.dry_run || needs.full-ci-gate.result == 'success')
+    if: needs.prepare.outputs.should_release == 'true'
     uses: ./.github/workflows/release.yml
     # A called workflow gets no more than its caller grants: release.yml's
     # `release-assets` creates the GitHub release (contents: write), and every
@@ -102,11 +103,7 @@ jobs:
     # completing means every release.yml job -- guard, validation,
     # packaging, GitHub assets -- succeeded.
     needs: [prepare, full-ci-gate, release]
-    if: >-
-      needs.prepare.outputs.should_release == 'true'
-      && !inputs.dry_run
-      && needs.full-ci-gate.result == 'success'
-      && vars.PUBLISH_CRATES_IO == 'true'
+    if: needs.prepare.outputs.publish_crates == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     environment: release

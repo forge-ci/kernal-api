@@ -77,6 +77,16 @@ disable = [
 ]
 
 [tool.basedpyright]
-include = ["python/kernal_api"]
+include = ["python/kernal_api", "ci", "scripts"]
+exclude = [
+  "**/__pycache__",
+  ".ci-lint",
+  ".git",
+  ".venv",
+  "ci/fixtures",
+  "dylints",
+  "target",
+  "vendor",
+]
 pythonVersion = "3.10"
 typeCheckingMode = "standard"

@@ -58,22 +58,23 @@ static DUMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 /// Parse a heap-profile setting into a byte sampling interval.
 pub fn sample_rate_from(value: &str) -> Option<usize> {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "" | "0" | "false" | "off" | "no" => None,
-        "1" | "true" | "on" | "yes" => Some(DEFAULT_SAMPLE_RATE),
-        other => other.parse::<usize>().ok().filter(|rate| *rate > 0),
+    match crate::env::parse_flag_str(value) {
+        Some(false) => None,
+        Some(true) => Some(DEFAULT_SAMPLE_RATE),
+        None => value.trim().parse::<usize>().ok().filter(|rate| *rate > 0),
     }
 }
 
 /// Start profiling from `env_var`, returning the selected sample rate.
 pub fn start_from_named_env(env_var: &str) -> Option<usize> {
-    let rate = sample_rate_from(&std::env::var(env_var).ok()?)?;
+    let rate = sample_rate_from(&crate::env::get_named_string(env_var)?)?;
     mimalloc_pprof::prof::start(rate).then_some(rate)
 }
 
 /// Start profiling from [`HEAP_PROFILE_ENV`].
 pub fn start_from_env() -> Option<usize> {
-    start_from_named_env(HEAP_PROFILE_ENV)
+    let rate = sample_rate_from(&crate::env::EnvKey::KernalApiHeapProfile.get_string()?)?;
+    mimalloc_pprof::prof::start(rate).then_some(rate)
 }
 
 /// Start profiling at the requested byte sampling interval.

@@ -68,6 +68,7 @@ class ShellBudgetTests(unittest.TestCase):
         text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
         step = re.search(r"- name: Precheck the repository with the pinned ci-lint\n(?P<body>(?:\s{8,}.*\n)+)", text)
         self.assertIsNotNone(step)
+        assert step is not None
         body = step.group("body")
         self.assertIn("python -m ci_lint precheck --repo . --live\n", body)
         self.assertNotIn("continue-on-error", body)
@@ -230,7 +231,9 @@ class HostStepTests(unittest.TestCase):
 
 class ReleaseStepTests(unittest.TestCase):
     def test_published_digests(self):
-        release = {"urls": [{"filename": "a.whl", "digests": {"sha256": "ff"}}, {"filename": "b"}]}
+        release: release_steps.JsonValue = {
+            "urls": [{"filename": "a.whl", "digests": {"sha256": "ff"}}, {"filename": "b"}]
+        }
         self.assertEqual(release_steps.published_digests(release), {("a.whl", "ff")})
         self.assertEqual(release_steps.published_digests(None), set())
 

@@ -20,11 +20,17 @@ which runs `build-resources` as a real build-dependency.
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
 import tomllib
+
+try:
+    from ci import _env
+    from ci._env import EnvKey
+except ImportError:  # run as a script: ci/ is sys.path[0]
+    import _env
+    from _env import EnvKey
 
 MANIFEST = Path(__file__).resolve().parent.parent / "Cargo.toml"
 HOST_ONLY = frozenset({"build-resources"})
@@ -42,7 +48,7 @@ def main() -> int:
     features = ",".join(target_features())
     if sys.argv[1:] == ["--github-env"]:
         # Export KERNAL_TARGET_FEATURES to every later step of this job.
-        with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+        with open(_env.require(EnvKey.GITHUB_ENV), "a", encoding="utf-8") as env:
             env.write(f"KERNAL_TARGET_FEATURES={features}\n")
     print(features)
     return 0
