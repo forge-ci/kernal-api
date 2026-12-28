@@ -13,7 +13,7 @@
 - **Linting (`soldr lint` only, `GEN-039`/`GATE-020`):** ALL Rust, Python, and
   shell linting MUST run exclusively through `soldr lint` (declared in
   `[workspace.metadata.soldr.lint]`) — never invoke standalone `ruff`,
-  `basedpyright`, `shellcheck`, `cargo clippy`, or `cargo fmt`. Warm lint SLA
+  `pyrighter`, `shellcheck`, `cargo clippy`, or `cargo fmt`. Warm lint SLA
   is `< 120s` (`~12s` target), backed by client-side `zccache fp` fingerprint
   caching (`< 1s` on unchanged inputs):
   - Full local lint (cached in `.cache/soldr-lint-fp.json`):

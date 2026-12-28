@@ -686,11 +686,23 @@ extra = [
     ["python3", "ci/env_access_ratchet.py"],
     ["python3", "ci/env_flag_boundary.py"],
     ["python3", "ci/lint_stringly.py"],
+    [
+        "uv",
+        "run",
+        "--no-project",
+        "--with",
+        "https://github.com/forge-ci/pyrighter/releases/download/v0.3.0/pyrighter-0.3.0-py3-none-any.whl",
+        "pyrighter",
+        "--threads",
+        "4",
+        "--baselinemode",
+        "lock",
+    ],
 ]
 
 [workspace.metadata.soldr.lint.python]
 ruff = { check = true, black = true, isort = true, version = "0.16.7" }
-basedpyright = { mode = "all", version = "1.40.2" }
+basedpyright = { mode = "off" }
 
 [workspace.metadata.soldr.lint.shell]
 version = "0.11.0.1"

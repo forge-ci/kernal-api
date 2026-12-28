@@ -17,6 +17,14 @@ SUPPORTED_SYSTEMS = frozenset({"Linux", "Darwin", "Windows"})
 SUPPORTED_MACHINES = frozenset({"x86_64", "amd64", "aarch64", "arm64"})
 
 
+@dataclass(frozen=True, order=True)
+class PythonVersion:
+    """Major/minor Python version pair for compatibility checks."""
+
+    major: int
+    minor: int
+
+
 @dataclass(frozen=True)
 class Compatibility:
     """The current interpreter and host's first-party support status."""
@@ -24,15 +32,17 @@ class Compatibility:
     supported: bool
     system: str
     machine: str
-    python: tuple[int, int]
+    python: PythonVersion
 
 
-def _compatibility_for(system: str, machine: str, python: tuple[int, int]) -> Compatibility:
+def _compatibility_for(system: str, machine: str, python: PythonVersion) -> Compatibility:
     """Evaluate explicit values; kept separate so every release target is tested."""
 
     normalized_machine = machine.casefold()
     return Compatibility(
-        supported=(python >= (3, 10) and system in SUPPORTED_SYSTEMS and normalized_machine in SUPPORTED_MACHINES),
+        supported=(
+            python >= PythonVersion(3, 10) and system in SUPPORTED_SYSTEMS and normalized_machine in SUPPORTED_MACHINES
+        ),
         system=system,
         machine=machine,
         python=python,
@@ -45,12 +55,13 @@ def compatibility() -> Compatibility:
     return _compatibility_for(
         platform.system(),
         platform.machine(),
-        (sys.version_info.major, sys.version_info.minor),
+        PythonVersion(sys.version_info.major, sys.version_info.minor),
     )
 
 
 __all__ = [
     "Compatibility",
+    "PythonVersion",
     "RUST_MSRV",
     "SUPPORTED_MACHINES",
     "SUPPORTED_SYSTEMS",

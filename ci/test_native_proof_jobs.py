@@ -41,7 +41,7 @@ EXPECTED_JOBS = {
     "pool-lint",
     "pool-dylint-library-tests",
     "pool-linux-cache-writer",
-    # GEN-004 / GATE-020: Ruff + basedpyright over the Python sources; compiles nothing.
+    # GEN-004 / GATE-020: Ruff + pyrighter over the Python sources; compiles nothing.
     "fast",
     "linux",
     "build",
