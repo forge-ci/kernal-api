@@ -33,3 +33,6 @@ target.soldr-*
 
 # ci-lint checkout used by the ci.toml validation step
 /.ci-lint/
+
+# Client-side zccache fp fingerprint caches (ci/soldr_lint_cached.py, ci/py_lint.py)
+/.cache/

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Run the prebuilt x86_64-apple-darwin nextest archive inside a macOS Recovery
 # guest booted by the `zackees/docker-mac-x64` action on a Linux runner.
 #
