@@ -42,22 +42,14 @@ struct XkbState {
 struct XkbLib {
     xkb_context_new: unsafe extern "C" fn(u32) -> *mut XkbContext,
     xkb_context_unref: unsafe extern "C" fn(*mut XkbContext),
-    xkb_keymap_new_from_buffer: unsafe extern "C" fn(
-        *mut XkbContext,
-        *const c_char,
-        usize,
-        u32,
-        u32,
-    ) -> *mut XkbKeymap,
+    xkb_keymap_new_from_buffer:
+        unsafe extern "C" fn(*mut XkbContext, *const c_char, usize, u32, u32) -> *mut XkbKeymap,
     xkb_keymap_unref: unsafe extern "C" fn(*mut XkbKeymap),
     xkb_state_new: unsafe extern "C" fn(*mut XkbKeymap) -> *mut XkbState,
     xkb_state_unref: unsafe extern "C" fn(*mut XkbState),
-    xkb_state_update_mask:
-        unsafe extern "C" fn(*mut XkbState, u32, u32, u32, u32, u32, u32) -> u32,
-    xkb_state_mod_name_is_active:
-        unsafe extern "C" fn(*mut XkbState, *const c_char, u32) -> c_int,
-    xkb_state_key_get_utf8:
-        unsafe extern "C" fn(*mut XkbState, u32, *mut c_char, usize) -> c_int,
+    xkb_state_update_mask: unsafe extern "C" fn(*mut XkbState, u32, u32, u32, u32, u32, u32) -> u32,
+    xkb_state_mod_name_is_active: unsafe extern "C" fn(*mut XkbState, *const c_char, u32) -> c_int,
+    xkb_state_key_get_utf8: unsafe extern "C" fn(*mut XkbState, u32, *mut c_char, usize) -> c_int,
 }
 
 // SAFETY: loaded function pointers from `libxkbcommon.so.0` are process-global
@@ -130,7 +122,12 @@ impl Keymap {
         let len = usize::try_from(size).ok()?;
         // SAFETY: a private, read-only copy-on-write map of a file the
         // compositor sent for exactly this; nothing writes through it.
-        let map = unsafe { memmap2::MmapOptions::new().len(len).map_copy_read_only(&file) }.ok()?;
+        let map = unsafe {
+            memmap2::MmapOptions::new()
+                .len(len)
+                .map_copy_read_only(&file)
+        }
+        .ok()?;
         // The keymap is a NUL-terminated string; hand over the text alone.
         let text = map.split(|byte| *byte == 0).next().unwrap_or(&map);
         // SAFETY: plain libxkbcommon calls on pointers it returned, each
@@ -171,13 +168,7 @@ impl Keymap {
         // SAFETY: `state` is live for `self`'s lifetime.
         unsafe {
             let _ = (self.xkb.xkb_state_update_mask)(
-                self.state,
-                depressed,
-                latched,
-                locked,
-                0,
-                0,
-                group,
+                self.state, depressed, latched, locked, 0, 0, group,
             );
         }
     }
@@ -218,7 +209,9 @@ impl Keymap {
                 buf.len(),
             )
         };
-        let written = usize::try_from(written).ok().filter(|n| *n > 0 && *n < buf.len())?;
+        let written = usize::try_from(written)
+            .ok()
+            .filter(|n| *n > 0 && *n < buf.len())?;
         printable(std::str::from_utf8(&buf[..written]).ok()?)
     }
 }

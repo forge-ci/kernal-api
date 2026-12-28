@@ -52,7 +52,11 @@ async fn open(args: &[&std::ffi::OsStr]) -> Result<(), LaunchError> {
         .await
         .map_err(|_| LaunchError::Failed)?;
     // `open` exits 1 when the target does not exist or no handler claims it.
-    if status.success() { Ok(()) } else { Err(LaunchError::NotFound) }
+    if status.success() {
+        Ok(())
+    } else {
+        Err(LaunchError::NotFound)
+    }
 }
 
 pub(crate) async fn launch(app: &AppEntry) -> Result<(), LaunchError> {
@@ -63,7 +67,11 @@ pub(crate) async fn open_uri(uri: &str) -> Result<(), LaunchError> {
     open(&[uri.as_ref()]).await
 }
 
-pub(crate) async fn open_uri_with(app: &AppEntry, uri: &str, _options: OpenOptions) -> Result<(), LaunchError> {
+pub(crate) async fn open_uri_with(
+    app: &AppEntry,
+    uri: &str,
+    _options: OpenOptions,
+) -> Result<(), LaunchError> {
     open(&["-a".as_ref(), app.target.as_os_str(), uri.as_ref()]).await
 }
 

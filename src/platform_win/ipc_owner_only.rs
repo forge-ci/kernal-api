@@ -296,7 +296,10 @@ mod tests {
 
     #[tokio::test]
     async fn bound_pipe_has_protected_owner_and_system_dacl() {
-        let endpoint = format!(r"\\.\pipe\kernal-api-owner-only-dacl-{}", std::process::id());
+        let endpoint = format!(
+            r"\\.\pipe\kernal-api-owner-only-dacl-{}",
+            std::process::id()
+        );
         let pipe = OwnerOnlyPipeInstance::create(&endpoint, true).unwrap();
         let sddl = bound_dacl(&pipe);
         assert!(sddl.starts_with("D:P"), "DACL must be protected: {sddl}");

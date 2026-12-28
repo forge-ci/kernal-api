@@ -19,14 +19,29 @@ pub(crate) fn kill_tree(
         ProcessIdentityCapture::Found(current) if current == root => {}
         ProcessIdentityCapture::Found(_) => return Err(ProcessIdentityActionError::StaleIdentity),
         ProcessIdentityCapture::Exited => return Ok(0),
-        ProcessIdentityCapture::Unavailable(reason) => return Err(ProcessIdentityActionError::Unavailable(reason)),
-        ProcessIdentityCapture::Error(error) => return Err(ProcessIdentityActionError::Host(error)),
+        ProcessIdentityCapture::Unavailable(reason) => {
+            return Err(ProcessIdentityActionError::Unavailable(reason))
+        }
+        ProcessIdentityCapture::Error(error) => {
+            return Err(ProcessIdentityActionError::Host(error))
+        }
     }
 
     let mut system = System::new();
-    system.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::everything());
+    system.refresh_processes_specifics(
+        sysinfo::ProcessesToUpdate::All,
+        true,
+        sysinfo::ProcessRefreshKind::everything(),
+    );
     let mut targets = vec![(root, 0_usize)];
-    collect_descendants(&system, root.pid(), 1, &mut HashSet::new(), &mut targets, capture);
+    collect_descendants(
+        &system,
+        root.pid(),
+        1,
+        &mut HashSet::new(),
+        &mut targets,
+        capture,
+    );
     targets.sort_unstable_by_key(|(_, depth)| std::cmp::Reverse(*depth));
     let targets: Vec<_> = targets.into_iter().map(|(identity, _)| identity).collect();
     let mut signaled = HashSet::new();
@@ -43,11 +58,19 @@ pub(crate) fn kill_tree(
         if started.elapsed() >= timeout {
             break;
         }
-        system.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::everything());
+        system.refresh_processes_specifics(
+            sysinfo::ProcessesToUpdate::All,
+            true,
+            sysinfo::ProcessRefreshKind::everything(),
+        );
         if !targets.iter().any(|target| matches!(capture(target.pid()), ProcessIdentityCapture::Found(current) if current == *target)) {
             break;
         }
-        std::thread::sleep(timeout.saturating_sub(started.elapsed()).min(Duration::from_millis(25)));
+        std::thread::sleep(
+            timeout
+                .saturating_sub(started.elapsed())
+                .min(Duration::from_millis(25)),
+        );
     }
     Ok(signaled.len() as u32)
 }

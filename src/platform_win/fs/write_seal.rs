@@ -28,8 +28,8 @@ use std::io;
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 
-use windows_sys::Win32::Foundation::{LocalFree, ERROR_SUCCESS};
 use windows_sys::Win32::Foundation::HLOCAL;
+use windows_sys::Win32::Foundation::{LocalFree, ERROR_SUCCESS};
 use windows_sys::Win32::Security::Authorization::{
     ConvertSecurityDescriptorToStringSecurityDescriptorW, GetNamedSecurityInfoW,
     SetNamedSecurityInfoW, SDDL_REVISION_1, SE_FILE_OBJECT,
@@ -230,11 +230,7 @@ fn set_dacl(path: &Path, acl: &[u8]) -> io::Result<()> {
 /// "deny the sealed rights to World, then allow everything to World" instead
 /// of silently replacing the grant-everything behaviour with a deny-only
 /// ACL that would forbid reads too.
-fn read_dacl(path: &Path) -> io::Result<(
-    *mut std::ffi::c_void,
-    *const ACL,
-    bool,
-)> {
+fn read_dacl(path: &Path) -> io::Result<(*mut std::ffi::c_void, *const ACL, bool)> {
     let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
     let mut dacl: *mut ACL = std::ptr::null_mut();
     // SAFETY: `wide(path)` is NUL-terminated for the duration of the call;
@@ -310,9 +306,8 @@ fn aces(bytes: &[u8]) -> impl Iterator<Item = (usize, usize)> + '_ {
         if offset + std::mem::size_of::<ACE_HEADER>() > bytes.len() {
             return None;
         }
-        let header: ACE_HEADER = unsafe {
-            std::ptr::read_unaligned(bytes[offset..].as_ptr().cast::<ACE_HEADER>())
-        };
+        let header: ACE_HEADER =
+            unsafe { std::ptr::read_unaligned(bytes[offset..].as_ptr().cast::<ACE_HEADER>()) };
         let len = header.AceSize as usize;
         if len < std::mem::size_of::<ACE_HEADER>() || offset + len > bytes.len() {
             return None;
@@ -364,24 +359,27 @@ fn rebuild_with_seal(dacl: *const ACL, null_dacl: bool, seal: bool) -> io::Resul
         .filter(|(start, end)| !is_seal_ace(&current[*start..*end]))
         .collect();
 
-    let extra = if seal {
-        seal_ace_size()
-    } else {
-        0
-    } + if seal && null_dacl {
-        // Deny-only DACLs forbid everything not explicitly allowed; a null
-        // DACL source must keep granting, so follow the deny with World
-        // allow-all (`FILE_GENERIC_ALL` unmapped as `GA`).
-        std::mem::size_of::<ACE_HEADER>() + 4 + world_sid().len()
-    } else {
-        0
-    };
-    let total = std::mem::size_of::<ACL>() + extra + kept.iter().map(|(_, len)| *len).sum::<usize>();
+    let extra = if seal { seal_ace_size() } else { 0 }
+        + if seal && null_dacl {
+            // Deny-only DACLs forbid everything not explicitly allowed; a null
+            // DACL source must keep granting, so follow the deny with World
+            // allow-all (`FILE_GENERIC_ALL` unmapped as `GA`).
+            std::mem::size_of::<ACE_HEADER>() + 4 + world_sid().len()
+        } else {
+            0
+        };
+    let total =
+        std::mem::size_of::<ACL>() + extra + kept.iter().map(|(_, len)| *len).sum::<usize>();
     let mut buffer = vec![0_u8; total];
     // SAFETY: `buffer` is zeroed and at least `size_of::<ACL>()` bytes; the
     // call writes only the fixed ACL header.
-    if unsafe { InitializeAcl(buffer.as_mut_ptr().cast::<ACL>(), buffer.len() as u32, ACL_REVISION) }
-        == 0
+    if unsafe {
+        InitializeAcl(
+            buffer.as_mut_ptr().cast::<ACL>(),
+            buffer.len() as u32,
+            ACL_REVISION,
+        )
+    } == 0
     {
         return Err(io::Error::last_os_error());
     }
@@ -466,9 +464,15 @@ mod tests {
         let entries: Vec<_> = aces(&rebuilt).collect();
         assert_eq!(entries.len(), 2, "deny followed by the null DACL's grant");
         let (start, end) = entries[0];
-        assert!(is_seal_ace(&rebuilt[start..end]), "the native deny ACE must match");
+        assert!(
+            is_seal_ace(&rebuilt[start..end]),
+            "the native deny ACE must match"
+        );
         let (start, end) = entries[1];
-        assert!(!is_seal_ace(&rebuilt[start..end]), "the native allow ACE must not match");
+        assert!(
+            !is_seal_ace(&rebuilt[start..end]),
+            "the native allow ACE must not match"
+        );
     }
 
     #[test]

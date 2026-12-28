@@ -12,7 +12,8 @@ use crate::platform::fs::WriterWait;
 fn executable_script(dir: &std::path::Path) -> (std::path::PathBuf, std::fs::File) {
     let path = dir.join("build-script-build");
     let mut file = std::fs::File::create(&path).expect("create script");
-    file.write_all(b"#!/bin/sh\nexit 0\n").expect("write script");
+    file.write_all(b"#!/bin/sh\nexit 0\n")
+        .expect("write script");
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("chmod");
     (path, file)
 }
@@ -72,6 +73,9 @@ fn a_descriptor_inherited_across_fork_is_waited_out() {
         WriterWait::Clear { waited } => assert!(waited > Duration::ZERO),
         other => panic!("expected Clear after the child exec'd, got {other:?}"),
     }
-    assert!(std::process::Command::new(&path).status().expect("exec after waiting").success());
+    assert!(std::process::Command::new(&path)
+        .status()
+        .expect("exec after waiting")
+        .success());
     assert!(child.join().expect("child thread").success());
 }

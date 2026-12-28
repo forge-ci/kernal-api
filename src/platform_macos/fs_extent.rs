@@ -88,11 +88,13 @@ fn is_unsupported(error: &io::Error) -> bool {
 
 fn volume_sharing(file: &std::fs::File) -> io::Result<ExtentSharing> {
     let name = file_system_name(file)?;
-    Ok(if NON_SHARING.iter().any(|fs| name.eq_ignore_ascii_case(fs)) {
-        ExtentSharing::Exclusive
-    } else {
-        ExtentSharing::Unknown
-    })
+    Ok(
+        if NON_SHARING.iter().any(|fs| name.eq_ignore_ascii_case(fs)) {
+            ExtentSharing::Exclusive
+        } else {
+            ExtentSharing::Unknown
+        },
+    )
 }
 
 fn file_system_name(file: &std::fs::File) -> io::Result<String> {
@@ -139,7 +141,9 @@ mod tests {
         let path = dir.path().join("fresh");
         std::fs::write(&path, vec![5_u8; 256 * 1024]).unwrap();
         let file = std::fs::File::open(&path).unwrap();
-        let apfs = file_system_name(&file).unwrap().eq_ignore_ascii_case("apfs");
+        let apfs = file_system_name(&file)
+            .unwrap()
+            .eq_ignore_ascii_case("apfs");
         let measured = private_size_sharing(&file).unwrap();
         assert!(!apfs || measured.is_some(), "APFS reported no private size");
         if measured.is_none() {
@@ -155,7 +159,9 @@ mod tests {
         std::fs::write(&source, vec![3_u8; 256 * 1024]).unwrap();
         let clone = dir.path().join("clone");
         let file = std::fs::File::open(&source).unwrap();
-        let apfs = file_system_name(&file).unwrap().eq_ignore_ascii_case("apfs");
+        let apfs = file_system_name(&file)
+            .unwrap()
+            .eq_ignore_ascii_case("apfs");
         let cloned = crate::platform::fs::reflink_file(&source, &clone);
         if apfs {
             cloned.as_ref().expect("APFS clonefile");

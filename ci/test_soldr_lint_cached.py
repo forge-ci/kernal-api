@@ -21,36 +21,33 @@ class SoldrLintMetadataTests(unittest.TestCase):
         manifest = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))
         lint = manifest["workspace"]["metadata"]["soldr"]["lint"]
         self.assertEqual(lint["steps"], ["fmt", "clippy", "dylint", "python", "shell"])
-        self.assertEqual(
-            lint["extra"],
-            [
-                ["python3", "ci/env_access_ratchet.py"],
-                ["python3", "ci/env_flag_boundary.py"],
-                ["python3", "ci/lint_stringly.py"],
-            ],
-        )
+        self.assertIn(["python3", "ci/env_access_ratchet.py"], lint["extra"])
+        self.assertIn(["python3", "ci/env_flag_boundary.py"], lint["extra"])
+        self.assertIn(["python3", "ci/lint_stringly.py"], lint["extra"])
+        self.assertTrue(any("pyrighter" in cmd for cmd in lint["extra"]))
         self.assertEqual(lint["python"]["ruff"]["version"], "0.16.7")
         self.assertTrue(lint["python"]["ruff"]["check"])
         self.assertTrue(lint["python"]["ruff"]["black"])
         self.assertTrue(lint["python"]["ruff"]["isort"])
-        self.assertEqual(lint["python"]["basedpyright"]["mode"], "all")
-        self.assertEqual(lint["python"]["basedpyright"]["version"], "1.40.2")
+        self.assertEqual(lint["python"]["basedpyright"]["mode"], "off")
         self.assertEqual(lint["shell"]["version"], "0.11.0.1")
         self.assertEqual(lint["shell"]["severity"], "info")
 
-    def test_fast_job_runs_soldr_lint_python_exclusively(self) -> None:
+    def test_fast_job_runs_soldr_lint_python_and_pyrighter(self) -> None:
         text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         fast = re.search(r"(?ms)^  fast:\n(.*?)(?=^  [\w-]+:\n|\Z)", text)
         self.assertIsNotNone(fast)
         assert fast is not None
         body = fast.group(1)
         self.assertIn("run: soldr lint python --check", body)
+        self.assertIn("pyrighter", body)
         self.assertNotIn("ruff check", body)
         self.assertNotIn("ruff format", body)
         self.assertNotIn("basedpyright", body)
 
-    def test_py_lint_uses_soldr_lint_python_exclusively(self) -> None:
+    def test_py_lint_uses_soldr_lint_python_and_pyrighter(self) -> None:
         self.assertEqual(py_lint.COMMAND, ("soldr", "lint", "python", "--check"))
+        self.assertIn("pyrighter", py_lint.PYRIGHTER_COMMAND)
         source = (ROOT / "ci/py_lint.py").read_text(encoding="utf-8")
         self.assertNotIn("ruff", source)
         self.assertNotIn("basedpyright", source)

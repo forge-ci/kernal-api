@@ -1065,7 +1065,12 @@ impl CaptureState {
         self.streams.iter().any(Option::is_some)
     }
 
-    fn read_stream(&mut self, index: usize, fd: RawFd, launched: &mut Launched) -> Result<(), ProcessError> {
+    fn read_stream(
+        &mut self,
+        index: usize,
+        fd: RawFd,
+        launched: &mut Launched,
+    ) -> Result<(), ProcessError> {
         // SAFETY: reading into a local buffer.
         let read = unsafe { libc::read(fd, self.chunk.as_mut_ptr().cast(), self.chunk.len()) };
         if read > 0 {

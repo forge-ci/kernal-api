@@ -236,7 +236,9 @@ mod pty {
             env: Option<&[(OsString, OsString)]>,
         ) -> io::Result<Self::Child> {
             if argv.is_empty() {
-                return Err(io::Error::other("portable-pty spawn requires non-empty argv"));
+                return Err(io::Error::other(
+                    "portable-pty spawn requires non-empty argv",
+                ));
             }
             let mut command = Command::new(&argv[0]);
             for arg in &argv[1..] {
@@ -292,9 +294,7 @@ mod pty {
         }
 
         fn try_wait(&mut self) -> io::Result<Option<u32>> {
-            self.0
-                .try_wait()
-                .map(|status| status.map(exit_status_code))
+            self.0.try_wait().map(|status| status.map(exit_status_code))
         }
 
         fn wait(&mut self) -> io::Result<u32> {
@@ -338,7 +338,9 @@ pub struct PtyProcessGuard;
 
 #[cfg(feature = "pty")]
 impl PtyProcessGuard {
-    pub fn assign_pid(&self, _pid: u32) -> std::io::Result<()> { Ok(()) }
+    pub fn assign_pid(&self, _pid: u32) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 #[cfg(feature = "pty")]
@@ -362,19 +364,27 @@ pub struct OrphanConhostInfo {
 }
 
 #[cfg(feature = "pty")]
-pub fn before_pty_spawn() -> PtySpawnContext { PtySpawnContext }
+pub fn before_pty_spawn() -> PtySpawnContext {
+    PtySpawnContext
+}
 
 #[cfg(feature = "pty")]
 pub fn prepare_unmanaged_pty_child(
     _context: PtySpawnContext,
     _nice: Option<i32>,
-) -> std::io::Result<PtyProcessGuard> { Ok(PtyProcessGuard) }
+) -> std::io::Result<PtyProcessGuard> {
+    Ok(PtyProcessGuard)
+}
 
 #[cfg(feature = "pty")]
-pub fn input_payload(data: &[u8]) -> Vec<u8> { data.to_vec() }
+pub fn input_payload(data: &[u8]) -> Vec<u8> {
+    data.to_vec()
+}
 
 #[cfg(feature = "pty")]
-pub fn query_responses(_data: &[u8]) -> Vec<Vec<u8>> { Vec::new() }
+pub fn query_responses(_data: &[u8]) -> Vec<Vec<u8>> {
+    Vec::new()
+}
 
 #[cfg(feature = "pty")]
 pub fn shell_argv(command: &str) -> Vec<String> {
@@ -382,20 +392,28 @@ pub fn shell_argv(command: &str) -> Vec<String> {
 }
 
 #[cfg(feature = "pty")]
-pub fn wait_before_pty_close_supported() -> bool { true }
+pub fn wait_before_pty_close_supported() -> bool {
+    true
+}
 
 #[cfg(feature = "pty")]
 pub fn is_ignorable_process_control_error(error: &std::io::Error) -> bool {
-    matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidInput)
-        || error.raw_os_error() == Some(libc::ESRCH)
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidInput
+    ) || error.raw_os_error() == Some(libc::ESRCH)
 }
 
 #[cfg(feature = "pty")]
 fn set_fd_flags(fd: i32, flags: libc::c_int) -> std::io::Result<()> {
     loop {
-        if unsafe { libc::fcntl(fd, libc::F_SETFL, flags) } != -1 { return Ok(()); }
+        if unsafe { libc::fcntl(fd, libc::F_SETFL, flags) } != -1 {
+            return Ok(());
+        }
         let error = std::io::Error::last_os_error();
-        if error.kind() != std::io::ErrorKind::Interrupted { return Err(error); }
+        if error.kind() != std::io::ErrorKind::Interrupted {
+            return Err(error);
+        }
     }
 }
 
@@ -460,9 +478,13 @@ fn write_bounded(fd: i32, bytes: &[u8], timeout: std::time::Duration) -> std::io
 fn write_nonblocking_byte(fd: i32, byte: u8) -> std::io::Result<()> {
     let original_flags = loop {
         let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
-        if flags != -1 { break flags; }
+        if flags != -1 {
+            break flags;
+        }
         let error = std::io::Error::last_os_error();
-        if error.kind() != std::io::ErrorKind::Interrupted { return Err(error); }
+        if error.kind() != std::io::ErrorKind::Interrupted {
+            return Err(error);
+        }
     };
     set_fd_flags(fd, original_flags | libc::O_NONBLOCK)?;
     let written = unsafe { libc::write(fd, (&byte as *const u8).cast(), 1) };
@@ -470,12 +492,20 @@ fn write_nonblocking_byte(fd: i32, byte: u8) -> std::io::Result<()> {
         Ok(())
     } else {
         let error = std::io::Error::last_os_error();
-        if written == -1 && matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted) {
+        if written == -1
+            && matches!(
+                error.kind(),
+                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
+            )
+        {
             Ok(())
         } else if written == -1 {
             Err(error)
         } else {
-            Err(std::io::Error::new(std::io::ErrorKind::WriteZero, "PTY interrupt fallback wrote zero bytes"))
+            Err(std::io::Error::new(
+                std::io::ErrorKind::WriteZero,
+                "PTY interrupt fallback wrote zero bytes",
+            ))
         }
     };
     set_fd_flags(fd, original_flags).and(result)
@@ -491,13 +521,18 @@ pub fn terminate_pty_child(pid: u32) -> std::io::Result<bool> {
 fn descendant_pids(system: &sysinfo::System, pid: sysinfo::Pid) -> Vec<sysinfo::Pid> {
     let mut children = std::collections::HashMap::<sysinfo::Pid, Vec<sysinfo::Pid>>::new();
     for (child_pid, process) in system.processes() {
-        if let Some(parent) = process.parent() { children.entry(parent).or_default().push(*child_pid); }
+        if let Some(parent) = process.parent() {
+            children.entry(parent).or_default().push(*child_pid);
+        }
     }
     let mut descendants = Vec::new();
     let mut stack = vec![pid];
     while let Some(current) = stack.pop() {
         if let Some(direct) = children.get(&current) {
-            for &child in direct { descendants.push(child); stack.push(child); }
+            for &child in direct {
+                descendants.push(child);
+                stack.push(child);
+            }
         }
     }
     descendants
@@ -507,14 +542,22 @@ fn descendant_pids(system: &sysinfo::System, pid: sysinfo::Pid) -> Vec<sysinfo::
 pub fn signal_pty_tree(pid: u32, force: bool) -> std::io::Result<bool> {
     let system = sysinfo::System::new_all();
     let root = sysinfo::Pid::from_u32(pid);
-    if system.process(root).is_none() { return Ok(false); }
+    if system.process(root).is_none() {
+        return Ok(false);
+    }
     let mut targets = descendant_pids(&system, root);
     targets.reverse();
     targets.push(root);
-    let signal = if force { UnixSignalKind::Kill } else { UnixSignalKind::Terminate };
+    let signal = if force {
+        UnixSignalKind::Kill
+    } else {
+        UnixSignalKind::Terminate
+    };
     for target in targets {
         if let Err(error) = super::unix_signal_process(target.as_u32(), signal) {
-            if !is_ignorable_process_control_error(&error) { return Err(error); }
+            if !is_ignorable_process_control_error(&error) {
+                return Err(error);
+            }
         }
     }
     Ok(false)
@@ -524,13 +567,19 @@ pub fn signal_pty_tree(pid: u32, force: bool) -> std::io::Result<bool> {
 pub fn resize_pty(
     master: &dyn crate::platform::terminal::PtyMaster,
     size: crate::platform::terminal::PtySize,
-) -> std::io::Result<()> { master.resize(size) }
+) -> std::io::Result<()> {
+    master.resize(size)
+}
 
 #[cfg(feature = "pty")]
-pub fn find_child_processes(_parent_pid: u32) -> Vec<ChildProcessInfo> { Vec::new() }
+pub fn find_child_processes(_parent_pid: u32) -> Vec<ChildProcessInfo> {
+    Vec::new()
+}
 
 #[cfg(feature = "pty")]
-pub fn find_orphan_conhosts() -> Vec<OrphanConhostInfo> { Vec::new() }
+pub fn find_orphan_conhosts() -> Vec<OrphanConhostInfo> {
+    Vec::new()
+}
 
 #[cfg(feature = "terminal-input")]
 pub struct TerminalInputSession {
@@ -551,10 +600,14 @@ impl TerminalInputSession {
 
     fn new_with_mode(raw: bool) -> std::io::Result<Option<Self>> {
         let stdin_fd = libc::STDIN_FILENO;
-        if unsafe { libc::isatty(stdin_fd) } != 1 { return Ok(None); }
+        if unsafe { libc::isatty(stdin_fd) } != 1 {
+            return Ok(None);
+        }
         let input_lease = crate::platform::terminal::InputLease::acquire()?;
         let mut original_mode = std::mem::MaybeUninit::<libc::termios>::uninit();
-        if unsafe { libc::tcgetattr(stdin_fd, original_mode.as_mut_ptr()) } != 0 { return Err(std::io::Error::last_os_error()); }
+        if unsafe { libc::tcgetattr(stdin_fd, original_mode.as_mut_ptr()) } != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
         let original_mode = unsafe { original_mode.assume_init() };
         let mut raw_mode = original_mode;
         if raw {
@@ -566,30 +619,58 @@ impl TerminalInputSession {
             raw_mode.c_cc[libc::VMIN] = 0;
             raw_mode.c_cc[libc::VTIME] = 0;
         }
-        if unsafe { libc::tcsetattr(stdin_fd, libc::TCSANOW, &raw_mode) } != 0 { return Err(std::io::Error::last_os_error()); }
-        Ok(Some(Self { stdin_fd, original_mode, _input_lease: input_lease }))
+        if unsafe { libc::tcsetattr(stdin_fd, libc::TCSANOW, &raw_mode) } != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(Some(Self {
+            stdin_fd,
+            original_mode,
+            _input_lease: input_lease,
+        }))
     }
 
-    pub fn read_chunk(&self, timeout: std::time::Duration) -> std::io::Result<Option<PtyInputChunk>> {
+    pub fn read_chunk(
+        &self,
+        timeout: std::time::Duration,
+    ) -> std::io::Result<Option<PtyInputChunk>> {
         let timeout_ms = i32::try_from(timeout.as_millis()).unwrap_or(i32::MAX);
-        let mut pollfd = libc::pollfd { fd: self.stdin_fd, events: libc::POLLIN, revents: 0 };
+        let mut pollfd = libc::pollfd {
+            fd: self.stdin_fd,
+            events: libc::POLLIN,
+            revents: 0,
+        };
         let ready = unsafe { libc::poll(&mut pollfd, 1, timeout_ms) };
         if ready < 0 {
             let error = std::io::Error::last_os_error();
-            return if error.kind() == std::io::ErrorKind::Interrupted { Ok(None) } else { Err(error) };
+            return if error.kind() == std::io::ErrorKind::Interrupted {
+                Ok(None)
+            } else {
+                Err(error)
+            };
         }
-        if ready == 0 || pollfd.revents & libc::POLLIN == 0 { return Ok(None); }
+        if ready == 0 || pollfd.revents & libc::POLLIN == 0 {
+            return Ok(None);
+        }
         let mut buffer = vec![0_u8; 65536];
         let count = unsafe { libc::read(self.stdin_fd, buffer.as_mut_ptr().cast(), buffer.len()) };
-        if count <= 0 { return Ok(None); }
+        if count <= 0 {
+            return Ok(None);
+        }
         buffer.truncate(count as usize);
-        Ok(Some(PtyInputChunk { submit: buffer.iter().any(|byte| matches!(*byte, b'\r' | b'\n')), data: buffer }))
+        Ok(Some(PtyInputChunk {
+            submit: buffer.iter().any(|byte| matches!(*byte, b'\r' | b'\n')),
+            data: buffer,
+        }))
     }
 }
 
 #[cfg(feature = "terminal-input")]
 impl Drop for TerminalInputSession {
-    fn drop(&mut self) { unsafe { libc::tcsetattr(self.stdin_fd, libc::TCSANOW, &self.original_mode); } }
+    fn drop(&mut self) {
+        unsafe {
+            libc::tcsetattr(self.stdin_fd, libc::TCSANOW, &self.original_mode);
+        }
+    }
 }
 
 pub fn active_graphics_probe(

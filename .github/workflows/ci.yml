@@ -62,7 +62,7 @@ jobs:
     steps:
       - id: select
         if: vars.FORGE_POOL_MODE != 'hosted'
-        uses: forge-ci/ci.yml/actions/pool-select@837ae7f3ed55d1aaa74044601a62842845400d67
+        uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
           onboarded-labels: ${{ vars.FORGE_POOL_LABELS }}
@@ -73,7 +73,7 @@ jobs:
     needs: priority-pool
     # Runs checkout + setup-uv + ci-lint on Dell FORGE_POOL_LABELS (exceeds
     # forge-quick's 256 MiB budget), falling back to hosted ubuntu-24.04 on forks/hosted mode.
-    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}  # ci-lint: allow RUN-006 runs uv/ci_lint which exceeds forge-quick 256 MiB budget
     timeout-minutes: 5
     permissions:
       contents: read
@@ -100,7 +100,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4 (forge-quick allowlist)
         with:
           repository: forge-ci/ci.yml
-          ref: 699b5093db7dadc1afc682e7a53d8bdaba6b0505
+          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
           path: .ci-lint
           persist-credentials: false
       - name: Set up uv
@@ -173,7 +173,7 @@ jobs:
                     output.write(f"{key}={str(value).lower()}\n")
         run: uv run --no-project --python 3.12 python -c "$VERIFY_AND_CHECK_POOL" -m ci_lint local-gate verify --repo . --trust --github-output
 
-  # GEN-004 / GATE-020: Ruff check (with I), Ruff format --check, and basedpyright
+  # GEN-004 / GATE-020: Ruff check (with I), Ruff format --check, and pyrighter
   # over tracked Python sources, on one small runner beside `linux`. Compiles nothing.
   fast:
     name: Python lint
@@ -206,6 +206,8 @@ jobs:
           prebuild-deps: none
       - name: Run Python lint via soldr lint
         run: soldr lint python --check
+      - name: Run pyrighter
+        run: uv run --no-project --with https://github.com/forge-ci/pyrighter/releases/download/v0.3.0/pyrighter-0.3.0-py3-none-any.whl pyrighter --threads 4 --baselinemode lock  # ci-lint: allow GEN-039 soldr lint python skips pyrighter extra until forge-ci/soldr#5777
 
   # Four work jobs set up once and do everything that belongs on each runner.
   # Full mode adds one small coverage sentinel after those jobs finish.
@@ -258,7 +260,7 @@ jobs:
       - name: Reserve a leased Dell runner or fall back
         id: select
         if: needs.verify.outputs.lease_linux == 'true'
-        uses: forge-ci/ci.yml/actions/pool-select@837ae7f3ed55d1aaa74044601a62842845400d67
+        uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
           onboarded-labels: ${{ vars.FORGE_POOL_LABELS }}
@@ -282,7 +284,7 @@ jobs:
       - name: Reserve a leased Dell runner or fall back
         id: select
         if: needs.verify.outputs.pool_eligible == 'true'
-        uses: forge-ci/ci.yml/actions/pool-select@837ae7f3ed55d1aaa74044601a62842845400d67
+        uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
           onboarded-labels: ${{ vars.FORGE_POOL_LABELS }}
@@ -306,7 +308,7 @@ jobs:
       - name: Reserve a leased Dell runner or fall back
         id: select
         if: needs.verify.outputs.lease_queue_tier == 'true'
-        uses: forge-ci/ci.yml/actions/pool-select@837ae7f3ed55d1aaa74044601a62842845400d67
+        uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
           onboarded-labels: ${{ vars.FORGE_POOL_LABELS }}
@@ -330,7 +332,7 @@ jobs:
       - name: Reserve a leased Dell runner or fall back
         id: select
         if: needs.verify.outputs.lease_queue_tier == 'true'
-        uses: forge-ci/ci.yml/actions/pool-select@837ae7f3ed55d1aaa74044601a62842845400d67
+        uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
           onboarded-labels: ${{ vars.FORGE_POOL_LABELS }}
@@ -354,7 +356,7 @@ jobs:
       - name: Reserve a leased Dell runner or fall back
         id: select
         if: needs.verify.outputs.lease_queue_tier == 'true'
-        uses: forge-ci/ci.yml/actions/pool-select@837ae7f3ed55d1aaa74044601a62842845400d67
+        uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
           onboarded-labels: ${{ vars.FORGE_POOL_LABELS }}
@@ -378,7 +380,7 @@ jobs:
       - name: Reserve a leased Dell runner or fall back
         id: select
         if: needs.verify.outputs.lease_lint == 'true'
-        uses: forge-ci/ci.yml/actions/pool-select@837ae7f3ed55d1aaa74044601a62842845400d67
+        uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
           onboarded-labels: ${{ vars.FORGE_POOL_LABELS }}
@@ -402,7 +404,7 @@ jobs:
       - name: Reserve a leased Dell runner or fall back
         id: select
         if: needs.verify.outputs.pool_eligible == 'true'
-        uses: forge-ci/ci.yml/actions/pool-select@837ae7f3ed55d1aaa74044601a62842845400d67
+        uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
           onboarded-labels: ${{ vars.FORGE_POOL_LABELS }}
@@ -426,7 +428,7 @@ jobs:
       - name: Reserve a leased Dell runner or fall back
         id: select
         if: needs.verify.outputs.lease_push == 'true'
-        uses: forge-ci/ci.yml/actions/pool-select@837ae7f3ed55d1aaa74044601a62842845400d67
+        uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
           onboarded-labels: ${{ vars.FORGE_POOL_LABELS }}
@@ -449,7 +451,7 @@ jobs:
     # Minimal attestations omit dependency-boundary; the queue must execute it.
     if: ${{ !cancelled() && needs.verify.result == 'success' }}
     # Full mode can occupy a runner for up to two hours. Keep it on hosted Ubuntu.
-    runs-on: ${{ fromJSON(needs.pool-linux.outputs.runs-on) }}
+    runs-on: ${{ fromJSON(needs.pool-linux.outputs.runs-on || '"ubuntu-24.04"') }}
     timeout-minutes: 120
     # A newer main push supersedes this one's validation; other events keep
     # the run-level group above.
@@ -479,6 +481,8 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          filter: blob:none
       - name: Set up uv
         uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with:
@@ -499,7 +503,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 699b5093db7dadc1afc682e7a53d8bdaba6b0505
+          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -734,7 +738,7 @@ jobs:
   host_checks:
     name: Host compile and static checks
     needs: [verify, pool-host-checks]
-    runs-on: ${{ fromJSON(needs.pool-host-checks.outputs.runs-on) }}
+    runs-on: ${{ fromJSON(needs.pool-host-checks.outputs.runs-on) }}  # ci-lint: allow RUN-006 heavy Rust host_checks job routed via pool-host-checks
     timeout-minutes: 120
     permissions:
       contents: read
@@ -747,6 +751,8 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          filter: blob:none
       - name: Set up uv
         uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with:
@@ -767,7 +773,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 699b5093db7dadc1afc682e7a53d8bdaba6b0505
+          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -850,7 +856,7 @@ jobs:
     # gate the merge queue must see (ci/queue_gates.py). A `ci-full` PR is
     # left to the queue: naming that label here trips GEN-031.
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')
-    runs-on: ${{ fromJSON(needs.pool-lockfiles.outputs.runs-on) }}
+    runs-on: ${{ fromJSON(needs.pool-lockfiles.outputs.runs-on) }}  # ci-lint: allow RUN-006 Rust lockfile build job routed via pool-lockfiles
     timeout-minutes: 30
     permissions:
       contents: read
@@ -877,7 +883,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 699b5093db7dadc1afc682e7a53d8bdaba6b0505
+          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -917,7 +923,7 @@ jobs:
     # gate the merge queue must see (ci/queue_gates.py). A `ci-full` PR is
     # left to the queue: naming that label here trips GEN-031.
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')
-    runs-on: ${{ fromJSON(needs.pool-wasm-guests.outputs.runs-on) }}
+    runs-on: ${{ fromJSON(needs.pool-wasm-guests.outputs.runs-on) }}  # ci-lint: allow RUN-006 Rust/Wasm guest build job routed via pool-wasm-guests
     timeout-minutes: 30
     permissions:
       contents: read
@@ -944,7 +950,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 699b5093db7dadc1afc682e7a53d8bdaba6b0505
+          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -984,7 +990,7 @@ jobs:
     # gate the merge queue must see (ci/queue_gates.py). A `ci-full` PR is
     # left to the queue: naming that label here trips GEN-031.
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')
-    runs-on: ${{ fromJSON(needs.pool-desktop-status.outputs.runs-on) }}
+    runs-on: ${{ fromJSON(needs.pool-desktop-status.outputs.runs-on) }}  # ci-lint: allow RUN-006 Rust desktop-status build job routed via pool-desktop-status
     timeout-minutes: 45
     permissions:
       contents: read
@@ -1011,7 +1017,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 699b5093db7dadc1afc682e7a53d8bdaba6b0505
+          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -1455,7 +1461,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 699b5093db7dadc1afc682e7a53d8bdaba6b0505
+          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -1507,7 +1513,7 @@ jobs:
   dylint_library_tests:
     name: Dylint library tests
     needs: [verify, pool-dylint-library-tests]
-    runs-on: ${{ fromJSON(needs.pool-dylint-library-tests.outputs.runs-on) }}
+    runs-on: ${{ fromJSON(needs.pool-dylint-library-tests.outputs.runs-on) }}  # ci-lint: allow RUN-006 Rust Dylint library test job routed via pool-dylint-library-tests
     timeout-minutes: 45
     permissions:
       contents: read
@@ -1544,7 +1550,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 699b5093db7dadc1afc682e7a53d8bdaba6b0505
+          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -1618,7 +1624,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 699b5093db7dadc1afc682e7a53d8bdaba6b0505
+          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -1650,7 +1656,7 @@ jobs:
     name: Full coverage
     needs: [linux, build, test, lint, host_checks, cross_checks, dylint_library_tests, priority-pool]
     if: ${{ always() && needs.linux.outputs.mode == 'full' }}
-    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}  # ci-lint: allow RUN-006 legacy full-coverage job routed via priority-pool
     timeout-minutes: 5
     permissions:
       contents: read
@@ -1694,7 +1700,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (forge-quick allowlist)
         with:
           persist-credentials: false
-          sparse-checkout: ci/ci_summary.py
+          sparse-checkout: |
+            ci/ci_summary.py
+            ci/_env.py
           sparse-checkout-cone-mode: false
       - name: Fail on any unsuccessful job of this run attempt
         env:
@@ -1768,7 +1776,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 699b5093db7dadc1afc682e7a53d8bdaba6b0505
+          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
           path: .ci-lint
           persist-credentials: false
       - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6

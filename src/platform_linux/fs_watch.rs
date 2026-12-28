@@ -109,7 +109,7 @@ impl Watcher {
     pub fn watch(&mut self, path: &Path, mode: RecursiveMode) -> io::Result<()> {
         let meta = std::fs::metadata(path)?;
         let recursive = mode == RecursiveMode::Recursive;
-        let inner = &self.0.0;
+        let inner = &self.0 .0;
         let mut table = inner
             .table
             .lock()
@@ -128,7 +128,7 @@ impl Watcher {
     ///
     /// Returns an error if `path` was not being watched, or if removing the watch fails.
     pub fn unwatch(&mut self, path: &Path) -> io::Result<()> {
-        let inner = &self.0.0;
+        let inner = &self.0 .0;
         let mut table = inner
             .table
             .lock()
@@ -185,7 +185,9 @@ fn add_single_watch(
     if wd < 0 {
         return Err(io::Error::last_os_error());
     }
-    table.wd_to_entry.insert(wd, (path.to_path_buf(), recursive));
+    table
+        .wd_to_entry
+        .insert(wd, (path.to_path_buf(), recursive));
     table.path_to_wd.insert(path.to_path_buf(), wd);
     Ok(())
 }
@@ -223,7 +225,9 @@ fn parse_inotify_buffer(buf: &[u8]) -> Vec<RawInotifyRecord> {
     let mut offset = 0;
     while offset + header_size <= buf.len() {
         // SAFETY: `buf` is aligned via `[u64; 512]` and `offset` stays aligned to `inotify_event`.
-        let ev = unsafe { std::ptr::read_unaligned(buf.as_ptr().add(offset).cast::<libc::inotify_event>()) };
+        let ev = unsafe {
+            std::ptr::read_unaligned(buf.as_ptr().add(offset).cast::<libc::inotify_event>())
+        };
         let name_len = ev.len as usize;
         let next = offset.saturating_add(header_size).saturating_add(name_len);
         if next > buf.len() {
@@ -231,7 +235,10 @@ fn parse_inotify_buffer(buf: &[u8]) -> Vec<RawInotifyRecord> {
         }
         let name = if name_len > 0 {
             let name_bytes = &buf[offset + header_size..next];
-            let nul = name_bytes.iter().position(|&b| b == 0).unwrap_or(name_bytes.len());
+            let nul = name_bytes
+                .iter()
+                .position(|&b| b == 0)
+                .unwrap_or(name_bytes.len());
             if nul > 0 {
                 let cstr = CStr::from_bytes_with_nul(&name_bytes[..=nul]).ok();
                 cstr.map(|c| PathBuf::from(OsStr::from_bytes(c.to_bytes())))
@@ -286,7 +293,10 @@ fn classify_mask(mask: u32, path: PathBuf) -> Option<WatchNotification> {
     } else {
         ChangeKind::Other
     };
-    Some(WatchNotification::Change(ChangeEvent::new(kind, vec![path])))
+    Some(WatchNotification::Change(ChangeEvent::new(
+        kind,
+        vec![path],
+    )))
 }
 
 fn dispatch_records<F>(
@@ -320,7 +330,10 @@ fn dispatch_records<F>(
                 Some(name) => base.join(name),
                 None => base,
             };
-            if recursive && (rec.mask & libc::IN_ISDIR != 0) && (rec.mask & (libc::IN_CREATE | libc::IN_MOVED_TO) != 0) {
+            if recursive
+                && (rec.mask & libc::IN_ISDIR != 0)
+                && (rec.mask & (libc::IN_CREATE | libc::IN_MOVED_TO) != 0)
+            {
                 let _ = add_single_watch(ifd, &mut guard, &full, true);
                 add_recursive_subdirs(ifd, &mut guard, &full);
             }
@@ -333,10 +346,13 @@ fn dispatch_records<F>(
                         let guard = table
                             .lock()
                             .unwrap_or_else(std::sync::PoisonError::into_inner);
-                        guard.wd_to_entry.get(&next_rec.wd).map(|(b, _)| match &next_rec.name {
-                            Some(n) => b.join(n),
-                            None => b.clone(),
-                        })
+                        guard
+                            .wd_to_entry
+                            .get(&next_rec.wd)
+                            .map(|(b, _)| match &next_rec.name {
+                                Some(n) => b.join(n),
+                                None => b.clone(),
+                            })
                     };
                     if let Some(to_path) = dest {
                         handler(Ok(WatchNotification::Change(ChangeEvent::new(
@@ -496,8 +512,10 @@ mod tests {
     fn watching_a_directory_reports_a_file_creation() {
         let directory = tempfile::tempdir().expect("temp directory");
         let (tx, rx) = std::sync::mpsc::channel();
-        let mut watcher =
-            Watcher::new(move |result| { let _ = tx.send(result); }).expect("create watcher");
+        let mut watcher = Watcher::new(move |result| {
+            let _ = tx.send(result);
+        })
+        .expect("create watcher");
         watcher
             .watch(directory.path(), RecursiveMode::NonRecursive)
             .expect("watch directory");
@@ -512,16 +530,15 @@ mod tests {
                 continue;
             };
             if let Ok(WatchNotification::Change(change)) = notification {
-                if change
-                    .paths()
-                    .iter()
-                    .any(|path| path == Path::new(&target))
-                {
+                if change.paths().iter().any(|path| path == Path::new(&target)) {
                     saw_creation = true;
                     break;
                 }
             }
         }
-        assert!(saw_creation, "expected a change notification for the created file");
+        assert!(
+            saw_creation,
+            "expected a change notification for the created file"
+        );
     }
 }

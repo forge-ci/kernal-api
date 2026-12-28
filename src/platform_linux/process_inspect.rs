@@ -48,7 +48,10 @@ impl ProcessLiveness {
         // can only ask whether the PID is in use.
         let start_ticks = match pid_fd {
             Some(_) => None,
-            None => read_proc_stat(pid).ok().flatten().map(|stat| stat.start_ticks),
+            None => read_proc_stat(pid)
+                .ok()
+                .flatten()
+                .map(|stat| stat.start_ticks),
         };
         Ok(Self {
             pid,
@@ -345,7 +348,9 @@ mod tests {
             .spawn()
             .expect("spawn");
         let pid = child.id();
-        let start_ticks = read_proc_stat(pid).expect("stat").map(|stat| stat.start_ticks);
+        let start_ticks = read_proc_stat(pid)
+            .expect("stat")
+            .map(|stat| stat.start_ticks);
         let handle = ProcessLiveness {
             pid,
             pid_fd: None,

@@ -37,7 +37,16 @@ pub(crate) fn compress_accelerated(state: &mut [u32; 8], blocks: &[[u8; 64]]) ->
 #[cfg(target_arch = "x86_64")]
 macro_rules! ni_load {
     ($m:literal, $at:literal) => {
-        concat!("movdqu ", $m, ", [{data} + ", $at, "]\n", "pshufb ", $m, ", {mask}")
+        concat!(
+            "movdqu ",
+            $m,
+            ", [{data} + ",
+            $at,
+            "]\n",
+            "pshufb ",
+            $m,
+            ", {mask}"
+        )
     };
 }
 
@@ -50,8 +59,12 @@ macro_rules! ni_rounds {
     };
     ($cur:literal, $k:literal, $between:expr) => {
         concat!(
-            "movdqa xmm0, ", $cur, "\n",
-            "paddd xmm0, [{k} + ", $k, "]\n",
+            "movdqa xmm0, ",
+            $cur,
+            "\n",
+            "paddd xmm0, [{k} + ",
+            $k,
+            "]\n",
             "sha256rnds2 {cdgh}, {abef}\n",
             $between,
             "pshufd xmm0, xmm0, 0x0E\n",
@@ -65,10 +78,20 @@ macro_rules! ni_rounds {
 macro_rules! ni_msg2 {
     ($cur:literal, $prev:literal, $next:literal) => {
         concat!(
-            "movdqa {tmp}, ", $cur, "\n",
-            "palignr {tmp}, ", $prev, ", 4\n",
-            "paddd ", $next, ", {tmp}\n",
-            "sha256msg2 ", $next, ", ", $cur, "\n",
+            "movdqa {tmp}, ",
+            $cur,
+            "\n",
+            "palignr {tmp}, ",
+            $prev,
+            ", 4\n",
+            "paddd ",
+            $next,
+            ", {tmp}\n",
+            "sha256msg2 ",
+            $next,
+            ", ",
+            $cur,
+            "\n",
         )
     };
 }
@@ -88,7 +111,9 @@ macro_rules! arm_rounds {
     ($m0:literal) => {
         concat!(
             "ld1 {{{t:v}.4s}}, [{k}], #16\n",
-            "add {t:v}.4s, {t:v}.4s, {", $m0, ":v}.4s\n",
+            "add {t:v}.4s, {t:v}.4s, {",
+            $m0,
+            ":v}.4s\n",
             "mov {prev:v}.16b, {abcd:v}.16b\n",
             "sha256h {abcd:q}, {efgh:q}, {t:v}.4s\n",
             "sha256h2 {efgh:q}, {prev:q}, {t:v}.4s",
@@ -96,9 +121,20 @@ macro_rules! arm_rounds {
     };
     ($m0:literal, $m1:literal, $m2:literal, $m3:literal) => {
         concat!(
-            arm_rounds!($m0), "\n",
-            "sha256su0 {", $m0, ":v}.4s, {", $m1, ":v}.4s\n",
-            "sha256su1 {", $m0, ":v}.4s, {", $m2, ":v}.4s, {", $m3, ":v}.4s",
+            arm_rounds!($m0),
+            "\n",
+            "sha256su0 {",
+            $m0,
+            ":v}.4s, {",
+            $m1,
+            ":v}.4s\n",
+            "sha256su1 {",
+            $m0,
+            ":v}.4s, {",
+            $m2,
+            ":v}.4s, {",
+            $m3,
+            ":v}.4s",
         )
     };
 }

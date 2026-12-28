@@ -76,7 +76,7 @@ disable = [
   "invalid-name",
 ]
 
-[tool.basedpyright]
+[tool.pyrighter]
 include = ["python/kernal_api", "ci", "scripts"]
 exclude = [
   "**/__pycache__",

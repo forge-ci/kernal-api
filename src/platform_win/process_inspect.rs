@@ -72,8 +72,7 @@ impl ProcessLiveness {
         let pid = ProcessId::new(pid)?.get();
         // SAFETY: the call takes access flags, an inherit flag, and a PID by
         // value; the returned handle is checked before use.
-        let wide =
-            unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, pid) };
+        let wide = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, pid) };
         if !wide.is_null() {
             return Ok(Self {
                 pid,

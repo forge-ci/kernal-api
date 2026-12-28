@@ -38,7 +38,7 @@ env:
 
 jobs:
   release-guard:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04  # ci-lint: allow RUN-006 legacy release-guard job predating forge-quick routing
     timeout-minutes: 15
     permissions:
       contents: read

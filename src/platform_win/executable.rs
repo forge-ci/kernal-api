@@ -81,7 +81,11 @@ pub fn find_in_paths(name: &OsStr, directories: &[PathBuf]) -> Option<PathBuf> {
                     .collect()
             })
             .filter(|suffixes: &Vec<OsString>| !suffixes.is_empty())
-            .unwrap_or_else(|| [".COM", ".EXE", ".BAT", ".CMD"].map(OsString::from).to_vec())
+            .unwrap_or_else(|| {
+                [".COM", ".EXE", ".BAT", ".CMD"]
+                    .map(OsString::from)
+                    .to_vec()
+            })
     };
 
     directories.iter().find_map(|directory| {

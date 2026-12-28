@@ -16,8 +16,8 @@ use smithay_client_toolkit::reexports::calloop::{EventLoop, LoopHandle, PostActi
 use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
 use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
 use smithay_client_toolkit::reexports::client::protocol::{
-    wl_data_device, wl_data_device_manager::DndAction, wl_keyboard, wl_output, wl_pointer,
-    wl_seat, wl_shm, wl_surface,
+    wl_data_device, wl_data_device_manager::DndAction, wl_keyboard, wl_output, wl_pointer, wl_seat,
+    wl_shm, wl_surface,
 };
 use smithay_client_toolkit::reexports::client::{Connection, Dispatch, QueueHandle, WEnum};
 use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
@@ -25,7 +25,9 @@ use smithay_client_toolkit::seat::pointer::{
     PointerEvent, PointerEventKind, PointerHandler, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT,
 };
 use smithay_client_toolkit::seat::{Capability, SeatHandler, SeatState};
-use smithay_client_toolkit::shell::xdg::window::{Window, WindowConfigure, WindowDecorations, WindowHandler};
+use smithay_client_toolkit::shell::xdg::window::{
+    Window, WindowConfigure, WindowDecorations, WindowHandler,
+};
 use smithay_client_toolkit::shell::xdg::XdgShell;
 use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::shm::slot::SlotPool;
@@ -101,7 +103,8 @@ impl X11WakePipe {
     fn drain(&self) {
         let mut buf = [0u8; 64];
         loop {
-            let n = unsafe { libc::read(self.read_fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
+            let n =
+                unsafe { libc::read(self.read_fd.as_raw_fd(), buf.as_mut_ptr().cast(), buf.len()) };
             if n <= 0 {
                 break;
             }
@@ -216,9 +219,10 @@ fn configure_x11_window_hints(
     width: u16,
     height: u16,
 ) -> Result<X11Atoms, GfxError> {
-    if let (Ok(net_wm_name), Ok(utf8)) =
-        (intern_atom(conn, b"_NET_WM_NAME"), intern_atom(conn, b"UTF8_STRING"))
-    {
+    if let (Ok(net_wm_name), Ok(utf8)) = (
+        intern_atom(conn, b"_NET_WM_NAME"),
+        intern_atom(conn, b"UTF8_STRING"),
+    ) {
         let _ = conn.change_property8(
             PropMode::REPLACE,
             win,
@@ -468,8 +472,9 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
 }
 
 fn wait_x11_or_wake(x11_fd: i32, wake: &X11WakePipe, next_delay: Option<Duration>) {
-    let timeout_ms = next_delay
-        .map_or(1000, |d| i32::try_from(d.as_millis().min(1000)).unwrap_or(1000));
+    let timeout_ms = next_delay.map_or(1000, |d| {
+        i32::try_from(d.as_millis().min(1000)).unwrap_or(1000)
+    });
     let mut pfds = [
         libc::pollfd {
             fd: x11_fd,
@@ -634,7 +639,9 @@ impl WaylandApp {
         rgba_to_bgra(rgba, &mut self.bgra);
         let w = i32::try_from(px_w).map_err(backend_error)?;
         let h = i32::try_from(px_h).map_err(backend_error)?;
-        let stride = w.checked_mul(4).ok_or_else(|| backend_error("stride overflow"))?;
+        let stride = w
+            .checked_mul(4)
+            .ok_or_else(|| backend_error("stride overflow"))?;
         let (buffer, canvas) = self
             .pool
             .create_buffer(w, h, stride, self.format)
@@ -744,60 +751,143 @@ fn start_wayland_paste(state: &WaylandApp, handle: &LoopHandle<'_, WaylandApp>) 
         return;
     };
     let mut buffer = Zeroizing::new(Vec::new());
-    let _ = handle.insert_source(pipe, move |(), file, app| match read_pipe_chunk(&**file, &mut buffer) {
-        PipeRead::More => PostAction::Continue,
-        PipeRead::Done => {
-            if let Some(text) = utf8_text(std::mem::take(&mut buffer)) {
-                app.host.paste(text);
+    let _ = handle.insert_source(pipe, move |(), file, app| {
+        match read_pipe_chunk(&**file, &mut buffer) {
+            PipeRead::More => PostAction::Continue,
+            PipeRead::Done => {
+                if let Some(text) = utf8_text(std::mem::take(&mut buffer)) {
+                    app.host.paste(text);
+                }
+                PostAction::Remove
             }
-            PostAction::Remove
+            PipeRead::Abort => PostAction::Remove,
         }
-        PipeRead::Abort => PostAction::Remove,
     });
 }
 
 impl DataDeviceHandler for WaylandApp {
-    fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_data_device::WlDataDevice, _: f64, _: f64, _: &wl_surface::WlSurface) {}
+    fn enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_data_device::WlDataDevice,
+        _: f64,
+        _: f64,
+        _: &wl_surface::WlSurface,
+    ) {
+    }
     fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_data_device::WlDataDevice) {}
-    fn motion(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_data_device::WlDataDevice, _: f64, _: f64) {}
-    fn selection(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_data_device::WlDataDevice) {}
-    fn drop_performed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_data_device::WlDataDevice) {}
+    fn motion(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_data_device::WlDataDevice,
+        _: f64,
+        _: f64,
+    ) {
+    }
+    fn selection(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_data_device::WlDataDevice,
+    ) {
+    }
+    fn drop_performed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_data_device::WlDataDevice,
+    ) {
+    }
 }
 
 impl DataOfferHandler for WaylandApp {
-    fn source_actions(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &mut DragOffer, _: DndAction) {}
-    fn selected_action(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &mut DragOffer, _: DndAction) {}
+    fn source_actions(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &mut DragOffer,
+        _: DndAction,
+    ) {
+    }
+    fn selected_action(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &mut DragOffer,
+        _: DndAction,
+    ) {
+    }
 }
 
 impl CompositorHandler for WaylandApp {
-    fn scale_factor_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, factor: i32) {
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        factor: i32,
+    ) {
         self.scale = factor.max(1);
         self.host.schedule_repaint(Duration::ZERO);
     }
-    fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: wl_output::Transform) {}
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
     fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: u32) {
         self.host.schedule_repaint(Duration::ZERO);
     }
-    fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
-    fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
 }
 
 impl OutputHandler for WaylandApp {
-    fn output_state(&mut self) -> &mut OutputState { &mut self.outputs }
+    fn output_state(&mut self) -> &mut OutputState {
+        &mut self.outputs
+    }
     fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
     fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
     fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
 }
 
 impl ShmHandler for WaylandApp {
-    fn shm_state(&mut self) -> &mut Shm { &mut self.shm }
+    fn shm_state(&mut self) -> &mut Shm {
+        &mut self.shm
+    }
 }
 
 impl WindowHandler for WaylandApp {
     fn request_close(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &Window) {
         self.host.request_close();
     }
-    fn configure(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &Window, configure: WindowConfigure, _: u32) {
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &Window,
+        configure: WindowConfigure,
+        _: u32,
+    ) {
         if let (Some(w), Some(h)) = configure.new_size {
             self.width = w.get();
             self.height = h.get();
@@ -808,13 +898,21 @@ impl WindowHandler for WaylandApp {
 }
 
 impl SeatHandler for WaylandApp {
-    fn seat_state(&mut self) -> &mut SeatState { &mut self.seats }
+    fn seat_state(&mut self) -> &mut SeatState {
+        &mut self.seats
+    }
     fn new_seat(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat) {
         if let (None, Some(manager)) = (&self.data_device, &self.data_devices) {
             self.data_device = Some(manager.get_data_device(qh, &seat));
         }
     }
-    fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat, capability: Capability) {
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        capability: Capability,
+    ) {
         if capability == Capability::Pointer && self.pointer.is_none() {
             self.pointer = self.seats.get_pointer(qh, &seat).ok();
         }
@@ -825,15 +923,31 @@ impl SeatHandler for WaylandApp {
             }
         }
     }
-    fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat, capability: Capability) {
-        if capability == Capability::Pointer { self.pointer = None; }
-        if capability == Capability::Keyboard { self.keyboard = None; }
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: wl_seat::WlSeat,
+        capability: Capability,
+    ) {
+        if capability == Capability::Pointer {
+            self.pointer = None;
+        }
+        if capability == Capability::Keyboard {
+            self.keyboard = None;
+        }
     }
     fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
 }
 
 impl PointerHandler for WaylandApp {
-    fn pointer_frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_pointer::WlPointer, events: &[PointerEvent]) {
+    fn pointer_frame(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_pointer::WlPointer,
+        events: &[PointerEvent],
+    ) {
         for ev in events {
             let pos = egui::pos2(ev.position.0 as f32, ev.position.1 as f32);
             self.pointer_pos = pos;
@@ -844,7 +958,8 @@ impl PointerHandler for WaylandApp {
                 PointerEventKind::Leave { .. } => {
                     self.host.push_event(egui::Event::PointerGone);
                 }
-                PointerEventKind::Press { button, .. } | PointerEventKind::Release { button, .. } => {
+                PointerEventKind::Press { button, .. }
+                | PointerEventKind::Release { button, .. } => {
                     let pressed = matches!(ev.kind, PointerEventKind::Press { .. });
                     let btn = match button {
                         BTN_LEFT => egui::PointerButton::Primary,
@@ -859,7 +974,11 @@ impl PointerHandler for WaylandApp {
                         modifiers: egui::Modifiers::NONE,
                     });
                 }
-                PointerEventKind::Axis { horizontal, vertical, .. } => {
+                PointerEventKind::Axis {
+                    horizontal,
+                    vertical,
+                    ..
+                } => {
                     self.host.push_event(egui::Event::MouseWheel {
                         unit: egui::MouseWheelUnit::Point,
                         delta: egui::vec2(-horizontal.absolute as f32, -vertical.absolute as f32),
@@ -873,14 +992,29 @@ impl PointerHandler for WaylandApp {
 }
 
 impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandApp {
-    fn event(state: &mut Self, _: &wl_keyboard::WlKeyboard, event: wl_keyboard::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        state: &mut Self,
+        _: &wl_keyboard::WlKeyboard,
+        event: wl_keyboard::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         match event {
-            wl_keyboard::Event::Keymap { format: WEnum::Value(wl_keyboard::KeymapFormat::XkbV1), fd, size } => {
+            wl_keyboard::Event::Keymap {
+                format: WEnum::Value(wl_keyboard::KeymapFormat::XkbV1),
+                fd,
+                size,
+            } => {
                 state.keymap = Keymap::from_fd(fd, size);
             }
             wl_keyboard::Event::Enter { .. } => state.host.set_focused(true),
             wl_keyboard::Event::Leave { .. } => state.host.set_focused(false),
-            wl_keyboard::Event::Key { key, state: key_state, .. } => {
+            wl_keyboard::Event::Key {
+                key,
+                state: key_state,
+                ..
+            } => {
                 let pressed = match key_state {
                     WEnum::Value(wl_keyboard::KeyState::Pressed) => true,
                     WEnum::Value(wl_keyboard::KeyState::Released) => false,
@@ -909,7 +1043,13 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandApp {
                     }
                 }
             }
-            wl_keyboard::Event::Modifiers { mods_depressed, mods_latched, mods_locked, group, .. } => {
+            wl_keyboard::Event::Modifiers {
+                mods_depressed,
+                mods_latched,
+                mods_locked,
+                group,
+                ..
+            } => {
                 if let Some(km) = state.keymap.as_mut() {
                     km.set_modifiers(mods_depressed, mods_latched, mods_locked, group);
                 }
@@ -920,7 +1060,9 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandApp {
 }
 
 impl ProvidesRegistryState for WaylandApp {
-    fn registry(&mut self) -> &mut RegistryState { &mut self.registry }
+    fn registry(&mut self) -> &mut RegistryState {
+        &mut self.registry
+    }
     registry_handlers![OutputState, SeatState];
 }
 

@@ -88,22 +88,33 @@ impl AppBar {
 impl DockHost for AppBar {
     fn monitors(&mut self) -> Vec<String> {
         self.displays = displays();
-        self.displays.iter().map(|display| display.name.clone()).collect()
+        self.displays
+            .iter()
+            .map(|display| display.name.clone())
+            .collect()
     }
 
     fn primary(&self) -> usize {
-        self.displays.iter().position(|display| display.primary).unwrap_or(0)
+        self.displays
+            .iter()
+            .position(|display| display.primary)
+            .unwrap_or(0)
     }
 
     fn initial(&self, monitor: usize, shape: &DockShape) -> Rect {
-        self.displays.get(monitor).map_or(Rect::new(0.0, 0.0, 800.0, shape.thickness), |display| {
-            shape.rect(display.rect.scaled(1.0 / display.scale))
-        })
+        self.displays
+            .get(monitor)
+            .map_or(Rect::new(0.0, 0.0, 800.0, shape.thickness), |display| {
+                shape.rect(display.rect.scaled(1.0 / display.scale))
+            })
     }
 
     fn attach(&mut self, window: RawWindowHandle) -> Result<(), GfxError> {
         let RawWindowHandle::Win32(handle) = window else {
-            return Err(GfxError::new(GfxErrorKind::Backend, "Placement::Dock: not a Win32 window"));
+            return Err(GfxError::new(
+                GfxErrorKind::Backend,
+                "Placement::Dock: not a Win32 window",
+            ));
         };
         let window = hwnd(handle.hwnd);
         let mut data = self.data(window);
@@ -121,7 +132,10 @@ impl DockHost for AppBar {
 
     fn place(&mut self, monitor: usize, shape: &DockShape) -> Result<(), GfxError> {
         let (Some(window), Some(display)) = (self.window, self.displays.get(monitor)) else {
-            return Err(GfxError::new(GfxErrorKind::Backend, "Placement::Dock: no window or monitor"));
+            return Err(GfxError::new(
+                GfxErrorKind::Backend,
+                "Placement::Dock: no window or monitor",
+            ));
         };
         let physical = shape.scaled(display.scale);
         let thickness = physical.thickness.round();
@@ -137,11 +151,25 @@ impl DockHost for AppBar {
         // SAFETY: as above; SETPOS commits the reservation.
         unsafe { SHAppBarMessage(ABM_SETPOS, &raw mut data) };
         let reserved = from_rect(data.rc);
-        let window_rect = DockShape { thickness, ..physical }.rect(reserved);
+        let window_rect = DockShape {
+            thickness,
+            ..physical
+        }
+        .rect(reserved);
         let [x, y, width, height] = pixels(window_rect);
         // SAFETY: `window` is the live window this dock owns.
-        unsafe { SetWindowPos(window, Some(HWND_TOPMOST), x, y, width, height, SWP_NOACTIVATE) }
-            .map_err(|error| GfxError::new(GfxErrorKind::Backend, format!("SetWindowPos: {error}")))
+        unsafe {
+            SetWindowPos(
+                window,
+                Some(HWND_TOPMOST),
+                x,
+                y,
+                width,
+                height,
+                SWP_NOACTIVATE,
+            )
+        }
+        .map_err(|error| GfxError::new(GfxErrorKind::Backend, format!("SetWindowPos: {error}")))
     }
 
     fn detach(&mut self) {
@@ -186,14 +214,27 @@ fn band(area: Rect, edge: Edge, thickness: f64) -> Rect {
 }
 
 /// Whole physical pixels `[x, y, width, height]`.
-#[expect(clippy::cast_possible_truncation, reason = "screen coordinates fit an i32")]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "screen coordinates fit an i32"
+)]
 fn pixels(rect: Rect) -> [i32; 4] {
-    [rect.x.round() as i32, rect.y.round() as i32, rect.width.round() as i32, rect.height.round() as i32]
+    [
+        rect.x.round() as i32,
+        rect.y.round() as i32,
+        rect.width.round() as i32,
+        rect.height.round() as i32,
+    ]
 }
 
 fn to_rect(rect: Rect) -> RECT {
     let [x, y, width, height] = pixels(rect);
-    RECT { left: x, top: y, right: x + width, bottom: y + height }
+    RECT {
+        left: x,
+        top: y,
+        right: x + width,
+        bottom: y + height,
+    }
 }
 
 fn from_rect(rect: RECT) -> Rect {
@@ -207,7 +248,12 @@ fn from_rect(rect: RECT) -> Rect {
 
 /// Every monitor, primary flagged, in the order the system enumerates them.
 fn displays() -> Vec<Display> {
-    unsafe extern "system" fn collect(monitor: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> BOOL {
+    unsafe extern "system" fn collect(
+        monitor: HMONITOR,
+        _: HDC,
+        _: *mut RECT,
+        data: LPARAM,
+    ) -> BOOL {
         // SAFETY: `data` is the `&mut Vec<HMONITOR>` passed below, alive for
         // the duration of `EnumDisplayMonitors`.
         let monitors = unsafe { &mut *(data.0 as *mut Vec<HMONITOR>) };
@@ -217,7 +263,12 @@ fn displays() -> Vec<Display> {
     let mut monitors: Vec<HMONITOR> = Vec::new();
     // SAFETY: the callback only pushes into `monitors`, which outlives the call.
     let _ = unsafe {
-        EnumDisplayMonitors(None, None, Some(collect), LPARAM(&raw mut monitors as isize))
+        EnumDisplayMonitors(
+            None,
+            None,
+            Some(collect),
+            LPARAM(&raw mut monitors as isize),
+        )
     };
     monitors.into_iter().filter_map(display).collect()
 }
@@ -232,9 +283,14 @@ fn display(monitor: HMONITOR) -> Option<Display> {
     }
     let (mut dpi_x, mut dpi_y) = (0, 0);
     // SAFETY: plain out-parameters.
-    let dpi = unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &raw mut dpi_x, &raw mut dpi_y) }
-        .map_or(BASE_DPI, |()| f64::from(dpi_x));
-    let end = info.szDevice.iter().position(|&unit| unit == 0).unwrap_or(info.szDevice.len());
+    let dpi =
+        unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &raw mut dpi_x, &raw mut dpi_y) }
+            .map_or(BASE_DPI, |()| f64::from(dpi_x));
+    let end = info
+        .szDevice
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(info.szDevice.len());
     Some(Display {
         name: String::from_utf16_lossy(&info.szDevice[..end]),
         rect: from_rect(info.monitorInfo.rcMonitor),
@@ -245,7 +301,11 @@ fn display(monitor: HMONITOR) -> Option<Display> {
 
 /// Physical pixels per logical pixel at `dpi` (100% when the DPI is unknown).
 fn scale_for(dpi: f64) -> f64 {
-    if dpi > 0.0 { dpi / BASE_DPI } else { 1.0 }
+    if dpi > 0.0 {
+        dpi / BASE_DPI
+    } else {
+        1.0
+    }
 }
 
 #[cfg(test)]
@@ -257,14 +317,35 @@ mod tests {
         // A 150% monitor to the right of the primary.
         let monitor = Rect::new(1920.0, 0.0, 2560.0, 1440.0);
         let thickness = 30.0 * scale_for(144.0);
-        assert_eq!(to_rect(band(monitor, Edge::Top, thickness)), RECT { left: 1920, top: 0, right: 4480, bottom: 45 });
-        assert_eq!(to_rect(band(monitor, Edge::Right, thickness)), RECT { left: 4435, top: 0, right: 4480, bottom: 1440 });
+        assert_eq!(
+            to_rect(band(monitor, Edge::Top, thickness)),
+            RECT {
+                left: 1920,
+                top: 0,
+                right: 4480,
+                bottom: 45
+            }
+        );
+        assert_eq!(
+            to_rect(band(monitor, Edge::Right, thickness)),
+            RECT {
+                left: 4435,
+                top: 0,
+                right: 4480,
+                bottom: 1440
+            }
+        );
         assert_eq!(scale_for(0.0), 1.0);
     }
 
     #[test]
     fn rect_round_trips() {
-        let rect = RECT { left: -1280, top: 10, right: 0, bottom: 1034 };
+        let rect = RECT {
+            left: -1280,
+            top: 10,
+            right: 0,
+            bottom: 1034,
+        };
         assert_eq!(to_rect(from_rect(rect)), rect);
     }
 }

@@ -99,7 +99,8 @@ unsafe extern "C" fn input_callback(
     let buf = unsafe { &*buffer };
     let sample_count = (buf.audio_data_byte_size as usize) / std::mem::size_of::<f32>();
     if sample_count > 0 && !buf.audio_data.is_null() {
-        let data = unsafe { std::slice::from_raw_parts(buf.audio_data.cast::<f32>(), sample_count) };
+        let data =
+            unsafe { std::slice::from_raw_parts(buf.audio_data.cast::<f32>(), sample_count) };
         let out = to_output_chunk(data, 1, &mut state.resampler, &mut state.mono);
         let _ = state.chunks.try_send(out);
     }

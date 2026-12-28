@@ -236,7 +236,9 @@ mod pty {
             env: Option<&[(OsString, OsString)]>,
         ) -> io::Result<Self::Child> {
             if argv.is_empty() {
-                return Err(io::Error::other("portable-pty spawn requires non-empty argv"));
+                return Err(io::Error::other(
+                    "portable-pty spawn requires non-empty argv",
+                ));
             }
             let mut command = Command::new(&argv[0]);
             for arg in &argv[1..] {
@@ -292,9 +294,7 @@ mod pty {
         }
 
         fn try_wait(&mut self) -> io::Result<Option<u32>> {
-            self.0
-                .try_wait()
-                .map(|status| status.map(exit_status_code))
+            self.0.try_wait().map(|status| status.map(exit_status_code))
         }
 
         fn wait(&mut self) -> io::Result<u32> {
@@ -338,7 +338,9 @@ pub struct PtyProcessGuard;
 
 #[cfg(feature = "pty")]
 impl PtyProcessGuard {
-    pub fn assign_pid(&self, _pid: u32) -> std::io::Result<()> { Ok(()) }
+    pub fn assign_pid(&self, _pid: u32) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 #[cfg(feature = "pty")]
@@ -390,7 +392,9 @@ pub fn shell_argv(command: &str) -> Vec<String> {
 }
 
 #[cfg(feature = "pty")]
-pub fn wait_before_pty_close_supported() -> bool { true }
+pub fn wait_before_pty_close_supported() -> bool {
+    true
+}
 
 #[cfg(feature = "pty")]
 pub fn is_ignorable_process_control_error(error: &std::io::Error) -> bool {
@@ -629,7 +633,10 @@ impl TerminalInputSession {
         }))
     }
 
-    pub fn read_chunk(&self, timeout: std::time::Duration) -> std::io::Result<Option<PtyInputChunk>> {
+    pub fn read_chunk(
+        &self,
+        timeout: std::time::Duration,
+    ) -> std::io::Result<Option<PtyInputChunk>> {
         let timeout_ms = i32::try_from(timeout.as_millis()).unwrap_or(i32::MAX);
         let mut pollfd = libc::pollfd {
             fd: self.stdin_fd,
