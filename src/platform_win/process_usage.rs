@@ -35,8 +35,9 @@ pub fn cpu_ticks_for_pid(pid: u32) -> Option<u64> {
         if unsafe { GetProcessTimes(handle, creation, exit, kernel, user) } == 0 {
             return None;
         }
-        let value =
-            |time: &FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
+        let value = |time: &FILETIME| {
+            (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime)
+        };
         Some(value(&times[2]).wrapping_add(value(&times[3])))
     })
 }

@@ -89,11 +89,13 @@ pub(crate) unsafe fn register_raw(
 ) -> io::Result<RawRegistration> {
     install(signal)?;
     let key = NEXT_RAW.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    RAW.lock().unwrap_or_else(PoisonError::into_inner).push(Raw {
-        key,
-        signal,
-        action: Arc::new(action),
-    });
+    RAW.lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push(Raw {
+            key,
+            signal,
+            action: Arc::new(action),
+        });
     Ok(RawRegistration(key))
 }
 

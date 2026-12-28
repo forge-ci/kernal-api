@@ -1700,7 +1700,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (forge-quick allowlist)
         with:
           persist-credentials: false
-          sparse-checkout: ci/ci_summary.py
+          sparse-checkout: |
+            ci/ci_summary.py
+            ci/_env.py
           sparse-checkout-cone-mode: false
       - name: Fail on any unsuccessful job of this run attempt
         env:

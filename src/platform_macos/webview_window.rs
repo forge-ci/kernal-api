@@ -15,16 +15,16 @@ use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{define_class, msg_send, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSColor, NSEvent,
-    NSEventModifierFlags, NSEventSubtype, NSEventType, NSFloatingWindowLevel,
-    NSNormalWindowLevel, NSScreen, NSView, NSWindow, NSWindowDelegate, NSWindowStyleMask,
+    NSEventModifierFlags, NSEventSubtype, NSEventType, NSFloatingWindowLevel, NSNormalWindowLevel,
+    NSScreen, NSView, NSWindow, NSWindowDelegate, NSWindowStyleMask,
 };
 use objc2_foundation::{
     ns_string, NSNotification, NSNumber, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize,
     NSString, NSURLRequest, NSURL,
 };
 use objc2_web_kit::{
-    WKNavigation, WKNavigationAction, WKNavigationActionPolicy, WKNavigationDelegate,
-    WKUIDelegate, WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView,
+    WKNavigation, WKNavigationAction, WKNavigationActionPolicy, WKNavigationDelegate, WKUIDelegate,
+    WKUserContentController, WKUserScript, WKUserScriptInjectionTime, WKWebView,
     WKWebViewConfiguration, WKWebsiteDataStore, WKWindowFeatures,
 };
 
@@ -330,7 +330,10 @@ impl NativeWindow {
     }
 
     #[cfg(feature = "tauri-webview-test-support")]
-    #[allow(clippy::cast_possible_truncation, reason = "screen coordinates fit in i32")]
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "screen coordinates fit in i32"
+    )]
     pub(crate) fn outer_position(&self) -> Result<PhysicalPosition, String> {
         let scale = self.scale_factor();
         let frame = self.window.frame();
@@ -451,8 +454,8 @@ impl NativeWebviewHandle {
 
     pub(crate) fn load_url(&self, url: &str) -> Result<(), String> {
         let ns_str = NSString::from_str(url);
-        let ns_url = NSURL::URLWithString(&ns_str)
-            .ok_or_else(|| format!("invalid macOS NSURL: {url}"))?;
+        let ns_url =
+            NSURL::URLWithString(&ns_str).ok_or_else(|| format!("invalid macOS NSURL: {url}"))?;
         let req = NSURLRequest::requestWithURL(&ns_url);
         let _ = unsafe { self.webview.loadRequest(&req) };
         Ok(())
@@ -492,7 +495,8 @@ pub(crate) fn build_webview(
         if config.transparent {
             let no = NSNumber::new_bool(false);
             let obj: &AnyObject = &webview;
-            let _: () = unsafe { msg_send![obj, setValue: &*no, forKey: ns_string!("drawsBackground")] };
+            let _: () =
+                unsafe { msg_send![obj, setValue: &*no, forKey: ns_string!("drawsBackground")] };
         }
         let delegate = WebDelegate::new(
             mtm,

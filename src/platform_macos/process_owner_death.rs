@@ -1,6 +1,5 @@
 //! Owner-death containment for this process (macos).
 
-
 use crate::platform::process::{LifetimeEnforcement, OwnerDeathCleanup, OwnerDeathCleanupError};
 
 /// macOS has no parent-death signal and no job objects.

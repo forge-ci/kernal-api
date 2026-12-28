@@ -147,8 +147,7 @@ impl PlatformHandle {
 pub(crate) fn display_places_windows() -> bool {
     // SAFETY: called on the UI thread after GTK initialization.
     let display = unsafe { ffi::gdk_display_get_default() };
-    unsafe { ffi::g_object_type_name(display) }
-        .is_some_and(|name| compositor_places_windows(&name))
+    unsafe { ffi::g_object_type_name(display) }.is_some_and(|name| compositor_places_windows(&name))
 }
 
 fn compositor_places_windows(display_type: &str) -> bool {
@@ -192,16 +191,24 @@ unsafe fn snapshot_monitor(mon: *mut c_void) -> MonitorSnapshot {
     MonitorSnapshot {
         position: PhysicalPosition::new(geom.x.saturating_mul(scale), geom.y.saturating_mul(scale)),
         size: PhysicalSize::new(
-            u32::try_from(geom.width.max(0)).unwrap_or(0).saturating_mul(scale as u32),
-            u32::try_from(geom.height.max(0)).unwrap_or(0).saturating_mul(scale as u32),
+            u32::try_from(geom.width.max(0))
+                .unwrap_or(0)
+                .saturating_mul(scale as u32),
+            u32::try_from(geom.height.max(0))
+                .unwrap_or(0)
+                .saturating_mul(scale as u32),
         ),
         work_area_position: PhysicalPosition::new(
             work.x.saturating_mul(scale),
             work.y.saturating_mul(scale),
         ),
         work_area_size: PhysicalSize::new(
-            u32::try_from(work.width.max(0)).unwrap_or(0).saturating_mul(scale as u32),
-            u32::try_from(work.height.max(0)).unwrap_or(0).saturating_mul(scale as u32),
+            u32::try_from(work.width.max(0))
+                .unwrap_or(0)
+                .saturating_mul(scale as u32),
+            u32::try_from(work.height.max(0))
+                .unwrap_or(0)
+                .saturating_mul(scale as u32),
         ),
         scale_factor: f64::from(scale),
     }
@@ -225,10 +232,7 @@ pub(crate) struct NativeWindow {
 }
 
 impl NativeWindow {
-    pub(crate) fn create(
-        spec: WindowSpec,
-        on_destroy: Box<dyn FnOnce()>,
-    ) -> Result<Self, String> {
+    pub(crate) fn create(spec: WindowSpec, on_destroy: Box<dyn FnOnce()>) -> Result<Self, String> {
         let title = ffi::to_cstring(&spec.title)?;
         // SAFETY: runs on the GTK UI thread.
         unsafe {
@@ -366,9 +370,14 @@ impl Drop for NativeWindow {
     }
 }
 
-#[allow(clippy::cast_possible_truncation, reason = "bounded window coordinates")]
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "bounded window coordinates"
+)]
 fn clamp_i32(value: f64) -> i32 {
-    value.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
+    value
+        .round()
+        .clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
 }
 
 struct WebviewCallbacks {
@@ -386,7 +395,8 @@ unsafe extern "C" fn on_decide_policy(
     let cbs = unsafe { &*data.cast::<WebviewCallbacks>() };
     match decision_type {
         ffi::WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION => {
-            let action = unsafe { ffi::webkit_navigation_policy_decision_get_navigation_action(decision) };
+            let action =
+                unsafe { ffi::webkit_navigation_policy_decision_get_navigation_action(decision) };
             let req = if action.is_null() {
                 std::ptr::null_mut()
             } else {
@@ -406,7 +416,8 @@ unsafe extern "C" fn on_decide_policy(
             1
         }
         ffi::WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION => {
-            let action = unsafe { ffi::webkit_navigation_policy_decision_get_navigation_action(decision) };
+            let action =
+                unsafe { ffi::webkit_navigation_policy_decision_get_navigation_action(decision) };
             let req = if action.is_null() {
                 std::ptr::null_mut()
             } else {
@@ -433,11 +444,7 @@ unsafe extern "C" fn on_decide_policy(
     }
 }
 
-unsafe extern "C" fn on_load_changed(
-    web_view: *mut c_void,
-    load_event: c_int,
-    data: *mut c_void,
-) {
+unsafe extern "C" fn on_load_changed(web_view: *mut c_void, load_event: c_int, data: *mut c_void) {
     if load_event == ffi::WEBKIT_LOAD_FINISHED {
         let cbs = unsafe { &*data.cast::<WebviewCallbacks>() };
         if let Some(uri) = unsafe { ffi::cstr_to_string(ffi::webkit_web_view_get_uri(web_view)) } {

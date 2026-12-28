@@ -17,7 +17,10 @@ unsafe impl Sync for Library {}
 impl Library {
     pub(crate) fn open(name: &OsStr) -> io::Result<Self> {
         if name.encode_wide().any(|unit| unit == 0) {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "name contains NUL"));
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "name contains NUL",
+            ));
         }
         let wide: Vec<u16> = name.encode_wide().chain(Some(0)).collect();
         // SAFETY: a NUL-terminated wide name.

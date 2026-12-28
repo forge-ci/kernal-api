@@ -27,7 +27,9 @@ impl Library {
                 "dlopen failed".to_owned()
             } else {
                 // SAFETY: non-null, NUL-terminated, valid until the next dl* call.
-                unsafe { CStr::from_ptr(reason) }.to_string_lossy().into_owned()
+                unsafe { CStr::from_ptr(reason) }
+                    .to_string_lossy()
+                    .into_owned()
             };
             return Err(io::Error::new(io::ErrorKind::NotFound, reason));
         }

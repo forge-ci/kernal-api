@@ -16,7 +16,6 @@ pub fn ensure_no_extended_acl(_file: &std::fs::File) -> std::io::Result<()> {
     ))
 }
 
-
 #[path = "fs/private_directory.rs"]
 mod private_directory;
 
@@ -217,8 +216,15 @@ fn unlock_span(file: &File, span: LockSpan) -> io::Result<()> {
     use winapi::um::winnt::HANDLE;
 
     let (mut overlapped, low, high) = span.range();
-    let result =
-        unsafe { UnlockFileEx(file.as_raw_handle() as HANDLE, 0, low, high, &mut overlapped) };
+    let result = unsafe {
+        UnlockFileEx(
+            file.as_raw_handle() as HANDLE,
+            0,
+            low,
+            high,
+            &mut overlapped,
+        )
+    };
     if result == 0 {
         Err(io::Error::last_os_error())
     } else {
@@ -500,7 +506,11 @@ pub fn rename_noclobber(from: &Path, to: &Path) -> io::Result<()> {
         let temporary = attributes & FILE_ATTRIBUTE_TEMPORARY != 0;
         if temporary {
             let cleared = attributes & !FILE_ATTRIBUTE_TEMPORARY;
-            let cleared = if cleared == 0 { FILE_ATTRIBUTE_NORMAL } else { cleared };
+            let cleared = if cleared == 0 {
+                FILE_ATTRIBUTE_NORMAL
+            } else {
+                cleared
+            };
             if SetFileAttributesW(from_w.as_ptr(), cleared) == 0 {
                 return Err(io::Error::last_os_error());
             }
@@ -610,7 +620,10 @@ pub fn read_private_regular_file_bounded(path: &Path, max_bytes: usize) -> io::R
     use winapi::um::winnt::{FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE};
 
     let parent = path.parent().ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidInput, "private file path has no parent")
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "private file path has no parent",
+        )
     })?;
     if !super::ipc_private_dir::owner_private_directory(parent)? {
         return Err(io::Error::new(
@@ -655,14 +668,20 @@ pub fn read_private_regular_file_bounded(path: &Path, max_bytes: usize) -> io::R
         io::Error::new(io::ErrorKind::InvalidInput, "private file limit overflows")
     })?;
     if metadata.len() > max_bytes as u64 {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "private input exceeds limit"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "private input exceeds limit",
+        ));
     }
     let mut bytes = Vec::with_capacity(bound_plus_one);
     (&mut &file)
         .take(bound_plus_one as u64)
         .read_to_end(&mut bytes)?;
     if bytes.len() > max_bytes {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "private input exceeds limit"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "private input exceeds limit",
+        ));
     }
     if path_identity(path)? != file_identity(&file)? {
         return Err(io::Error::new(
@@ -710,7 +729,10 @@ pub fn read_context_regular_file_bounded(
         ));
     }
     let identity = file_identity(&file)?.ok_or_else(|| {
-        io::Error::new(io::ErrorKind::Unsupported, "context file identity is unavailable")
+        io::Error::new(
+            io::ErrorKind::Unsupported,
+            "context file identity is unavailable",
+        )
     })?;
     let before_modified = before.modified()?;
     if before.len() > max_bytes as u64 {
@@ -737,9 +759,16 @@ pub fn read_context_regular_file_bounded(
         ));
     }
     let after_identity = file_identity(&file)?.ok_or_else(|| {
-        io::Error::new(io::ErrorKind::Unsupported, "context file identity is unavailable")
+        io::Error::new(
+            io::ErrorKind::Unsupported,
+            "context file identity is unavailable",
+        )
     })?;
-    if after_identity != identity || after.len() != before.len() || after.modified()? != before_modified || bytes.len() as u64 != after.len() {
+    if after_identity != identity
+        || after.len() != before.len()
+        || after.modified()? != before_modified
+        || bytes.len() as u64 != after.len()
+    {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "context input changed while it was read",

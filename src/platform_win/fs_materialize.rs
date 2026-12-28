@@ -107,8 +107,7 @@ fn observe_identity(path: &Path) -> Option<PathFileIdentity> {
             return Some(native_identity(&native));
         }
         let mut legacy: BY_HANDLE_FILE_INFORMATION = std::mem::zeroed();
-        (GetFileInformationByHandle(handle.0, &mut legacy) != 0)
-            .then(|| legacy_identity(&legacy))
+        (GetFileInformationByHandle(handle.0, &mut legacy) != 0).then(|| legacy_identity(&legacy))
     }
 }
 
@@ -225,9 +224,8 @@ pub fn symlink_file(target: &Path, link: &Path) -> io::Result<()> {
 }
 
 pub fn hard_link_count(path: &Path) -> io::Result<u64> {
-    let wide = wide_path(path).ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidInput, "path contains NUL")
-    })?;
+    let wide = wide_path(path)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path contains NUL"))?;
     // SAFETY: `wide` is a live NUL-terminated path, the information
     // structure is plain integer data, and the handle is closed once.
     unsafe {
@@ -519,7 +517,10 @@ mod tests {
     #[test]
     fn allocated_size_combines_high_and_low_words_and_falls_back() {
         assert_eq!(allocated_size_result(7, 1, 0, 99), (1_u64 << 32) | 7);
-        assert_eq!(allocated_size_result(u32::MAX, 0, 0, 99), u64::from(u32::MAX));
+        assert_eq!(
+            allocated_size_result(u32::MAX, 0, 0, 99),
+            u64::from(u32::MAX)
+        );
         assert_eq!(allocated_size_result(u32::MAX, 0, 5, 99), 99);
     }
 }

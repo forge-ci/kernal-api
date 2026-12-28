@@ -32,7 +32,10 @@ const HDR_SIGNATURE: u8 = 8;
 
 /// A decoded D-Bus value (subset used by portals and StatusNotifierItem).
 #[derive(Clone, Debug)]
-#[allow(dead_code, reason = "variants used selectively by hotkey and tray backends")]
+#[allow(
+    dead_code,
+    reason = "variants used selectively by hotkey and tray backends"
+)]
 pub(crate) enum Value {
     Bool(bool),
     U8(u8),
@@ -74,7 +77,10 @@ pub(crate) struct Encoder {
 
 pub(crate) type DictEntry<'a> = (&'a str, &'a str, &'a dyn Fn(&mut Encoder));
 
-#[allow(dead_code, reason = "wire helpers shared between hotkey and tray backends")]
+#[allow(
+    dead_code,
+    reason = "wire helpers shared between hotkey and tray backends"
+)]
 impl Encoder {
     pub(crate) fn new() -> Self {
         Self { buf: Vec::new() }
@@ -169,7 +175,10 @@ pub(crate) struct Decoder<'a> {
     le: bool,
 }
 
-#[allow(dead_code, reason = "wire helpers shared between hotkey and tray backends")]
+#[allow(
+    dead_code,
+    reason = "wire helpers shared between hotkey and tray backends"
+)]
 impl<'a> Decoder<'a> {
     pub(crate) fn new(buf: &'a [u8], endian: u8) -> Self {
         Self {
@@ -184,7 +193,10 @@ impl<'a> Decoder<'a> {
         if rem != 0 {
             let next = self.pos + (boundary - rem);
             if next > self.buf.len() {
-                return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "align past eof"));
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "align past eof",
+                ));
             }
             self.pos = next;
         }
@@ -612,7 +624,10 @@ pub(crate) struct SessionBus {
     reader_task: Arc<tokio::task::JoinHandle<()>>,
 }
 
-#[allow(dead_code, reason = "methods shared between system-tray and global-hotkey")]
+#[allow(
+    dead_code,
+    reason = "methods shared between system-tray and global-hotkey"
+)]
 impl SessionBus {
     pub(crate) async fn connect(
         incoming_calls: Option<mpsc::UnboundedSender<Message>>,

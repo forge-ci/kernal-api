@@ -14,12 +14,17 @@ fn start_menus() -> Vec<PathBuf> {
 }
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: u8) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() && depth < 4 {
             walk(&path, out, depth + 1);
-        } else if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) {
+        } else if path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("lnk"))
+        {
             out.push(path);
         }
     }
@@ -58,7 +63,10 @@ fn wide(text: &std::ffi::OsStr) -> Vec<u16> {
     text.encode_wide().chain(Some(0)).collect()
 }
 
-fn shell_open(target: &std::ffi::OsStr, parameters: Option<&std::ffi::OsStr>) -> Result<(), LaunchError> {
+fn shell_open(
+    target: &std::ffi::OsStr,
+    parameters: Option<&std::ffi::OsStr>,
+) -> Result<(), LaunchError> {
     let verb = wide("open".as_ref());
     let file = wide(target);
     let parameters = parameters.map(wide);
@@ -90,7 +98,11 @@ pub(crate) async fn open_uri(uri: &str) -> Result<(), LaunchError> {
 }
 
 /// The shortcut runs with the URI, quoted, as its only argument.
-pub(crate) async fn open_uri_with(app: &AppEntry, uri: &str, _options: OpenOptions) -> Result<(), LaunchError> {
+pub(crate) async fn open_uri_with(
+    app: &AppEntry,
+    uri: &str,
+    _options: OpenOptions,
+) -> Result<(), LaunchError> {
     // check_uri refused control characters; a quote would end the argument early.
     if uri.contains('"') {
         return Err(LaunchError::InvalidInput);

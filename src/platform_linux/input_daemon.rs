@@ -51,8 +51,8 @@ struct InputEvent {
 /// US-layout key code and whether Shift is held, for printable ASCII plus `\n` and `\t`.
 pub(crate) fn us_key(c: char) -> Option<(u16, bool)> {
     const LETTERS: [u16; 26] = [
-        30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47,
-        17, 45, 21, 44,
+        30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17,
+        45, 21, 44,
     ];
     const DIGITS: [u16; 10] = [11, 2, 3, 4, 5, 6, 7, 8, 9, 10];
     const SHIFTED_DIGITS: &str = ")!@#$%^&*(";
@@ -185,7 +185,10 @@ pub(crate) fn parse_header(line: &str) -> Option<(Request, usize)> {
             if len == 0 || len > MAX_TEXT_BYTES {
                 return None;
             }
-            return words.next().is_none().then_some((Request::Type(String::new()), len));
+            return words
+                .next()
+                .is_none()
+                .then_some((Request::Type(String::new()), len));
         }
         "MOVE" => {
             let dx: i32 = words.next()?.parse().ok()?;
@@ -288,10 +291,26 @@ mod tests {
 
     #[test]
     fn headers_are_strict() {
-        assert!(matches!(parse_header("TYPE 4\n"), Some((Request::Type(_), 4))));
-        assert!(matches!(parse_header("MOVE -3 4\n"), Some((Request::Move(-3, 4), 0))));
-        assert!(matches!(parse_header("CLICK left\n"), Some((Request::Click(BTN_LEFT), 0))));
-        for bad in ["TYPE 0", "TYPE 999999", "MOVE 1", "MOVE 1 2 3", "CLICK x", "RM -rf"] {
+        assert!(matches!(
+            parse_header("TYPE 4\n"),
+            Some((Request::Type(_), 4))
+        ));
+        assert!(matches!(
+            parse_header("MOVE -3 4\n"),
+            Some((Request::Move(-3, 4), 0))
+        ));
+        assert!(matches!(
+            parse_header("CLICK left\n"),
+            Some((Request::Click(BTN_LEFT), 0))
+        ));
+        for bad in [
+            "TYPE 0",
+            "TYPE 999999",
+            "MOVE 1",
+            "MOVE 1 2 3",
+            "CLICK x",
+            "RM -rf",
+        ] {
             assert!(parse_header(bad).is_none(), "{bad}");
         }
     }

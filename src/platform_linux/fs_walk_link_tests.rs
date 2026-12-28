@@ -32,8 +32,10 @@ fn a_followed_cycle_is_an_error_item_and_the_walk_goes_on() {
             .parallelism(mode)
             .walk()
             .collect();
-        let errors: Vec<&std::io::Error> =
-            items.iter().filter_map(|item| item.as_ref().err()).collect();
+        let errors: Vec<&std::io::Error> = items
+            .iter()
+            .filter_map(|item| item.as_ref().err())
+            .collect();
         let paths: BTreeSet<PathBuf> = items
             .iter()
             .filter_map(|item| item.as_ref().ok())
@@ -124,13 +126,9 @@ fn a_root_link_is_followed_by_default_and_keeps_its_spelling() {
                 entry.into_path()
             })
             .collect();
-        let expected: BTreeSet<PathBuf> = [
-            link.clone(),
-            link.join("sub"),
-            link.join("sub/f.txt"),
-        ]
-        .into_iter()
-        .collect();
+        let expected: BTreeSet<PathBuf> = [link.clone(), link.join("sub"), link.join("sub/f.txt")]
+            .into_iter()
+            .collect();
         assert_eq!(followed, expected, "{mode:?}");
         for path in kept_paths.lock().unwrap().iter() {
             assert!(path.starts_with(&link), "{mode:?}: predicate saw {path:?}");

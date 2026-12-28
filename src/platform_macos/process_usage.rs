@@ -10,7 +10,11 @@ fn rusage_v2(pid: i32) -> Option<libc::rusage_info_v2> {
     // SAFETY: zeroed POD filled by `proc_pid_rusage` for the matching flavor.
     let mut info: libc::rusage_info_v2 = unsafe { std::mem::zeroed() };
     let result = unsafe {
-        libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V2, std::ptr::from_mut(&mut info).cast())
+        libc::proc_pid_rusage(
+            pid,
+            libc::RUSAGE_INFO_V2,
+            std::ptr::from_mut(&mut info).cast(),
+        )
     };
     (result == 0).then_some(info)
 }
@@ -27,7 +31,11 @@ pub fn peak_rss_bytes_for_pid(pid: u32) -> Option<u64> {
     // SAFETY: zeroed POD filled by `proc_pid_rusage` for the matching flavor.
     let mut info: libc::rusage_info_v4 = unsafe { std::mem::zeroed() };
     let result = unsafe {
-        libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V4, std::ptr::from_mut(&mut info).cast())
+        libc::proc_pid_rusage(
+            pid,
+            libc::RUSAGE_INFO_V4,
+            std::ptr::from_mut(&mut info).cast(),
+        )
     };
     (result == 0).then_some(info.ri_lifetime_max_phys_footprint)
 }
@@ -42,8 +50,7 @@ pub fn tree_rss_bytes_for_pid(pid: u32) -> Option<u64> {
     while let Some(parent) = stack.pop() {
         let bytes = i32::try_from(std::mem::size_of_val(buffer.as_slice())).unwrap_or(i32::MAX);
         // SAFETY: `buffer` is writable for `bytes`; the call returns a PID count.
-        let count =
-            unsafe { libc::proc_listchildpids(parent, buffer.as_mut_ptr().cast(), bytes) };
+        let count = unsafe { libc::proc_listchildpids(parent, buffer.as_mut_ptr().cast(), bytes) };
         let Ok(count) = usize::try_from(count) else {
             continue;
         };

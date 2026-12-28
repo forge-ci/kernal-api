@@ -9,8 +9,7 @@ use std::io;
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
 
 use crate::platform::process::{
-    ProcessIdentity, ProcessIdentityAction, ProcessIdentityActionError,
-    ProcessIdentityUnavailable,
+    ProcessIdentity, ProcessIdentityAction, ProcessIdentityActionError, ProcessIdentityUnavailable,
 };
 
 /// Give a synchronous child its own console-control process group.
@@ -63,9 +62,11 @@ pub fn set_priority_identity(
             Some(code) if code == ERROR_INVALID_PARAMETER as i32 => {
                 Ok(ProcessIdentityAction::AlreadyExited)
             }
-            Some(code) if code == ERROR_ACCESS_DENIED as i32 => Err(
-                ProcessIdentityActionError::Unavailable(ProcessIdentityUnavailable::PermissionDenied),
-            ),
+            Some(code) if code == ERROR_ACCESS_DENIED as i32 => {
+                Err(ProcessIdentityActionError::Unavailable(
+                    ProcessIdentityUnavailable::PermissionDenied,
+                ))
+            }
             _ => Err(ProcessIdentityActionError::Host(error)),
         };
     }
@@ -149,9 +150,7 @@ pub fn redirect_standard_streams_to_log(path: &std::path::Path) -> bool {
 
 fn open_standard_stream_file(path: &OsStr, access: u32, disposition: u32) -> Option<HANDLE> {
     use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::Storage::FileSystem::{
-        CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE,
-    };
+    use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE};
 
     let path: Vec<u16> = path.encode_wide().chain(Some(0)).collect();
     // SAFETY: `path` is NUL-terminated UTF-16 that outlives the call.
