@@ -15,8 +15,7 @@ use kernal_api::wasm::{
     SketchWorkerStopReason, SketchWorkerTerminal, ThreadedRootOutcome,
 };
 
-#[path = "support/threaded_fixture.rs"]
-mod threaded_fixture;
+use crate::threaded_fixture;
 
 const OUTER_BOUND: Duration = Duration::from_secs(10);
 // Process launch and the first Wasmtime initialization are intentionally
@@ -881,7 +880,10 @@ mod failure_proof {
     #[test]
     fn d4_crash_reaps_exact_worker() {
         let files = Artifacts::new();
-        let mut inner = launch("failure_proof::d4_inner_crash_exact_identity", &files);
+        let mut inner = launch(
+            "wasm_worker_containment::failure_proof::d4_inner_crash_exact_identity",
+            &files,
+        );
         let identity = wait_for_marker(&files.marker);
         let mut fd = pidfd_open(identity);
         assert_eq!(
@@ -910,7 +912,7 @@ mod failure_proof {
     fn d4_parent_death_kills_exact_worker() {
         let files = Artifacts::new();
         let mut inner = launch(
-            "failure_proof::d4_inner_parent_death_exact_identity",
+            "wasm_worker_containment::failure_proof::d4_inner_parent_death_exact_identity",
             &files,
         );
         let identity = wait_for_marker(&files.marker);
@@ -1016,7 +1018,10 @@ mod failure_proof {
         };
         const SYNCHRONIZE: u32 = 0x0010_0000;
         let files = Artifacts::new();
-        let mut inner = launch("failure_proof::d4_inner_crash_exact_identity", &files);
+        let mut inner = launch(
+            "wasm_worker_containment::failure_proof::d4_inner_crash_exact_identity",
+            &files,
+        );
         let identity = wait_for_marker(&files.marker);
         let mut process = windows_handle(
             identity,
@@ -1044,7 +1049,7 @@ mod failure_proof {
         const SYNCHRONIZE: u32 = 0x0010_0000;
         let files = Artifacts::new();
         let mut inner = launch(
-            "failure_proof::d4_inner_parent_death_exact_identity",
+            "wasm_worker_containment::failure_proof::d4_inner_parent_death_exact_identity",
             &files,
         );
         let identity = wait_for_marker(&files.marker);
@@ -1186,7 +1191,7 @@ mod failure_proof {
     fn d4_parent_death_kills_exact_worker() {
         let files = Artifacts::new();
         let mut inner = launch(
-            "failure_proof::d4_inner_parent_death_exact_identity",
+            "wasm_worker_containment::failure_proof::d4_inner_parent_death_exact_identity",
             &files,
         );
         let identity = wait_for_marker(&files.marker);

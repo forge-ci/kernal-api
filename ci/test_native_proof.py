@@ -313,7 +313,7 @@ class RunTests(unittest.TestCase):
         )
         # dash (xvfb-run's /bin/sh) drops hyphenated variable names, so the
         # binaries must reach the harness as `env` arguments.
-        harness = next(index for index, argument in enumerate(screenshot) if argument.endswith("wasm_tauri_screenshot"))
+        harness = next(index for index, argument in enumerate(screenshot) if argument.endswith("integration"))
         assignments = screenshot[5:harness]
         self.assertEqual(
             sorted(assignment.split("=", 1)[0] for assignment in assignments),
@@ -328,10 +328,12 @@ class RunTests(unittest.TestCase):
         admission = next(
             arguments
             for arguments, _ in ignored
-            if "--skip" not in arguments and any("wasm_tauri_screenshot" in argument for argument in arguments)
+            if "--skip" not in arguments and "wasm_tauri_screenshot::" in arguments
         )
         self.assertIn("--nocapture", admission)
-        containment_env = next(env for arguments, env in host.calls if "cargo_built_threaded_guest_" in arguments)
+        containment_env = next(
+            env for arguments, env in host.calls if "wasm_worker_containment::cargo_built_threaded_guest_" in arguments
+        )
         self.assertTrue(
             containment_env["NEXTEST_BIN_EXE_kernal-wasm-worker"].endswith("worker-containment/kernal-wasm-worker")
         )

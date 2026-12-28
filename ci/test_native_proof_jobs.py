@@ -390,7 +390,7 @@ class NativeProofJobsTests(unittest.TestCase):
         self.assertNotRegex(checks, r"run:\s*soldr rustup target add")
         self.assertIn('ONE_PASSED = "test result: ok. 1 passed; 0 failed;"', steps)
         source = (WORKFLOW.parents[2] / "ci/native_proof.py").read_text(encoding="utf-8")
-        self.assertIn('"--skip", GUEST_BUILDING_SCREENSHOT_TEST', source)
+        self.assertRegex(source, r'"--skip",\s*GUEST_BUILDING_SCREENSHOT_TEST')
 
     def test_linux_compiles_kernal_api_as_one_all_features_graph(self):
         """Every kernal-api build in `linux` shares the suite's graph.
@@ -433,7 +433,7 @@ class NativeProofJobsTests(unittest.TestCase):
         )
         self.assertNotIn("if:", full)
         self.assertIn("ci/queue_gates.py desktop-status", full)
-        for selector in ("--lib system_tray", "--test terminal system_tray"):
+        for selector in ("--lib system_tray", "--test integration system_tray"):
             self.assertIn(f"--features system-tray {selector}", minimal)
         self.assertIn("return linux_steps.desktop_status(full=True)", self.script("queue_gates.py"))
         self.assertIn("--no-default-features", minimal)

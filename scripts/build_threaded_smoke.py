@@ -23,7 +23,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 GUEST = REPO / "guests" / "threaded-smoke"
 TARGET = "wasm32-wasip1-threads"
-PARENT_DEATH_TEST = "failure_proof::d4_parent_death_kills_exact_worker"
+PARENT_DEATH_TEST = "wasm_worker_containment::failure_proof::d4_parent_death_kills_exact_worker"
 ONE_PASSED = "test result: ok. 1 passed; 0 failed; 0 ignored;"
 
 
@@ -115,16 +115,24 @@ def prove(artifact: Path) -> None:
             "--features",
             "wasm-sketch-worker",
             "--test",
-            "wasm_worker_containment",
-            "cargo_built_threaded_guest_",
+            "integration",
+            "wasm_worker_containment::cargo_built_threaded_guest_",
             "--",
             "--ignored",
             "--test-threads=1",
         ],
         env=env,
     )
-    support = [*test, "--features", "wasm-sketch-worker-test-support", "--test", "wasm_worker_containment"]
-    run([*support, "cargo_built_threaded_guest_forced_output_cleanup", "--", "--ignored"], env=env)
+    support = [*test, "--features", "wasm-sketch-worker-test-support", "--test", "integration"]
+    run(
+        [
+            *support,
+            "wasm_worker_containment::cargo_built_threaded_guest_forced_output_cleanup",
+            "--",
+            "--ignored",
+        ],
+        env=env,
+    )
     # An external process-lifecycle proof, not an in-process cancellation
     # assertion: it records real parent-death evidence on every host. Cargo
     # treats an empty test filter as success, so first verify this exact
