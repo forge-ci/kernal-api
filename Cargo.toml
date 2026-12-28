@@ -676,18 +676,20 @@ targets = [
 [workspace.metadata.dylint]
 libraries = [{ path = "dylints/*" }]
 
-# `soldr lint` (soldr#3958) is the one lint front door, on the host: lint never
-# runs under bosn. `extra` carries Ruff and basedpyright (GATE-020). The
+# `soldr lint` (soldr#3958, GEN-039, GATE-020) is the sole lint front door for
+# Rust, Python, and shell on the host: lint never runs under bosn. The
 # standalone Dylint crates' formatting re-enters soldr, which an extra may not
 # (SOLDR_REENTRANCY_GUARD), so ci/lint_lane.py runs it.
 [workspace.metadata.soldr.lint]
-steps = ["fmt", "clippy", "dylint"]
-extra = [
-    ["uv", "run", "--no-project", "--with", "ruff==0.16.7", "ruff", "check", "."],
-    ["uv", "run", "--no-project", "--with", "ruff==0.16.7", "ruff", "format", "--check", "."],
-    ["uv", "run", "--no-project", "--with", "basedpyright==1.40.2", "basedpyright"],
-    ["uv", "run", "--no-project", "--with", "shellcheck-py==0.11.0.1", "shellcheck", "--shell=bash", "-S", "info", "ci/macos-x64/recovery-guest.sh"],
-]
+steps = ["fmt", "clippy", "dylint", "python", "shell"]
+
+[workspace.metadata.soldr.lint.python]
+ruff = { check = true, black = true, isort = true, version = "0.16.7" }
+basedpyright = { mode = "all", version = "1.40.2" }
+
+[workspace.metadata.soldr.lint.shell]
+version = "0.11.0.1"
+severity = "info"
 
 # forge-ci/ci.yml#585 (RUST-035) fleet build alignment: third-party dependencies
 # build without debuginfo at opt-level 0 with codegen-units = 256 so their

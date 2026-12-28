@@ -9,7 +9,19 @@
   use the explicit release workflow, never a direct tag or version-bump trigger.
   See the [fleet CI contract](https://github.com/zackees/soldr/issues/3345).
 - Route Rust toolchain commands through `soldr`, for example
-  `soldr cargo test --all-features` and `soldr cargo fmt --all`.
+  `soldr cargo test --all-features` and `soldr lint`.
+- **Linting (`soldr lint` only, `GEN-039`/`GATE-020`):** ALL Rust, Python, and
+  shell linting MUST run exclusively through `soldr lint` (declared in
+  `[workspace.metadata.soldr.lint]`) — never invoke standalone `ruff`,
+  `basedpyright`, `shellcheck`, `cargo clippy`, or `cargo fmt`. Warm lint SLA
+  is `< 120s` (`~12s` target), backed by client-side `zccache fp` fingerprint
+  caching (`< 1s` on unchanged inputs):
+  - Full local lint (cached in `.cache/soldr-lint-fp.json`):
+    `uv run --no-project python ci/soldr_lint_cached.py` (pass `--no-cache` to
+    bypass `zccache fp`, or run `soldr lint --host-only --check --locked --all-features`).
+  - Python-only local lint (cached in `.cache/soldr-py-lint-fp.json`):
+    `uv run --no-project python ci/py_lint.py` (pass `--no-cache` to bypass, or
+    run `soldr lint python --check`).
 - Route Python tools through `uv run --no-project`; never invoke `python` or
   `python3` directly. Build packages with `uv build --clear` so a prior
   namespace-reservation artifact cannot enter a release directory.

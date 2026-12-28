@@ -1,28 +1,48 @@
 #!/usr/bin/env python3
-"""Python static lint lane for ci-attestations.yml (GATE-020)."""
+"""Python static lint lane for ci-attestations.yml (GATE-020, GEN-039).
+
+Runs exclusively through `soldr lint python --check` with client-side
+`zccache fp` fingerprint caching (`.cache/soldr-py-lint-fp.json`). Pass
+`--no-cache` to bypass the fingerprint cache.
+"""
 
 from __future__ import annotations
 
-import subprocess
+import argparse
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
+try:
+    from ci.soldr_lint_cached import PYTHON_CACHE_FILE, PYTHON_EXTENSIONS, run_cached_command
+except ImportError:  # run as a script: ci/ is sys.path[0]
+    from soldr_lint_cached import PYTHON_CACHE_FILE, PYTHON_EXTENSIONS, run_cached_command
+
 ROOT = Path(__file__).resolve().parents[1]
-
-COMMANDS: tuple[tuple[str, ...], ...] = (
-    ("uv", "run", "--no-project", "--with", "ruff==0.16.7", "ruff", "check", "."),
-    ("uv", "run", "--no-project", "--with", "ruff==0.16.7", "ruff", "format", "--check", "."),
-    ("uv", "run", "--no-project", "--with", "basedpyright==1.40.2", "basedpyright"),
-)
+COMMAND: tuple[str, ...] = ("soldr", "lint", "python", "--check")
 
 
-def main() -> int:
-    for command in COMMANDS:
-        print(f"py-static: {' '.join(command)}", flush=True)
-        result = subprocess.run(command, cwd=ROOT, check=False)
-        if result.returncode != 0:
-            return result.returncode
-    return 0
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="bypass client-side zccache fp fingerprint caching and run soldr lint python directly",
+    )
+    parser.add_argument(
+        "--cache-file",
+        type=Path,
+        default=PYTHON_CACHE_FILE,
+        help="override the zccache fp cache file path (default: .cache/soldr-py-lint-fp.json)",
+    )
+    args = parser.parse_args(argv)
+    return run_cached_command(
+        COMMAND,
+        cache_file=args.cache_file,
+        extensions=PYTHON_EXTENSIONS,
+        root=ROOT,
+        no_cache=args.no_cache,
+    )
 
 
 if __name__ == "__main__":
