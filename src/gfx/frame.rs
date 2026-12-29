@@ -236,6 +236,26 @@ impl Frame<'_> {
         }
     }
 
+    /// Lay out the widgets added by `contents` left to right, vertically
+    /// centered within a row of at least `min_height` logical pixels.
+    pub fn horizontal_centered<R>(
+        &mut self,
+        min_height: f32,
+        contents: impl FnOnce(&mut Frame<'_>) -> R,
+    ) -> R {
+        let mut contents = Some(contents);
+        let mut result = None;
+        self.imp.horizontal_centered(min_height, &mut |imp| {
+            if let Some(contents) = contents.take() {
+                result = Some(contents(&mut Frame { imp }));
+            }
+        });
+        match result {
+            Some(result) => result,
+            None => unreachable!("the backend runs the horizontal_centered body exactly once"),
+        }
+    }
+
     /// Lay out the widgets added by `contents` top to bottom (useful inside
     /// [`Frame::horizontal`]).
     pub fn vertical<R>(&mut self, contents: impl FnOnce(&mut Frame<'_>) -> R) -> R {

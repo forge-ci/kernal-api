@@ -495,6 +495,24 @@ impl FrameImp<'_> {
         self.ui.horizontal(|ui| body(FrameImp { ui, shared }));
     }
 
+    pub(crate) fn horizontal_centered(
+        &mut self,
+        min_height: f32,
+        body: &mut dyn FnMut(FrameImp<'_>),
+    ) {
+        let shared = &mut *self.shared;
+        let width = self.ui.available_width();
+        let h = min_height.max(0.0);
+        self.ui.allocate_ui_with_layout(
+            egui::vec2(width, h),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_min_height(h);
+                body(FrameImp { ui, shared });
+            },
+        );
+    }
+
     pub(crate) fn vertical(&mut self, body: &mut dyn FnMut(FrameImp<'_>)) {
         let shared = &mut *self.shared;
         self.ui.vertical(|ui| body(FrameImp { ui, shared }));

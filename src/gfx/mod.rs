@@ -274,6 +274,9 @@ mod backend {
         pub(crate) fn horizontal(&mut self, _: &mut dyn FnMut(FrameImp<'_>)) {
             match self.0 {}
         }
+        pub(crate) fn horizontal_centered(&mut self, _: f32, _: &mut dyn FnMut(FrameImp<'_>)) {
+            match self.0 {}
+        }
         pub(crate) fn vertical(&mut self, _: &mut dyn FnMut(FrameImp<'_>)) {
             match self.0 {}
         }
