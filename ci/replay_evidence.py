@@ -18,6 +18,7 @@ VERIFY = ReplayJob(
         "Checkout pinned ci-lint",
         "Set up uv",
         "Verify local gate attestation",
+        "Compute typed CI plan",
     ),
 )
 LINUX = ReplayJob(

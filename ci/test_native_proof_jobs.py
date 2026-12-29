@@ -116,20 +116,21 @@ class NativeProofJobsTests(unittest.TestCase):
     def test_cache_retention_is_an_after_producer_maintenance_job(self):
         """Cache deletion must wait for all producer post-steps and run only on main."""
         job = self.job("cache-retention")
-        self.assertIn("needs: [linux, build, test, lint, full-coverage, linux-cache-writer, priority-pool]", job)
+        self.assertIn(
+            "needs: [verify, linux, build, test, lint, full-coverage, linux-cache-writer, priority-pool]", job
+        )
         # The writers own main's saves now; retention waits for both of them.
         self.assertIn("needs['linux-cache-writer'].result == 'success'", job)
         self.assertIn("needs.lint.result == 'success'", job)
         self.assertIn("needs['linux-cache-writer'].outputs.soldr_version", job)
-        self.assertIn("github.event_name == 'push'", job)
-        self.assertIn("github.ref == 'refs/heads/main'", job)
+        self.assertIn("fromJSON(needs.verify.outputs.plan || '{}').run_cache_retention", job)
         self.assertIn("actions: write", job)
 
     def test_cache_writers_are_push_only_and_build_only(self):
         """GEN-022 step 5: main's remote linux save comes from a writer that gates nothing."""
         head = self.job("linux-cache-writer").split("steps:", 1)[0]
         self.assertIn("needs: [verify, pool-linux-cache-writer]", head)
-        self.assertIn("if: github.event_name == 'push'", head)
+        self.assertIn("if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_linux_cache_writer }}", head)
         self.assertRegex(head, r"(?m)^    timeout-minutes: \d+$")
         self.assertNotIn("actions: write", self.job("linux-cache-writer"))
         writer = self.job("linux-cache-writer")
@@ -140,7 +141,7 @@ class NativeProofJobsTests(unittest.TestCase):
         """A main push runs `linux`, unified `lint`, and Python lint; none is push-gated."""
         self.assertIn("if: ${{ !cancelled() && needs.verify.result == 'success' }}\n", self.job("linux"))
         for job in ("fast", "lint"):
-            self.assertIn(f"if: needs.verify.outputs.skip_{job} != 'true'", self.job(job))
+            self.assertIn(f"if: ${{{{ fromJSON(needs.verify.outputs.plan || '{{}}').run_{job} }}}}", self.job(job))
         self.assertNotIn("skip_lint", self.job("dylint_library_tests"))
         self.assertIn("needs: [linux, build, test, lint", self.job("full-coverage"))
         # No GEN-021 reuse decision is left to consume.
@@ -155,7 +156,10 @@ class NativeProofJobsTests(unittest.TestCase):
         assert needs_match is not None
         needs = set(needs_match.group(1).split(", "))
         self.assertEqual(needs, others)
-        self.assertIn("if: always() && github.event_name != 'pull_request'", job)
+        self.assertIn(
+            "if: ${{ always() && needs.verify.result == 'success' && fromJSON(needs.verify.outputs.plan).run_cache_janitor }}",
+            job,
+        )
         self.assertIn("group: cache-janitor\n      cancel-in-progress: false", job)
         self.assertIn("ci_lint cache janitor", job)
 
@@ -188,10 +192,10 @@ class NativeProofJobsTests(unittest.TestCase):
         """A red Linux run must not cost an Apple or Windows runner."""
         self.assertIn("needs: [verify, pool, pool-linux]", self.job("linux").split("steps:", 1)[0])
         self.assertIn("needs: [verify, priority-pool]", self.job("pool"))
-        self.assertIn("needs: [linux, priority-pool]", self.job("build"))
+        self.assertIn("needs: [verify, linux, priority-pool]", self.job("build"))
         # Unified lint starts beside Linux after the non-compiling verifier.
         self.assertIn("needs: [verify, pool-lint]", self.job("lint").split("steps:", 1)[0])
-        self.assertIn("needs: [linux, build]", self.job("test"))
+        self.assertIn("needs: [verify, linux, build]", self.job("test"))
 
     def test_routine_failure_cancels_but_full_mode_reports_every_leg(self):
         """Full validation completes all legs so its coverage job can report them."""
@@ -201,8 +205,9 @@ class NativeProofJobsTests(unittest.TestCase):
                 steps = re.split(r"\n      - ", job.split("steps:", 1)[1])
                 last = steps[-1]
                 self.assertIn("name: Cancel the run (this job failed)", last)
-                self.assertIn("if: failure() && github.event_name == 'pull_request'", last)
-                self.assertIn("outputs.mode != 'full'", last)
+                self.assertIn(
+                    "if: ${{ failure() && fromJSON(needs.verify.outputs.plan || '{}').cancel_on_failure }}", last
+                )
                 self.assertIn("gh run cancel ${{ github.run_id }}", last)
                 self.assertIn("GH_REPO: ${{ github.repository }}", last)
         self.assertIn("actions: write", self.text().split("\njobs:\n", 1)[0])
