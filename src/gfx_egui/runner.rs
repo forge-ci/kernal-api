@@ -116,7 +116,7 @@ impl FrameHost {
             raw_events: Vec::new(),
             events: Vec::new(),
             screenshots: Vec::new(),
-            focused: true,
+            focused: false,
             system_theme: None,
             repaint_at: Arc::new(Mutex::new(Some(Instant::now()))),
             closed: false,
@@ -153,6 +153,21 @@ impl FrameHost {
     }
 
     pub(crate) fn push_event(&mut self, event: egui::Event) {
+        if !self.focused
+            && matches!(
+                event,
+                egui::Event::Key { pressed: true, .. }
+                    | egui::Event::Text(_)
+                    | egui::Event::Paste(_)
+            )
+        {
+            // Receiving keyboard or paste input proves the OS routed input to
+            // this window (e.g. X11 PointerRoot focus without FocusIn, or key
+            // batched ahead of focus); activate focus before processing the key
+            // so egui's `has_focus()` never drops the first character.
+            self.focused = true;
+            self.raw_events.push(egui::Event::WindowFocused(true));
+        }
         self.pending_paste |= is_paste_shortcut(&event);
         self.raw_events.push(event);
         self.schedule_repaint(Duration::ZERO);
@@ -173,6 +188,11 @@ impl FrameHost {
             return;
         }
         self.push_event(egui::Event::Paste(std::mem::take(&mut *text)));
+    }
+
+    #[allow(dead_code, reason = "used by platform window hosts")]
+    pub(crate) fn is_focused(&self) -> bool {
+        self.focused
     }
 
     pub(crate) fn set_focused(&mut self, focused: bool) {
@@ -495,5 +515,41 @@ mod tests {
             "hunter2-from-clipboard",
             "empty paste is a no-op"
         );
+    }
+
+    #[test]
+    fn unfocused_host_reports_secret_field_unfocused_until_os_focus_arrives() {
+        struct FocusProbe(Rc<RefCell<Option<bool>>>, String);
+        impl App for FocusProbe {
+            fn frame(&mut self, frame: &mut Frame<'_>) {
+                let input = frame.secret_input_labelled("Password", &mut self.1, false);
+                *self.0.borrow_mut() = Some(input.focused);
+            }
+        }
+
+        let observed = Rc::new(RefCell::new(None));
+        let options = WindowOptions::new("focus").size(260.0, 80.0);
+        let mut host = FrameHost::new(
+            &options,
+            Box::new(FocusProbe(Rc::clone(&observed), String::new())),
+            None,
+        );
+        assert!(!host.is_focused());
+        host.render(260, 80, 1.0);
+        assert_eq!(
+            *observed.borrow(),
+            Some(false),
+            "unfocused host must not draw active focus ring or blinking caret"
+        );
+
+        host.set_focused(true);
+        assert!(host.is_focused());
+        host.render(260, 80, 1.0);
+        assert_eq!(*observed.borrow(), Some(true));
+
+        host.set_focused(false);
+        assert!(!host.is_focused());
+        host.render(260, 80, 1.0);
+        assert_eq!(*observed.borrow(), Some(false));
     }
 }

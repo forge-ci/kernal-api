@@ -7,6 +7,7 @@
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::time::Duration;
 
+use smithay_client_toolkit::activation::{ActivationHandler, ActivationState, RequestData};
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState};
 use smithay_client_toolkit::data_device_manager::data_device::{DataDevice, DataDeviceHandler};
 use smithay_client_toolkit::data_device_manager::data_offer::{DataOfferHandler, DragOffer};
@@ -36,13 +37,14 @@ use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_han
 use x11rb::connection::Connection as _;
 use x11rb::protocol::xproto::{
     AtomEnum, ClientMessageData, ClientMessageEvent, ConfigureWindowAux, ConnectionExt as _,
-    CreateGCAux, CreateWindowAux, EventMask, ImageFormat, KeyButMask, PropMode, StackMode,
-    WindowClass, CLIENT_MESSAGE_EVENT,
+    CreateGCAux, CreateWindowAux, EventMask, ImageFormat, InputFocus, KeyButMask, PropMode,
+    StackMode, WindowClass, CLIENT_MESSAGE_EVENT,
 };
 use x11rb::protocol::Event as XEvent;
 use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 
+use crate::env::EnvKey;
 use crate::gfx::{GfxError, GfxErrorKind};
 use zeroize::Zeroizing;
 
@@ -73,9 +75,9 @@ pub(crate) fn rgba_to_bgra(rgba: &[u8], out: &mut Vec<u8>) {
 
 /// Run a top-level Linux window on Wayland (`WAYLAND_DISPLAY`) or X11 (`DISPLAY`).
 pub(crate) fn run(spec: NativeWindowSpec, host: FrameHost) -> Result<(), GfxError> {
-    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+    if EnvKey::WaylandDisplay.is_set() {
         run_wayland(spec, host)
-    } else if std::env::var_os("DISPLAY").is_some() {
+    } else if EnvKey::Display.is_set() {
         run_x11(spec, host)
     } else {
         Err(backend_error("neither WAYLAND_DISPLAY nor DISPLAY is set"))
@@ -179,28 +181,58 @@ impl X11Keymap {
         })
     }
 
-    fn keysym(&self, keycode: u8, shift: bool, caps_lock: bool) -> u32 {
+    fn keysym(
+        &self,
+        keycode: u8,
+        shift: bool,
+        caps_lock: bool,
+        num_lock: bool,
+        altgr: bool,
+    ) -> u32 {
         if self.keysyms_per_keycode == 0 || keycode < self.min_keycode {
             return 0;
         }
         let base = usize::from(keycode - self.min_keycode) * self.keysyms_per_keycode;
-        let unshifted = self.keysyms.get(base).copied().unwrap_or(0);
-        let shifted = if self.keysyms_per_keycode > 1 {
-            self.keysyms.get(base + 1).copied().unwrap_or(0)
-        } else {
-            0
+        let col = |offset: usize| {
+            if offset < self.keysyms_per_keycode {
+                self.keysyms.get(base + offset).copied().unwrap_or(0)
+            } else {
+                0
+            }
         };
-        let effective_shift = if (0x0061..=0x007a).contains(&unshifted) {
+        let (c0, c1) = (col(0), col(1));
+        if altgr {
+            // XKB's core X11 compatibility map places Group1 Level3/Level4 in
+            // columns 4/5 (repeating Group1 Level1/2 in 2/3), while legacy
+            // xmodmap tables place Mode_switch symbols in columns 2/3.
+            let (l3, l4) = if col(4) != 0 && (col(4) != c0 || col(5) != c1) {
+                (col(4), col(5))
+            } else {
+                (col(2), col(3))
+            };
+            if l3 != 0 || l4 != 0 {
+                return if shift && l4 != 0 { l4 } else { l3 };
+            }
+        }
+        if is_x11_keypad_dual(c0, c1) {
+            return if num_lock ^ shift { c1 } else { c0 };
+        }
+        let effective_shift = if (0x0061..=0x007a).contains(&c0) {
             shift ^ caps_lock
         } else {
             shift
         };
-        if effective_shift && shifted != 0 {
-            shifted
+        if effective_shift && c1 != 0 {
+            c1
         } else {
-            unshifted
+            c0
         }
     }
+}
+
+fn is_x11_keypad_dual(unshifted: u32, shifted: u32) -> bool {
+    (0xff95..=0xff9f).contains(&unshifted)
+        && (shifted == 0xffae || (0xffb0..=0xffb9).contains(&shifted))
 }
 
 fn intern_atom(conn: &RustConnection, name: &[u8]) -> Result<u32, GfxError> {
@@ -271,11 +303,51 @@ fn configure_x11_window_hints(
         AtomEnum::ATOM,
         &[wm_delete],
     );
+    set_initial_x11_wm_properties(conn, win, spec, wm_hints);
     Ok(X11Atoms {
         wm_delete,
         net_active_window,
         wm_hints,
     })
+}
+
+fn set_initial_x11_wm_properties(
+    conn: &RustConnection,
+    win: u32,
+    spec: &NativeWindowSpec,
+    wm_hints: u32,
+) {
+    // ICCCM WM_HINTS: InputHint (bit 0) = True (1), StateHint (bit 1) = NormalState (1).
+    let mut hints = [0u32; 9];
+    hints[0] = (1 << 0) | (1 << 1);
+    hints[1] = 1;
+    hints[2] = 1;
+    let _ = conn.change_property32(PropMode::REPLACE, win, wm_hints, AtomEnum::WM_HINTS, &hints);
+    let _ = conn.change_property8(
+        PropMode::REPLACE,
+        win,
+        AtomEnum::WM_CLASS,
+        AtomEnum::STRING,
+        b"lokr\0clud\0",
+    );
+    if let Ok(net_wm_pid) = intern_atom(conn, b"_NET_WM_PID") {
+        let _ = conn.change_property32(
+            PropMode::REPLACE,
+            win,
+            net_wm_pid,
+            AtomEnum::CARDINAL,
+            &[std::process::id()],
+        );
+    }
+    if !spec.resizable && spec.always_on_top {
+        if let (Ok(wm_type), Ok(dialog)) = (
+            intern_atom(conn, b"_NET_WM_WINDOW_TYPE"),
+            intern_atom(conn, b"_NET_WM_WINDOW_TYPE_DIALOG"),
+        ) {
+            let _ =
+                conn.change_property32(PropMode::REPLACE, win, wm_type, AtomEnum::ATOM, &[dialog]);
+        }
+    }
 }
 
 struct X11Window {
@@ -365,11 +437,12 @@ fn x11_request_focus(conn: &RustConnection, root: u32, win: u32, net_active_wind
         sequence: 0,
         window: win,
         type_: net_active_window,
-        data: ClientMessageData::from([1u32, 0, 0, 0, 0]),
+        data: ClientMessageData::from([2u32, 0, 0, 0, 0]),
     };
     let mask = EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY;
     let _ = conn.send_event(false, root, mask, ev);
     let _ = conn.configure_window(win, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE));
+    let _ = conn.set_input_focus(InputFocus::PARENT, win, x11rb::CURRENT_TIME);
     let _ = conn.flush();
 }
 
@@ -395,6 +468,17 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
     } = create_x11_window(&conn, screen_num, &spec)?;
     let keymap = X11Keymap::fetch(&conn);
     let clipboard = X11Clipboard::new(&conn, win);
+    if spec.active {
+        x11_request_focus(&conn, root, win, atoms.net_active_window);
+    }
+    if conn
+        .get_input_focus()
+        .ok()
+        .and_then(|cookie| cookie.reply().ok())
+        .is_some_and(|reply| reply.focus == win)
+    {
+        host.set_focused(true);
+    }
 
     let wake = X11WakePipe::new()?;
     let write_fd = wake.write_fd.as_raw_fd();
@@ -421,6 +505,8 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
                 }
             }
             handle_x11_event(
+                &conn,
+                win,
                 ev,
                 atoms.wm_delete,
                 keymap.as_ref(),
@@ -495,13 +581,22 @@ fn wait_x11_or_wake(x11_fd: i32, wake: &X11WakePipe, next_delay: Option<Duration
     }
 }
 
-fn x11_modifiers(state: KeyButMask) -> (egui::Modifiers, bool) {
+struct X11Mods {
+    egui: egui::Modifiers,
+    caps_lock: bool,
+    num_lock: bool,
+    altgr: bool,
+}
+
+fn x11_modifiers(state: KeyButMask) -> X11Mods {
     let shift = state.contains(KeyButMask::SHIFT);
     let caps_lock = state.contains(KeyButMask::LOCK);
     let ctrl = state.contains(KeyButMask::CONTROL);
     let alt = state.contains(KeyButMask::MOD1);
-    (
-        egui::Modifiers {
+    let num_lock = state.contains(KeyButMask::MOD2);
+    let altgr = state.contains(KeyButMask::MOD5);
+    X11Mods {
+        egui: egui::Modifiers {
             alt,
             ctrl,
             shift,
@@ -509,10 +604,15 @@ fn x11_modifiers(state: KeyButMask) -> (egui::Modifiers, bool) {
             command: ctrl,
         },
         caps_lock,
-    )
+        num_lock,
+        altgr,
+    }
 }
 
+#[allow(clippy::too_many_arguments, reason = "internal X11 event dispatch")]
 fn handle_x11_event(
+    conn: &RustConnection,
+    win: u32,
     event: XEvent,
     wm_delete: u32,
     keymap: Option<&X11Keymap>,
@@ -533,6 +633,10 @@ fn handle_x11_event(
             host.push_event(egui::Event::PointerMoved(*pointer));
         }
         XEvent::ButtonPress(ev) => {
+            if !host.is_focused() {
+                let _ = conn.set_input_focus(InputFocus::PARENT, win, ev.time);
+                let _ = conn.flush();
+            }
             *pointer = egui::pos2(f32::from(ev.event_x), f32::from(ev.event_y));
             match ev.detail {
                 1..=3 => {
@@ -578,8 +682,16 @@ fn handle_x11_event(
         }
         XEvent::KeyPress(ev) | XEvent::KeyRelease(ev) => {
             let pressed = matches!(event, XEvent::KeyPress(_));
-            let (modifiers, caps_lock) = x11_modifiers(ev.state);
-            let sym = keymap.map_or(0, |km| km.keysym(ev.detail, modifiers.shift, caps_lock));
+            let mods = x11_modifiers(ev.state);
+            let sym = keymap.map_or(0, |km| {
+                km.keysym(
+                    ev.detail,
+                    mods.egui.shift,
+                    mods.caps_lock,
+                    mods.num_lock,
+                    mods.altgr,
+                )
+            });
             let (sym_key, ch) = x11_keysym_to_egui(sym);
             let key = sym_key.or_else(|| evdev_to_egui_key(u32::from(ev.detail.saturating_sub(8))));
             if let Some(key) = key {
@@ -588,10 +700,10 @@ fn handle_x11_event(
                     physical_key: Some(key),
                     pressed,
                     repeat: false,
-                    modifiers,
+                    modifiers: mods.egui,
                 });
             }
-            if pressed && !modifiers.ctrl && !modifiers.alt {
+            if pressed && !mods.egui.ctrl && !mods.egui.alt {
                 if let Some(ch) = ch {
                     host.push_event(egui::Event::Text(ch.to_string()));
                 }
@@ -621,6 +733,9 @@ struct WaylandApp {
     pointer: Option<wl_pointer::WlPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
     keymap: Keymap,
+    activation: Option<ActivationState>,
+    startup_token: Option<String>,
+    qh: QueueHandle<Self>,
     data_devices: Option<DataDeviceManagerState>,
     data_device: Option<DataDevice>,
     pointer_pos: egui::Pos2,
@@ -654,7 +769,30 @@ impl WaylandApp {
         buffer.attach_to(&self.surface).map_err(backend_error)?;
         self.surface.damage_buffer(0, 0, w, h);
         self.surface.commit();
+        let wants_activation = self.host.take_focus_request() || self.host.take_attention_request();
+        if wants_activation {
+            self.request_wayland_activation();
+        }
         Ok(())
+    }
+
+    fn request_wayland_activation(&mut self) {
+        let Some(activation) = &self.activation else {
+            return;
+        };
+        if let Some(token) = self.startup_token.take() {
+            activation.activate::<Self>(&self.surface, token);
+            return;
+        }
+        activation.request_token(
+            &self.qh,
+            RequestData {
+                app_id: Some("clud.lokr".to_owned()),
+                seat_and_serial: None,
+                surface: Some(self.surface.clone()),
+                udata: (),
+            },
+        );
     }
 }
 
@@ -678,6 +816,7 @@ fn run_wayland(spec: NativeWindowSpec, host: FrameHost) -> Result<(), GfxError> 
     };
     let window = xdg_shell.create_window(surface.clone(), dec, &qh);
     window.set_title(spec.title);
+    window.set_app_id("clud.lokr");
     let init_w = (spec.size.0.round().clamp(1.0, 16384.0) as u32).max(1);
     let init_h = (spec.size.1.round().clamp(1.0, 16384.0) as u32).max(1);
     if !spec.resizable {
@@ -691,6 +830,10 @@ fn run_wayland(spec: NativeWindowSpec, host: FrameHost) -> Result<(), GfxError> 
     } else {
         wl_shm::Format::Xrgb8888
     };
+    let activation = ActivationState::bind(&globals, &qh).ok();
+    let startup_token = EnvKey::XdgActivationToken
+        .get_string()
+        .filter(|tok| !tok.trim().is_empty());
     let mut state = WaylandApp {
         registry: RegistryState::new(&globals),
         outputs: OutputState::new(&globals, &qh),
@@ -707,6 +850,9 @@ fn run_wayland(spec: NativeWindowSpec, host: FrameHost) -> Result<(), GfxError> 
         pointer: None,
         keyboard: None,
         keymap: Keymap::fallback(),
+        activation,
+        startup_token,
+        qh: qh.clone(),
         data_devices: DataDeviceManagerState::bind(&globals, &qh).ok(),
         data_device: None,
         pointer_pos: egui::Pos2::ZERO,
@@ -878,6 +1024,16 @@ impl ShmHandler for WaylandApp {
     }
 }
 
+impl ActivationHandler for WaylandApp {
+    type RequestUdata = ();
+
+    fn new_token(&mut self, token: String, _data: &RequestData<Self::RequestUdata>) {
+        if let Some(activation) = &self.activation {
+            activation.activate::<Self>(&self.surface, token);
+        }
+    }
+}
+
 impl WindowHandler for WaylandApp {
     fn request_close(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &Window) {
         self.host.request_close();
@@ -893,6 +1049,9 @@ impl WindowHandler for WaylandApp {
         if let (Some(w), Some(h)) = configure.new_size {
             self.width = w.get();
             self.height = h.get();
+        }
+        if !configure.is_activated() && self.keyboard.is_none() && self.host.is_focused() {
+            self.host.set_focused(false);
         }
         self.configured = true;
         self.host.schedule_repaint(Duration::ZERO);
@@ -1070,3 +1229,32 @@ impl ProvidesRegistryState for WaylandApp {
 
 delegate_dispatch2!(WaylandApp);
 delegate_registry!(WaylandApp);
+
+#[cfg(test)]
+mod tests {
+    use super::X11Keymap;
+
+    #[test]
+    fn x11_keymap_resolves_keypad_numlock_and_altgr_columns() {
+        let km = X11Keymap {
+            min_keycode: 10,
+            keysyms_per_keycode: 6,
+            keysyms: vec![
+                // keycode 10 (<AD01> in XKB compat: q, Q, q, Q, @, Omega)
+                0x0071, 0x0051, 0x0071, 0x0051, 0x0040, 0x03a9,
+                // keycode 11 (<KP1>: KP_End 0xff9c, KP_1 0xffb1)
+                0xff9c, 0xffb1, 0, 0, 0, 0,
+            ],
+        };
+        assert_eq!(km.keysym(10, false, false, false, false), 0x0071);
+        assert_eq!(km.keysym(10, true, false, false, false), 0x0051);
+        assert_eq!(km.keysym(10, false, true, false, false), 0x0051);
+        assert_eq!(km.keysym(10, false, false, false, true), 0x0040);
+        assert_eq!(km.keysym(10, true, false, false, true), 0x03a9);
+
+        // Keypad dual: NumLock off -> KP_End; NumLock on -> KP_1; Shift+NumLock -> KP_End.
+        assert_eq!(km.keysym(11, false, false, false, false), 0xff9c);
+        assert_eq!(km.keysym(11, false, false, true, false), 0xffb1);
+        assert_eq!(km.keysym(11, true, false, true, false), 0xff9c);
+    }
+}
