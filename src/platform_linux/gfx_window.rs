@@ -375,7 +375,9 @@ fn x11_request_focus(conn: &RustConnection, root: u32, win: u32, net_active_wind
 
 fn x11_request_attention(conn: &RustConnection, win: u32, wm_hints: u32) {
     let mut hints = [0u32; 9];
-    hints[0] = 1 << 8;
+    // Preserve InputHint = True (bit 0, hints[1] = 1) alongside XUrgencyHint (bit 8).
+    hints[0] = (1 << 0) | (1 << 8);
+    hints[1] = 1;
     let _ = conn.change_property32(PropMode::REPLACE, win, wm_hints, AtomEnum::WM_HINTS, &hints);
     let _ = conn.flush();
 }
@@ -618,7 +620,7 @@ struct WaylandApp {
     configured: bool,
     pointer: Option<wl_pointer::WlPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
-    keymap: Option<Keymap>,
+    keymap: Keymap,
     data_devices: Option<DataDeviceManagerState>,
     data_device: Option<DataDevice>,
     pointer_pos: egui::Pos2,
@@ -704,7 +706,7 @@ fn run_wayland(spec: NativeWindowSpec, host: FrameHost) -> Result<(), GfxError> 
         configured: false,
         pointer: None,
         keyboard: None,
-        keymap: None,
+        keymap: Keymap::fallback(),
         data_devices: DataDeviceManagerState::bind(&globals, &qh).ok(),
         data_device: None,
         pointer_pos: egui::Pos2::ZERO,
@@ -1001,12 +1003,12 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandApp {
         _: &QueueHandle<Self>,
     ) {
         match event {
-            wl_keyboard::Event::Keymap {
-                format: WEnum::Value(wl_keyboard::KeymapFormat::XkbV1),
-                fd,
-                size,
-            } => {
-                state.keymap = Keymap::from_fd(fd, size);
+            wl_keyboard::Event::Keymap { format, fd, size } => {
+                let next = match format {
+                    WEnum::Value(wl_keyboard::KeymapFormat::XkbV1) => Keymap::from_fd(fd, size),
+                    _ => Keymap::fallback(),
+                };
+                state.keymap.replace(next);
             }
             wl_keyboard::Event::Enter { .. } => state.host.set_focused(true),
             wl_keyboard::Event::Leave { .. } => state.host.set_focused(false),
@@ -1020,7 +1022,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandApp {
                     WEnum::Value(wl_keyboard::KeyState::Released) => false,
                     _ => return,
                 };
-                let mods = state.keymap.as_ref().map(Keymap::mods).unwrap_or_default();
+                let mods = state.keymap.mods();
                 let modifiers = egui::Modifiers {
                     alt: mods.alt,
                     ctrl: mods.ctrl,
@@ -1038,7 +1040,7 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandApp {
                     });
                 }
                 if pressed {
-                    if let Some(text) = state.keymap.as_ref().and_then(|km| km.text(key)) {
+                    if let Some(text) = state.keymap.text(key) {
                         state.host.push_event(egui::Event::Text(text));
                     }
                 }
@@ -1050,9 +1052,9 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for WaylandApp {
                 group,
                 ..
             } => {
-                if let Some(km) = state.keymap.as_mut() {
-                    km.set_modifiers(mods_depressed, mods_latched, mods_locked, group);
-                }
+                state
+                    .keymap
+                    .set_modifiers(mods_depressed, mods_latched, mods_locked, group);
             }
             _ => {}
         }

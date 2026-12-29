@@ -249,7 +249,7 @@ pub(crate) fn run(
         closed: false,
         pointer: None,
         keyboard: None,
-        keymap: None,
+        keymap: Keymap::fallback(),
         app,
         title: options.title.clone(),
         theme: options.theme,
@@ -769,8 +769,8 @@ struct Dock {
     closed: bool,
     pointer: Option<wl_pointer::WlPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
-    /// The compositor's keymap, for panels' text input.
-    keymap: Option<Keymap>,
+    /// The compositor's keymap (or pure-Rust fallback), for panels' text input.
+    keymap: Keymap,
     app: Box<dyn App>,
     title: String,
     theme: Theme,
@@ -1000,7 +1000,7 @@ impl Dock {
             self.held = None;
             return;
         };
-        push_key(&mut panel.view, self.keymap.as_ref(), code, true, true);
+        push_key(&mut panel.view, &self.keymap, code, true, true);
         // A stalled loop does not burst the missed repeats.
         let next = at + interval;
         self.held = Some((code, if next > now { next } else { now + interval }));
@@ -1317,8 +1317,8 @@ fn named_key(code: u32) -> Option<egui::Key> {
 
 /// Queue one key press, release or repeat (and the text it types) for
 /// `view`. Text is typed on press, after the key event, as winit orders them.
-fn push_key(view: &mut View, keymap: Option<&Keymap>, code: u32, pressed: bool, repeat: bool) {
-    let mods = keymap.map(Keymap::mods).unwrap_or_default();
+fn push_key(view: &mut View, keymap: &Keymap, code: u32, pressed: bool, repeat: bool) {
+    let mods = keymap.mods();
     let modifiers = egui::Modifiers {
         alt: mods.alt,
         ctrl: mods.ctrl,
@@ -1335,11 +1335,10 @@ fn push_key(view: &mut View, keymap: Option<&Keymap>, code: u32, pressed: bool, 
             modifiers,
         });
     }
-    if let Some(text) = keymap
-        .filter(|_| pressed)
-        .and_then(|keymap| keymap.text(code))
-    {
-        view.egui_events.push(egui::Event::Text(text));
+    if pressed {
+        if let Some(text) = keymap.text(code) {
+            view.egui_events.push(egui::Event::Text(text));
+        }
     }
     view.request_frame(Duration::ZERO);
 }
@@ -1372,15 +1371,13 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Dock {
                 }
             }
             wl_keyboard::Event::Keymap { format, fd, size } => {
-                // Anything but an XKB text keymap leaves named keys only.
-                dock.keymap = matches!(
-                    format,
+                let next = match format {
                     smithay_client_toolkit::reexports::client::WEnum::Value(
-                        wl_keyboard::KeymapFormat::XkbV1
-                    )
-                )
-                .then(|| Keymap::from_fd(fd, size))
-                .flatten();
+                        wl_keyboard::KeymapFormat::XkbV1,
+                    ) => Keymap::from_fd(fd, size),
+                    _ => Keymap::fallback(),
+                };
+                dock.keymap.replace(next);
             }
             wl_keyboard::Event::Modifiers {
                 mods_depressed,
@@ -1389,9 +1386,8 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Dock {
                 group,
                 ..
             } => {
-                if let Some(keymap) = &mut dock.keymap {
-                    keymap.set_modifiers(mods_depressed, mods_latched, mods_locked, group);
-                }
+                dock.keymap
+                    .set_modifiers(mods_depressed, mods_latched, mods_locked, group);
             }
             wl_keyboard::Event::Key {
                 key: code, state, ..
@@ -1406,13 +1402,9 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Dock {
                         wl_keyboard::KeyState::Pressed
                     )
                 );
-                push_key(&mut panel.view, dock.keymap.as_ref(), code, pressed, false);
+                push_key(&mut panel.view, &dock.keymap, code, pressed, false);
                 if pressed {
-                    let types_text = dock
-                        .keymap
-                        .as_ref()
-                        .and_then(|keymap| keymap.text(code))
-                        .is_some();
+                    let types_text = dock.keymap.text(code).is_some();
                     // A new press takes over the repeat, as on every desktop.
                     dock.held = (dock.repeat.interval.is_some() && repeats(code, types_text))
                         .then(|| (code, Instant::now() + dock.repeat.delay));
