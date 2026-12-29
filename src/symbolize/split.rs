@@ -46,7 +46,7 @@
 //! invalidates every cached compile. A binary without an identity is refused
 //! by [`DebugSplitError::BuildIdentityMissing`] before any tool runs.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process::Command;
 
@@ -57,6 +57,7 @@ use super::wire::{
     RawFrame, RawThread,
 };
 use super::{SymbolizerWorker, WorkerError};
+use crate::NormalizedPath;
 
 /// Largest image or symbol file this operation will parse.
 ///
@@ -130,13 +131,13 @@ impl std::fmt::Display for SplitMechanism {
 /// What to split, and where the symbols should go.
 #[derive(Clone, Debug)]
 pub struct DebugSplitRequest {
-    binary: PathBuf,
-    symbol_file: Option<PathBuf>,
+    binary: NormalizedPath,
+    symbol_file: Option<NormalizedPath>,
 }
 
 impl DebugSplitRequest {
     /// Split the debug info out of this linked binary.
-    pub fn new(binary: impl Into<PathBuf>) -> Self {
+    pub fn new(binary: impl Into<NormalizedPath>) -> Self {
         Self {
             binary: binary.into(),
             symbol_file: None,
@@ -150,7 +151,7 @@ impl DebugSplitRequest {
     /// and `dsymutil` look for, and what this crate's `AdjacentNative`
     /// discovery tier finds beside a module without any configuration.
     /// Moving it means the consumer has to declare it.
-    pub fn symbol_file(mut self, path: impl Into<PathBuf>) -> Self {
+    pub fn symbol_file(mut self, path: impl Into<NormalizedPath>) -> Self {
         self.symbol_file = Some(path.into());
         self
     }
@@ -164,8 +165,8 @@ impl DebugSplitRequest {
 /// A stripped binary and the matched symbol file carved out of it.
 #[derive(Clone, Debug)]
 pub struct DebugSplit {
-    binary: PathBuf,
-    symbol_file: PathBuf,
+    binary: NormalizedPath,
+    symbol_file: NormalizedPath,
     mechanism: SplitMechanism,
     identity: String,
 }
@@ -280,7 +281,7 @@ impl DebugSplit {
         Ok(VerifiedResolution {
             function: function.to_owned(),
             module_offset,
-            symbol_file: symbol_file.map_or_else(|| image.clone(), PathBuf::from),
+            symbol_file: symbol_file.map_or_else(|| image.clone(), NormalizedPath::from),
             source_line: frame.and_then(|frame| frame.file.clone().zip(frame.line)),
         })
     }
@@ -325,7 +326,7 @@ impl DebugSplit {
     /// untested. Naming the symbol file instead makes it the only possible
     /// source. A PE has no such table: the PDB the executable names is already
     /// the only source, so the executable stays the image there.
-    fn resolution_image(&self) -> Result<PathBuf, DebugSplitError> {
+    fn resolution_image(&self) -> Result<NormalizedPath, DebugSplitError> {
         match self.mechanism {
             SplitMechanism::GnuDebugLink => Ok(self.symbol_file.clone()),
             SplitMechanism::DsymBundle => Ok(dsym_dwarf_binary(&self.symbol_file, &self.binary)),
@@ -339,7 +340,7 @@ impl DebugSplit {
 pub struct VerifiedResolution {
     function: String,
     module_offset: u64,
-    symbol_file: PathBuf,
+    symbol_file: NormalizedPath,
     source_line: Option<(String, u32)>,
 }
 
@@ -397,7 +398,7 @@ pub enum DebugSplitError {
     )]
     BuildIdentityMissing {
         /// Binary that was inspected.
-        binary: PathBuf,
+        binary: NormalizedPath,
     },
     /// The binary has no debug info to carve out.
     ///
@@ -406,13 +407,13 @@ pub enum DebugSplitError {
     #[error("{binary} carries no debug info to split out", binary = binary.display())]
     DebugInfoMissing {
         /// Binary that was inspected.
-        binary: PathBuf,
+        binary: NormalizedPath,
     },
     /// The symbol file the platform expects does not exist.
     #[error("{path} does not exist", path = path.display())]
     SymbolFileMissing {
         /// Expected symbol file.
-        path: PathBuf,
+        path: NormalizedPath,
     },
     /// A tool ran and failed.
     #[error("{program} failed with status {status:?}: {stderr}")]
@@ -428,7 +429,7 @@ pub enum DebugSplitError {
     #[error("{path}: {source}", path = path.display())]
     Io {
         /// Path involved.
-        path: PathBuf,
+        path: NormalizedPath,
         /// Operating-system failure.
         source: std::io::Error,
     },
@@ -436,7 +437,7 @@ pub enum DebugSplitError {
     #[error("{path} is {bytes} bytes, over the {limit}-byte inspection limit", path = path.display())]
     ImageTooLarge {
         /// Path involved.
-        path: PathBuf,
+        path: NormalizedPath,
         /// Actual length.
         bytes: u64,
         /// Limit enforced.
@@ -446,7 +447,7 @@ pub enum DebugSplitError {
     #[error("{path} is not a readable object file: {reason}", path = path.display())]
     UnreadableImage {
         /// Path involved.
-        path: PathBuf,
+        path: NormalizedPath,
         /// Parser diagnostic.
         reason: String,
     },
@@ -468,7 +469,7 @@ pub enum DebugSplitError {
         /// Linker-level name that was looked for.
         function: String,
         /// Binary that was inspected.
-        binary: PathBuf,
+        binary: NormalizedPath,
     },
     /// The symbolizer did not resolve the function through the symbol file.
     #[error(
@@ -742,7 +743,7 @@ fn locate_linker_pdb(request: &DebugSplitRequest) -> Result<DebugSplit, DebugSpl
         .pdb_info()
         .ok()
         .flatten()
-        .map(|info| PathBuf::from(String::from_utf8_lossy(info.path()).into_owned()));
+        .map(|info| NormalizedPath::from(String::from_utf8_lossy(info.path()).into_owned()));
 
     let symbol_file = match &request.symbol_file {
         Some(path) => absolute(path)?,
@@ -765,8 +766,8 @@ fn locate_linker_pdb(request: &DebugSplitRequest) -> Result<DebugSplit, DebugSpl
 }
 
 /// Path of the Mach-O binary inside a `.dSYM` bundle.
-fn dsym_dwarf_binary(bundle: &Path, binary: &Path) -> PathBuf {
-    bundle
+fn dsym_dwarf_binary(bundle: &Path, binary: &Path) -> NormalizedPath {
+    NormalizedPath::new(bundle)
         .join("Contents")
         .join("Resources")
         .join("DWARF")
@@ -818,19 +819,19 @@ fn incomplete(mechanism: SplitMechanism, reason: &str) -> DebugSplitError {
     }
 }
 
-fn absolute(path: &Path) -> Result<PathBuf, DebugSplitError> {
-    std::path::absolute(path).map_err(|source| DebugSplitError::Io {
-        path: path.to_path_buf(),
+fn absolute(path: &Path) -> Result<NormalizedPath, DebugSplitError> {
+    NormalizedPath::absolute(path).map_err(|source| DebugSplitError::Io {
+        path: NormalizedPath::new(path),
         source,
     })
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-fn parent_directory(binary: &Path) -> PathBuf {
+fn parent_directory(binary: &Path) -> NormalizedPath {
     binary
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
-        .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
+        .map_or_else(|| NormalizedPath::from("."), NormalizedPath::new)
 }
 
 /// Append a suffix to the whole file name, keeping the existing extension.
@@ -838,10 +839,10 @@ fn parent_directory(binary: &Path) -> PathBuf {
 /// `Path::with_extension` would turn `libfoo.so` into `libfoo.debug` and make
 /// two differently versioned libraries share one symbol file name.
 #[cfg(any(target_os = "linux", target_os = "macos", test))]
-fn appended_extension(path: &Path, suffix: &str) -> PathBuf {
-    let mut appended = path.to_path_buf();
-    appended.as_mut_os_string().push(suffix);
-    appended
+fn appended_extension(path: &Path, suffix: &str) -> NormalizedPath {
+    let mut appended = path.as_os_str().to_os_string();
+    appended.push(suffix);
+    NormalizedPath::from(appended)
 }
 
 /// The `--add-gnu-debuglink` argument, relative when it can be.
@@ -864,7 +865,10 @@ fn debuglink_argument(symbol_file: &Path, directory: &Path) -> std::ffi::OsStrin
 
 /// First tool on `PATH` that runs, or a typed unavailability.
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-fn probe_tool(mechanism: SplitMechanism, names: &[&str]) -> Result<PathBuf, DebugSplitError> {
+fn probe_tool(
+    mechanism: SplitMechanism,
+    names: &[&str],
+) -> Result<NormalizedPath, DebugSplitError> {
     for name in names {
         let ran = Command::new(name)
             .arg("--version")
@@ -874,7 +878,7 @@ fn probe_tool(mechanism: SplitMechanism, names: &[&str]) -> Result<PathBuf, Debu
             .status()
             .is_ok();
         if ran {
-            return Ok(PathBuf::from(name));
+            return Ok(NormalizedPath::from(*name));
         }
     }
     Err(DebugSplitError::MechanismUnavailable {
@@ -897,7 +901,7 @@ fn run_tool(
         .stdin(std::process::Stdio::null())
         .output()
         .map_err(|source| DebugSplitError::Io {
-            path: program.to_path_buf(),
+            path: NormalizedPath::new(program),
             source,
         })?;
     if output.status.success() {
@@ -921,12 +925,12 @@ fn run_tool(
 fn copy_permissions(from: &Path, to: &Path) -> Result<(), DebugSplitError> {
     let permissions = std::fs::metadata(from)
         .map_err(|source| DebugSplitError::Io {
-            path: from.to_path_buf(),
+            path: NormalizedPath::new(from),
             source,
         })?
         .permissions();
     std::fs::set_permissions(to, permissions).map_err(|source| DebugSplitError::Io {
-        path: to.to_path_buf(),
+        path: NormalizedPath::new(to),
         source,
     })
 }
@@ -934,7 +938,7 @@ fn copy_permissions(from: &Path, to: &Path) -> Result<(), DebugSplitError> {
 #[cfg(target_os = "linux")]
 fn rename(from: &Path, to: &Path) -> Result<(), DebugSplitError> {
     std::fs::rename(from, to).map_err(|source| DebugSplitError::Io {
-        path: to.to_path_buf(),
+        path: NormalizedPath::new(to),
         source,
     })
 }
@@ -943,19 +947,19 @@ fn read_bounded(path: &Path) -> Result<Vec<u8>, DebugSplitError> {
     use std::io::Read as _;
 
     let file = std::fs::File::open(path).map_err(|source| DebugSplitError::Io {
-        path: path.to_path_buf(),
+        path: NormalizedPath::new(path),
         source,
     })?;
     let length = file
         .metadata()
         .map_err(|source| DebugSplitError::Io {
-            path: path.to_path_buf(),
+            path: NormalizedPath::new(path),
             source,
         })?
         .len();
     if length > MAX_IMAGE_BYTES {
         return Err(DebugSplitError::ImageTooLarge {
-            path: path.to_path_buf(),
+            path: NormalizedPath::new(path),
             bytes: length,
             limit: MAX_IMAGE_BYTES,
         });
@@ -964,7 +968,7 @@ fn read_bounded(path: &Path) -> Result<Vec<u8>, DebugSplitError> {
     file.take(MAX_IMAGE_BYTES)
         .read_to_end(&mut bytes)
         .map_err(|source| DebugSplitError::Io {
-            path: path.to_path_buf(),
+            path: NormalizedPath::new(path),
             source,
         })?;
     Ok(bytes)
@@ -975,7 +979,7 @@ fn parse_object<'data>(
     bytes: &'data [u8],
 ) -> Result<object::File<'data>, DebugSplitError> {
     object::File::parse(bytes).map_err(|error| DebugSplitError::UnreadableImage {
-        path: path.to_path_buf(),
+        path: NormalizedPath::new(path),
         reason: error.to_string(),
     })
 }
@@ -1029,7 +1033,7 @@ mod tests {
         // onto one symbol file name.
         assert_eq!(
             appended_extension(Path::new("/opt/lib/libfoo.so.1"), ".debug"),
-            PathBuf::from("/opt/lib/libfoo.so.1.debug")
+            NormalizedPath::from("/opt/lib/libfoo.so.1.debug")
         );
     }
 
@@ -1053,7 +1057,7 @@ mod tests {
         // and that is also the path this crate's discovery tier looks for.
         assert_eq!(
             dsym_dwarf_binary(Path::new("/tmp/app.dSYM"), Path::new("/tmp/app")),
-            PathBuf::from("/tmp/app.dSYM/Contents/Resources/DWARF/app")
+            NormalizedPath::from("/tmp/app.dSYM/Contents/Resources/DWARF/app")
         );
     }
 

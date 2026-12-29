@@ -2,9 +2,10 @@
 
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-use std::path::PathBuf;
+use std::path::Path;
 
 use crate::platform::process::{ProcessId, ProcessInspectError, ProcessInspectErrorKind};
+use crate::NormalizedPath;
 
 /// A live reference to another process, good for as long as it is held.
 ///
@@ -152,8 +153,8 @@ fn parse_proc_stat(stat: &str) -> Option<ProcStat> {
 }
 
 /// Resolve the on-disk image a running process was started from.
-pub fn process_executable_path(pid: u32) -> Result<PathBuf, io::Error> {
-    std::fs::read_link(format!("/proc/{pid}/exe"))
+pub fn process_executable_path(pid: u32) -> Result<NormalizedPath, io::Error> {
+    NormalizedPath::read_link(Path::new(&format!("/proc/{pid}/exe")))
 }
 
 /// Ask a process to stop.
@@ -301,7 +302,7 @@ mod tests {
         assert!(handle.is_alive());
         assert_eq!(
             process_executable_path(me).expect("exe"),
-            std::env::current_exe().expect("current_exe")
+            NormalizedPath::current_exe().expect("current_exe")
         );
     }
 
@@ -380,8 +381,9 @@ mod tests {
 /// because "the file moved" and "the caller lacks permission to resolve it"
 /// arrive here identically.
 pub fn process_same_executable_path(actual: &std::path::Path, expected: &std::path::Path) -> bool {
-    let resolve =
-        |path: &std::path::Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let resolve = |path: &std::path::Path| {
+        NormalizedPath::canonicalize(path).unwrap_or_else(|_| NormalizedPath::from(path))
+    };
     resolve(actual) == resolve(expected)
 }
 
@@ -406,7 +408,7 @@ mod path_tests {
             Path::new("/tmp/rp-does-not-exist/daemon"),
             Path::new("/tmp/rp-does-not-exist/daemon"),
         ));
-        let me = std::env::current_exe().expect("current_exe");
+        let me = NormalizedPath::current_exe().expect("current_exe");
         assert!(process_same_executable_path(&me, &me));
     }
 }

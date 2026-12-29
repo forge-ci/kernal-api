@@ -69,8 +69,8 @@ fn retry_with_delay<T>(
 }
 
 fn move_file(source: &Path, destination: &Path, flags: u32) -> io::Result<()> {
-    let source = wide_path(&native_call_path(source)?)?;
-    let destination = wide_path(&native_call_path(destination)?)?;
+    let source = wide_path(native_call_path(source)?.as_path())?;
+    let destination = wide_path(native_call_path(destination)?.as_path())?;
     av_scan_retry(|| {
         // SAFETY: both buffers are live, NUL-terminated UTF-16 paths that
         // MoveFileExW does not retain.
@@ -114,7 +114,7 @@ pub fn install_directory(staged: &Path, requested: &Path) -> io::Result<()> {
     if !requested.exists() {
         return std::fs::rename(staged, requested);
     }
-    let backup = parent.join(format!(
+    let backup = crate::NormalizedPath::from(parent).join(format!(
         ".zccache-directory-backup-{}-{}",
         std::process::id(),
         DIRECTORY_COUNTER.fetch_add(1, Ordering::Relaxed)
@@ -176,7 +176,10 @@ mod tests {
                 Path::new("requested"),
                 Path::new("backup"),
                 |from, to| {
-                    calls.push((from.to_path_buf(), to.to_path_buf()));
+                    calls.push((
+                        crate::NormalizedPath::from(from),
+                        crate::NormalizedPath::from(to),
+                    ));
                     match calls.len() {
                         1 => Ok(()),
                         2 => Err(io::Error::from_raw_os_error(32)),
@@ -192,9 +195,18 @@ mod tests {
             assert_eq!(
                 calls,
                 [
-                    ("requested".into(), "backup".into()),
-                    ("staged".into(), "requested".into()),
-                    ("backup".into(), "requested".into()),
+                    (
+                        crate::NormalizedPath::from("requested"),
+                        crate::NormalizedPath::from("backup"),
+                    ),
+                    (
+                        crate::NormalizedPath::from("staged"),
+                        crate::NormalizedPath::from("requested"),
+                    ),
+                    (
+                        crate::NormalizedPath::from("backup"),
+                        crate::NormalizedPath::from("requested"),
+                    ),
                 ]
             );
         }

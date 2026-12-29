@@ -193,7 +193,7 @@ mod tests {
     #[test]
     fn a_fresh_file_is_exclusive_on_ntfs_and_refs() {
         let (dir, refs) = test_dir();
-        let path = dir.path().join("fresh");
+        let path = crate::NormalizedPath::from(dir.path()).join("fresh");
         std::fs::write(&path, vec![5_u8; 256 * 1024]).unwrap();
         let file = std::fs::File::open(&path).unwrap();
         let name = volume_file_system(&file).unwrap();
@@ -208,9 +208,10 @@ mod tests {
     #[test]
     fn a_block_cloned_pair_reports_shared_on_refs() {
         let (dir, refs) = test_dir();
-        let source = dir.path().join("source");
+        let root = crate::NormalizedPath::from(dir.path());
+        let source = root.join("source");
         std::fs::write(&source, vec![3_u8; 256 * 1024]).unwrap();
-        let clone = dir.path().join("clone");
+        let clone = root.join("clone");
         let cloned = crate::platform::fs::reflink_file(&source, &clone);
         if refs {
             cloned.as_ref().expect("ReFS block clone");

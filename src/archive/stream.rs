@@ -4,8 +4,9 @@
 //! facade-owned [`TarEntry`] values that implement [`Read`].
 
 use super::{invalid, ArchiveFormat, ExtractionLimits};
+use crate::NormalizedPath;
 use std::io::{self, Read};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 // Largest zstd window accepted by every decoder here (128 MiB), matching the
 // bounded extractor. Frames written with `--long=31` are rejected.
@@ -218,8 +219,10 @@ pub struct TarEntry<'r, 'a> {
 
 impl TarEntry<'_, '_> {
     /// Path as stored (GNU long names and PAX paths applied).
-    pub fn path(&self) -> io::Result<PathBuf> {
-        Ok(self.inner.path()?.into_owned())
+    pub fn path(&self) -> io::Result<NormalizedPath> {
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        // Crate boundary: `tar::Entry::path` returns `Cow<'_, Path>`.
+        Ok(NormalizedPath::new(self.inner.path()?.as_ref()))
     }
 
     /// Entry kind.
@@ -249,8 +252,13 @@ impl TarEntry<'_, '_> {
     }
 
     /// Link target of a symbolic or hard link, as stored.
-    pub fn link_target(&self) -> io::Result<Option<PathBuf>> {
-        Ok(self.inner.link_name()?.map(|target| target.into_owned()))
+    pub fn link_target(&self) -> io::Result<Option<NormalizedPath>> {
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        // Crate boundary: `tar::Entry::link_name` returns `Option<Cow<'_, Path>>`.
+        Ok(self
+            .inner
+            .link_name()?
+            .map(|target| NormalizedPath::new(target.as_ref())))
     }
 }
 

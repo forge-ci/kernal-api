@@ -20,12 +20,14 @@ use kernal_api::platform::ipc::{
 mod pathname_socket {
     use std::os::unix::fs::PermissionsExt;
 
+    use kernal_api::NormalizedPath;
+
     use super::*;
 
     #[tokio::test]
     async fn owner_mode_peer_credentials_and_byte_io() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("socket");
+        let path = NormalizedPath::new(directory.path()).join("socket");
         let listener = LocalSocketListener::bind_owner_only(&path).unwrap();
         assert_eq!(
             std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
@@ -58,7 +60,7 @@ mod pathname_socket {
     #[tokio::test]
     async fn canceled_accept_keeps_listener_usable_and_shutdown_delivers_eof() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("cancel");
+        let path = NormalizedPath::new(directory.path()).join("cancel");
         let listener = LocalSocketListener::bind_owner_only(&path).unwrap();
         {
             let mut pending = Box::pin(listener.accept());
@@ -80,7 +82,7 @@ mod pathname_socket {
     #[tokio::test]
     async fn binding_never_retires_an_existing_regular_file() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("keep");
+        let path = NormalizedPath::new(directory.path()).join("keep");
         std::fs::write(&path, b"keep").unwrap();
         assert!(LocalSocketListener::bind_owner_only(&path).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), b"keep");
@@ -89,10 +91,10 @@ mod pathname_socket {
     #[tokio::test]
     async fn retirement_removes_only_sockets() {
         let directory = tempfile::tempdir().unwrap();
-        let missing = directory.path().join("missing");
+        let missing = NormalizedPath::new(directory.path()).join("missing");
         retire_socket_endpoint(&missing).unwrap();
 
-        let regular = directory.path().join("regular");
+        let regular = NormalizedPath::new(directory.path()).join("regular");
         std::fs::write(&regular, b"keep").unwrap();
         assert_eq!(
             retire_socket_endpoint(&regular).unwrap_err().kind(),
@@ -100,8 +102,8 @@ mod pathname_socket {
         );
         assert_eq!(std::fs::read(&regular).unwrap(), b"keep");
 
-        let target = directory.path().join("target.sock");
-        let link = directory.path().join("link.sock");
+        let target = NormalizedPath::new(directory.path()).join("target.sock");
+        let link = NormalizedPath::new(directory.path()).join("link.sock");
         let listener = LocalSocketListener::bind_owner_only(&target).unwrap();
         std::os::unix::fs::symlink(&target, &link).unwrap();
         assert_eq!(

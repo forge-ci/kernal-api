@@ -697,7 +697,7 @@ mod tests {
     #[test]
     fn dacl_update_handle_opens_and_reads_a_new_directory_owner() {
         let temporary = tempfile::tempdir().unwrap();
-        let directory = temporary.path().join("private");
+        let directory = crate::NormalizedPath::from(temporary.path()).join("private");
         fs::create_dir(&directory).unwrap();
 
         // Regression for GitHub-hosted Windows: an owner gets WRITE_DAC, not
@@ -713,7 +713,7 @@ mod tests {
     #[test]
     fn ensure_private_dir_is_a_noop_for_an_already_private_populated_tree() {
         let temporary = tempfile::tempdir().unwrap();
-        let directory = temporary.path().join("private");
+        let directory = crate::NormalizedPath::from(temporary.path()).join("private");
         ensure_owner_private_directory(&directory).unwrap();
         for index in 0..1_500 {
             let shard = directory.join(format!("shard-{index:04}"));
@@ -731,7 +731,7 @@ mod tests {
     #[test]
     fn nonstandard_two_ace_policy_is_rejected_and_repaired() {
         let temporary = tempfile::tempdir().unwrap();
-        let directory = temporary.path().join("private");
+        let directory = crate::NormalizedPath::from(temporary.path()).join("private");
         fs::create_dir_all(&directory).unwrap();
         apply_protected_dacl_sddl(
             &directory,
@@ -753,7 +753,7 @@ mod tests {
     #[test]
     fn interactive_principal_dacl_is_rejected_and_repaired() {
         let temporary = tempfile::tempdir().unwrap();
-        let directory = temporary.path().join("private");
+        let directory = crate::NormalizedPath::from(temporary.path()).join("private");
         fs::create_dir_all(&directory).unwrap();
         apply_protected_dacl_sddl(&directory, "D:P(A;OICI;FA;;;IU)(A;OICI;FA;;;SY)").unwrap();
 
@@ -770,7 +770,7 @@ mod tests {
         use windows_sys::Win32::Security::UNPROTECTED_DACL_SECURITY_INFORMATION;
 
         let temporary = tempfile::tempdir().unwrap();
-        let directory = temporary.path().join("private");
+        let directory = crate::NormalizedPath::from(temporary.path()).join("private");
         fs::create_dir_all(&directory).unwrap();
         // Establish the production owner and DACL first. A raw test-created
         // directory may retain an elevated token's default-owner group, which
@@ -800,7 +800,7 @@ mod tests {
     #[test]
     fn ensure_private_dir_keeps_existing_children_accessible() {
         let temporary = tempfile::tempdir().unwrap();
-        let directory = temporary.path().join("private");
+        let directory = crate::NormalizedPath::from(temporary.path()).join("private");
         let child = directory.join("nested");
         fs::create_dir_all(&child).unwrap();
         let file = child.join("service.bin");
@@ -816,9 +816,10 @@ mod tests {
     #[test]
     fn ensure_private_dir_does_not_brick_hardlinked_files_outside() {
         let temporary = tempfile::tempdir().unwrap();
-        let outside = temporary.path().join("outside.bin");
+        let root = crate::NormalizedPath::from(temporary.path());
+        let outside = root.join("outside.bin");
         fs::write(&outside, b"binary").unwrap();
-        let directory = temporary.path().join("private");
+        let directory = root.join("private");
         fs::create_dir_all(&directory).unwrap();
         fs::hard_link(&outside, directory.join("inside.bin")).unwrap();
 
@@ -831,7 +832,7 @@ mod tests {
     #[test]
     fn legacy_non_inheritable_dacl_is_rejected_and_healed_by_reapply() {
         let temporary = tempfile::tempdir().unwrap();
-        let directory = temporary.path().join("private");
+        let directory = crate::NormalizedPath::from(temporary.path()).join("private");
         let file = directory.join("service.bin");
         fs::create_dir_all(&directory).unwrap();
         fs::write(&file, b"payload").unwrap();
@@ -854,7 +855,7 @@ mod tests {
     #[test]
     fn direct_private_child_is_accepted_but_explicitly_permissive_child_is_rejected() {
         let temporary = tempfile::tempdir().unwrap();
-        let directory = temporary.path().join("private");
+        let directory = crate::NormalizedPath::from(temporary.path()).join("private");
         ensure_owner_private_directory(&directory).unwrap();
         let child = directory.join("marker");
         // An elevated token can default file ownership to Administrators.
@@ -890,7 +891,7 @@ mod tests {
     #[test]
     fn inherited_private_child_is_accepted_but_explicitly_permissive_child_is_rejected() {
         let temporary = tempfile::tempdir().unwrap();
-        let directory = temporary.path().join("private");
+        let directory = crate::NormalizedPath::from(temporary.path()).join("private");
         ensure_owner_private_directory(&directory).unwrap();
         let child = directory.join("inherited-marker");
         // Unlike `create_private_file`, ordinary creation must let Windows

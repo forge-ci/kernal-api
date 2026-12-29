@@ -4,7 +4,7 @@ use std::io;
 use std::mem::{size_of, MaybeUninit};
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::Foundation::{ERROR_NO_MORE_FILES, GENERIC_READ, INVALID_HANDLE_VALUE};
@@ -12,6 +12,8 @@ use windows_sys::Win32::Storage::FileSystem::*;
 use windows_sys::Win32::System::IO::DeviceIoControl;
 
 use crate::fs_scan::{EntryKind, Metadata, ScanCapability};
+use crate::path::NativeCallPath;
+use crate::NormalizedPath;
 #[cfg(not(test))]
 mod records;
 #[cfg(test)]
@@ -28,12 +30,12 @@ mod volume;
 pub(crate) fn wide(path: &OsStr) -> Vec<u16> {
     path.encode_wide().chain(Some(0)).collect()
 }
-fn extended(path: &Path) -> io::Result<PathBuf> {
-    let path = std::path::absolute(path)?;
-    Ok(OsString::from_wide(&windows_records::extended(
+fn extended(path: &Path) -> io::Result<NativeCallPath> {
+    let path = NormalizedPath::absolute(path)?;
+    let os_path = OsString::from_wide(&windows_records::extended(
         &path.as_os_str().encode_wide().collect::<Vec<_>>(),
-    ))
-    .into())
+    ));
+    Ok(NativeCallPath::from_path(Path::new(&os_path)))
 }
 pub(crate) fn open(path: &Path, access: u32, flags: u32) -> io::Result<OwnedHandle> {
     let name = wide(path.as_os_str());
@@ -123,13 +125,13 @@ pub(crate) fn root(path: &Path, follow: bool) -> io::Result<Metadata> {
 
 pub(crate) struct Dir {
     handle: OwnedHandle,
-    path: PathBuf,
+    path: NativeCallPath,
 }
 impl Dir {
     pub fn open(path: &Path, follow: bool) -> io::Result<Self> {
         let path = extended(path)?;
         let handle = open(
-            &path,
+            path.as_path(),
             FILE_READ_ATTRIBUTES,
             FILE_FLAG_BACKUP_SEMANTICS
                 | if follow {
@@ -144,7 +146,7 @@ impl Dir {
         metadata(&self.handle, true)
     }
     pub fn open_at(&self, name: &OsStr, follow: bool) -> io::Result<Self> {
-        Self::open(&self.path.join(name), follow)
+        Self::open(self.path.join(name).as_path(), follow)
     }
     pub fn read(
         &self,
@@ -152,7 +154,7 @@ impl Dir {
         follow: bool,
         mut visit: impl FnMut(&OsStr, io::Result<Metadata>) -> bool,
     ) -> io::Result<()> {
-        let pattern = wide(self.path.join("*").as_os_str());
+        let pattern = wide(self.path.join("*").as_path().as_os_str());
         let mut data = MaybeUninit::<WIN32_FIND_DATAW>::zeroed();
         let mut raw = unsafe {
             FindFirstFileExW(
@@ -178,9 +180,10 @@ impl Dir {
         }
         if raw == INVALID_HANDLE_VALUE {
             // Last compatibility path; errors remain visible to the engine.
-            for entry in std::fs::read_dir(&self.path)? {
+            for entry in std::fs::read_dir(self.path.as_path())? {
                 let e = entry?;
-                if !visit(&e.file_name(), root(&e.path(), follow)) {
+                let child_path = NormalizedPath::from_dir_entry(&e);
+                if !visit(&e.file_name(), root(&child_path, follow)) {
                     break;
                 }
             }
@@ -199,7 +202,7 @@ impl Dir {
             let d = unsafe { data.assume_init_ref() };
             if let Some(units) = windows_records::filename(&d.cFileName)? {
                 let name = OsString::from_wide(units);
-                if !visit(&name, root(&self.path.join(&name), follow)) {
+                if !visit(&name, root(self.path.join(&name).as_path(), follow)) {
                     break;
                 }
             }
@@ -255,8 +258,9 @@ pub(crate) fn fast_scan(
     else {
         return Ok(None);
     };
-    let device = PathBuf::from(OsString::from_wide(&[92, 92, 46, 92, drive, 58]));
-    if let Ok(volume) = open(&device, GENERIC_READ, 0) {
+    let device_os = OsString::from_wide(&[92, 92, 46, 92, drive, 58]);
+    let device = NativeCallPath::from_path(Path::new(&device_os));
+    if let Ok(volume) = open(device.as_path(), GENERIC_READ, 0) {
         if let Ok(records) = volume::mft(&volume, &canonical) {
             if let Ok(Some(summary)) = volume::emit(records, self::root(root, false)?, sink) {
                 return Ok(Some(summary));
@@ -266,8 +270,9 @@ pub(crate) fn fast_scan(
     // USN also needs a volume handle: access=0 is attempted rather than promising
     // unprivileged access, which Windows policies and filesystem versions vary.
     if let Ok((entries, metadata_allocated)) =
-        open(&device, 0, 0).and_then(|volume| volume::usn(&volume, root))
+        open(device.as_path(), 0, 0).and_then(|volume| volume::usn(&volume, root))
     {
+        let normalized_root = NormalizedPath::from(root);
         let parents: std::collections::HashMap<_, _> = entries
             .iter()
             .filter(|(_, meta)| meta.is_dir)
@@ -283,22 +288,25 @@ pub(crate) fn fast_scan(
             if !seen.insert(meta.identity()) {
                 continue;
             }
-            let parent = if path == root {
+            let parent = if path == normalized_root {
                 root_meta
             } else {
                 *path
-                    .parent()
-                    .and_then(|p| parents.get(p))
+                    .parent_normalized()
+                    .and_then(|p| parents.get(&p))
                     .ok_or_else(|| io::Error::other("missing USN parent"))?
             };
             let relative = path
-                .strip_prefix(root)
-                .map_err(|_| io::Error::other("USN path outside scan root"))?
-                .to_path_buf();
+                .strip_prefix(&normalized_root)
+                .map_err(|_| io::Error::other("USN path outside scan root"))?;
             summary.allocated += meta.allocated;
             summary.apparent += meta.apparent;
             summary.entries += 1;
-            if !sink(Entry::new(relative, meta, parent.file_identity())) {
+            if !sink(Entry::new(
+                NormalizedPath::new(relative),
+                meta,
+                parent.file_identity(),
+            )) {
                 summary.cancelled = true;
                 break;
             }

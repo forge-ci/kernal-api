@@ -79,8 +79,12 @@ impl ScopedDirectory {
     }
 
     /// Read the stored target of a symbolic link without resolving it.
-    pub fn read_link(&self, path: impl AsRef<Path>) -> io::Result<std::path::PathBuf> {
-        self.0.read_link_contents(path)
+    pub fn read_link(&self, path: impl AsRef<Path>) -> io::Result<crate::NormalizedPath> {
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        // Crate boundary: `cap_std::fs::Dir::read_link_contents` returns `PathBuf`.
+        self.0
+            .read_link_contents(path)
+            .map(crate::NormalizedPath::from_os_boundary)
     }
 
     /// Create a symbolic link under this capability.

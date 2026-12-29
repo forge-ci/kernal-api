@@ -317,7 +317,7 @@ fn run_platform_roots_child(mode: &str, opt_in: Option<&str>) {
         env!("CARGO_MANIFEST_DIR"),
         "/tests/fixtures/http-tls/chain-root.pem"
     );
-    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    let mut command = std::process::Command::new(crate::NormalizedPath::current_exe().unwrap());
     command
         .args([
             &format!("{module}::platform_roots_child"),

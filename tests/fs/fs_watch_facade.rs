@@ -7,11 +7,10 @@
 
 #![cfg(feature = "fs-watch")]
 
-use std::path::PathBuf;
-
 use kernal_api::platform::fs_watch::{
     ChangeEvent, ChangeKind, EntryKind, RenameSide, RescanRequired,
 };
+use kernal_api::NormalizedPath;
 
 /// A client can build the events its own conversion consumes.
 ///
@@ -22,19 +21,22 @@ use kernal_api::platform::fs_watch::{
 fn a_client_can_construct_the_events_it_converts() {
     let created = ChangeEvent::new(
         ChangeKind::Created(EntryKind::File),
-        vec![PathBuf::from("new.txt")],
+        vec![NormalizedPath::from("new.txt")],
     );
     assert_eq!(created.kind(), ChangeKind::Created(EntryKind::File));
-    assert_eq!(created.paths(), &[PathBuf::from("new.txt")]);
+    assert_eq!(created.paths(), &[NormalizedPath::from("new.txt")]);
 
     // The documented two-path shape: `[from, to]`, in that order.
     let renamed = ChangeEvent::new(
         ChangeKind::NameModified(RenameSide::Both),
-        vec![PathBuf::from("before"), PathBuf::from("after")],
+        vec![
+            NormalizedPath::from("before"),
+            NormalizedPath::from("after"),
+        ],
     );
     assert_eq!(renamed.paths().len(), 2);
-    assert_eq!(renamed.paths()[0], PathBuf::from("before"));
-    assert_eq!(renamed.paths()[1], PathBuf::from("after"));
+    assert_eq!(renamed.paths()[0], NormalizedPath::from("before"));
+    assert_eq!(renamed.paths()[1], NormalizedPath::from("after"));
 }
 
 /// A host that supplied no path is representable, because a conversion has
@@ -54,11 +56,11 @@ fn an_event_without_paths_is_representable() {
 /// to be able to build each one and prove it routes them differently.
 #[test]
 fn a_client_can_construct_both_halves_of_the_rescan_signal() {
-    let skipped = RescanRequired::new(false, vec![PathBuf::from("watched")]);
+    let skipped = RescanRequired::new(false, vec![NormalizedPath::from("watched")]);
     assert!(!skipped.watch_lost());
-    assert_eq!(skipped.paths(), &[PathBuf::from("watched")]);
+    assert_eq!(skipped.paths(), &[NormalizedPath::from("watched")]);
 
-    let lost = RescanRequired::new(true, vec![PathBuf::from("watched")]);
+    let lost = RescanRequired::new(true, vec![NormalizedPath::from("watched")]);
     assert!(
         lost.watch_lost(),
         "a lost watch must be distinguishable from a merely skipped window"

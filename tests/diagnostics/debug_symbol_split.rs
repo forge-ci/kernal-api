@@ -12,12 +12,13 @@
 
 #![cfg(all(target_os = "linux", feature = "symbolize-split"))]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use kernal_api::symbolize::split::{
     split_debug_symbols, DebugSplitError, DebugSplitRequest, SplitMechanism,
 };
+use kernal_api::NormalizedPath;
 
 const RUST_FIXTURE: &str = r#"
 #[no_mangle]
@@ -51,9 +52,10 @@ int main(int argc, char **argv) {
 /// fallback so a host with a toolchain but no `rustc` on `PATH` still runs the
 /// round trip. `None` means neither compiler is available, and the caller
 /// skips.
-fn build_fixture(directory: &Path, name: &str, build_id: bool) -> Option<PathBuf> {
-    let binary = directory.join(name);
-    let rust_source = directory.join(format!("{name}.rs"));
+fn build_fixture(directory: &Path, name: &str, build_id: bool) -> Option<NormalizedPath> {
+    let dir = NormalizedPath::new(directory);
+    let binary = dir.join(name);
+    let rust_source = dir.join(format!("{name}.rs"));
     std::fs::write(&rust_source, RUST_FIXTURE).expect("write the Rust fixture source");
     // `--build-id=none` is spelled out rather than left to the default: some
     // distributions patch their linker driver to pass `--build-id`, which
@@ -80,7 +82,7 @@ fn build_fixture(directory: &Path, name: &str, build_id: bool) -> Option<PathBuf
         return Some(binary);
     }
 
-    let c_source = directory.join(format!("{name}.c"));
+    let c_source = dir.join(format!("{name}.c"));
     std::fs::write(&c_source, C_FIXTURE).expect("write the C fixture source");
     let cc = Command::new("cc")
         .args(["-g", "-O0"])
@@ -137,7 +139,10 @@ fn the_split_moves_the_debug_info_out_of_the_shipped_binary() {
     // is that a partial split reported nothing at all.
     assert!(split.mechanism().covers_linked_image());
     assert_eq!(split.binary(), binary.as_path());
-    assert_eq!(split.symbol_file(), directory.path().join("fixture.debug"));
+    assert_eq!(
+        split.symbol_file(),
+        NormalizedPath::new(directory.path()).join("fixture.debug")
+    );
     assert!(
         split.build_identity().starts_with("elf:"),
         "expected an ELF build-id identity, got {}",
@@ -192,7 +197,9 @@ fn a_binary_without_a_build_id_is_refused_before_any_tool_runs() {
     // input: an identity check that damages the artifact it rejects is worse
     // than no check.
     assert_eq!(std::fs::metadata(&binary).expect("fixture").len(), before);
-    assert!(!directory.path().join("no-build-id.debug").exists());
+    assert!(!NormalizedPath::new(directory.path())
+        .join("no-build-id.debug")
+        .exists());
 }
 
 #[test]

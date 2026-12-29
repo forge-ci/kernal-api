@@ -9,7 +9,9 @@ use std::io;
 use std::mem::MaybeUninit;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+use crate::NormalizedPath;
 
 pub(crate) struct Anchor(OwnedFd);
 
@@ -105,7 +107,7 @@ fn fstatat_identity(dir_fd: libc::c_int, name: &CStr) -> io::Result<(libc::dev_t
     Ok((stat.st_dev, stat.st_ino))
 }
 
-fn current_path(fd: libc::c_int) -> io::Result<PathBuf> {
+fn current_path(fd: libc::c_int) -> io::Result<NormalizedPath> {
     let mut buffer = vec![0_u8; libc::PATH_MAX as usize];
     // SAFETY: fd is live and buffer has at least PATH_MAX writable bytes for F_GETPATH.
     if unsafe { libc::fcntl(fd, libc::F_GETPATH, buffer.as_mut_ptr()) } == -1 {
@@ -115,7 +117,7 @@ fn current_path(fd: libc::c_int) -> io::Result<PathBuf> {
         .iter()
         .position(|&byte| byte == 0)
         .unwrap_or(buffer.len());
-    Ok(PathBuf::from(OsStr::from_bytes(&buffer[..len])))
+    Ok(NormalizedPath::from(OsStr::from_bytes(&buffer[..len])))
 }
 
 fn read_dir_entries(dir_fd: libc::c_int) -> io::Result<Vec<CString>> {
@@ -218,13 +220,14 @@ mod tests {
     #[test]
     fn anchor_survives_ancestor_rename_and_cleans_original() {
         let root = tempfile::tempdir().unwrap();
-        let parent = root.path().join("parent");
+        let root_path = NormalizedPath::from(root.path());
+        let parent = root_path.join("parent");
         let scratch = parent.join("scratch");
         std::fs::create_dir_all(scratch.join("nested")).unwrap();
         std::fs::write(scratch.join("nested").join("partial"), b"owned").unwrap();
         let anchor = Anchor::open(&scratch).unwrap();
 
-        let moved = root.path().join("moved");
+        let moved = root_path.join("moved");
         std::fs::rename(&parent, &moved).unwrap();
         std::fs::create_dir_all(&scratch).unwrap();
         std::fs::write(scratch.join("keep"), b"unrelated").unwrap();

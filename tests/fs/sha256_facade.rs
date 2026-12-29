@@ -47,7 +47,7 @@ fn sha256_stream_limits_and_file_errors() {
         sha256_bytes(b"abc")
     );
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("artifact");
+    let path = kernal_api::NormalizedPath::new(dir.path()).join("artifact");
     assert!(sha256_file(&path, 1024).is_err());
     std::fs::write(&path, b"abc").unwrap();
     assert_eq!(sha256_file(&path, 3).unwrap(), sha256_bytes(b"abc"));

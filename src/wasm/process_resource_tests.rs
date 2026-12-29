@@ -11,11 +11,11 @@ fn runtime() -> Runtime {
 }
 
 fn spec(mode: &str) -> SpawnSpec {
-    SpawnSpec::new(std::env::current_exe().unwrap())
+    SpawnSpec::new(crate::NormalizedPath::current_exe().unwrap())
         .arg("--exact")
         .arg("operations::process_resource::tests::compiler_helper")
         .arg("--nocapture")
-        .current_dir(std::env::current_dir().unwrap())
+        .current_dir(crate::NormalizedPath::current_dir().unwrap())
         .clear_env(true)
         .env(HELPER, mode)
 }

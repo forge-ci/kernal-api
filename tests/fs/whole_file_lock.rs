@@ -30,7 +30,7 @@ fn assert_timed_out<T>(result: io::Result<T>) {
 #[test]
 fn exclusive_whole_lock_excludes_every_whole_locker_until_dropped() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("lock");
+    let path = kernal_api::NormalizedPath::new(dir.path()).join("lock");
     let holder = open_lock_file(&path).unwrap();
     let held = try_lock_exclusive_whole(&holder).unwrap();
 
@@ -60,7 +60,7 @@ fn exclusive_whole_lock_excludes_every_whole_locker_until_dropped() {
 #[test]
 fn shared_whole_locks_coexist_and_block_an_exclusive_one() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("lock");
+    let path = kernal_api::NormalizedPath::new(dir.path()).join("lock");
     let first = open_lock_file(&path).unwrap();
     let second = open_lock_file(&path).unwrap();
     let a = lock_shared_whole_for(&first, WAIT).unwrap();
@@ -76,7 +76,7 @@ fn shared_whole_locks_coexist_and_block_an_exclusive_one() {
 #[test]
 fn owned_whole_lock_unlocks_with_its_own_range() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("lock");
+    let path = kernal_api::NormalizedPath::new(dir.path()).join("lock");
     let held = lock_exclusive_whole_owned_for(open_lock_file(&path).unwrap(), WAIT).unwrap();
 
     let contender = open_lock_file(&path).unwrap();

@@ -5,13 +5,14 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use kernal_api::platform::fs::{
     hard_link_count, temporary_file, TemporaryDirectory, TemporaryFile,
 };
+use kernal_api::NormalizedPath;
 
 // Issue #638: named and anonymous temporary files behind the facade.
 #[test]
 fn named_file_is_writable_and_removed_on_drop() {
     let parent = TemporaryDirectory::new().unwrap();
     let mut file = TemporaryFile::in_directory(parent.path(), "stage-").unwrap();
-    let path = file.path().to_path_buf();
+    let path = NormalizedPath::new(file.path());
     assert!(path.is_absolute());
     assert_eq!(path.parent(), Some(parent.path()));
     assert!(path
@@ -30,7 +31,7 @@ fn named_file_is_writable_and_removed_on_drop() {
     assert!(!path.exists());
 
     let closed = TemporaryFile::new().unwrap();
-    let closed_path = closed.path().to_path_buf();
+    let closed_path = NormalizedPath::new(closed.path());
     assert!(closed_path.is_file());
     closed.close().unwrap();
     assert!(!closed_path.exists());
@@ -39,10 +40,10 @@ fn named_file_is_writable_and_removed_on_drop() {
 #[test]
 fn persist_replaces_an_existing_destination() {
     let parent = TemporaryDirectory::new().unwrap();
-    let dest = parent.path().join("published");
+    let dest = NormalizedPath::new(parent.path()).join("published");
     std::fs::write(&dest, b"old contents").unwrap();
     let mut staged = TemporaryFile::in_directory(parent.path(), ".publish-").unwrap();
-    let staged_path = staged.path().to_path_buf();
+    let staged_path = NormalizedPath::new(staged.path());
     staged.write_all(b"new").unwrap();
     staged.as_file().sync_all().unwrap();
     let mut published = staged.persist(&dest).unwrap();
@@ -60,9 +61,13 @@ fn persist_replaces_an_existing_destination() {
 fn failed_persist_returns_a_guard_that_still_cleans_up() {
     let parent = TemporaryDirectory::new().unwrap();
     let staged = TemporaryFile::in_directory(parent.path(), "stage-").unwrap();
-    let staged_path = staged.path().to_path_buf();
+    let staged_path = NormalizedPath::new(staged.path());
     let failure = staged
-        .persist(parent.path().join("missing").join("dest"))
+        .persist(
+            NormalizedPath::new(parent.path())
+                .join("missing")
+                .join("dest"),
+        )
         .unwrap_err();
     assert_eq!(failure.error.kind(), std::io::ErrorKind::NotFound);
     assert_eq!(failure.file.path(), staged_path);
@@ -98,9 +103,12 @@ fn creation_never_reuses_a_name_and_validates_input() {
     }
     assert!(TemporaryFile::in_directory(parent.path(), &"x".repeat(129)).is_err());
     assert_eq!(
-        TemporaryFile::in_directory(&parent.path().join("missing"), "stage-")
-            .unwrap_err()
-            .kind(),
+        TemporaryFile::in_directory(
+            &NormalizedPath::new(parent.path()).join("missing"),
+            "stage-"
+        )
+        .unwrap_err()
+        .kind(),
         std::io::ErrorKind::NotFound
     );
     assert_eq!(std::fs::read_dir(parent.path()).unwrap().count(), 0);
@@ -127,7 +135,7 @@ fn anonymous_files_are_usable_and_leave_nothing_behind() {
 #[test]
 fn persist_noclobber_refuses_an_existing_destination() {
     let parent = TemporaryDirectory::new().unwrap();
-    let dest = parent.path().join("published");
+    let dest = NormalizedPath::new(parent.path()).join("published");
     let mut first = TemporaryFile::in_directory(parent.path(), "a-").unwrap();
     first.write_all(b"one").unwrap();
     let mut published = first.persist_noclobber(&dest).unwrap();
@@ -140,7 +148,7 @@ fn persist_noclobber_refuses_an_existing_destination() {
 
     let mut second = TemporaryFile::in_directory(parent.path(), "b-").unwrap();
     second.write_all(b"two").unwrap();
-    let staged_path = second.path().to_path_buf();
+    let staged_path = NormalizedPath::new(second.path());
     let failure = second.persist_noclobber(&dest).unwrap_err();
     assert_eq!(failure.error.kind(), std::io::ErrorKind::AlreadyExists);
     assert_eq!(failure.file.path(), staged_path);
@@ -155,7 +163,7 @@ fn persist_noclobber_refuses_an_existing_destination() {
 fn concurrent_persist_noclobber_has_exactly_one_winner() {
     const RACERS: usize = 8;
     let parent = TemporaryDirectory::new().unwrap();
-    let dest = parent.path().join("contested");
+    let dest = NormalizedPath::new(parent.path()).join("contested");
     let barrier = std::sync::Barrier::new(RACERS);
     let outcomes: Vec<(usize, std::io::Result<()>)> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..RACERS)
@@ -243,7 +251,7 @@ fn temporary_path_deletes_on_drop_unless_kept_or_persisted() {
         .unwrap();
     file.write_all(b"closed").unwrap();
     let path = file.into_temp_path();
-    let owned = path.path().to_path_buf();
+    let owned = NormalizedPath::new(path.path());
     assert_eq!(std::fs::read(&owned).unwrap(), b"closed");
     drop(path);
     assert!(!owned.exists());
@@ -256,7 +264,7 @@ fn temporary_path_deletes_on_drop_unless_kept_or_persisted() {
     assert!(kept.exists());
     std::fs::remove_file(&kept).unwrap();
 
-    let dest = parent.path().join("published.bin");
+    let dest = NormalizedPath::new(parent.path()).join("published.bin");
     std::fs::write(&dest, b"old").unwrap();
     let staged = TemporaryFile::in_directory(parent.path(), "p-")
         .unwrap()

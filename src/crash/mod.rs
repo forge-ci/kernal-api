@@ -65,7 +65,6 @@ use std::cell::UnsafeCell;
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
 use std::thread::JoinHandle;
@@ -74,6 +73,7 @@ use std::time::Duration;
 use crash_handler::{CrashContext, CrashEventResult, CrashHandler};
 
 use self::spool::{CrashFrame, CrashModule, CrashThread, RECORD_SIZE};
+use crate::NormalizedPath;
 
 /// The metadata `install` takes, re-exported so callers can name it.
 ///
@@ -127,7 +127,7 @@ impl Default for CrashSamplerConfig {
 #[derive(Clone, Debug)]
 pub struct InstallOptions {
     sampler: Option<CrashSamplerConfig>,
-    spool_dir: Option<PathBuf>,
+    spool_dir: Option<NormalizedPath>,
 }
 
 impl Default for InstallOptions {
@@ -162,7 +162,7 @@ impl InstallOptions {
     /// Spool records into `dir` instead of [`spool::spool_dir`] (#639). This
     /// avoids setting [`spool::SPOOL_DIR_ENV`] process-wide, which every
     /// child process would inherit. The directory is created owner-private.
-    pub fn spool_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+    pub fn spool_dir(mut self, dir: impl Into<NormalizedPath>) -> Self {
         self.spool_dir = Some(dir.into());
         self
     }
@@ -481,7 +481,7 @@ struct Runtime {
     handler: Mutex<Option<CrashHandler>>,
     handler_armed: AtomicBool,
     sampler: Option<JoinHandle<()>>,
-    path: PathBuf,
+    path: NormalizedPath,
     pid: u32,
     registrations: Mutex<RegistrationState>,
 }
@@ -836,7 +836,7 @@ struct Shared {
 #[derive(Default)]
 struct SamplerHandoff {
     done: bool,
-    sink: Option<PathBuf>,
+    sink: Option<NormalizedPath>,
 }
 
 // The sampler is the sole normal writer. The handler sets `reading` before
@@ -1553,7 +1553,7 @@ mod tests {
     fn sampler_less_install_starts_no_sampler_and_honours_spool_dir() {
         let _state = process_state();
         let root = tempfile::tempdir().unwrap();
-        let dir = root.path().join("explicit-spool");
+        let dir = NormalizedPath::new(root.path()).join("explicit-spool");
         let guard = install_with_options(
             CrashPolicy::On,
             metadata("no-sampler"),
@@ -1569,7 +1569,7 @@ mod tests {
         std::thread::sleep(Duration::from_millis(350));
         assert!(!guard.sample_ready(), "something sampled the threads");
         assert_eq!(guard.sample_thread_count(), 0);
-        let path = guard.spool_path().unwrap().to_path_buf();
+        let path = crate::NormalizedPath::new(guard.spool_path().unwrap());
         drop(guard);
         assert!(!path.exists(), "a clean drop must remove the unused sink");
     }

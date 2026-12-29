@@ -132,6 +132,11 @@ def lanes_to_run() -> list[Lane]:
         # crates are not found (E0463 rustc_driver).
         selected += [
             Lane(
+                "ban-std-pathbuf-tests",
+                ("soldr", "cargo", f"+{toolchain}", "test"),
+                "dylints/ban_std_pathbuf",
+            ),
+            Lane(
                 "facade-boundary-tests",
                 ("soldr", "cargo", f"+{toolchain}", "test"),
                 "dylints/kernal_api_boundary",

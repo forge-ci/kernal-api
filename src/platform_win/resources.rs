@@ -110,8 +110,8 @@ mod tests {
     /// from "the probe failed".
     #[test]
     fn inode_usage_is_not_applicable_on_windows() {
-        let probed =
-            inode_capacity(&std::env::temp_dir()).expect("the probe never fails on Windows");
+        let probed = inode_capacity(&crate::NormalizedPath::temp_dir())
+            .expect("the probe never fails on Windows");
         assert_eq!(probed, None);
     }
 }

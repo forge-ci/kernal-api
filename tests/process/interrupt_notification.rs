@@ -82,7 +82,7 @@ fn native_interrupt_delivery_is_owned_and_cancellation_safe() {
             .expect("test runtime budget");
         return;
     }
-    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+    let mut child = std::process::Command::new(kernal_api::NormalizedPath::current_exe().unwrap())
         .args([
             "--exact",
             "interrupt_notification::native_interrupt_delivery_is_owned_and_cancellation_safe",

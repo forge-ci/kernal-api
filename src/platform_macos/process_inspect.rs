@@ -3,11 +3,11 @@
 use std::ffi::CStr;
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
-use std::path::PathBuf;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::platform::process::{ProcessId, ProcessInspectError, ProcessInspectErrorKind};
+use crate::NormalizedPath;
 
 /// A live reference to another process, good for as long as it is held.
 ///
@@ -79,7 +79,7 @@ impl ProcessLiveness {
 /// `proc_pidpath` asks about one process. The obvious alternative -- walking
 /// every process on the host and picking the matching one -- answers the same
 /// question at a cost that grows with everything else running.
-pub fn process_executable_path(pid: u32) -> Result<PathBuf, io::Error> {
+pub fn process_executable_path(pid: u32) -> Result<NormalizedPath, io::Error> {
     let mut buffer = [0_u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
     // SAFETY: the buffer and its true length are passed together, and the
     // call writes at most that many bytes.
@@ -95,7 +95,7 @@ pub fn process_executable_path(pid: u32) -> Result<PathBuf, io::Error> {
     }
     // SAFETY: `proc_pidpath` NUL-terminates, and `written` excludes the NUL.
     let path = unsafe { CStr::from_ptr(buffer.as_ptr().cast()) };
-    Ok(PathBuf::from(path.to_str().map_err(|_| {
+    Ok(NormalizedPath::from(path.to_str().map_err(|_| {
         io::Error::other("executable path is not valid UTF-8")
     })?))
 }
@@ -276,7 +276,7 @@ mod tests {
         assert!(handle.is_alive());
         assert_eq!(
             process_executable_path(me).expect("exe"),
-            std::env::current_exe().expect("current_exe")
+            NormalizedPath::current_exe().expect("current_exe")
         );
     }
 
@@ -325,8 +325,9 @@ mod tests {
 /// because "the file moved" and "the caller lacks permission to resolve it"
 /// arrive here identically.
 pub fn process_same_executable_path(actual: &std::path::Path, expected: &std::path::Path) -> bool {
-    let resolve =
-        |path: &std::path::Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let resolve = |path: &std::path::Path| {
+        NormalizedPath::canonicalize(path).unwrap_or_else(|_| NormalizedPath::from(path))
+    };
     resolve(actual) == resolve(expected)
 }
 
@@ -351,7 +352,7 @@ mod path_tests {
             Path::new("/tmp/rp-does-not-exist/daemon"),
             Path::new("/tmp/rp-does-not-exist/daemon"),
         ));
-        let me = std::env::current_exe().expect("current_exe");
+        let me = NormalizedPath::current_exe().expect("current_exe");
         assert!(process_same_executable_path(&me, &me));
     }
 }

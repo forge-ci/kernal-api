@@ -202,7 +202,7 @@ pub(super) struct ExecuteMetadata {
     /// revalidate it before creating their per-root grant.
     pub(super) webview_url: Option<String>,
     /// Parent-owned staging destination, never the final output path or guest data.
-    pub(super) staged_output: Option<std::path::PathBuf>,
+    pub(super) staged_output: Option<crate::NormalizedPath>,
     /// Chunk bytes, blob bytes, sketch bytes, live blobs, reads, writes, transfer bytes.
     pub(super) blob_limits: [u64; 7],
     /// Exact nonzero blob-transfer idle budget, split to preserve all valid
@@ -701,7 +701,7 @@ fn put_output_path(out: &mut Vec<u8>, path: Option<&std::path::Path>) -> Result<
     Ok(())
 }
 
-fn take_output_path(input: &mut &[u8]) -> Result<Option<std::path::PathBuf>, ProtocolError> {
+fn take_output_path(input: &mut &[u8]) -> Result<Option<crate::NormalizedPath>, ProtocolError> {
     let length = take_u32(input)? as usize;
     if length == 0 {
         return Ok(None);
@@ -719,7 +719,7 @@ fn take_output_path(input: &mut &[u8]) -> Result<Option<std::path::PathBuf>, Pro
         if bytes.contains(&0) {
             return Err(ProtocolError::InvalidPayload);
         }
-        std::path::PathBuf::from(std::ffi::OsString::from_vec(bytes))
+        crate::NormalizedPath::from(std::ffi::OsString::from_vec(bytes))
     };
     #[cfg(windows)]
     let path = {
@@ -736,7 +736,7 @@ fn take_output_path(input: &mut &[u8]) -> Result<Option<std::path::PathBuf>, Pro
         if units.contains(&0) {
             return Err(ProtocolError::InvalidPayload);
         }
-        std::path::PathBuf::from(std::ffi::OsString::from_wide(&units))
+        crate::NormalizedPath::from(std::ffi::OsString::from_wide(&units))
     };
     if !path.is_absolute() {
         return Err(ProtocolError::InvalidPayload);
@@ -951,7 +951,7 @@ mod tests {
     #[test]
     fn staged_output_round_trips_only_bounded_absolute_native_paths() {
         let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("completed-output");
+        let path = crate::NormalizedPath::new(root.path()).join("completed-output");
         let mut configuration = metadata();
         configuration.staged_output = Some(path.clone());
         let start = Message::ExecuteStart {
@@ -984,7 +984,7 @@ mod tests {
     fn staged_output_preserves_non_utf8_unix_paths_and_rejects_nul() {
         use std::os::unix::ffi::OsStringExt;
         for bytes in [b"/output/\xff".to_vec(), b"/output/\0".to_vec()] {
-            let path = std::path::PathBuf::from(std::ffi::OsString::from_vec(bytes.clone()));
+            let path = crate::NormalizedPath::from(std::ffi::OsString::from_vec(bytes.clone()));
             let mut encoded = Vec::new();
             if bytes.contains(&0) {
                 assert!(put_output_path(&mut encoded, Some(&path)).is_err());
@@ -999,7 +999,7 @@ mod tests {
     #[test]
     fn staged_output_preserves_unpaired_utf16_windows_paths() {
         use std::os::windows::ffi::OsStringExt;
-        let path = std::path::PathBuf::from(std::ffi::OsString::from_wide(&[
+        let path = crate::NormalizedPath::from(std::ffi::OsString::from_wide(&[
             b'C' as u16,
             b':' as u16,
             b'\\' as u16,

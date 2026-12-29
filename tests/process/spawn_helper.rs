@@ -16,7 +16,8 @@ const SMOKE_ENV: &str = "KERNAL_API_SPAWN_HELPER_FACADE_SMOKE";
 const DISABLED_ENV: &str = "KERNAL_API_SPAWN_HELPER_FACADE_DISABLED";
 
 fn reentry(test: &str) -> Command {
-    let mut command = Command::new(std::env::current_exe().expect("test executable"));
+    let mut command =
+        Command::new(kernal_api::NormalizedPath::current_exe().expect("test executable"));
     command.args([test, "--exact", "--nocapture", "--test-threads=1"]);
     command
 }

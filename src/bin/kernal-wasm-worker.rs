@@ -14,6 +14,7 @@ use kernal_api::wasm::{
     SketchCompiler, SketchCompilerConfig, SketchEpochLimits, SketchExecutionError,
     SketchExecutionLimits, SketchFuelLimits, SketchModulePolicy, ThreadedRootOutcome,
 };
+pub(crate) use kernal_api::NormalizedPath;
 use worker_protocol::{
     read_message, write_message, ExecuteMetadata, FinalCounters, Message, ModuleAssembler,
     ProtocolError, RootOutcome, TerminalDetail, TerminalKind,
@@ -215,7 +216,13 @@ fn execute_request(
 #[cfg(feature = "tauri-webview")]
 fn native_grant(
     metadata: &ExecuteMetadata,
-) -> Result<Option<(kernal_api::webview::WebviewUrlGrant, std::path::PathBuf)>, &'static str> {
+) -> Result<
+    Option<(
+        kernal_api::webview::WebviewUrlGrant,
+        kernal_api::NormalizedPath,
+    )>,
+    &'static str,
+> {
     let Some(url) = metadata.webview_url.as_deref() else {
         return Ok(None);
     };
@@ -236,7 +243,7 @@ fn execute_native(
     sketch: Arc<kernal_api::wasm::AdmittedSketch>,
     token: kernal_api::async_engine::CancellationToken,
     grant: kernal_api::webview::WebviewUrlGrant,
-    destination: std::path::PathBuf,
+    destination: kernal_api::NormalizedPath,
     _trace: &mut Option<String>,
 ) -> Result<ThreadedRootOutcome, SketchExecutionError> {
     let host = kernal_api::webview::ExternalWebviewHost::new(runtime.handle())
@@ -534,7 +541,8 @@ mod tests {
         let mut metadata = metadata();
         metadata.reserved_memory_bytes = 1024 * 1024 * 1024;
         metadata.max_shared_memory_pages = 16_384;
-        metadata.staged_output = Some(std::env::temp_dir().join("completed-output"));
+        metadata.staged_output =
+            Some(kernal_api::NormalizedPath::temp_dir().join("completed-output"));
         assert!(reconstruct(&metadata).is_ok());
     }
 
@@ -584,7 +592,8 @@ mod tests {
             native_grant(&request),
             Err("native-webview-output-required")
         ));
-        let destination = std::env::temp_dir().join("worker-native-grant-test.png");
+        let destination =
+            kernal_api::NormalizedPath::temp_dir().join("worker-native-grant-test.png");
         request.staged_output = Some(destination.clone());
         assert_eq!(native_grant(&request).unwrap().unwrap().1, destination);
     }

@@ -2,8 +2,9 @@
 
 use super::{blake3_file, Blake3Digest, Blake3Hasher, Blake3ReadOptions};
 use crate::platform::fs::{DirectoryWalk, PatternSet, PatternSetBuilder};
+use crate::NormalizedPath;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Resource bounds for a tree fingerprint. Limits fail rather than truncating
 /// the input set. File bodies are streamed with one 64 KiB buffer per worker.
@@ -57,7 +58,7 @@ pub fn blake3_tree(
             "tree hash needs at least one worker",
         ));
     }
-    let root = root.as_ref().canonicalize()?;
+    let root = NormalizedPath::canonicalize(root.as_ref())?;
     if !root.is_dir() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -103,7 +104,7 @@ pub fn blake3_tree(
                 "tree hash file count limit exceeded",
             ));
         }
-        files.push((relative, entry.path().to_path_buf()));
+        files.push((relative, entry.into_path()));
     }
     files.sort_unstable_by(|a, b| a.0.cmp(&b.0));
     let worker_count = options
@@ -142,7 +143,10 @@ pub fn blake3_tree(
     Ok(aggregate.finalize())
 }
 
-fn hash_files(files: &[(String, PathBuf)], maximum_bytes: u64) -> io::Result<Vec<Blake3Digest>> {
+fn hash_files(
+    files: &[(String, NormalizedPath)],
+    maximum_bytes: u64,
+) -> io::Result<Vec<Blake3Digest>> {
     files
         .iter()
         .map(|(_, path)| {

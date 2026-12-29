@@ -24,9 +24,10 @@
 
 use std::ffi::OsString;
 use std::io;
-use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
+
+use crate::NormalizedPath;
 
 /// Which resource boundary owns a newly launched process.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -55,7 +56,7 @@ pub enum SpawnLifetime {
 pub enum IndependentBackend {
     /// Use a same-user native scheduler with this installed launcher binary.
     /// Availability and actual placement must be verified at launch time.
-    NativeScheduler { launcher: PathBuf },
+    NativeScheduler { launcher: NormalizedPath },
     /// Connect to an already-running broker outside the worker boundary.
     /// The launching process must never create this broker on demand.
     ExternalBroker { endpoint: String },
@@ -189,8 +190,10 @@ fn backend_options(options: &SpawnOptions) -> running_process::SpawnOptions {
         },
         backend: options.backend.as_ref().map(|backend| match backend {
             IndependentBackend::NativeScheduler { launcher } => {
+                #[allow(unknown_lints, ban_std_pathbuf)]
+                // Crate boundary: `running_process::IndependentBackend::NativeScheduler::launcher` is `PathBuf`.
                 running_process::IndependentBackend::NativeScheduler {
-                    launcher: launcher.clone(),
+                    launcher: launcher.clone().into_path_buf(),
                 }
             }
             IndependentBackend::ExternalBroker { endpoint } => {

@@ -4,12 +4,11 @@
 use crate::platform::terminal::PtyChild;
 use crate::{
     platform::terminal::{PtyBackend, PtyMaster, PtySize, PtySlave},
-    Backend,
+    Backend, NormalizedPath,
 };
 use std::{
     ffi::OsString,
     io::{self, Read, Write},
-    path::PathBuf,
     time::Duration,
 };
 
@@ -18,7 +17,7 @@ use std::{
 pub struct PtyCommand {
     pub program: OsString,
     pub arguments: Vec<OsString>,
-    pub cwd: Option<PathBuf>,
+    pub cwd: Option<NormalizedPath>,
     pub environment: Option<Vec<(OsString, OsString)>>,
 }
 

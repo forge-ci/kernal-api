@@ -310,7 +310,8 @@ fn encrypted_large_zip_reuses_bounded_extractor_only_after_authentication() {
         let mut pending = Authentication::begin(&key, &nonce, aad, length, &used).unwrap();
         let mut encoder = Aes128GcmStream::encrypt(&key, &nonce, aad);
         let root = tempfile::tempdir().unwrap();
-        let output = root.path().join("output");
+        let root_path = crate::NormalizedPath::from(root.path());
+        let output = root_path.join("output");
         let mut input = [0; CHUNK];
         let mut ciphertext = [0; CHUNK + 16];
         loop {
@@ -359,7 +360,7 @@ fn encrypted_large_zip_reuses_bounded_extractor_only_after_authentication() {
             } else {
                 assert!(result.is_err());
                 assert!(!output.join("payload").exists());
-                assert!(!root.path().join("escaped").exists());
+                assert!(!root_path.join("escaped").exists());
             }
         }
         assert_eq!(used.used(), 0);

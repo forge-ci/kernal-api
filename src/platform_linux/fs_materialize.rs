@@ -7,9 +7,11 @@
 
 use std::io;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use crate::path::NativeCallPath;
 use crate::platform::fs::{LinkKind, WriterWait};
+use crate::NormalizedPath;
 
 #[path = "fs_extent.rs"]
 mod extent;
@@ -278,14 +280,16 @@ pub fn allocated_bytes(_path: &Path, metadata: &std::fs::Metadata) -> u64 {
 // Paths and durability
 // ---------------------------------------------------------------------------
 
-pub fn path_from_raw_bytes(bytes: &[u8]) -> Option<PathBuf> {
+pub fn path_from_raw_bytes(bytes: &[u8]) -> Option<NormalizedPath> {
     use std::os::unix::ffi::OsStringExt as _;
 
-    Some(std::ffi::OsString::from_vec(bytes.to_vec()).into())
+    Some(NormalizedPath::from(std::ffi::OsString::from_vec(
+        bytes.to_vec(),
+    )))
 }
 
-pub fn native_call_path(path: &Path) -> io::Result<PathBuf> {
-    Ok(path.to_path_buf())
+pub fn native_call_path(path: &Path) -> io::Result<NativeCallPath> {
+    Ok(NativeCallPath::from_path(path))
 }
 
 pub fn sync_directory_if_supported(directory: &Path) -> io::Result<()> {

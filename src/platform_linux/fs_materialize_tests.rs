@@ -9,8 +9,8 @@ use std::time::Duration;
 use super::await_no_writers;
 use crate::platform::fs::WriterWait;
 
-fn executable_script(dir: &std::path::Path) -> (std::path::PathBuf, std::fs::File) {
-    let path = dir.join("build-script-build");
+fn executable_script(dir: &std::path::Path) -> (crate::NormalizedPath, std::fs::File) {
+    let path = crate::NormalizedPath::from(dir).join("build-script-build");
     let mut file = std::fs::File::create(&path).expect("create script");
     file.write_all(b"#!/bin/sh\nexit 0\n")
         .expect("write script");

@@ -5,9 +5,11 @@
 //! does not select an endpoint, construct a broker client, or define product
 //! cache/service policy.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use running_process::daemon_registration as backend;
+
+use crate::NormalizedPath;
 
 /// The v1 cache-root categories used by real registration consumers.
 ///
@@ -104,13 +106,13 @@ pub enum DaemonRegistrationError {
     #[error("registration path has no parent: {}", path.display())]
     MissingParent {
         /// Path rejected by the persistence layer.
-        path: PathBuf,
+        path: NormalizedPath,
     },
     /// A registration directory was not private to its current user.
     #[error("registration directory is not owner-private: {}", path.display())]
     InsecureDirectory {
         /// Directory rejected by the persistence layer.
-        path: PathBuf,
+        path: NormalizedPath,
     },
     /// A loaded service-definition did not name the requested service.
     #[error("requested service {requested:?}, found {actual:?}")]
@@ -157,11 +159,19 @@ fn manifest_error(error: backend::manifest::ManifestError) -> DaemonRegistration
                 detail: error.to_string(),
             }
         }
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        // Crate boundary: `running_process::ManifestError` carries `PathBuf`.
         backend::manifest::ManifestError::MissingParent(path) => {
-            DaemonRegistrationError::MissingParent { path }
+            DaemonRegistrationError::MissingParent {
+                path: NormalizedPath::from_os_boundary(path),
+            }
         }
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        // Crate boundary: `running_process::ManifestError` carries `PathBuf`.
         backend::manifest::ManifestError::InsecureRegistry(path) => {
-            DaemonRegistrationError::InsecureDirectory { path }
+            DaemonRegistrationError::InsecureDirectory {
+                path: NormalizedPath::from_os_boundary(path),
+            }
         }
     }
 }
@@ -181,8 +191,12 @@ fn service_error(
                 detail: error.to_string(),
             }
         }
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        // Crate boundary: `running_process::ServiceDefinitionError` carries `PathBuf`.
         backend::service_def_loader::ServiceDefinitionError::InsecureDirectory(path) => {
-            DaemonRegistrationError::InsecureDirectory { path }
+            DaemonRegistrationError::InsecureDirectory {
+                path: NormalizedPath::from_os_boundary(path),
+            }
         }
         backend::service_def_loader::ServiceDefinitionError::ServiceNameMismatch {
             requested,
@@ -252,13 +266,16 @@ impl CacheManifestBuilder {
     }
 
     /// Build, seal, and atomically publish this manifest in the default registry.
-    pub fn publish(self) -> Result<PathBuf, DaemonRegistrationError> {
+    pub fn publish(self) -> Result<NormalizedPath, DaemonRegistrationError> {
         let manifest = self.build()?;
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        // Crate boundary: `running_process::manifest::write_to_central` returns `Result<PathBuf, _>`.
         backend::manifest::write_to_central(
             manifest.service_name(),
             manifest.service_version(),
             &manifest.inner,
         )
+        .map(NormalizedPath::from_os_boundary)
         .map_err(manifest_error)
     }
 
@@ -266,14 +283,17 @@ impl CacheManifestBuilder {
     pub fn publish_in(
         self,
         registry_dir: impl AsRef<Path>,
-    ) -> Result<PathBuf, DaemonRegistrationError> {
+    ) -> Result<NormalizedPath, DaemonRegistrationError> {
         let manifest = self.build()?;
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        // Crate boundary: `running_process::manifest::write_to_central_in_dir` returns `Result<PathBuf, _>`.
         backend::manifest::write_to_central_in_dir(
             registry_dir.as_ref(),
             manifest.service_name(),
             manifest.service_version(),
             &manifest.inner,
         )
+        .map(NormalizedPath::from_os_boundary)
         .map_err(manifest_error)
     }
 }
@@ -420,13 +440,26 @@ impl ServiceDefinitionBuilder {
     }
 
     /// Validate and write the v1 definition into the default owner-private directory.
-    pub fn install(self) -> Result<PathBuf, DaemonRegistrationError> {
-        self.inner.install().map_err(service_error)
+    #[allow(unknown_lints, ban_std_pathbuf)]
+    // Crate boundary: `running_process::ServiceDefinitionBuilder::install` returns `Result<PathBuf, _>`.
+    pub fn install(self) -> Result<NormalizedPath, DaemonRegistrationError> {
+        Ok(NormalizedPath::from_os_boundary(
+            self.inner.install().map_err(service_error)?,
+        ))
     }
 
     /// Validate and write the v1 definition into an explicit owner-private directory.
-    pub fn install_in(self, root: impl AsRef<Path>) -> Result<PathBuf, DaemonRegistrationError> {
-        self.inner.install_in(root.as_ref()).map_err(service_error)
+    #[allow(unknown_lints, ban_std_pathbuf)]
+    // Crate boundary: `running_process::ServiceDefinitionBuilder::install_in` returns `Result<PathBuf, _>`.
+    pub fn install_in(
+        self,
+        root: impl AsRef<Path>,
+    ) -> Result<NormalizedPath, DaemonRegistrationError> {
+        let installed = {
+            // Preserve the frozen upstream non-atomic v1 writer delegation.
+            self.inner.install_in(root.as_ref()).map_err(service_error)
+        };
+        installed.map(NormalizedPath::from_os_boundary)
     }
 }
 
@@ -496,12 +529,16 @@ impl ServiceDefinition {
 
 /// The default owner-private directory for frozen v1 cache manifests.
 #[must_use]
-pub fn manifest_directory() -> PathBuf {
-    backend::manifest::central_registry_dir()
+pub fn manifest_directory() -> NormalizedPath {
+    #[allow(unknown_lints, ban_std_pathbuf)]
+    // Crate boundary: `running_process::manifest::central_registry_dir` returns `PathBuf`.
+    NormalizedPath::from_os_boundary(backend::manifest::central_registry_dir())
 }
 
 /// The default owner-private directory for frozen v1 service definitions.
 #[must_use]
-pub fn service_definition_directory() -> PathBuf {
-    backend::service_def_loader::service_definition_dir()
+pub fn service_definition_directory() -> NormalizedPath {
+    #[allow(unknown_lints, ban_std_pathbuf)]
+    // Crate boundary: `running_process::service_def_loader::service_definition_dir` returns `PathBuf`.
+    NormalizedPath::from_os_boundary(backend::service_def_loader::service_definition_dir())
 }

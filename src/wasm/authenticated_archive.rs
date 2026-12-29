@@ -360,7 +360,7 @@ fn authenticated_archive_registry_rejects_foreign_owners_and_stale_tokens() {
         .register_authenticated_archive(1, authenticated(&hub))
         .unwrap();
     let root = tempfile::tempdir().unwrap();
-    let output = root.path().join("output");
+    let output = crate::NormalizedPath::new(root.path()).join("output");
     let limits = crate::archive::ExtractionLimits::default();
     assert!(hub
         .extract_authenticated_archive(2, token, &output, limits)
@@ -467,7 +467,7 @@ fn authenticated_archive_registry_extracts_large_zip_with_bounded_transfers() {
             .unwrap();
         let mut encoder = Aes128GcmStream::encrypt(&key, &nonce, aad);
         let root = tempfile::tempdir().unwrap();
-        let output = root.path().join("output");
+        let output = crate::NormalizedPath::new(root.path()).join("output");
         let mut input = [0; CHUNK];
         let mut ciphertext = [0; CHUNK + 16];
         loop {

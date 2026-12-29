@@ -53,7 +53,7 @@ fn dump_to_vec_captures_a_sampled_allocation() {
 
     // The text dump is the legacy heap-profile format.
     let directory = tempfile::tempdir().unwrap();
-    let text_path = directory.path().join("heap.prof");
+    let text_path = kernal_api::NormalizedPath::new(directory.path()).join("heap.prof");
     dump_file(&text_path).unwrap();
     let text = std::fs::read_to_string(&text_path).unwrap();
     assert!(text.starts_with("heap profile:"), "{text:.80}");

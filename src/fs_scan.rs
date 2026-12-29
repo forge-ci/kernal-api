@@ -24,7 +24,9 @@
 
 use std::ffi::OsStr;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+use crate::NormalizedPath;
 
 #[cfg(test)]
 pub(crate) mod test_support;
@@ -196,13 +198,13 @@ impl Metadata {
 
 // Private transport between workers; native buffers never cross the facade.
 pub(crate) struct OwnedEntry {
-    path: PathBuf,
+    path: NormalizedPath,
     meta: Metadata,
     parent: EntryId,
 }
 
 impl OwnedEntry {
-    pub(crate) fn new(path: PathBuf, meta: Metadata, parent: FileIdentity) -> Self {
+    pub(crate) fn new(path: NormalizedPath, meta: Metadata, parent: FileIdentity) -> Self {
         Self {
             path,
             meta,

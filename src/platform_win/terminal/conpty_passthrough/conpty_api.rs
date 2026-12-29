@@ -32,9 +32,11 @@
 use std::ffi::CString;
 use std::io;
 use std::os::windows::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::ptr;
 use std::sync::OnceLock;
+
+use crate::NormalizedPath;
 
 use windows_sys::Win32::Foundation::{HANDLE, HMODULE};
 use windows_sys::Win32::System::Console::{COORD, HPCON};
@@ -84,7 +86,7 @@ pub(super) enum ConPtySource {
     Kernel32,
     /// Loaded from `conpty.dll` at the recorded path.
     #[allow(dead_code)] // path is informational; consumed by tests + diagnostics
-    Sidecar(PathBuf),
+    Sidecar(NormalizedPath),
 }
 
 /// Public diagnostic enum mirroring `ConPtySource` without exposing the
@@ -171,9 +173,9 @@ fn resolve_production(force_system: bool) -> (ConPtyApi, ConPtySource) {
         );
     }
 
-    if let Some(exe_dir) = std::env::current_exe()
+    if let Some(exe_dir) = NormalizedPath::current_exe()
         .ok()
-        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .and_then(|p| p.parent_normalized())
     {
         let dll = exe_dir.join("conpty.dll");
         if dll.is_file() {
@@ -243,7 +245,7 @@ fn resolve(
 ) -> io::Result<(ConPtyApi, ConPtySource)> {
     if !force_system {
         if let Some(dir) = sidecar_dir {
-            let dll = dir.join("conpty.dll");
+            let dll = NormalizedPath::from(dir).join("conpty.dll");
             match try_load_sidecar(&dll) {
                 Ok(api) => return Ok((api, ConPtySource::Sidecar(dll))),
                 Err(e) => {
@@ -371,7 +373,7 @@ mod tests {
     #[test]
     fn fake_sidecar_dll_is_not_loaded() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let fake = dir.path().join("conpty.dll");
+        let fake = NormalizedPath::from(dir.path()).join("conpty.dll");
         {
             let mut f = std::fs::File::create(&fake).expect("create fake dll");
             f.write_all(b"not a real PE file").expect("write");

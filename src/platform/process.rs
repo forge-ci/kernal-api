@@ -107,7 +107,7 @@ pub struct TraceOriginArtifact {
     pub thread_id: u32,
     pub architecture: String,
     pub register_format: TraceRegisterFormat,
-    pub executable: Option<std::path::PathBuf>,
+    pub executable: Option<crate::NormalizedPath>,
     pub registers: Vec<u8>,
     pub stack_pointer: Option<u64>,
     pub instruction_pointer: Option<u64>,
@@ -127,7 +127,7 @@ pub struct ExactTraceEvent {
     pub start_key: Option<u64>,
     pub timestamp: std::time::SystemTime,
     pub kind: ExactTraceEventKind,
-    pub executable: Option<std::path::PathBuf>,
+    pub executable: Option<crate::NormalizedPath>,
     pub argv: Option<Vec<std::ffi::OsString>>,
     pub origin: Option<TraceOriginArtifact>,
 }
@@ -1599,7 +1599,7 @@ pub fn set_priority(
 /// cannot have handed its PID to another image during it. An exited process
 /// reports [`std::io::ErrorKind::NotFound`]. The path is the host's answer
 /// and may name a deleted or replaced file.
-pub fn executable_path(process: &ProcessLiveness) -> std::io::Result<std::path::PathBuf> {
+pub fn executable_path(process: &ProcessLiveness) -> std::io::Result<crate::NormalizedPath> {
     // Liveness is re-checked on both outcomes: some hosts (Windows) fail the
     // image query itself once the process has exited, with an uncategorized
     // OS error, and that must surface as the same NotFound as a read that

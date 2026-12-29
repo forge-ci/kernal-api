@@ -85,7 +85,7 @@ fn native_termination_and_interrupt_delivery_from_launched_work() {
             .expect("test runtime budget");
         return;
     }
-    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+    let mut child = std::process::Command::new(kernal_api::NormalizedPath::current_exe().unwrap())
         .args([
             "--exact",
             "termination_signal::native_termination_and_interrupt_delivery_from_launched_work",

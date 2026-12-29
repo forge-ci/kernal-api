@@ -2,8 +2,6 @@
 
 #![cfg(feature = "daemon-identity")]
 
-use std::path::Path;
-
 #[cfg(unix)]
 use std::io::{Read as _, Write as _};
 #[cfg(unix)]
@@ -13,6 +11,7 @@ use kernal_api::daemon_identity::{
     DaemonEndpoint, DaemonIdentity, DaemonIdentityHashPolicy, DaemonMuxError, LegacyPrefix,
     ProbeMuxResult, ProbeResponder,
 };
+use kernal_api::NormalizedPath;
 
 const PRODUCT_PROTOCOL: u32 = 0xF412;
 
@@ -72,7 +71,7 @@ fn probe_wire(payload: &[u8]) -> Vec<u8> {
 #[test]
 fn identity_sidecar_round_trips_and_retains_old_missing_sha_field() {
     let directory = tempfile::tempdir().expect("temporary directory");
-    let sidecar = directory.path().join("daemon-identity.json");
+    let sidecar = NormalizedPath::new(directory.path()).join("daemon-identity.json");
     let original = identity();
 
     original.write_sidecar(&sidecar).expect("write sidecar");
@@ -130,7 +129,7 @@ fn endpoint_spelling_is_verbatim() {
 #[test]
 fn blake3_only_policy_keeps_the_legacy_sidecar_and_probe_digest_zeroed() {
     let directory = tempfile::tempdir().expect("temporary directory");
-    let sidecar = directory.path().join("daemon-identity.json");
+    let sidecar = NormalizedPath::new(directory.path()).join("daemon-identity.json");
     let identity = DaemonIdentity::current_process_with_hash_policy(
         DaemonEndpoint::new("kernal-api-blake3-only", "kernal-api-blake3-only-address"),
         None,
@@ -236,7 +235,7 @@ fn mux_answers_the_frozen_probe_and_rejects_bad_or_oversized_frames() {
 #[tokio::test]
 async fn same_endpoint_probe_is_current_once_and_unbound_endpoint_is_not_current() {
     let directory = tempfile::tempdir().expect("temporary endpoint directory");
-    let address = directory.path().join("current.sock");
+    let address = NormalizedPath::new(directory.path()).join("current.sock");
     let endpoint = DaemonEndpoint::new("kernal-api-live-probe", address.to_string_lossy());
     let identity = DaemonIdentity::current_process(endpoint, Some(30)).expect("identity");
     let responder = ProbeResponder::new(identity.clone(), []);
@@ -280,7 +279,9 @@ async fn same_endpoint_probe_is_current_once_and_unbound_endpoint_is_not_current
     let absent = DaemonIdentity::current_process(
         DaemonEndpoint::new(
             "kernal-api-live-probe",
-            directory.path().join("absent.sock").to_string_lossy(),
+            NormalizedPath::new(directory.path())
+                .join("absent.sock")
+                .to_string_lossy(),
         ),
         Some(30),
     )
@@ -294,7 +295,7 @@ async fn same_endpoint_probe_is_current_once_and_unbound_endpoint_is_not_current
 #[test]
 fn facade_public_source_does_not_name_implementation_types() {
     let source = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("src/daemon_identity.rs"),
+        NormalizedPath::new(env!("CARGO_MANIFEST_DIR")).join("src/daemon_identity.rs"),
     )
     .expect("read facade module");
     for line in source

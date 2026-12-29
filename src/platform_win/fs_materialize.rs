@@ -8,7 +8,7 @@
 
 use std::io;
 use std::os::windows::ffi::OsStrExt as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Storage::FileSystem::{
@@ -17,7 +17,9 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
 
+use crate::path::NativeCallPath;
 use crate::platform::fs::{LinkKind, WriterWait};
+use crate::NormalizedPath;
 
 #[path = "fs_extent.rs"]
 mod extent;
@@ -385,8 +387,8 @@ pub fn make_executable(_path: &Path) -> io::Result<()> {
 // ---------------------------------------------------------------------------
 
 pub fn volume_identity_u128(path: &Path) -> Option<u128> {
-    let native = native_call_path(path).unwrap_or_else(|_| path.to_path_buf());
-    observe_identity(&native).map(|identity| u128::from(identity.volume_serial))
+    let native = native_call_path(path).unwrap_or_else(|_| NativeCallPath::from_path(path));
+    observe_identity(native.as_path()).map(|identity| u128::from(identity.volume_serial))
 }
 
 pub const fn file_id_width() -> u32 {
@@ -397,8 +399,8 @@ pub fn allocated_bytes(path: &Path, metadata: &std::fs::Metadata) -> u64 {
     use windows_sys::Win32::Foundation::{GetLastError, SetLastError};
     use windows_sys::Win32::Storage::FileSystem::GetCompressedFileSizeW;
 
-    let native = native_call_path(path).unwrap_or_else(|_| path.to_path_buf());
-    let Some(wide) = wide_path(&native) else {
+    let native = native_call_path(path).unwrap_or_else(|_| NativeCallPath::from_path(path));
+    let Some(wide) = wide_path(native.as_path()) else {
         return metadata.len();
     };
     let mut high = 0_u32;
@@ -426,14 +428,14 @@ fn allocated_size_result(low: u32, high: u32, error: u32, fallback: u64) -> u64 
 // ---------------------------------------------------------------------------
 
 /// A byte stream cannot carry native UTF-16 losslessly, so accept UTF-8 only.
-pub fn path_from_raw_bytes(bytes: &[u8]) -> Option<PathBuf> {
-    std::str::from_utf8(bytes).ok().map(PathBuf::from)
+pub fn path_from_raw_bytes(bytes: &[u8]) -> Option<NormalizedPath> {
+    std::str::from_utf8(bytes).ok().map(NormalizedPath::from)
 }
 
 /// Canonicalize the existing parent and append the unchanged file name,
 /// yielding the extended-length absolute form direct Win32 calls need to
 /// escape `MAX_PATH`, without requiring the final file to exist.
-pub fn native_call_path(path: &Path) -> io::Result<PathBuf> {
+pub fn native_call_path(path: &Path) -> io::Result<NativeCallPath> {
     let name = path.file_name().ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -444,7 +446,7 @@ pub fn native_call_path(path: &Path) -> io::Result<PathBuf> {
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    Ok(std::fs::canonicalize(parent)?.join(name))
+    NativeCallPath::from_canonical_parent_and_name(parent, name)
 }
 
 /// Windows exposes no directory handle to flush; `MOVEFILE_WRITE_THROUGH`
@@ -522,5 +524,21 @@ mod tests {
             u64::from(u32::MAX)
         );
         assert_eq!(allocated_size_result(u32::MAX, 0, 5, 99), 99);
+    }
+
+    #[test]
+    fn native_call_path_preserves_extended_length_prefix() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let candidate = NormalizedPath::from(dir.path()).join("unmaterialized.bin");
+        let native = native_call_path(&candidate).expect("native call path");
+        assert!(
+            native.as_path().to_string_lossy().starts_with(r"\\?\"),
+            "Win32 native_call_path must preserve extended-length prefix verbatim: {:?}",
+            native.as_path()
+        );
+        assert_eq!(
+            native.as_path().file_name(),
+            Some(std::ffi::OsStr::new("unmaterialized.bin"))
+        );
     }
 }

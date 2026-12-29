@@ -19,7 +19,7 @@
 
 use std::collections::HashMap;
 use std::fs::File;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 // The only PDB parser: `pdb_addr2line` re-exports the `pdb2` fork it builds on.
 use pdb::FallibleIterator as _;
@@ -27,6 +27,7 @@ use pdb_addr2line::pdb;
 
 use crate::discovery::{self, ResolveOutcome};
 use kernal_api::symbolize::wire::{DiscoveryConfig, DiscoverySource, ModuleRef};
+use kernal_api::NormalizedPath;
 
 /// A module's symbols, ordered by address for containment lookup.
 pub struct SymbolTable {
@@ -175,7 +176,7 @@ pub struct DebugId {
 
 struct ImageDebugInfo {
     identity: DebugId,
-    pdb_name: PathBuf,
+    pdb_name: NormalizedPath,
 }
 
 fn image_debug_info(image: &Path) -> Option<ImageDebugInfo> {
@@ -206,7 +207,7 @@ fn image_debug_info(image: &Path) -> Option<ImageDebugInfo> {
                     )
                 })
         })
-        .map(PathBuf::from)?;
+        .map(NormalizedPath::from)?;
     Some(ImageDebugInfo {
         identity: DebugId {
             guid: guid_pe_to_rfc4122(cv.guid()),
@@ -331,10 +332,10 @@ pub fn discover_module(module: &ModuleRef, config: &DiscoveryConfig) -> ModuleSy
     let symbol_file_name = module
         .debug_file
         .as_deref()
-        .map(PathBuf::from)
+        .map(NormalizedPath::from)
         .or_else(|| image_info.map(|info| info.pdb_name))
-        .unwrap_or_else(|| PathBuf::from(&module.name).with_extension("pdb"));
-    let Some(symbol_file_name) = symbol_file_name.file_name().map(PathBuf::from) else {
+        .unwrap_or_else(|| NormalizedPath::from(&module.name).with_extension("pdb"));
+    let Some(symbol_file_name) = symbol_file_name.file_name().map(NormalizedPath::from) else {
         return ModuleSymbols::NotFound;
     };
     let mut verified_table = None;
@@ -415,7 +416,7 @@ pub fn identity_matches(image: DebugId, pdb: DebugId) -> bool {
 }
 
 /// Directories to search beyond the image's own, from the environment.
-pub(crate) fn search_dirs() -> Vec<PathBuf> {
+pub(crate) fn search_dirs() -> Vec<NormalizedPath> {
     parse_search_dirs(crate::env::EnvKey::KernalApiSymbolPath.get_os())
 }
 
@@ -424,11 +425,12 @@ pub(crate) fn search_dirs() -> Vec<PathBuf> {
 /// Takes the value rather than reading the environment so it is testable
 /// without mutating process-global state, which would make the tests
 /// order-dependent on each other and needs `unsafe` besides.
-fn parse_search_dirs(raw: Option<std::ffi::OsString>) -> Vec<PathBuf> {
+fn parse_search_dirs(raw: Option<std::ffi::OsString>) -> Vec<NormalizedPath> {
     let Some(raw) = raw else {
         return Vec::new();
     };
-    std::env::split_paths(&raw)
+    NormalizedPath::split_paths(&raw)
+        .into_iter()
         // An empty entry means the current directory to some tools; here it
         // would search wherever the daemon happens to be running, which is
         // not a symbol store and would only add unverified candidates.
@@ -447,7 +449,7 @@ fn parse_search_dirs(raw: Option<std::ffi::OsString>) -> Vec<PathBuf> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Located {
     /// A verified symbol file.
-    Found(PathBuf),
+    Found(NormalizedPath),
     /// No file of the expected name existed anywhere searched.
     NotFound,
     /// Files existed but none described this build.
@@ -470,19 +472,15 @@ pub enum Located {
 /// — widening where we look must not widen what we trust — and a candidate
 /// that fails is skipped rather than aborting the search, since the right file
 /// may be later in the path.
-pub fn locate(image: &Path, extra: &[PathBuf]) -> Located {
+pub fn locate(image: &Path, extra: &[NormalizedPath]) -> Located {
     let Some(expected) = image_debug_id(image) else {
         return Located::NoDebugDirectory;
     };
-    let Some(file_name) = image
-        .with_extension("pdb")
-        .file_name()
-        .map(|n| n.to_owned())
-    else {
+    let beside = NormalizedPath::from(image).with_extension("pdb");
+    let Some(file_name) = beside.file_name().map(|n| n.to_owned()) else {
         return Located::NotFound;
     };
 
-    let beside = image.with_extension("pdb");
     let candidates = std::iter::once(beside).chain(extra.iter().map(|dir| dir.join(&file_name)));
 
     let mut rejected = 0usize;
@@ -512,7 +510,7 @@ pub fn locate(image: &Path, extra: &[PathBuf]) -> Located {
 /// reason for a miss is available from `locate` itself, and the report uses
 /// it: "no symbols" alone cannot distinguish a stripped build from the wrong
 /// symbols sitting where the right ones belong.
-pub fn pdb_path_for_with_search(image: &Path, extra: &[PathBuf]) -> Option<PathBuf> {
+pub fn pdb_path_for_with_search(image: &Path, extra: &[NormalizedPath]) -> Option<NormalizedPath> {
     match locate(image, extra) {
         Located::Found(path) => Some(path),
         _ => None,
@@ -608,8 +606,8 @@ mod tests {
     ///
     /// So under CI the absence is a failure instead. A Windows CI run either
     /// exercises these paths for real or says plainly that it could not.
-    fn own_pdb() -> Option<PathBuf> {
-        let exe = std::env::current_exe().ok()?;
+    fn own_pdb() -> Option<NormalizedPath> {
+        let exe = NormalizedPath::current_exe().ok()?;
         let candidate = exe.with_extension("pdb");
         if candidate.is_file() {
             return Some(candidate);
@@ -701,7 +699,7 @@ mod tests {
         // No line information is an ordinary outcome — a dependency built
         // without debug info — and must degrade, not error.
         let dir = tempfile::tempdir().expect("tempdir");
-        let absent = dir.path().join("nothing.pdb");
+        let absent = NormalizedPath::from(dir.path()).join("nothing.pdb");
         assert!(resolve_lines(&absent, &[0x1000]).is_empty());
     }
 
@@ -755,7 +753,7 @@ mod tests {
             return;
         };
 
-        let exe = std::env::current_exe().expect("current exe");
+        let exe = NormalizedPath::current_exe().expect("current exe");
         let bytes = std::fs::read(&exe).expect("read own image");
         let file = object::File::parse(&*bytes).expect("parse own PE");
 
@@ -873,7 +871,7 @@ mod tests {
             eprintln!("skipping: no PDB beside the test binary");
             return;
         };
-        let exe = std::env::current_exe().expect("current exe");
+        let exe = NormalizedPath::current_exe().expect("current exe");
 
         let Some(image) = image_debug_id(&exe) else {
             panic!("the test binary has no CodeView debug directory");
@@ -897,7 +895,7 @@ mod tests {
             eprintln!("skipping: no PDB beside the test binary");
             return;
         }
-        let exe = std::env::current_exe().expect("current exe");
+        let exe = NormalizedPath::current_exe().expect("current exe");
         assert!(
             pdb_path_for_with_search(&exe, &[]).is_some(),
             "the binary's own sibling PDB should pass identity verification"
@@ -912,18 +910,16 @@ mod tests {
             return;
         };
         let dir = tempfile::tempdir().expect("tempdir");
+        let root = NormalizedPath::from(dir.path());
         // A copy of this binary, with a copy of a PDB that describes a
         // *different* image — modelled by pairing our PDB with an unrelated
         // executable name whose debug id will not match.
-        let fake_exe = dir.path().join("other.exe");
-        std::fs::copy(std::env::current_exe().unwrap(), &fake_exe).expect("copy exe");
+        let fake_exe = root.join("other.exe");
+        std::fs::copy(NormalizedPath::current_exe().unwrap(), &fake_exe).expect("copy exe");
         // Truncate the copied PDB so its identity cannot be read: an
         // unreadable identity must be refused, not assumed to match.
-        std::fs::write(
-            dir.path().join("other.pdb"),
-            &std::fs::read(&real).unwrap()[..64],
-        )
-        .expect("write pdb");
+        std::fs::write(root.join("other.pdb"), &std::fs::read(&real).unwrap()[..64])
+            .expect("write pdb");
 
         assert!(
             pdb_path_for_with_search(&fake_exe, &[]).is_none(),
@@ -956,9 +952,9 @@ mod tests {
         assert_eq!(
             dirs,
             vec![
-                PathBuf::from("first"),
-                PathBuf::from("second"),
-                PathBuf::from("third")
+                NormalizedPath::from("first"),
+                NormalizedPath::from("second"),
+                NormalizedPath::from("third")
             ],
             "order matters: the search takes the first verified match"
         );
@@ -971,23 +967,24 @@ mod tests {
             eprintln!("skipping: no PDB beside the test binary");
             return;
         };
-        let exe = std::env::current_exe().expect("current exe");
+        let exe = NormalizedPath::current_exe().expect("current exe");
         let dir = tempfile::tempdir().expect("tempdir");
 
         // A copy of the image with no PDB beside it, and the real PDB in a
         // separate directory under the name the image implies.
-        let lonely_exe = dir.path().join("lonely.exe");
+        let lonely_exe = NormalizedPath::from(dir.path()).join("lonely.exe");
         std::fs::copy(&exe, &lonely_exe).expect("copy exe");
         let store = tempfile::tempdir().expect("store");
-        std::fs::copy(&real, store.path().join("lonely.pdb")).expect("copy pdb");
+        let store_path = NormalizedPath::from(store.path());
+        std::fs::copy(&real, store_path.join("lonely.pdb")).expect("copy pdb");
 
         assert!(
             pdb_path_for_with_search(&lonely_exe, &[]).is_none(),
             "with no search path there is nothing beside the image to find"
         );
-        let found = pdb_path_for_with_search(&lonely_exe, &[store.path().to_path_buf()])
+        let found = pdb_path_for_with_search(&lonely_exe, &[store_path.clone()])
             .expect("the search directory should supply it");
-        assert_eq!(found, store.path().join("lonely.pdb"));
+        assert_eq!(found, store_path.join("lonely.pdb"));
     }
 
     #[test]
@@ -996,14 +993,15 @@ mod tests {
             eprintln!("skipping: no PDB beside the test binary");
             return;
         };
-        let exe = std::env::current_exe().expect("current exe");
+        let exe = NormalizedPath::current_exe().expect("current exe");
         let dir = tempfile::tempdir().expect("tempdir");
-        let renamed_exe = dir.path().join("renamed-image.exe");
+        let renamed_exe = NormalizedPath::from(dir.path()).join("renamed-image.exe");
         std::fs::copy(&exe, &renamed_exe).expect("copy exe");
         let store = tempfile::tempdir().expect("store");
+        let store_path = NormalizedPath::from(store.path());
         let recorded_name = image_debug_info(&renamed_exe).expect("CodeView").pdb_name;
-        assert_ne!(recorded_name, PathBuf::from("renamed-image.pdb"));
-        std::fs::copy(&real, store.path().join(&recorded_name)).expect("copy recorded PDB");
+        assert_ne!(recorded_name, NormalizedPath::from("renamed-image.pdb"));
+        std::fs::copy(&real, store_path.join(&recorded_name)).expect("copy recorded PDB");
         let module = ModuleRef {
             name: "renamed-image.exe".into(),
             path_hint: Some(renamed_exe.to_string_lossy().into_owned()),
@@ -1030,19 +1028,20 @@ mod tests {
             eprintln!("skipping: no PDB beside the test binary");
             return;
         };
-        let exe = std::env::current_exe().expect("current exe");
+        let exe = NormalizedPath::current_exe().expect("current exe");
         let dir = tempfile::tempdir().expect("tempdir");
-        let lonely_exe = dir.path().join("lonely.exe");
+        let lonely_exe = NormalizedPath::from(dir.path()).join("lonely.exe");
         std::fs::copy(&exe, &lonely_exe).expect("copy exe");
 
         // Right name, wrong contents: truncated so its identity cannot be
         // read at all, which must be treated as "not verified".
         let store = tempfile::tempdir().expect("store");
+        let store_path = NormalizedPath::from(store.path());
         let bytes = std::fs::read(&real).expect("read pdb");
-        std::fs::write(store.path().join("lonely.pdb"), &bytes[..64]).expect("write");
+        std::fs::write(store_path.join("lonely.pdb"), &bytes[..64]).expect("write");
 
         assert!(
-            pdb_path_for_with_search(&lonely_exe, &[store.path().to_path_buf()]).is_none(),
+            pdb_path_for_with_search(&lonely_exe, &[store_path]).is_none(),
             "a candidate whose identity cannot be verified must not be accepted"
         );
     }
@@ -1055,23 +1054,22 @@ mod tests {
             eprintln!("skipping: no PDB beside the test binary");
             return;
         };
-        let exe = std::env::current_exe().expect("current exe");
+        let exe = NormalizedPath::current_exe().expect("current exe");
         let dir = tempfile::tempdir().expect("tempdir");
-        let lonely_exe = dir.path().join("lonely.exe");
+        let lonely_exe = NormalizedPath::from(dir.path()).join("lonely.exe");
         std::fs::copy(&exe, &lonely_exe).expect("copy exe");
 
         let bad = tempfile::tempdir().expect("bad");
+        let bad_path = NormalizedPath::from(bad.path());
         let bytes = std::fs::read(&real).expect("read pdb");
-        std::fs::write(bad.path().join("lonely.pdb"), &bytes[..64]).expect("write bad");
+        std::fs::write(bad_path.join("lonely.pdb"), &bytes[..64]).expect("write bad");
         let good = tempfile::tempdir().expect("good");
-        std::fs::copy(&real, good.path().join("lonely.pdb")).expect("copy good");
+        let good_path = NormalizedPath::from(good.path());
+        std::fs::copy(&real, good_path.join("lonely.pdb")).expect("copy good");
 
-        let found = pdb_path_for_with_search(
-            &lonely_exe,
-            &[bad.path().to_path_buf(), good.path().to_path_buf()],
-        )
-        .expect("the good candidate later in the path should be found");
-        assert_eq!(found, good.path().join("lonely.pdb"));
+        let found = pdb_path_for_with_search(&lonely_exe, &[bad_path, good_path.clone()])
+            .expect("the good candidate later in the path should be found");
+        assert_eq!(found, good_path.join("lonely.pdb"));
     }
 
     /// The image's own directory wins, so a search path cannot shadow the
@@ -1082,18 +1080,17 @@ mod tests {
             eprintln!("skipping: no PDB beside the test binary");
             return;
         };
-        let exe = std::env::current_exe().expect("current exe");
+        let exe = NormalizedPath::current_exe().expect("current exe");
         let store = tempfile::tempdir().expect("store");
+        let store_path = NormalizedPath::from(store.path());
         std::fs::copy(
             &real,
-            store
-                .path()
-                .join(exe.with_extension("pdb").file_name().unwrap()),
+            store_path.join(exe.with_extension("pdb").file_name().unwrap()),
         )
         .expect("copy pdb");
 
-        let found = pdb_path_for_with_search(&exe, &[store.path().to_path_buf()])
-            .expect("the sibling PDB should be found");
+        let found =
+            pdb_path_for_with_search(&exe, &[store_path]).expect("the sibling PDB should be found");
         assert_eq!(found, exe.with_extension("pdb"), "the sibling must win");
     }
 
@@ -1106,7 +1103,7 @@ mod tests {
     #[test]
     fn a_corrupt_pdb_yields_no_table() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join("broken.pdb");
+        let path = NormalizedPath::from(dir.path()).join("broken.pdb");
         std::fs::write(&path, [0xFFu8; 8192]).expect("write");
         assert!(SymbolTable::from_pdb(&path).is_none());
     }

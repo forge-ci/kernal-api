@@ -611,7 +611,7 @@ mod tests {
     fn a_real_address_resolves_to_a_real_function_name() {
         use crate::pdb_symbols::SymbolTable;
 
-        let exe = std::env::current_exe().expect("current exe");
+        let exe = kernal_api::NormalizedPath::current_exe().expect("current exe");
         let pdb = exe.with_extension("pdb");
         if !pdb.is_file() {
             // A silent skip here would report "symbolization works" while
@@ -674,7 +674,7 @@ mod tests {
     fn real_addresses_resolve_to_files_and_lines_when_asked() {
         use crate::pdb_symbols::SymbolTable;
 
-        let exe = std::env::current_exe().expect("current exe");
+        let exe = kernal_api::NormalizedPath::current_exe().expect("current exe");
         let pdb = exe.with_extension("pdb");
         if !pdb.is_file() {
             // The cached build drops the linker's PDB (zackees/soldr#2148),
@@ -734,7 +734,7 @@ mod tests {
     #[cfg(target_os = "windows")]
     #[test]
     fn lines_are_absent_unless_the_caller_opts_in() {
-        let exe = std::env::current_exe().expect("current exe");
+        let exe = kernal_api::NormalizedPath::current_exe().expect("current exe");
         let capture = capture_for_self(&exe, &[0x1000]);
         let cache = build_symbol_cache(&capture);
 

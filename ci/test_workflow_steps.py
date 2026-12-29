@@ -119,12 +119,13 @@ class DylintDecisionTests(unittest.TestCase):
         with patch.dict(os.environ, env | {"RUN_LINT_LIBRARY_TESTS": "true"}):
             lanes = dylint_steps.lanes_to_run()
         self.assertEqual(
-            [lane.name for lane in lanes], ["facade-boundary-tests", "platform-boundary-tests", "workspace-dylint"]
+            [lane.name for lane in lanes],
+            ["ban-std-pathbuf-tests", "facade-boundary-tests", "platform-boundary-tests", "workspace-dylint"],
         )
         workspace = lanes[-1].command
         self.assertEqual(workspace[:5], ("soldr", "cargo", "dylint", "--all", "--workspace"))
         self.assertNotIn("--target", workspace)
-        for lane in lanes[:2]:
+        for lane in lanes[:3]:
             self.assertTrue(lane.cwd and lane.cwd.startswith("dylints/"))
 
 

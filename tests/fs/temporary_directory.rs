@@ -1,13 +1,14 @@
 #![cfg(feature = "fs")]
 
 use kernal_api::platform::fs::TemporaryDirectory;
+use kernal_api::NormalizedPath;
 
 // Issue #182: generic ownership belongs in the kernel, not cache policy.
 #[test]
 fn owned_directory_cleanup_and_transfer() {
     let parent = TemporaryDirectory::new().unwrap();
     let child = TemporaryDirectory::in_directory(parent.path(), "stage-").unwrap();
-    let child_path = child.path().to_path_buf();
+    let child_path = NormalizedPath::new(child.path());
     assert_eq!(child_path.parent(), Some(parent.path()));
     std::fs::write(child_path.join("payload"), b"data").unwrap();
     drop(child);
@@ -52,9 +53,12 @@ fn creation_never_reuses_a_live_directory_and_missing_parent_fails() {
     assert_ne!(first.path(), second.path());
     assert!(first.path().is_absolute());
     assert_eq!(
-        TemporaryDirectory::in_directory(parent.path().join("missing"), "stage-")
-            .unwrap_err()
-            .kind(),
+        TemporaryDirectory::in_directory(
+            NormalizedPath::new(parent.path()).join("missing"),
+            "stage-"
+        )
+        .unwrap_err()
+        .kind(),
         std::io::ErrorKind::NotFound
     );
 }
@@ -64,7 +68,7 @@ fn relative_parent_cleanup_survives_working_directory_change() {
     const PROBE: &str = "KERNAL_TEMP_CWD_PROBE";
     if std::env::var_os(PROBE).is_some() {
         let owned = TemporaryDirectory::in_directory(std::path::Path::new("."), "cwd-").unwrap();
-        let path = owned.path().to_path_buf();
+        let path = NormalizedPath::new(owned.path());
         assert!(path.is_absolute());
         std::env::set_current_dir("..").unwrap();
         owned.close().unwrap();
@@ -73,7 +77,7 @@ fn relative_parent_cleanup_survives_working_directory_change() {
     }
     // Isolate process-global cwd changes from concurrently running tests.
     let parent = TemporaryDirectory::new().unwrap();
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
+    let status = std::process::Command::new(NormalizedPath::current_exe().unwrap())
         .args([
             "--exact",
             "temporary_directory::relative_parent_cleanup_survives_working_directory_change",
@@ -91,7 +95,8 @@ fn relative_parent_cleanup_survives_working_directory_change() {
 fn private_permissions_and_cleanup_do_not_follow_child_symlinks() {
     use std::os::unix::{fs::symlink, fs::PermissionsExt};
     let target = TemporaryDirectory::new().unwrap();
-    std::fs::write(target.path().join("keep"), b"keep").unwrap();
+    let target_root = NormalizedPath::new(target.path());
+    std::fs::write(target_root.join("keep"), b"keep").unwrap();
     let owned = TemporaryDirectory::new().unwrap();
     assert_eq!(
         std::fs::metadata(owned.path())
@@ -101,9 +106,13 @@ fn private_permissions_and_cleanup_do_not_follow_child_symlinks() {
             & 0o777,
         0o700
     );
-    symlink(target.path(), owned.path().join("link")).unwrap();
+    symlink(
+        target.path(),
+        NormalizedPath::new(owned.path()).join("link"),
+    )
+    .unwrap();
     owned.close().unwrap();
-    assert_eq!(std::fs::read(target.path().join("keep")).unwrap(), b"keep");
+    assert_eq!(std::fs::read(target_root.join("keep")).unwrap(), b"keep");
 }
 
 #[cfg(windows)]
@@ -111,7 +120,7 @@ fn private_permissions_and_cleanup_do_not_follow_child_symlinks() {
 fn explicit_cleanup_reports_an_exclusively_open_file() {
     use std::os::windows::fs::OpenOptionsExt;
     let owned = TemporaryDirectory::new().unwrap();
-    let path = owned.path().to_path_buf();
+    let path = NormalizedPath::new(owned.path());
     let file = std::fs::OpenOptions::new()
         .create_new(true)
         .write(true)

@@ -136,7 +136,8 @@ command-schema = ["dep:clap"]
 # Owned, bounded application-error context without a third-party error carrier.
 error-context = []
 config-toml = ["dep:toml"]
-json = ["dep:serde", "dep:serde_json"]
+serde = ["dep:serde"]
+json = ["serde", "dep:serde_json"]
 source-cpp = ["dep:tree-sitter", "dep:tree-sitter-cpp"]
 terminal-style = []
 # Native terminal capture and key decoding without PTY process spawning.
@@ -293,7 +294,7 @@ profile = [
   "snapshot",
   "dep:flate2",
   "dep:prost",
-  "dep:serde",
+  "serde",
   "dep:serde_json",
 ]
 allocator = ["tokio/fs", "dep:mimalloc-pprof"]
@@ -644,6 +645,7 @@ workspace = true
 [workspace]
 exclude = [
     "src/wasm/generated/v1/guest",
+    "dylints/ban_std_pathbuf",
     "dylints/kernal_api_boundary",
     "dylints/kernal_api_platform_boundary",
 ]

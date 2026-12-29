@@ -29,9 +29,9 @@ fn environment_report_helper() {
 /// Spawn the helper as a daemon and return `(explicit, ambient)` as it saw them.
 fn report(environment: SyncEnvironment) -> (String, bool) {
     let dir = tempfile::tempdir().unwrap();
-    let log_path = dir.path().join("report.txt");
+    let log_path = kernal_api::NormalizedPath::new(dir.path()).join("report.txt");
     let log = std::fs::File::create(&log_path).unwrap();
-    let mut command = Command::new(std::env::current_exe().unwrap());
+    let mut command = Command::new(kernal_api::NormalizedPath::current_exe().unwrap());
     command
         .args([HELPER_TEST, "--exact", "--ignored", "--nocapture"])
         .env(HELPER_ENV, "1")

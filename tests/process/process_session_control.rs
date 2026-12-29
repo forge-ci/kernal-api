@@ -42,7 +42,7 @@ fn exit_code_helper() {
 }
 
 fn helper(name: &str, env: &str) -> SpawnSpec {
-    SpawnSpec::new(std::env::current_exe().unwrap())
+    SpawnSpec::new(kernal_api::NormalizedPath::current_exe().unwrap())
         .args(["--exact", name, "--nocapture", "--test-threads=1"])
         .env(env, "1")
 }

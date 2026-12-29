@@ -1,6 +1,6 @@
 //! Neutral window-icon mechanics and host result codes.
 
-use std::path::PathBuf;
+use crate::NormalizedPath;
 
 pub mod ico;
 
@@ -21,7 +21,7 @@ pub enum StockIcon {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum IconSource {
-    Path(PathBuf),
+    Path(NormalizedPath),
     Bytes(Vec<u8>),
     Stock(StockIcon),
 }
@@ -64,7 +64,7 @@ pub enum IconError {
     Unsupported(IconUnsupportedReason),
     #[error("cannot load icon from {path}: {source}")]
     Load {
-        path: PathBuf,
+        path: NormalizedPath,
         #[source]
         source: std::io::Error,
     },

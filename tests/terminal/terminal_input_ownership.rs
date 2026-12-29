@@ -151,7 +151,7 @@ fn native_session_rejects_overlap_and_restores_mode() {
     master.write_all(b"\x1b[12 z \xc3\xa9\r").unwrap();
     // SAFETY: slave is the other fresh descriptor, transferred to child stdin.
     let slave = unsafe { OwnedFd::from_raw_fd(slave) };
-    let mut child = Command::new(std::env::current_exe().unwrap())
+    let mut child = Command::new(kernal_api::NormalizedPath::current_exe().unwrap())
         .args([
             "--exact",
             "terminal_input_ownership::native_session_rejects_overlap_and_restores_mode",

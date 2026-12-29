@@ -17,7 +17,7 @@ const CONTAINED_BUDGET: std::time::Duration = std::time::Duration::from_secs(180
 // Cargo check/Dylint do not necessarily build binaries or define their paths.
 // Actual test execution still requires an explicit binary; no runtime fallback.
 #[cfg(all(feature = "wasm-sketch-worker", feature = "tauri-webview-test-support"))]
-fn screenshot_binary(worker: bool) -> std::path::PathBuf {
+fn screenshot_binary(worker: bool) -> kernal_api::NormalizedPath {
     let (runtime_key, built) = if worker {
         (
             "NEXTEST_BIN_EXE_kernal-wasm-worker",
@@ -30,8 +30,8 @@ fn screenshot_binary(worker: bool) -> std::path::PathBuf {
         )
     };
     let path = std::env::var_os(runtime_key)
-        .map(std::path::PathBuf::from)
-        .or_else(|| built.map(std::path::PathBuf::from))
+        .map(kernal_api::NormalizedPath::from)
+        .or_else(|| built.map(kernal_api::NormalizedPath::from))
         .expect("Cargo test or nextest must supply the actual screenshot binary");
     warm_screenshot_binary(worker, &path);
     path
@@ -58,7 +58,7 @@ fn warm_screenshot_binary(worker: bool, path: &std::path::Path) {
         let started = std::time::Instant::now();
         let mut command = Command::new(path);
         if !worker {
-            let absent = std::env::temp_dir().join("kernal-api-warm-up-absent");
+            let absent = kernal_api::NormalizedPath::temp_dir().join("kernal-api-warm-up-absent");
             command
                 .args(["--url", "javascript:void(0)", "--output"])
                 .arg(absent.join("output.png"))
@@ -231,14 +231,16 @@ fn run_contained_screenshot(scenario: ContainedScenario) {
     .expect("built screenshot artifact");
     let retained = std::env::var_os("KERNAL_API_SCREENSHOT_PROOF_DIR").map(|root| {
         std::fs::create_dir_all(&root).unwrap();
-        tempfile::Builder::new()
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        let kept = tempfile::Builder::new()
             .prefix(&format!("contained-{scenario:?}-"))
             .tempdir_in(root)
             .unwrap()
-            .keep()
+            .keep();
+        kernal_api::NormalizedPath::from(kept)
     });
     let temporary = tempfile::tempdir().unwrap();
-    let proof = retained.as_deref().unwrap_or(temporary.path());
+    let proof = retained.unwrap_or_else(|| kernal_api::NormalizedPath::new(temporary.path()));
     let directory = proof.join("output");
     std::fs::create_dir(&directory).unwrap();
     std::fs::write(proof.join("process.json"), "{\"outcome\":\"started\"}\n").unwrap();
@@ -544,9 +546,10 @@ fn run_contained_screenshot(scenario: ContainedScenario) {
 #[cfg(feature = "wasm-sketch-worker")]
 fn screenshot_cli_rejects_invalid_urls_before_module_loading_or_output_changes() {
     let directory = tempfile::tempdir().unwrap();
-    let output = directory.path().join("viewport.png");
-    let sentinel = directory.path().join("untouched");
-    let absent_module = directory.path().join("absent.wasm");
+    let dir = kernal_api::NormalizedPath::new(directory.path());
+    let output = dir.join("viewport.png");
+    let sentinel = dir.join("untouched");
+    let absent_module = dir.join("absent.wasm");
     std::fs::write(&output, b"original").unwrap();
     std::fs::write(&sentinel, b"unchanged").unwrap();
     for url in [
@@ -725,14 +728,16 @@ fn run_native_screenshot_proof(scenario: NativeScenario) {
     // Diagnostic logs remain outside the exact-output directory.
     let retained = std::env::var_os("KERNAL_API_SCREENSHOT_PROOF_DIR").map(|root| {
         std::fs::create_dir_all(&root).unwrap();
-        tempfile::Builder::new()
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        let kept = tempfile::Builder::new()
             .prefix("screenshot-")
             .tempdir_in(root)
             .unwrap()
-            .keep()
+            .keep();
+        kernal_api::NormalizedPath::from(kept)
     });
     let temporary = tempfile::tempdir().unwrap();
-    let proof = retained.as_deref().unwrap_or(temporary.path());
+    let proof = retained.unwrap_or_else(|| kernal_api::NormalizedPath::new(temporary.path()));
     let directory = proof.join("output");
     std::fs::create_dir(&directory).unwrap();
     let output = directory.join("viewport.png");

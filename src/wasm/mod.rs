@@ -800,7 +800,7 @@ impl AdmittedSketch {
         self: &Arc<Self>,
         runtime: crate::async_engine::RuntimeHandle,
         cancellation: crate::async_engine::CancellationToken,
-        destination: std::path::PathBuf,
+        destination: crate::NormalizedPath,
     ) -> Result<ThreadedRootOutcome, SketchExecutionError> {
         self.execute_threaded_root_with_grant(
             runtime,
@@ -827,7 +827,7 @@ impl AdmittedSketch {
         cancellation: crate::async_engine::CancellationToken,
         client: crate::webview::ExternalWebviewClient,
         url: crate::webview::WebviewUrlGrant,
-        destination: std::path::PathBuf,
+        destination: crate::NormalizedPath,
     ) -> Result<ThreadedRootOutcome, SketchExecutionError> {
         self.execute_threaded_root_with_grant(
             runtime,
@@ -1931,7 +1931,7 @@ impl Drop for LogicalRootPermit {
 #[derive(Default)]
 struct RootGrants {
     compiler: Option<RootCompilerGrant>,
-    output: Option<std::path::PathBuf>,
+    output: Option<crate::NormalizedPath>,
     #[cfg(all(test, feature = "archive-auth-test-support"))]
     archive: Option<crate::operations::archive_input::EncryptedInput>,
     #[cfg(feature = "tauri-webview")]
@@ -2825,7 +2825,7 @@ mod epoch_broker_tests {
     /// removes only its exact marker.
     struct ContainmentChildGuard {
         child: Option<std::process::Child>,
-        marker: std::path::PathBuf,
+        marker: crate::NormalizedPath,
     }
     impl ContainmentChildGuard {
         fn child_mut(&mut self) -> &mut std::process::Child {
@@ -3088,8 +3088,8 @@ mod epoch_broker_tests {
                 .expect("test runtime budget");
             return;
         }
-        let executable = std::env::current_exe().expect("test executable");
-        let marker = std::env::temp_dir().join(format!(
+        let executable = crate::NormalizedPath::current_exe().expect("test executable");
+        let marker = crate::NormalizedPath::temp_dir().join(format!(
             "kernal-api-epoch-atomic-wait-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
@@ -3175,13 +3175,15 @@ mod epoch_broker_tests {
                 .expect("test runtime budget");
             return;
         }
-        let marker = std::env::temp_dir().join(format!(
+        let marker = crate::NormalizedPath::temp_dir().join(format!(
             "kernal-api-epoch-host-block-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
         ));
         let _ = std::fs::remove_file(&marker);
-        let child = std::process::Command::new(std::env::current_exe().expect("test executable"))
+        let child = std::process::Command::new(
+            crate::NormalizedPath::current_exe().expect("test executable"),
+        )
             .arg("--exact")
             .arg("wasm::epoch_broker_tests::containment_required_host_block_is_killed_only_in_a_subprocess")
             .arg("--nocapture").env(MODE, "1").env(MARKER, &marker).spawn().expect("host-block child");
@@ -4466,7 +4468,7 @@ mod threaded_root_observation_tests {
             .build()
             .expect("runtime");
         let output_directory = tempfile::tempdir().expect("output directory");
-        let output_path = output_directory.path().join("exact-output");
+        let output_path = crate::NormalizedPath::new(output_directory.path()).join("exact-output");
         std::fs::write(&output_path, b"original").expect("existing output");
         let outcome = runtime
             .run_within(
@@ -5088,7 +5090,7 @@ mod threaded_root_observation_tests {
             .build()
             .unwrap();
         let directory = tempfile::tempdir().unwrap();
-        let destination = directory.path().join("unchanged");
+        let destination = crate::NormalizedPath::new(directory.path()).join("unchanged");
         std::fs::write(&destination, b"original").unwrap();
         let result = runtime
             .run_within(

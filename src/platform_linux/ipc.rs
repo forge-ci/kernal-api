@@ -101,7 +101,7 @@ fn name(path: &str) -> io::Result<interprocess::local_socket::Name<'_>> {
 
 pub fn select_endpoint_address(
     _kernel_namespace: Option<String>,
-    filesystem: Option<std::path::PathBuf>,
+    filesystem: Option<crate::NormalizedPath>,
 ) -> Option<String> {
     filesystem.map(|path| path.to_string_lossy().into_owned())
 }
@@ -1003,7 +1003,7 @@ mod legacy_handoff_tests {
     #[test]
     fn send_scm_rights_to_backend_socket_transfers_fd_and_token() {
         let directory = tempfile::tempdir().unwrap();
-        let socket = directory.path().join("handoff.sock");
+        let socket = crate::NormalizedPath::from(directory.path()).join("handoff.sock");
         let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
         let receiver = std::thread::spawn(move || receive(listener.accept().unwrap().0));
         let file = std::fs::File::open("/dev/null").unwrap();
@@ -1019,8 +1019,12 @@ mod legacy_handoff_tests {
     #[test]
     fn missing_backend_socket_maps_to_fallback_safe_error() {
         let directory = tempfile::tempdir().unwrap();
-        let error =
-            legacy_send_fd_to(&directory.path().join("missing.sock"), -1, &[0x44; 16]).unwrap_err();
+        let error = legacy_send_fd_to(
+            &crate::NormalizedPath::from(directory.path()).join("missing.sock"),
+            -1,
+            &[0x44; 16],
+        )
+        .unwrap_err();
         assert_eq!(error.kind(), HandoffTransferErrorKind::BackendUnavailable);
     }
 
@@ -1129,8 +1133,7 @@ mod security_tests {
         std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700))
             .expect("private tempdir permissions");
         let endpoint = Endpoint::new(
-            directory
-                .path()
+            crate::NormalizedPath::from(directory.path())
                 .join("sync-owner-only.sock")
                 .to_string_lossy()
                 .into_owned(),
@@ -1154,8 +1157,7 @@ mod security_tests {
         std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700))
             .expect("private tempdir permissions");
         let endpoint = Endpoint::new(
-            directory
-                .path()
+            crate::NormalizedPath::from(directory.path())
                 .join("owner-only.sock")
                 .to_string_lossy()
                 .into_owned(),
@@ -1177,7 +1179,7 @@ mod security_tests {
     #[test]
     fn owner_only_security_rejects_without_mutating_a_shared_parent() {
         let directory = tempfile::tempdir().expect("private tempdir");
-        let shared = directory.path().join("shared");
+        let shared = crate::NormalizedPath::from(directory.path()).join("shared");
         std::fs::create_dir(&shared).expect("shared directory");
         std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o755))
             .expect("shared permissions");

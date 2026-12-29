@@ -4,8 +4,7 @@
 //! bundles in the standard Applications folders. Entries carry an opaque target the facade
 //! hands back to the same host on [`launch`], never a parsed command line.
 
-use crate::native_app_catalog;
-use std::path::PathBuf;
+use crate::{native_app_catalog, NormalizedPath};
 
 /// One launchable application.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -18,7 +17,7 @@ pub struct AppEntry {
     pub keywords: Vec<String>,
     /// Icon name or path, when the host provides one.
     pub icon: Option<String>,
-    pub(crate) target: PathBuf,
+    pub(crate) target: NormalizedPath,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,7 +101,7 @@ mod tests {
             name: "x".into(),
             keywords: Vec::new(),
             icon: None,
-            target: PathBuf::from("/nonexistent"),
+            target: NormalizedPath::from("/nonexistent"),
         };
         for bad in ["javascript:alert(1)", "ftp://x", "https://a\nb"] {
             assert_eq!(

@@ -52,7 +52,7 @@ fn assert_output_shutdown(cancel_first: bool) {
     runtime()
         .run_within(
             async {
-                let session = SpawnSpec::new(std::env::current_exe().unwrap())
+                let session = SpawnSpec::new(kernal_api::NormalizedPath::current_exe().unwrap())
                     .arg("--exact")
                     .arg("process_session_streaming::silent_process_helper")
                     .arg("--nocapture")
@@ -128,7 +128,7 @@ fn assert_output_shutdown(cancel_first: bool) {
 }
 
 async fn session() -> ProcessSession {
-    SpawnSpec::new(std::env::current_exe().unwrap())
+    SpawnSpec::new(kernal_api::NormalizedPath::current_exe().unwrap())
         .arg("--exact")
         .arg("process_session_streaming::streaming_process_helper")
         .arg("--nocapture")

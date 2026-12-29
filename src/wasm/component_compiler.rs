@@ -194,8 +194,9 @@ mod tests {
         let budget = ComponentResourceBudget::new(Arc::clone(&hub));
         let cancellation = crate::async_engine::CancellationSource::new();
         let output = tempfile::tempdir().unwrap();
-        let artifact = output.path().join("compiler-artifact");
-        let neighbor = output.path().join("ungranted-neighbor");
+        let output_dir = crate::NormalizedPath::new(output.path());
+        let artifact = output_dir.join("compiler-artifact");
+        let neighbor = output_dir.join("ungranted-neighbor");
         std::fs::write(&neighbor, b"leave this file alone").unwrap();
         let grant = hub
             .grant_compiler(0, compiler_helper_spec(), Duration::from_secs(15))

@@ -5,7 +5,7 @@
 //! a dedicated owner process) through the `*_entry_point` tests.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use crate::spawn_helper::{enable_with_command, helper_pid, run_if_requested, DISABLE_ENV};
 use crate::{
-    run_bounded_command, BoundedProcessError, ProcessOutputChunk, ProcessOutputEvent,
-    ProcessSessionOptions, SpawnAdmission, SpawnSpec, StreamMode,
+    run_bounded_command, BoundedProcessError, NormalizedPath, ProcessOutputChunk,
+    ProcessOutputEvent, ProcessSessionOptions, SpawnAdmission, SpawnSpec, StreamMode,
 };
 
 const OWNER_ENV: &str = "KERNAL_API_SPAWN_HELPER_TEST_OWNER";
@@ -22,7 +22,7 @@ const HELPER_DEATH_ENV: &str = "KERNAL_API_SPAWN_HELPER_TEST_HELPER_DEATH";
 const DISABLE_TEST_ENV: &str = "KERNAL_API_SPAWN_HELPER_TEST_DISABLE";
 
 fn reentry(test: &str) -> Command {
-    let mut command = Command::new(std::env::current_exe().expect("test exe"));
+    let mut command = Command::new(NormalizedPath::current_exe().expect("test exe"));
     command.args([test, "--exact", "--nocapture", "--test-threads=1"]);
     command
 }
@@ -41,7 +41,7 @@ fn owner_entry_point() {
     let Some(dir) = std::env::var_os(OWNER_ENV) else {
         return;
     };
-    let dir = PathBuf::from(dir);
+    let dir = NormalizedPath::from(dir);
     enable_with_command(helper_command()).expect("enable helper");
     let helper = helper_pid().expect("helper running");
     std::fs::write(dir.join("helper.pid"), helper.to_string()).expect("write helper pid");
@@ -140,7 +140,7 @@ fn missing_program_is_a_spawn_error() {
 fn bounded_timeout_kills_the_child_and_its_group() {
     enable();
     let dir = tempfile::tempdir().expect("tempdir");
-    let pidfile = dir.path().join("grandchild.pid");
+    let pidfile = NormalizedPath::from(dir.path()).join("grandchild.pid");
     let script = format!("sleep 600 & echo $! > {}; wait", pidfile.display());
     let started = Instant::now();
     let error = run_bounded_command(
@@ -179,13 +179,14 @@ fn output_limit_kills_the_child() {
 #[test]
 fn killing_the_owner_kills_the_helper_and_its_children() {
     let dir = tempfile::tempdir().expect("tempdir");
+    let dir_path = NormalizedPath::from(dir.path());
     let mut owner = reentry("platform_linux::spawn_helper::tests::owner_entry_point")
         .env(OWNER_ENV, dir.path())
         .stdout(std::process::Stdio::null())
         .spawn()
         .expect("spawn owner");
-    let helper = read_pid(&dir.path().join("helper.pid"), Duration::from_secs(30));
-    let child = read_pid(&dir.path().join("child.pid"), Duration::from_secs(30));
+    let helper = read_pid(&dir_path.join("helper.pid"), Duration::from_secs(30));
+    let child = read_pid(&dir_path.join("child.pid"), Duration::from_secs(30));
     assert!(!gone(helper) && !gone(child));
     owner.kill().expect("kill owner");
     let _ = owner.wait();

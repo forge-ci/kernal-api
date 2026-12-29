@@ -8,6 +8,7 @@
 use std::io::Write as _;
 
 use kernal_api::platform::fs::{deny_in_place_writes, in_place_writes_denied, set_readonly};
+use kernal_api::NormalizedPath;
 
 /// Assert write refusal for ordinary owners. Unix root bypasses DAC mode bits;
 /// retain the seal/readonly/hardlink metadata assertions for that identity.
@@ -32,9 +33,9 @@ fn owner_write_refused(path: &std::path::Path) -> bool {
     }
 }
 
-fn sealed_fixture(content: &[u8]) -> (tempfile::TempDir, std::path::PathBuf) {
+fn sealed_fixture(content: &[u8]) -> (tempfile::TempDir, NormalizedPath) {
     let dir = tempfile::tempdir().expect("temporary directory");
-    let path = dir.path().join("blob.rmeta");
+    let path = NormalizedPath::new(dir.path()).join("blob.rmeta");
     std::fs::write(&path, content).expect("write fixture");
     (dir, path)
 }
@@ -65,7 +66,7 @@ fn rename_over_a_sealed_file_still_replaces_it() {
 
     deny_in_place_writes(&path).expect("seal");
 
-    let replacement = dir.path().join("replacement");
+    let replacement = NormalizedPath::new(dir.path()).join("replacement");
     std::fs::write(&replacement, b"replaced").expect("write replacement");
     std::fs::rename(&replacement, &path).expect("rename-over must work on a sealed file");
     assert_eq!(
@@ -126,7 +127,7 @@ fn a_legacy_readonly_file_upgrades_to_the_seal() {
 #[test]
 fn the_seal_rides_the_file_record_across_hardlinks() {
     let (dir, path) = sealed_fixture(b"original");
-    let sibling = dir.path().join("sibling.rmeta");
+    let sibling = NormalizedPath::new(dir.path()).join("sibling.rmeta");
     std::fs::hard_link(&path, &sibling).expect("hardlink");
 
     deny_in_place_writes(&path).expect("seal through one name");
@@ -145,7 +146,7 @@ fn the_seal_rides_the_file_record_across_hardlinks() {
 #[test]
 fn sealing_a_missing_path_is_an_error() {
     let dir = tempfile::tempdir().expect("temporary directory");
-    let missing = dir.path().join("absent");
+    let missing = NormalizedPath::new(dir.path()).join("absent");
     let error = deny_in_place_writes(&missing).expect_err("missing path must error");
     assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
 }

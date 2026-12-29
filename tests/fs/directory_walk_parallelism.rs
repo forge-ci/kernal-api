@@ -6,12 +6,12 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use kernal_api::platform::fs::{DirectoryWalk, DirectoryWalkParallelism};
+use kernal_api::NormalizedPath;
 
 const SATURATION_ENV: &str = "KERNAL_API_WALK_SATURATION_CHILD";
 const SATURATION_TEST: &str = "directory_walk_parallelism::saturated_shared_pool_child";
@@ -19,24 +19,24 @@ const SATURATION_TEST: &str = "directory_walk_parallelism::saturated_shared_pool
 /// knows exactly how many blocked reads saturate it.
 const SHARED_POOL_THREADS: usize = 2;
 
-fn small_tree(root: &Path) {
+fn small_tree(root: &NormalizedPath) {
     fs::create_dir_all(root.join("nested/deeper")).unwrap();
     fs::write(root.join("top.txt"), "top").unwrap();
     fs::write(root.join("nested/mid.txt"), "mid").unwrap();
     fs::write(root.join("nested/deeper/low.txt"), "low").unwrap();
 }
 
-fn walked(walk: DirectoryWalk) -> std::io::Result<BTreeSet<PathBuf>> {
+fn walked(walk: DirectoryWalk) -> std::io::Result<BTreeSet<NormalizedPath>> {
     walk.walk()
-        .map(|entry| entry.map(|entry| entry.path().to_path_buf()))
+        .map(|entry| entry.map(|entry| NormalizedPath::new(entry.path())))
         .collect()
 }
 
 #[test]
 fn every_parallelism_yields_the_same_entries() {
     let dir = tempfile::tempdir().unwrap();
-    small_tree(dir.path());
-    let root = dir.path().to_path_buf();
+    let root = NormalizedPath::new(dir.path());
+    small_tree(&root);
 
     let shared =
         walked(DirectoryWalk::new(root.clone()).parallelism(DirectoryWalkParallelism::SharedPool))
@@ -69,7 +69,7 @@ fn every_parallelism_yields_the_same_entries() {
 /// concurrently running shared walk in this binary fail for the same reason.
 #[test]
 fn a_dedicated_pool_walk_survives_a_saturated_shared_pool() {
-    let executable = std::env::current_exe().expect("test executable");
+    let executable = NormalizedPath::current_exe().expect("test executable");
     let status = std::process::Command::new(executable)
         .args([SATURATION_TEST, "--exact", "--ignored", "--nocapture"])
         .env(SATURATION_ENV, "1")
@@ -91,15 +91,16 @@ fn saturated_shared_pool_child() {
     // Occupy every shared-pool worker: each `blocker/dN` read offers `sub` to
     // the prune predicate, which parks until the gate opens.
     let blocker = tempfile::tempdir().unwrap();
+    let blocker_root = NormalizedPath::new(blocker.path());
     for index in 0..SHARED_POOL_THREADS * 2 {
-        fs::create_dir_all(blocker.path().join(format!("d{index}/sub"))).unwrap();
+        fs::create_dir_all(blocker_root.join(format!("d{index}/sub"))).unwrap();
     }
     let gate = Arc::new((Mutex::new(false), Condvar::new()));
     let parked = Arc::new(AtomicUsize::new(0));
     let saturating = {
         let gate = Arc::clone(&gate);
         let parked = Arc::clone(&parked);
-        let walk = DirectoryWalk::new(blocker.path().to_path_buf())
+        let walk = DirectoryWalk::new(blocker_root)
             .parallelism(DirectoryWalkParallelism::SharedPool)
             .prune_directories(move |directory| {
                 if directory.file_name().is_some_and(|name| name == "sub") {
@@ -122,8 +123,8 @@ fn saturated_shared_pool_child() {
     }
 
     let target = tempfile::tempdir().unwrap();
-    small_tree(target.path());
-    let root = target.path().to_path_buf();
+    let root = NormalizedPath::new(target.path());
+    small_tree(&root);
     let run = |walk: DirectoryWalk| {
         let (sender, receiver) = mpsc::channel();
         std::thread::spawn(move || sender.send(walked(walk)));
@@ -145,7 +146,7 @@ fn saturated_shared_pool_child() {
     // The truncation contract: whatever the shared walk yields, either it is
     // the whole tree or one of its items is the busy error. An all-`Ok`
     // stream that is short of the tree is the bug this guards against.
-    let items: Vec<std::io::Result<PathBuf>> = {
+    let items: Vec<std::io::Result<NormalizedPath>> = {
         let walk = DirectoryWalk::new(root).parallelism(DirectoryWalkParallelism::SharedPool);
         let (sender, receiver) = mpsc::channel();
         std::thread::spawn(move || {
@@ -163,7 +164,7 @@ fn saturated_shared_pool_child() {
         item.as_ref()
             .is_err_and(|error| error.kind() == std::io::ErrorKind::ResourceBusy)
     });
-    let complete: BTreeSet<PathBuf> = items.into_iter().filter_map(Result::ok).collect();
+    let complete: BTreeSet<NormalizedPath> = items.into_iter().filter_map(Result::ok).collect();
     assert!(
         busy,
         "a walk on the saturated shared pool gives up, and says so; that is \

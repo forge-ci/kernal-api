@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::os::windows::io::{AsRawHandle, OwnedHandle};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::ptr::null_mut;
 
 use windows_sys::Win32::Storage::FileSystem::{ReadFile, SetFilePointerEx, FILE_BEGIN};
@@ -13,6 +13,8 @@ use windows_sys::Win32::System::Ioctl::{
 use super::mft::{self, invalid, u32_at, u64_at, Record};
 use super::{ioctl, open, root};
 use crate::fs_scan::{EntryKind, Metadata, OwnedEntry as Entry, Summary};
+use crate::path::NativeCallPath;
+use crate::NormalizedPath;
 
 fn read_at(handle: &OwnedHandle, offset: u64, buffer: &mut [u8]) -> io::Result<()> {
     let offset = i64::try_from(offset).map_err(|_| invalid())?;
@@ -45,7 +47,7 @@ fn read_at(handle: &OwnedHandle, offset: u64, buffer: &mut [u8]) -> io::Result<(
     Ok(())
 }
 
-pub(super) fn mft(volume: &OwnedHandle, path: &Path) -> io::Result<HashMap<u64, Record>> {
+pub(super) fn mft(volume: &OwnedHandle, path: &NativeCallPath) -> io::Result<HashMap<u64, Record>> {
     let mut data = [0u8; 128];
     let size = ioctl(volume, FSCTL_GET_NTFS_VOLUME_DATA, &[], &mut data)?;
     let data = &data[..size];
@@ -84,7 +86,7 @@ pub(super) fn mft(volume: &OwnedHandle, path: &Path) -> io::Result<HashMap<u64, 
     // GET_RETRIEVAL_POINTERS requires a file handle, not the raw volume. NTFS
     // often refuses opening $MFT; the first record's mapping pairs are the fallback.
     if let Ok(mft_handle) = open(
-        &path.join("$MFT"),
+        path.join("$MFT").as_path(),
         windows_sys::Win32::Foundation::GENERIC_READ,
         0,
     ) {
@@ -197,7 +199,7 @@ pub(super) fn emit(
 pub(super) fn usn(
     volume: &OwnedHandle,
     path: &Path,
-) -> io::Result<(Vec<(PathBuf, Metadata)>, u64)> {
+) -> io::Result<(Vec<(NormalizedPath, Metadata)>, u64)> {
     let mut input = [0u8; 24];
     input[16..24].copy_from_slice(&i64::MAX.to_le_bytes());
     let mut buffer = vec![0u8; 1024 * 1024];
@@ -232,7 +234,7 @@ pub(super) fn usn(
         .find(|id| **id & 0x0000_ffff_ffff_ffff == root_meta.inode & 0x0000_ffff_ffff_ffff)
         .copied()
         .ok_or_else(invalid)?;
-    let mut entries = vec![(path.to_path_buf(), root_meta)];
+    let mut entries = vec![(NormalizedPath::from(path), root_meta)];
     let mut metadata_allocated = 0u64;
     for id in names.keys().copied() {
         if id == root_id {
@@ -251,9 +253,9 @@ pub(super) fn usn(
             chain.push(name);
             current = *parent;
         }
-        let mut p = path.to_path_buf();
+        let mut p = NormalizedPath::from(path);
         for name in chain.into_iter().rev() {
-            p.push(name);
+            p = p.join(name);
         }
         // USN supplies no sizes. Every identity must be checked via a handle.
         let meta = root(&p, false)?;

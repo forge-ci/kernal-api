@@ -22,6 +22,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use kernal_api::gfx::{
     self, App, DockAlign, DockLength, Edge, Event, Frame, Placement, Support, WindowOptions,
 };
+use kernal_api::NormalizedPath;
 
 const HEIGHT: f32 = 36.0;
 /// Frames drawn before `--screenshot` asks for the bar's pixels.
@@ -30,7 +31,7 @@ const SETTLE: u32 = 5;
 struct Bar {
     frames: u32,
     clicks: u32,
-    out: Option<std::path::PathBuf>,
+    out: Option<NormalizedPath>,
     /// `--fit`: the length last asked for, so it is only asked again on change.
     fit: Option<f32>,
     /// `--cycle`: the move interval and when the bar last moved.

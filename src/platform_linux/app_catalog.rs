@@ -1,17 +1,18 @@
 //! XDG desktop entries (Desktop Entry Specification 1.5) and `xdg-open`.
 use crate::app_catalog::{AppEntry, LaunchError, OpenOptions};
+use crate::NormalizedPath;
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Stdio;
 
-fn data_dirs() -> Vec<PathBuf> {
+fn data_dirs() -> Vec<NormalizedPath> {
     let home = crate::env::EnvKey::XdgDataHome
         .get_os()
-        .map(PathBuf::from)
+        .map(NormalizedPath::from)
         .or_else(|| {
             crate::env::EnvKey::Home
                 .get_os()
-                .map(|h| Path::new(&h).join(".local/share"))
+                .map(|h| NormalizedPath::from(h).join(".local/share"))
         });
     let system = crate::env::EnvKey::XdgDataDirs
         .get_string()
@@ -22,7 +23,7 @@ fn data_dirs() -> Vec<PathBuf> {
             system
                 .split(':')
                 .filter(|s| !s.is_empty())
-                .map(PathBuf::from),
+                .map(NormalizedPath::from),
         )
         .collect()
 }
@@ -32,12 +33,12 @@ fn desktop_id(root: &Path, file: &Path) -> Option<String> {
     Some(file.strip_prefix(root).ok()?.to_str()?.replace('/', "-"))
 }
 
-fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: u8) {
+fn walk(dir: &Path, out: &mut Vec<NormalizedPath>, depth: u8) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
-        let path = entry.path();
+        let path = NormalizedPath::from_dir_entry(&entry);
         if path.is_dir() && depth < 4 {
             walk(&path, out, depth + 1);
         } else if path.extension().is_some_and(|e| e == "desktop") {
@@ -83,7 +84,7 @@ pub(crate) fn parse_entry(id: String, path: &Path, text: &str) -> Option<AppEntr
         name: name?,
         keywords,
         icon,
-        target: path.to_path_buf(),
+        target: NormalizedPath::from(path),
     })
 }
 
@@ -306,8 +307,9 @@ mod tests {
     #[tokio::test]
     async fn launches_an_entry_from_a_private_data_dir() {
         let dir = tempfile::tempdir().unwrap();
-        let marker = dir.path().join("launched");
-        let apps = dir.path().join("applications");
+        let root = NormalizedPath::from(dir.path());
+        let marker = root.join("launched");
+        let apps = root.join("applications");
         std::fs::create_dir_all(&apps).unwrap();
         let file = apps.join("kernal-test.desktop");
         std::fs::write(

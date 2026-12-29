@@ -10,10 +10,11 @@ use kernal_api::gfx;
 #[cfg(feature = "gfx-egui")]
 mod panel {
     use kernal_api::gfx::{self, App, Event, Frame, Theme, ThemeMode, WindowOptions};
+    use kernal_api::NormalizedPath;
     use std::io::Write as _;
 
     pub struct Panel {
-        pub output: Option<std::path::PathBuf>,
+        pub output: Option<NormalizedPath>,
         pub frames: u32,
     }
 

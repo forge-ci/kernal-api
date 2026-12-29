@@ -11,6 +11,7 @@
 //! interpreter or shell being installed.
 
 use kernal_api::platform::process::{foreground_output, foreground_status};
+use kernal_api::NormalizedPath;
 use std::process::{Command, Stdio};
 
 /// Environment switch that turns the helper below into the probe.
@@ -43,10 +44,10 @@ fn child_probe() {
         std::process::exit(0);
     }
 
-    let expected = std::path::PathBuf::from(mode);
+    let expected = NormalizedPath::from(mode);
     let sentinel_seen = std::env::args().any(|argument| argument == "kernal-sentinel");
-    let working_directory_matches = std::env::current_dir()
-        .and_then(|directory| directory.canonicalize())
+    let working_directory_matches = NormalizedPath::current_dir()
+        .and_then(|directory| NormalizedPath::canonicalize(&directory))
         .map(|directory| directory == expected)
         .unwrap_or(false);
 
@@ -83,10 +84,8 @@ fn the_command_s_own_exit_status_is_reported() {
 #[test]
 fn the_caller_s_command_configuration_is_left_alone() {
     let directory = tempfile::tempdir().expect("probe directory");
-    let expected = directory
-        .path()
-        .canonicalize()
-        .expect("canonical probe directory");
+    let expected =
+        NormalizedPath::canonicalize(directory.path()).expect("canonical probe directory");
 
     let mut command = probe();
     command
@@ -110,7 +109,7 @@ fn the_caller_s_command_configuration_is_left_alone() {
 /// inherits.
 #[test]
 fn captured_output_carries_both_streams_and_the_status() {
-    let mut command = Command::new(std::env::current_exe().expect("test binary path"));
+    let mut command = Command::new(NormalizedPath::current_exe().expect("test binary path"));
     command
         .arg("--exact")
         .arg("foreground_command::child_probe")
@@ -144,7 +143,7 @@ fn a_command_that_cannot_start_reports_an_error() {
 
 /// This test binary, aimed at [`child_probe`], with its streams silenced.
 fn probe() -> Command {
-    let mut command = Command::new(std::env::current_exe().expect("test binary path"));
+    let mut command = Command::new(NormalizedPath::current_exe().expect("test binary path"));
     command
         .arg("--exact")
         .arg("foreground_command::child_probe")

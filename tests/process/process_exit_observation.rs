@@ -465,15 +465,17 @@ async fn watch_closes(owner: ProcessId) -> bool {
 #[cfg(target_os = "linux")]
 fn open_watches_of(pid: ProcessId) -> usize {
     let watched = format!("Pid:\t{}", pid.get());
-    std::fs::read_dir("/proc/self/fd")
+    let fd_dir = kernal_api::NormalizedPath::new("/proc/self/fd");
+    let fdinfo_dir = kernal_api::NormalizedPath::new("/proc/self/fdinfo");
+    std::fs::read_dir(&fd_dir)
         .expect("this host publishes its own descriptor table")
         .filter_map(Result::ok)
         .filter(|entry| {
-            std::fs::read_link(entry.path())
+            kernal_api::NormalizedPath::read_link(fd_dir.join(entry.file_name()))
                 .is_ok_and(|target| target.as_os_str().as_encoded_bytes() == b"anon_inode:[pidfd]")
         })
         .filter(|entry| {
-            let fdinfo = std::path::Path::new("/proc/self/fdinfo").join(entry.file_name());
+            let fdinfo = fdinfo_dir.join(entry.file_name());
             std::fs::read_to_string(fdinfo)
                 .is_ok_and(|info| info.lines().any(|line| line == watched))
         })

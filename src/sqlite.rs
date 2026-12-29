@@ -12,10 +12,12 @@ use rusqlite::{
 use std::{
     fs, io,
     mem::size_of,
-    path::{Path, PathBuf},
+    path::Path,
     thread,
     time::{Duration, Instant},
 };
+
+use crate::NormalizedPath;
 
 const BUSY_TIMEOUT: Duration = Duration::from_millis(100);
 /// Upper bound for a caller-selected SQLite contention wait.
@@ -107,7 +109,7 @@ pub enum Error {
     #[error("SQLite is busy")]
     Busy,
     #[error("refusing to overwrite {}", .0.display())]
-    AlreadyExists(PathBuf),
+    AlreadyExists(NormalizedPath),
     #[error("SQLite transaction is no longer active")]
     TransactionInactive,
     #[error("SQLite busy timeout exceeds the five-second facade maximum")]
@@ -352,7 +354,7 @@ impl Connection {
     pub fn backup_to(&self, destination: impl AsRef<Path>) -> Result<(), Error> {
         let destination = destination.as_ref();
         if fs::symlink_metadata(destination).is_ok() {
-            return Err(Error::AlreadyExists(destination.to_path_buf()));
+            return Err(Error::AlreadyExists(NormalizedPath::new(destination)));
         }
         let parent = destination
             .parent()
@@ -366,7 +368,7 @@ impl Connection {
             &format!(".{}.kernal-api-backup-", file_name.to_string_lossy()),
         )
         .map_err(Error::Io)?;
-        let staged_database = staging.path().join("database.sqlite");
+        let staged_database = staging.normalized_path().join("database.sqlite");
         let outcome = (|| {
             {
                 let mut target = RawConnection::open(&staged_database).map_err(map_error)?;
@@ -403,7 +405,7 @@ impl Connection {
         if outcome.is_ok() {
             if let Err(error) = fs::hard_link(&staged_database, destination) {
                 return if error.kind() == io::ErrorKind::AlreadyExists {
-                    Err(Error::AlreadyExists(destination.to_path_buf()))
+                    Err(Error::AlreadyExists(NormalizedPath::new(destination)))
                 } else {
                     Err(error.into())
                 };
@@ -476,11 +478,12 @@ impl Drop for Transaction<'_> {
 
 /// Private sibling staging directory for `backup_to`, removed on drop. Keeps
 /// `sqlite` free of the `tempfile` dependency graph.
-struct StagingDirectory(std::path::PathBuf);
+struct StagingDirectory(NormalizedPath);
 
 impl StagingDirectory {
     fn create_in(parent: &Path, prefix: &str) -> std::io::Result<Self> {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let parent = NormalizedPath::new(parent);
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |elapsed| elapsed.subsec_nanos());
@@ -502,7 +505,7 @@ impl StagingDirectory {
         ))
     }
 
-    fn path(&self) -> &Path {
+    fn normalized_path(&self) -> &NormalizedPath {
         &self.0
     }
 }

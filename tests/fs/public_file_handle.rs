@@ -14,7 +14,7 @@ use kernal_api::platform::fs::{create_file, open_read_regular_file, open_shared_
 #[test]
 fn file_handle_is_publicly_nameable_and_usable() {
     let directory = tempfile::tempdir().expect("temporary directory");
-    let path = directory.path().join("handle.txt");
+    let path = kernal_api::NormalizedPath::new(directory.path()).join("handle.txt");
 
     let mut writer: File = create_file(&path).expect("create handle");
     writer

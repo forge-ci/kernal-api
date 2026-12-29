@@ -64,6 +64,7 @@ auto impl RefUnwindSafe for kernal_api::BoundedProcessOutput
 auto impl RefUnwindSafe for kernal_api::CaptureCancellation
 auto impl RefUnwindSafe for kernal_api::HostPrivilegedIdentity
 auto impl RefUnwindSafe for kernal_api::NativeJobserver
+auto impl RefUnwindSafe for kernal_api::NormalizedPath
 auto impl RefUnwindSafe for kernal_api::ProcessExitWatch
 auto impl RefUnwindSafe for kernal_api::ProcessLiveness
 auto impl RefUnwindSafe for kernal_api::ProcessOutput
@@ -118,6 +119,8 @@ auto impl RefUnwindSafe for kernal_api::hash::Blake3HashErrorKind
 auto impl RefUnwindSafe for kernal_api::hash::Blake3Hasher
 auto impl RefUnwindSafe for kernal_api::hash::Blake3HexDecodeError
 auto impl RefUnwindSafe for kernal_api::hash::Blake3ReadOptions
+auto impl RefUnwindSafe for kernal_api::path::NativeCallPath
+auto impl RefUnwindSafe for kernal_api::path::NormalizedPath
 auto impl RefUnwindSafe for kernal_api::platform::dylib::Library
 auto impl RefUnwindSafe for kernal_api::platform::fs::RawDescriptor
 auto impl RefUnwindSafe for kernal_api::platform::fs_watch::ChangeEvent
@@ -209,6 +212,7 @@ auto impl Send for kernal_api::BoundedProcessOutput
 auto impl Send for kernal_api::CaptureCancellation
 auto impl Send for kernal_api::HostPrivilegedIdentity
 auto impl Send for kernal_api::NativeJobserver
+auto impl Send for kernal_api::NormalizedPath
 auto impl Send for kernal_api::PlatformChild
 auto impl Send for kernal_api::ProcessCaptureError
 auto impl Send for kernal_api::ProcessExitWatch
@@ -273,6 +277,8 @@ auto impl Send for kernal_api::hash::Blake3HashErrorKind
 auto impl Send for kernal_api::hash::Blake3Hasher
 auto impl Send for kernal_api::hash::Blake3HexDecodeError
 auto impl Send for kernal_api::hash::Blake3ReadOptions
+auto impl Send for kernal_api::path::NativeCallPath
+auto impl Send for kernal_api::path::NormalizedPath
 auto impl Send for kernal_api::platform::autostart::AutostartError
 auto impl Send for kernal_api::platform::dylib::Library
 auto impl Send for kernal_api::platform::fs::RawDescriptor
@@ -380,6 +386,7 @@ auto impl Sync for kernal_api::BoundedProcessOutput
 auto impl Sync for kernal_api::CaptureCancellation
 auto impl Sync for kernal_api::HostPrivilegedIdentity
 auto impl Sync for kernal_api::NativeJobserver
+auto impl Sync for kernal_api::NormalizedPath
 auto impl Sync for kernal_api::PlatformChild
 auto impl Sync for kernal_api::ProcessCaptureError
 auto impl Sync for kernal_api::ProcessExitWatch
@@ -445,6 +452,8 @@ auto impl Sync for kernal_api::hash::Blake3HashErrorKind
 auto impl Sync for kernal_api::hash::Blake3Hasher
 auto impl Sync for kernal_api::hash::Blake3HexDecodeError
 auto impl Sync for kernal_api::hash::Blake3ReadOptions
+auto impl Sync for kernal_api::path::NativeCallPath
+auto impl Sync for kernal_api::path::NormalizedPath
 auto impl Sync for kernal_api::platform::autostart::AutostartError
 auto impl Sync for kernal_api::platform::dylib::Library
 auto impl Sync for kernal_api::platform::fs::RawDescriptor
@@ -551,6 +560,7 @@ auto impl Unpin for kernal_api::BoundedProcessOutput
 auto impl Unpin for kernal_api::CaptureCancellation
 auto impl Unpin for kernal_api::HostPrivilegedIdentity
 auto impl Unpin for kernal_api::NativeJobserver
+auto impl Unpin for kernal_api::NormalizedPath
 auto impl Unpin for kernal_api::PlatformChild
 auto impl Unpin for kernal_api::ProcessCaptureError
 auto impl Unpin for kernal_api::ProcessExitWatch
@@ -615,6 +625,8 @@ auto impl Unpin for kernal_api::hash::Blake3HashErrorKind
 auto impl Unpin for kernal_api::hash::Blake3Hasher
 auto impl Unpin for kernal_api::hash::Blake3HexDecodeError
 auto impl Unpin for kernal_api::hash::Blake3ReadOptions
+auto impl Unpin for kernal_api::path::NativeCallPath
+auto impl Unpin for kernal_api::path::NormalizedPath
 auto impl Unpin for kernal_api::platform::autostart::AutostartError
 auto impl Unpin for kernal_api::platform::dylib::Library
 auto impl Unpin for kernal_api::platform::fs::RawDescriptor
@@ -720,6 +732,7 @@ auto impl UnwindSafe for kernal_api::BoundedProcessOutput
 auto impl UnwindSafe for kernal_api::CaptureCancellation
 auto impl UnwindSafe for kernal_api::HostPrivilegedIdentity
 auto impl UnwindSafe for kernal_api::NativeJobserver
+auto impl UnwindSafe for kernal_api::NormalizedPath
 auto impl UnwindSafe for kernal_api::ProcessExitWatch
 auto impl UnwindSafe for kernal_api::ProcessLiveness
 auto impl UnwindSafe for kernal_api::ProcessOutput
@@ -774,6 +787,8 @@ auto impl UnwindSafe for kernal_api::hash::Blake3HashErrorKind
 auto impl UnwindSafe for kernal_api::hash::Blake3Hasher
 auto impl UnwindSafe for kernal_api::hash::Blake3HexDecodeError
 auto impl UnwindSafe for kernal_api::hash::Blake3ReadOptions
+auto impl UnwindSafe for kernal_api::path::NativeCallPath
+auto impl UnwindSafe for kernal_api::path::NormalizedPath
 auto impl UnwindSafe for kernal_api::platform::dylib::Library
 auto impl UnwindSafe for kernal_api::platform::fs::RawDescriptor
 auto impl UnwindSafe for kernal_api::platform::fs_watch::ChangeEvent
@@ -1055,6 +1070,7 @@ auto impl<T> UnwindSafe for kernal_api::async_engine::UnboundedSender where toki
 impl core::clone::Clone for kernal_api::BoundedProcessExit
 impl core::clone::Clone for kernal_api::BoundedProcessOutput
 impl core::clone::Clone for kernal_api::HostPrivilegedIdentity
+impl core::clone::Clone for kernal_api::NormalizedPath
 impl core::clone::Clone for kernal_api::ProcessOutput
 impl core::clone::Clone for kernal_api::ProcessOutputChunk
 impl core::clone::Clone for kernal_api::ProcessOutputCompletion
@@ -1102,6 +1118,7 @@ impl core::clone::Clone for kernal_api::hash::Blake3HashErrorKind
 impl core::clone::Clone for kernal_api::hash::Blake3Hasher
 impl core::clone::Clone for kernal_api::hash::Blake3HexDecodeError
 impl core::clone::Clone for kernal_api::hash::Blake3ReadOptions
+impl core::clone::Clone for kernal_api::path::NativeCallPath
 impl core::clone::Clone for kernal_api::platform::fs::RawDescriptor
 impl core::clone::Clone for kernal_api::platform::fs_watch::ChangeEvent
 impl core::clone::Clone for kernal_api::platform::fs_watch::ChangeKind
@@ -1155,6 +1172,7 @@ impl core::clone::Clone for kernal_api::terminal_input::TerminalInputWaitOutcome
 impl core::cmp::Eq for kernal_api::BoundedProcessExit
 impl core::cmp::Eq for kernal_api::BoundedProcessOutput
 impl core::cmp::Eq for kernal_api::HostPrivilegedIdentity
+impl core::cmp::Eq for kernal_api::NormalizedPath
 impl core::cmp::Eq for kernal_api::ProcessOutput
 impl core::cmp::Eq for kernal_api::ProcessOutputChunk
 impl core::cmp::Eq for kernal_api::ProcessOutputCompletion
@@ -1192,6 +1210,7 @@ impl core::cmp::Eq for kernal_api::hash::Blake3Digest
 impl core::cmp::Eq for kernal_api::hash::Blake3HashErrorKind
 impl core::cmp::Eq for kernal_api::hash::Blake3HexDecodeError
 impl core::cmp::Eq for kernal_api::hash::Blake3ReadOptions
+impl core::cmp::Eq for kernal_api::path::NativeCallPath
 impl core::cmp::Eq for kernal_api::platform::fs::RawDescriptor
 impl core::cmp::Eq for kernal_api::platform::fs_watch::ChangeEvent
 impl core::cmp::Eq for kernal_api::platform::fs_watch::ChangeKind
@@ -1233,11 +1252,13 @@ impl core::cmp::Eq for kernal_api::platform::resources::InodeCapacity
 impl core::cmp::Eq for kernal_api::platform::terminal::PtyInputChunk
 impl core::cmp::Eq for kernal_api::platform::terminal::PtySize
 impl core::cmp::Eq for kernal_api::platform::terminal::TerminalGraphicsProbe
+impl core::cmp::Ord for kernal_api::NormalizedPath
 impl core::cmp::Ord for kernal_api::hash::Blake3Digest
 impl core::cmp::Ord for kernal_api::platform::process::ProcessId
 impl core::cmp::PartialEq for kernal_api::BoundedProcessExit
 impl core::cmp::PartialEq for kernal_api::BoundedProcessOutput
 impl core::cmp::PartialEq for kernal_api::HostPrivilegedIdentity
+impl core::cmp::PartialEq for kernal_api::NormalizedPath
 impl core::cmp::PartialEq for kernal_api::ProcessOutput
 impl core::cmp::PartialEq for kernal_api::ProcessOutputChunk
 impl core::cmp::PartialEq for kernal_api::ProcessOutputCompletion
@@ -1275,6 +1296,7 @@ impl core::cmp::PartialEq for kernal_api::hash::Blake3Digest
 impl core::cmp::PartialEq for kernal_api::hash::Blake3HashErrorKind
 impl core::cmp::PartialEq for kernal_api::hash::Blake3HexDecodeError
 impl core::cmp::PartialEq for kernal_api::hash::Blake3ReadOptions
+impl core::cmp::PartialEq for kernal_api::path::NativeCallPath
 impl core::cmp::PartialEq for kernal_api::platform::fs::RawDescriptor
 impl core::cmp::PartialEq for kernal_api::platform::fs_watch::ChangeEvent
 impl core::cmp::PartialEq for kernal_api::platform::fs_watch::ChangeKind
@@ -1319,13 +1341,44 @@ impl core::cmp::PartialEq for kernal_api::platform::terminal::PtySize
 impl core::cmp::PartialEq for kernal_api::platform::terminal::TerminalGraphicsProbe
 impl core::cmp::PartialEq for kernal_api::terminal_input::TerminalInputEventRecord
 impl core::cmp::PartialEq for kernal_api::terminal_input::TerminalInputWaitOutcome
+impl core::cmp::PartialEq<&kernal_api::NormalizedPath> for std::path::Path
+impl core::cmp::PartialEq<&kernal_api::NormalizedPath> for std::path::PathBuf
+impl core::cmp::PartialEq<&std::path::Path> for kernal_api::NormalizedPath
+impl core::cmp::PartialEq<&std::path::Path> for kernal_api::path::NativeCallPath
+impl core::cmp::PartialEq<&std::path::PathBuf> for kernal_api::NormalizedPath
+impl core::cmp::PartialEq<kernal_api::NormalizedPath> for &std::path::Path
+impl core::cmp::PartialEq<kernal_api::NormalizedPath> for kernal_api::path::NativeCallPath
+impl core::cmp::PartialEq<kernal_api::NormalizedPath> for std::path::Path
+impl core::cmp::PartialEq<kernal_api::NormalizedPath> for std::path::PathBuf
+impl core::cmp::PartialEq<kernal_api::path::NativeCallPath> for kernal_api::NormalizedPath
+impl core::cmp::PartialEq<kernal_api::path::NativeCallPath> for std::path::Path
+impl core::cmp::PartialEq<std::path::Path> for kernal_api::NormalizedPath
+impl core::cmp::PartialEq<std::path::Path> for kernal_api::path::NativeCallPath
+impl core::cmp::PartialEq<std::path::PathBuf> for kernal_api::NormalizedPath
+impl core::cmp::PartialOrd for kernal_api::NormalizedPath
 impl core::cmp::PartialOrd for kernal_api::hash::Blake3Digest
 impl core::cmp::PartialOrd for kernal_api::platform::process::ProcessId
+impl core::convert::AsRef<std::ffi::os_str::OsStr> for kernal_api::NormalizedPath
+impl core::convert::AsRef<std::ffi::os_str::OsStr> for kernal_api::path::NativeCallPath
+impl core::convert::AsRef<std::path::Path> for kernal_api::NormalizedPath
+impl core::convert::AsRef<std::path::Path> for kernal_api::path::NativeCallPath
+impl core::convert::From<&alloc::string::String> for kernal_api::NormalizedPath
+impl core::convert::From<&kernal_api::NormalizedPath> for kernal_api::NormalizedPath
+impl core::convert::From<&std::ffi::os_str::OsStr> for kernal_api::NormalizedPath
+impl core::convert::From<&std::path::Path> for kernal_api::NormalizedPath
+impl core::convert::From<&std::path::PathBuf> for kernal_api::NormalizedPath
+impl core::convert::From<&str> for kernal_api::NormalizedPath
+impl core::convert::From<alloc::borrow::Cow<'_, std::path::Path>> for kernal_api::NormalizedPath
+impl core::convert::From<alloc::string::String> for kernal_api::NormalizedPath
 impl core::convert::From<core::io::error::Error> for kernal_api::platform::autostart::AutostartError
 impl core::convert::From<core::io::error::Error> for kernal_api::terminal_input::TerminalInputError
 impl core::convert::From<i32> for kernal_api::platform::fs::RawDescriptor
+impl core::convert::From<kernal_api::NormalizedPath> for std::ffi::os_str::OsString
+impl core::convert::From<std::ffi::os_str::OsString> for kernal_api::NormalizedPath
+impl core::convert::From<std::path::PathBuf> for kernal_api::NormalizedPath
 impl core::convert::TryFrom<u32> for kernal_api::platform::process::ProcessId
 impl core::default::Default for kernal_api::CaptureCancellation
+impl core::default::Default for kernal_api::NormalizedPath
 impl core::default::Default for kernal_api::ProcessPriority
 impl core::default::Default for kernal_api::ProcessSessionOptions
 impl core::default::Default for kernal_api::ape::ApeOptions
@@ -1380,6 +1433,7 @@ impl core::fmt::Debug for kernal_api::BoundedProcessExit
 impl core::fmt::Debug for kernal_api::BoundedProcessOutput
 impl core::fmt::Debug for kernal_api::HostPrivilegedIdentity
 impl core::fmt::Debug for kernal_api::NativeJobserver
+impl core::fmt::Debug for kernal_api::NormalizedPath
 impl core::fmt::Debug for kernal_api::ProcessCaptureError
 impl core::fmt::Debug for kernal_api::ProcessExitWatch
 impl core::fmt::Debug for kernal_api::ProcessLiveness
@@ -1439,6 +1493,7 @@ impl core::fmt::Debug for kernal_api::hash::Blake3HashErrorKind
 impl core::fmt::Debug for kernal_api::hash::Blake3Hasher
 impl core::fmt::Debug for kernal_api::hash::Blake3HexDecodeError
 impl core::fmt::Debug for kernal_api::hash::Blake3ReadOptions
+impl core::fmt::Debug for kernal_api::path::NativeCallPath
 impl core::fmt::Debug for kernal_api::platform::autostart::AutostartError
 impl core::fmt::Debug for kernal_api::platform::dylib::Library
 impl core::fmt::Debug for kernal_api::platform::fs::RawDescriptor
@@ -1496,6 +1551,7 @@ impl core::fmt::Debug for kernal_api::terminal_input::TerminalInputWaitOutcome
 impl core::fmt::Display for kernal_api::BoundedProcessAsyncError
 impl core::fmt::Display for kernal_api::BoundedProcessError
 impl core::fmt::Display for kernal_api::HostPrivilegedIdentity
+impl core::fmt::Display for kernal_api::NormalizedPath
 impl core::fmt::Display for kernal_api::ProcessCaptureError
 impl core::fmt::Display for kernal_api::async_engine::BroadcastRecvError
 impl core::fmt::Display for kernal_api::async_engine::BroadcastRecvTimeoutError
@@ -1519,6 +1575,7 @@ impl core::fmt::Display for kernal_api::async_engine::TryRecvError
 impl core::fmt::Display for kernal_api::hash::Blake3Digest
 impl core::fmt::Display for kernal_api::hash::Blake3HashError
 impl core::fmt::Display for kernal_api::hash::Blake3HexDecodeError
+impl core::fmt::Display for kernal_api::path::NativeCallPath
 impl core::fmt::Display for kernal_api::platform::autostart::AutostartError
 impl core::fmt::Display for kernal_api::platform::host::TargetArch
 impl core::fmt::Display for kernal_api::platform::host::TargetOs
@@ -1532,7 +1589,9 @@ impl core::fmt::Display for kernal_api::platform::process::TraceRegisterFormat
 impl core::fmt::Display for kernal_api::terminal_input::TerminalInputError
 impl core::future::future::Future for kernal_api::async_engine::Notified<'_>
 impl core::future::future::Future for kernal_api::async_engine::OwnedNotified
+impl core::hash::Hash for kernal_api::NormalizedPath
 impl core::hash::Hash for kernal_api::hash::Blake3Digest
+impl core::hash::Hash for kernal_api::path::NativeCallPath
 impl core::hash::Hash for kernal_api::platform::fs_watch::ChangeKind
 impl core::hash::Hash for kernal_api::platform::fs_watch::EntryKind
 impl core::hash::Hash for kernal_api::platform::fs_watch::RecursiveMode
@@ -1654,6 +1713,7 @@ impl core::marker::StructuralPartialEq for kernal_api::hash::Blake3Digest
 impl core::marker::StructuralPartialEq for kernal_api::hash::Blake3HashErrorKind
 impl core::marker::StructuralPartialEq for kernal_api::hash::Blake3HexDecodeError
 impl core::marker::StructuralPartialEq for kernal_api::hash::Blake3ReadOptions
+impl core::marker::StructuralPartialEq for kernal_api::path::NativeCallPath
 impl core::marker::StructuralPartialEq for kernal_api::platform::fs::RawDescriptor
 impl core::marker::StructuralPartialEq for kernal_api::platform::fs_watch::ChangeEvent
 impl core::marker::StructuralPartialEq for kernal_api::platform::fs_watch::ChangeKind
@@ -1698,9 +1758,12 @@ impl core::marker::StructuralPartialEq for kernal_api::platform::terminal::PtySi
 impl core::marker::StructuralPartialEq for kernal_api::platform::terminal::TerminalGraphicsProbe
 impl core::marker::StructuralPartialEq for kernal_api::terminal_input::TerminalInputEventRecord
 impl core::marker::StructuralPartialEq for kernal_api::terminal_input::TerminalInputWaitOutcome
+impl core::ops::deref::Deref for kernal_api::NormalizedPath
+impl core::ops::deref::Deref for kernal_api::path::NativeCallPath
 impl core::ops::drop::Drop for kernal_api::async_engine::CompletionGuard<'_>
 impl core::ops::drop::Drop for kernal_api::platform::process::SpawnedChild
 impl core::ops::drop::Drop for kernal_api::terminal_input::TerminalInputCore
+impl core::str::traits::FromStr for kernal_api::NormalizedPath
 impl core::str::traits::FromStr for kernal_api::hash::Blake3Digest
 impl<'a> core::clone::Clone for kernal_api::platform::autostart::AutostartProgram<'a>
 impl<'a> core::fmt::Debug for kernal_api::async_engine::CompletionGuard<'a>
@@ -1741,6 +1804,7 @@ impl<A: core::fmt::Debug, B: core::fmt::Debug, C: core::fmt::Debug> core::fmt::D
 impl<A: core::fmt::Debug, B: core::fmt::Debug, C: core::fmt::Debug> core::fmt::Debug for kernal_api::async_engine::FairRace3<A, B, C>
 impl<A: core::fmt::Debug, B: core::fmt::Debug> core::fmt::Debug for kernal_api::async_engine::BiasedRace2<A, B>
 impl<A: core::fmt::Debug, B: core::fmt::Debug> core::fmt::Debug for kernal_api::async_engine::FairRace2<A, B>
+impl<P: core::convert::AsRef<std::path::Path>> core::iter::traits::collect::FromIterator<P> for kernal_api::NormalizedPath
 impl<T: 'static, F: core::future::future::Future> core::future::future::Future for kernal_api::async_engine::TaskLocalScope<T, F>
 impl<T: 'static, F: core::future::future::Future> core::marker::Unpin for kernal_api::async_engine::TaskLocalScope<T, F>
 impl<T: 'static, F: core::future::future::Future> core::ops::drop::Drop for kernal_api::async_engine::TaskLocalScope<T, F>
@@ -1891,6 +1955,7 @@ pub async fn kernal_api::platform::process::run_bounded_command_async(spec: kern
 pub async fn kernal_api::run_bounded_command_async(spec: kernal_api::SpawnSpec, timeout: impl core::convert::Into<core::option::Option<core::time::Duration>>, output_limit: usize) -> core::result::Result<kernal_api::BoundedProcessOutput, kernal_api::BoundedProcessAsyncError>
 pub const fn kernal_api::BoundedProcessExit::is_success(self: Self) -> bool
 pub const fn kernal_api::BoundedProcessExit::raw_code(self: Self) -> i32
+pub const fn kernal_api::NormalizedPath::key_hash(self: &Self) -> u64
 pub const fn kernal_api::ProcessOutputFault::kind(self: &Self) -> core::io::error::ErrorKind
 pub const fn kernal_api::ProcessOutputFault::raw_os_error(self: &Self) -> core::option::Option<i32>
 pub const fn kernal_api::ProcessSessionExit::exit_code(self: Self) -> core::option::Option<i32>
@@ -1904,6 +1969,7 @@ pub const fn kernal_api::hash::Blake3ReadOptions::maximum_bytes(self: Self, maxi
 pub const fn kernal_api::hash::Blake3ReadOptions::memory_map(self: Self, memory_map: bool) -> Self
 pub const fn kernal_api::hash::Blake3ReadOptions::memory_map_requested(self: Self) -> bool
 pub const fn kernal_api::hash::Blake3ReadOptions::new() -> Self
+pub const fn kernal_api::path::NormalizedPath::key_hash(self: &Self) -> u64
 pub const fn kernal_api::platform::host::ProcessTarget::architecture_kind(self: Self) -> kernal_api::platform::host::TargetArch
 pub const fn kernal_api::platform::host::ProcessTarget::os_kind(self: Self) -> kernal_api::platform::host::TargetOs
 pub const fn kernal_api::platform::host::TargetArch::as_str(self: Self) -> &'static str
@@ -1933,6 +1999,7 @@ pub const kernal_api::async_engine::BACKEND_NAME: &str
 pub const kernal_api::async_engine::BACKEND_VERSION: &str
 pub const kernal_api::async_engine::Semaphore::MAX_PERMITS: usize
 pub const kernal_api::hash::BLAKE3_DIGEST_LENGTH: usize
+pub const kernal_api::path::PORTABLE_SOCKET_PATH_MAX: usize
 pub const kernal_api::platform::executable::EXECUTABLE_EXTENSION: core::option::Option<&str>
 pub const kernal_api::platform::process::MAX_TREE_RSS_PROCESSES: usize
 pub const kernal_api::platform::process::PEAK_RSS_READABLE_AFTER_EXIT: bool
@@ -2029,7 +2096,7 @@ pub field kernal_api::ProcessSessionOptions.kill_on_drop: bool
 pub field kernal_api::ProcessSessionOptions.max_chunk_bytes: usize
 pub field kernal_api::ProcessSessionOptions.max_queued_chunks: usize
 pub field kernal_api::ProcessSessionOptions.post_exit_drain: kernal_api::ProcessPostExitDrain
-pub field kernal_api::ape::ApeOptions.cache_dirs: alloc::vec::Vec<std::path::PathBuf>
+pub field kernal_api::ape::ApeOptions.cache_dirs: alloc::vec::Vec<kernal_api::NormalizedPath>
 pub field kernal_api::ape::ApeOptions.loader: core::option::Option<std::ffi::os_str::OsString>
 pub field kernal_api::ape::ApeOptions.path: core::option::Option<std::ffi::os_str::OsString>
 pub field kernal_api::platform::autostart::AutostartProgram.description: &'a str
@@ -2059,7 +2126,7 @@ pub field kernal_api::platform::process::ExactTraceCapability.non_invasive_backe
 pub field kernal_api::platform::process::ExactTraceCapability.non_invasive_grade: kernal_api::platform::process::NonInvasiveObservationGrade
 pub field kernal_api::platform::process::ExactTraceCapability.reason: &'static str
 pub field kernal_api::platform::process::ExactTraceEvent.argv: core::option::Option<alloc::vec::Vec<std::ffi::os_str::OsString>>
-pub field kernal_api::platform::process::ExactTraceEvent.executable: core::option::Option<std::path::PathBuf>
+pub field kernal_api::platform::process::ExactTraceEvent.executable: core::option::Option<kernal_api::NormalizedPath>
 pub field kernal_api::platform::process::ExactTraceEvent.kind: kernal_api::platform::process::ExactTraceEventKind
 pub field kernal_api::platform::process::ExactTraceEvent.origin: core::option::Option<kernal_api::platform::process::TraceOriginArtifact>
 pub field kernal_api::platform::process::ExactTraceEvent.parent_pid: core::option::Option<u32>
@@ -2095,7 +2162,7 @@ pub field kernal_api::platform::process::SpawnedChild.stderr: core::option::Opti
 pub field kernal_api::platform::process::SpawnedChild.stdin: core::option::Option<std::process::ChildStdin>
 pub field kernal_api::platform::process::SpawnedChild.stdout: core::option::Option<std::process::ChildStdout>
 pub field kernal_api::platform::process::TraceOriginArtifact.architecture: alloc::string::String
-pub field kernal_api::platform::process::TraceOriginArtifact.executable: core::option::Option<std::path::PathBuf>
+pub field kernal_api::platform::process::TraceOriginArtifact.executable: core::option::Option<kernal_api::NormalizedPath>
 pub field kernal_api::platform::process::TraceOriginArtifact.instruction_pointer: core::option::Option<u64>
 pub field kernal_api::platform::process::TraceOriginArtifact.module_map: alloc::vec::Vec<u8>
 pub field kernal_api::platform::process::TraceOriginArtifact.module_map_truncated: bool
@@ -2162,6 +2229,28 @@ pub field kernal_api::terminal_input::TerminalInputState.closed: bool
 pub field kernal_api::terminal_input::TerminalInputState.events: alloc::collections::vec_deque::VecDeque<kernal_api::terminal_input::TerminalInputEventRecord>
 pub fn kernal_api::NativeJobserver::auth_string(self: &Self) -> alloc::string::String
 pub fn kernal_api::NativeJobserver::create(capacity: usize) -> core::io::error::Result<Self>
+pub fn kernal_api::NormalizedPath::absolute(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self>
+pub fn kernal_api::NormalizedPath::as_path(self: &Self) -> &std::path::Path
+pub fn kernal_api::NormalizedPath::canonicalize(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self>
+pub fn kernal_api::NormalizedPath::case_key(self: &Self) -> core::option::Option<&str>
+pub fn kernal_api::NormalizedPath::current_dir() -> core::io::error::Result<Self>
+pub fn kernal_api::NormalizedPath::current_exe() -> core::io::error::Result<Self>
+pub fn kernal_api::NormalizedPath::empty() -> Self
+pub fn kernal_api::NormalizedPath::from_components<'a>(components: impl core::iter::traits::collect::IntoIterator<Item = std::path::Component<'a>>) -> Self
+pub fn kernal_api::NormalizedPath::from_dir_entry(entry: &std::fs::DirEntry) -> Self
+pub fn kernal_api::NormalizedPath::from_os_boundary(path: std::path::PathBuf) -> Self
+pub fn kernal_api::NormalizedPath::into_path_buf(self: Self) -> std::path::PathBuf
+pub fn kernal_api::NormalizedPath::join(self: &Self, path: impl core::convert::AsRef<std::path::Path>) -> Self
+pub fn kernal_api::NormalizedPath::key(self: &Self) -> &str
+pub fn kernal_api::NormalizedPath::new(path: impl core::convert::AsRef<std::path::Path>) -> Self
+pub fn kernal_api::NormalizedPath::parent_normalized(self: &Self) -> core::option::Option<Self>
+pub fn kernal_api::NormalizedPath::read_link(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self>
+pub fn kernal_api::NormalizedPath::split_paths(paths: &impl core::convert::AsRef<std::ffi::os_str::OsStr> + ?core::marker::Sized) -> alloc::vec::Vec<Self>
+pub fn kernal_api::NormalizedPath::starts_with(self: &Self, base: impl core::convert::AsRef<std::path::Path>) -> bool
+pub fn kernal_api::NormalizedPath::strip_prefix(self: &Self, base: impl core::convert::AsRef<std::path::Path>) -> core::result::Result<&std::path::Path, std::path::StripPrefixError>
+pub fn kernal_api::NormalizedPath::temp_dir() -> Self
+pub fn kernal_api::NormalizedPath::with_extension(self: &Self, extension: impl core::convert::AsRef<std::ffi::os_str::OsStr>) -> Self
+pub fn kernal_api::NormalizedPath::with_file_name(self: &Self, file_name: impl core::convert::AsRef<std::ffi::os_str::OsStr>) -> Self
 pub fn kernal_api::PlatformChild::id(self: &Self) -> core::option::Option<u32>
 pub fn kernal_api::PlatformChild::lifetime_enforcement(self: &Self) -> core::option::Option<kernal_api::platform::process::LifetimeEnforcement>
 pub fn kernal_api::ProcessExitWatch::open(pid: kernal_api::platform::process::ProcessId) -> core::result::Result<Self, kernal_api::platform::process::ProcessInspectError>
@@ -2182,7 +2271,7 @@ pub fn kernal_api::SpawnSpec::args<I, S>(self: Self, args: I) -> Self where I: c
 pub fn kernal_api::SpawnSpec::bind_lifetime(self: Self, owner: kernal_api::platform::process::LifetimeOwner) -> Self
 pub fn kernal_api::SpawnSpec::clear_env(self: Self, clear: bool) -> Self
 pub fn kernal_api::SpawnSpec::create_process_group(self: Self, create: bool) -> Self
-pub fn kernal_api::SpawnSpec::current_dir(self: Self, path: impl core::convert::Into<std::path::PathBuf>) -> Self
+pub fn kernal_api::SpawnSpec::current_dir(self: Self, path: impl core::convert::Into<kernal_api::NormalizedPath>) -> Self
 pub fn kernal_api::SpawnSpec::env(self: Self, key: impl core::convert::Into<std::ffi::os_str::OsString>, value: impl core::convert::Into<std::ffi::os_str::OsString>) -> Self
 pub fn kernal_api::SpawnSpec::kill_when_owner_dies(self: Self, kill: bool) -> Self
 pub fn kernal_api::SpawnSpec::lifetime_enforcement(self: &Self) -> core::option::Option<kernal_api::platform::process::LifetimeEnforcement>
@@ -2318,7 +2407,7 @@ pub fn kernal_api::async_engine::launch<F>(future: F) -> kernal_api::async_engin
 pub fn kernal_api::async_engine::launch_blocking<F, R>(operation: F) -> kernal_api::async_engine::Task<R> where F: core::ops::function::FnOnce() -> R + core::marker::Send + 'static, R: core::marker::Send + 'static
 pub fn kernal_api::async_engine::oneshot_channel<T>() -> (kernal_api::async_engine::OneshotSender<T>, kernal_api::async_engine::OneshotReceiver<T>)
 pub fn kernal_api::async_engine::unbounded_channel<T>() -> (kernal_api::async_engine::UnboundedSender<T>, kernal_api::async_engine::UnboundedReceiver<T>)
-pub fn kernal_api::autostart_register(program: &kernal_api::platform::autostart::AutostartProgram<'_>) -> core::result::Result<std::path::PathBuf, kernal_api::platform::autostart::AutostartError>
+pub fn kernal_api::autostart_register(program: &kernal_api::platform::autostart::AutostartProgram<'_>) -> core::result::Result<kernal_api::NormalizedPath, kernal_api::platform::autostart::AutostartError>
 pub fn kernal_api::autostart_render_registration(program: &kernal_api::platform::autostart::AutostartProgram<'_>) -> alloc::string::String
 pub fn kernal_api::autostart_unregister(program: &kernal_api::platform::autostart::AutostartProgram<'_>) -> core::result::Result<(), kernal_api::platform::autostart::AutostartError>
 pub fn kernal_api::cancel_capture_reader(cancellation: &kernal_api::CaptureCancellation)
@@ -2336,9 +2425,9 @@ pub fn kernal_api::current_executable_build_id() -> core::option::Option<alloc::
 pub fn kernal_api::exact_trace_capability() -> kernal_api::platform::process::ExactTraceCapability
 pub fn kernal_api::executable_file_name(bare: &str) -> alloc::string::String
 pub fn kernal_api::executable_file_name_os(bare: &std::ffi::os_str::OsStr) -> std::ffi::os_str::OsString
-pub fn kernal_api::executable_find_in_paths(name: &std::ffi::os_str::OsStr, directories: &[std::path::PathBuf]) -> core::option::Option<std::path::PathBuf>
+pub fn kernal_api::executable_find_in_paths(name: &std::ffi::os_str::OsStr, directories: &[kernal_api::NormalizedPath]) -> core::option::Option<kernal_api::NormalizedPath>
 pub fn kernal_api::executable_native_library_name(stem: &std::ffi::os_str::OsStr) -> std::ffi::os_str::OsString
-pub fn kernal_api::executable_sibling_of_current_image(bare: &str) -> core::option::Option<std::path::PathBuf>
+pub fn kernal_api::executable_sibling_of_current_image(bare: &str) -> core::option::Option<kernal_api::NormalizedPath>
 pub fn kernal_api::executable_stem_matches(path: &std::ffi::os_str::OsStr, expected: &str) -> bool
 pub fn kernal_api::executable_unlock_for_replacement(_image: &std::path::Path) -> core::io::error::Result<bool>
 pub fn kernal_api::exit_code(status: std::process::ExitStatus) -> i32
@@ -2361,7 +2450,7 @@ pub fn kernal_api::host_current_process_privilege() -> core::io::error::Result<c
 pub fn kernal_api::host_current_user() -> core::option::Option<alloc::string::String>
 pub fn kernal_api::host_environment_keys_are_case_insensitive() -> bool
 pub fn kernal_api::host_filesystem_device_id(path: &std::path::Path) -> core::option::Option<u64>
-pub fn kernal_api::host_home_dir() -> core::option::Option<std::path::PathBuf>
+pub fn kernal_api::host_home_dir() -> core::option::Option<kernal_api::NormalizedPath>
 pub fn kernal_api::host_hostname() -> core::option::Option<alloc::string::String>
 pub fn kernal_api::host_is_elevated() -> core::io::error::Result<bool>
 pub fn kernal_api::host_login_environment() -> core::io::error::Result<alloc::vec::Vec<(std::ffi::os_str::OsString, std::ffi::os_str::OsString)>>
@@ -2371,26 +2460,56 @@ pub fn kernal_api::host_namespace_id() -> core::option::Option<alloc::string::St
 pub fn kernal_api::host_user_machine_identity() -> core::io::error::Result<alloc::string::String>
 pub fn kernal_api::monitor_console_windows(_duration: core::time::Duration) -> alloc::vec::Vec<kernal_api::platform::process::ConsoleWindowInfo>
 pub fn kernal_api::parent_has_console() -> bool
-pub fn kernal_api::platform::autostart::register(program: &kernal_api::platform::autostart::AutostartProgram<'_>) -> core::result::Result<std::path::PathBuf, kernal_api::platform::autostart::AutostartError>
+pub fn kernal_api::path::NativeCallPath::as_path(self: &Self) -> &std::path::Path
+pub fn kernal_api::path::NativeCallPath::into_normalized(self: Self) -> kernal_api::NormalizedPath
+pub fn kernal_api::path::NormalizedPath::absolute(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self>
+pub fn kernal_api::path::NormalizedPath::as_path(self: &Self) -> &std::path::Path
+pub fn kernal_api::path::NormalizedPath::canonicalize(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self>
+pub fn kernal_api::path::NormalizedPath::case_key(self: &Self) -> core::option::Option<&str>
+pub fn kernal_api::path::NormalizedPath::current_dir() -> core::io::error::Result<Self>
+pub fn kernal_api::path::NormalizedPath::current_exe() -> core::io::error::Result<Self>
+pub fn kernal_api::path::NormalizedPath::empty() -> Self
+pub fn kernal_api::path::NormalizedPath::from_components<'a>(components: impl core::iter::traits::collect::IntoIterator<Item = std::path::Component<'a>>) -> Self
+pub fn kernal_api::path::NormalizedPath::from_dir_entry(entry: &std::fs::DirEntry) -> Self
+pub fn kernal_api::path::NormalizedPath::from_os_boundary(path: std::path::PathBuf) -> Self
+pub fn kernal_api::path::NormalizedPath::into_path_buf(self: Self) -> std::path::PathBuf
+pub fn kernal_api::path::NormalizedPath::join(self: &Self, path: impl core::convert::AsRef<std::path::Path>) -> Self
+pub fn kernal_api::path::NormalizedPath::key(self: &Self) -> &str
+pub fn kernal_api::path::NormalizedPath::new(path: impl core::convert::AsRef<std::path::Path>) -> Self
+pub fn kernal_api::path::NormalizedPath::parent_normalized(self: &Self) -> core::option::Option<Self>
+pub fn kernal_api::path::NormalizedPath::read_link(path: impl core::convert::AsRef<std::path::Path>) -> core::io::error::Result<Self>
+pub fn kernal_api::path::NormalizedPath::split_paths(paths: &impl core::convert::AsRef<std::ffi::os_str::OsStr> + ?core::marker::Sized) -> alloc::vec::Vec<Self>
+pub fn kernal_api::path::NormalizedPath::starts_with(self: &Self, base: impl core::convert::AsRef<std::path::Path>) -> bool
+pub fn kernal_api::path::NormalizedPath::strip_prefix(self: &Self, base: impl core::convert::AsRef<std::path::Path>) -> core::result::Result<&std::path::Path, std::path::StripPrefixError>
+pub fn kernal_api::path::NormalizedPath::temp_dir() -> Self
+pub fn kernal_api::path::NormalizedPath::with_extension(self: &Self, extension: impl core::convert::AsRef<std::ffi::os_str::OsStr>) -> Self
+pub fn kernal_api::path::NormalizedPath::with_file_name(self: &Self, file_name: impl core::convert::AsRef<std::ffi::os_str::OsStr>) -> Self
+pub fn kernal_api::path::normalize(path: &std::path::Path) -> kernal_api::NormalizedPath
+pub fn kernal_api::path::normalize_for_key(path: &std::path::Path) -> alloc::string::String
+pub fn kernal_api::path::normalize_msys_path(path: &str) -> alloc::string::String
+pub fn kernal_api::path::stable_path_id(path: &std::path::Path) -> alloc::string::String
+pub fn kernal_api::path::strip_verbatim_prefix(path: &std::path::Path) -> kernal_api::NormalizedPath
+pub fn kernal_api::path::system_root_candidate(path: &std::path::Path) -> core::option::Option<kernal_api::NormalizedPath>
+pub fn kernal_api::platform::autostart::register(program: &kernal_api::platform::autostart::AutostartProgram<'_>) -> core::result::Result<kernal_api::NormalizedPath, kernal_api::platform::autostart::AutostartError>
 pub fn kernal_api::platform::autostart::render_registration(program: &kernal_api::platform::autostart::AutostartProgram<'_>) -> alloc::string::String
 pub fn kernal_api::platform::autostart::unregister(program: &kernal_api::platform::autostart::AutostartProgram<'_>) -> core::result::Result<(), kernal_api::platform::autostart::AutostartError>
 pub fn kernal_api::platform::dylib::Library::open(name: impl core::convert::AsRef<std::ffi::os_str::OsStr>) -> core::io::error::Result<Self>
 pub fn kernal_api::platform::dylib::Library::symbol_address(self: &Self, name: &str) -> core::option::Option<*const core::ffi::c_void>
-pub fn kernal_api::platform::executable::current_image() -> core::io::error::Result<std::path::PathBuf>
+pub fn kernal_api::platform::executable::current_image() -> core::io::error::Result<kernal_api::NormalizedPath>
 pub fn kernal_api::platform::executable::file_name(bare: &str) -> alloc::string::String
 pub fn kernal_api::platform::executable::file_name_os(bare: &std::ffi::os_str::OsStr) -> std::ffi::os_str::OsString
-pub fn kernal_api::platform::executable::find_in_paths(name: &std::ffi::os_str::OsStr, directories: &[std::path::PathBuf]) -> core::option::Option<std::path::PathBuf>
-pub fn kernal_api::platform::executable::find_on_path(name: &std::ffi::os_str::OsStr) -> core::option::Option<std::path::PathBuf>
+pub fn kernal_api::platform::executable::find_in_paths(name: &std::ffi::os_str::OsStr, directories: &[kernal_api::NormalizedPath]) -> core::option::Option<kernal_api::NormalizedPath>
+pub fn kernal_api::platform::executable::find_on_path(name: &std::ffi::os_str::OsStr) -> core::option::Option<kernal_api::NormalizedPath>
 pub fn kernal_api::platform::executable::native_library_name(stem: &std::ffi::os_str::OsStr) -> std::ffi::os_str::OsString
-pub fn kernal_api::platform::executable::sibling_of_current_image(bare: &str) -> core::option::Option<std::path::PathBuf>
+pub fn kernal_api::platform::executable::sibling_of_current_image(bare: &str) -> core::option::Option<kernal_api::NormalizedPath>
 pub fn kernal_api::platform::executable::stem_matches(path: &std::ffi::os_str::OsStr, expected: &str) -> bool
 pub fn kernal_api::platform::executable::unlock_for_replacement(_image: &std::path::Path) -> core::io::error::Result<bool>
 pub fn kernal_api::platform::fs::write_all_to_descriptor(descriptor: kernal_api::platform::fs::RawDescriptor, bytes: &[u8]) -> core::io::error::Result<()>
 pub fn kernal_api::platform::fs_watch::ChangeEvent::kind(self: &Self) -> kernal_api::platform::fs_watch::ChangeKind
-pub fn kernal_api::platform::fs_watch::ChangeEvent::new(kind: kernal_api::platform::fs_watch::ChangeKind, paths: alloc::vec::Vec<std::path::PathBuf>) -> Self
-pub fn kernal_api::platform::fs_watch::ChangeEvent::paths(self: &Self) -> &[std::path::PathBuf]
-pub fn kernal_api::platform::fs_watch::RescanRequired::new(watch_lost: bool, paths: alloc::vec::Vec<std::path::PathBuf>) -> Self
-pub fn kernal_api::platform::fs_watch::RescanRequired::paths(self: &Self) -> &[std::path::PathBuf]
+pub fn kernal_api::platform::fs_watch::ChangeEvent::new(kind: kernal_api::platform::fs_watch::ChangeKind, paths: alloc::vec::Vec<kernal_api::NormalizedPath>) -> Self
+pub fn kernal_api::platform::fs_watch::ChangeEvent::paths(self: &Self) -> &[kernal_api::NormalizedPath]
+pub fn kernal_api::platform::fs_watch::RescanRequired::new(watch_lost: bool, paths: alloc::vec::Vec<kernal_api::NormalizedPath>) -> Self
+pub fn kernal_api::platform::fs_watch::RescanRequired::paths(self: &Self) -> &[kernal_api::NormalizedPath]
 pub fn kernal_api::platform::fs_watch::RescanRequired::watch_lost(self: &Self) -> bool
 pub fn kernal_api::platform::host::available_parallelism() -> core::option::Option<usize>
 pub fn kernal_api::platform::host::boot_id() -> core::option::Option<alloc::string::String>
@@ -2400,7 +2519,7 @@ pub fn kernal_api::platform::host::current_process_privilege() -> core::io::erro
 pub fn kernal_api::platform::host::current_user() -> core::option::Option<alloc::string::String>
 pub fn kernal_api::platform::host::environment_keys_are_case_insensitive() -> bool
 pub fn kernal_api::platform::host::filesystem_device_id(path: &std::path::Path) -> core::option::Option<u64>
-pub fn kernal_api::platform::host::home_dir() -> core::option::Option<std::path::PathBuf>
+pub fn kernal_api::platform::host::home_dir() -> core::option::Option<kernal_api::NormalizedPath>
 pub fn kernal_api::platform::host::hostname() -> core::option::Option<alloc::string::String>
 pub fn kernal_api::platform::host::is_elevated() -> core::io::error::Result<bool>
 pub fn kernal_api::platform::host::login_environment() -> core::io::error::Result<alloc::vec::Vec<(std::ffi::os_str::OsString, std::ffi::os_str::OsString)>>
@@ -2459,7 +2578,7 @@ pub fn kernal_api::platform::process::SpawnSpec::args<I, S>(self: Self, args: I)
 pub fn kernal_api::platform::process::SpawnSpec::bind_lifetime(self: Self, owner: kernal_api::platform::process::LifetimeOwner) -> Self
 pub fn kernal_api::platform::process::SpawnSpec::clear_env(self: Self, clear: bool) -> Self
 pub fn kernal_api::platform::process::SpawnSpec::create_process_group(self: Self, create: bool) -> Self
-pub fn kernal_api::platform::process::SpawnSpec::current_dir(self: Self, path: impl core::convert::Into<std::path::PathBuf>) -> Self
+pub fn kernal_api::platform::process::SpawnSpec::current_dir(self: Self, path: impl core::convert::Into<kernal_api::NormalizedPath>) -> Self
 pub fn kernal_api::platform::process::SpawnSpec::env(self: Self, key: impl core::convert::Into<std::ffi::os_str::OsString>, value: impl core::convert::Into<std::ffi::os_str::OsString>) -> Self
 pub fn kernal_api::platform::process::SpawnSpec::kill_when_owner_dies(self: Self, kill: bool) -> Self
 pub fn kernal_api::platform::process::SpawnSpec::lifetime_enforcement(self: &Self) -> core::option::Option<kernal_api::platform::process::LifetimeEnforcement>
@@ -2498,7 +2617,7 @@ pub fn kernal_api::platform::process::cpu_ticks_for_pid(pid: u32) -> core::optio
 pub fn kernal_api::platform::process::current_executable_build_id() -> core::option::Option<alloc::vec::Vec<u8>>
 pub fn kernal_api::platform::process::detach_standard_streams()
 pub fn kernal_api::platform::process::exact_trace_capability() -> kernal_api::platform::process::ExactTraceCapability
-pub fn kernal_api::platform::process::executable_path(process: &kernal_api::ProcessLiveness) -> core::io::error::Result<std::path::PathBuf>
+pub fn kernal_api::platform::process::executable_path(process: &kernal_api::ProcessLiveness) -> core::io::error::Result<kernal_api::NormalizedPath>
 pub fn kernal_api::platform::process::exit_code(status: std::process::ExitStatus) -> i32
 pub fn kernal_api::platform::process::force_kill(identity: kernal_api::platform::process::ProcessIdentity) -> core::result::Result<kernal_api::platform::process::ProcessIdentityAction, kernal_api::platform::process::ProcessIdentityActionError>
 pub fn kernal_api::platform::process::force_terminate_process_group(child: &std::process::Child) -> core::io::error::Result<()>
@@ -2629,6 +2748,7 @@ pub mod kernal_api::ape
 pub mod kernal_api::async_engine
 pub mod kernal_api::clock
 pub mod kernal_api::hash
+pub mod kernal_api::path
 pub mod kernal_api::platform
 pub mod kernal_api::platform::autostart
 pub mod kernal_api::platform::dylib
@@ -2649,6 +2769,7 @@ pub struct kernal_api::BoundedProcessExit /* private fields */
 pub struct kernal_api::BoundedProcessOutput
 pub struct kernal_api::CaptureCancellation /* private fields */
 pub struct kernal_api::NativeJobserver /* private fields */
+pub struct kernal_api::NormalizedPath /* private fields */
 pub struct kernal_api::PlatformChild /* private fields */
 pub struct kernal_api::ProcessExitWatch /* private fields */
 pub struct kernal_api::ProcessLiveness /* private fields */
@@ -2721,6 +2842,8 @@ pub struct kernal_api::hash::Blake3Digest(_)
 pub struct kernal_api::hash::Blake3HashError /* private fields */
 pub struct kernal_api::hash::Blake3Hasher(_)
 pub struct kernal_api::hash::Blake3ReadOptions /* private fields */
+pub struct kernal_api::path::NativeCallPath /* private fields */
+pub struct kernal_api::path::NormalizedPath /* private fields */
 pub struct kernal_api::platform::autostart::AutostartProgram<'a>
 pub struct kernal_api::platform::dylib::Library /* private fields */
 pub struct kernal_api::platform::fs::RawDescriptor(_)
@@ -2783,7 +2906,7 @@ pub trait kernal_api::platform::terminal::PtyChild: core::marker::Send + 'static
 pub trait kernal_api::platform::terminal::PtyMaster: core::marker::Send + 'static
 pub trait kernal_api::platform::terminal::PtySlave: core::marker::Send + 'static
 pub type kernal_api::ProcessExit = kernal_api::BoundedProcessExit
-pub type kernal_api::platform::autostart::Registration = std::path::PathBuf
+pub type kernal_api::platform::autostart::Registration = kernal_api::NormalizedPath
 pub type kernal_api::platform::process::ProcessExit = kernal_api::BoundedProcessExit
 pub type kernal_api::platform::terminal::SharedPtyWriter = alloc::rcs::arc::Arc<std::sync::poison::mutex::Mutex<alloc::boxed::Box<dyn core::io::write::Write + core::marker::Send>>>
 pub unsafe fn kernal_api::platform::dylib::Library::symbol<T: core::marker::Copy>(self: &Self, name: &str) -> core::option::Option<T>

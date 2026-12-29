@@ -3,6 +3,7 @@
 use kernal_api::{
     async_engine,
     http_server::{Limits, Response, Server},
+    NormalizedPath,
 };
 use std::{
     net::{IpAddr, Ipv4Addr, SocketAddr},
@@ -19,11 +20,9 @@ async fn file_preparation_is_bounded_and_rejects_non_files() {
     use kernal_api::http_server::FileResponses;
     let files = FileResponses::new(2, Duration::from_secs(1)).unwrap();
     let root = tempfile::tempdir().unwrap();
-    assert!(files
-        .open(root.path().to_path_buf(), Vec::new())
-        .await
-        .is_err());
-    let path = root.path().join("data");
+    let root_path = NormalizedPath::new(root.path());
+    assert!(files.open(root_path.clone(), Vec::new()).await.is_err());
+    let path = root_path.join("data");
     std::fs::write(&path, b"hello").unwrap();
     files.open(path, b"prefix".to_vec()).await.unwrap();
     assert!(FileResponses::new(0, Duration::from_secs(1)).is_err());
@@ -33,7 +32,7 @@ async fn file_preparation_is_bounded_and_rejects_non_files() {
 #[tokio::test]
 async fn fifo_preparation_does_not_block_executor_progress() {
     let root = tempfile::tempdir().unwrap();
-    let path = root.path().join("pipe");
+    let path = NormalizedPath::new(root.path()).join("pipe");
     assert!(std::process::Command::new("mkfifo")
         .arg(&path)
         .status()
@@ -607,7 +606,7 @@ async fn file_response_streams_prefix_and_file_beyond_the_memory_body_limit() {
     use std::io::Write;
     let mut file = tempfile::NamedTempFile::new().unwrap();
     file.write_all(&vec![b'x'; 256 * 1024]).unwrap();
-    let path = file.path().to_path_buf();
+    let path = NormalizedPath::new(file.path());
     let server = Server::bind(
         loopback(),
         Limits {
@@ -638,7 +637,7 @@ async fn file_response_streams_prefix_and_file_beyond_the_memory_body_limit() {
 async fn a_client_that_stops_reading_releases_its_connection_slot() {
     let file = tempfile::NamedTempFile::new().unwrap();
     file.as_file().set_len(128 * 1024 * 1024).unwrap();
-    let path = file.path().to_path_buf();
+    let path = NormalizedPath::new(file.path());
     let server = Server::bind(
         loopback(),
         Limits {

@@ -6,13 +6,14 @@
 use std::collections::HashMap;
 use std::ffi::{c_char, c_void, CStr};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use crate::platform::fs_watch::{
     ChangeEvent, ChangeKind, EntryKind, RecursiveMode, RenameSide, RescanRequired,
     WatchNotification,
 };
+use crate::NormalizedPath;
 
 type FSEventStreamRef = *mut c_void;
 type CFArrayRef = *const c_void;
@@ -101,12 +102,12 @@ type HandlerBox = Box<dyn FnMut(io::Result<WatchNotification>) + Send + 'static>
 
 struct CallbackState {
     handler: Mutex<HandlerBox>,
-    roots: Mutex<HashMap<PathBuf, RecursiveMode>>,
+    roots: Mutex<HashMap<NormalizedPath, RecursiveMode>>,
 }
 
-fn path_in_scope(roots: &HashMap<PathBuf, RecursiveMode>, path: &Path) -> bool {
+fn path_in_scope(roots: &HashMap<NormalizedPath, RecursiveMode>, path: &Path) -> bool {
     for (root, mode) in roots {
-        if path == root {
+        if path == root.as_path() {
             return true;
         }
         match mode {
@@ -118,7 +119,7 @@ fn path_in_scope(roots: &HashMap<PathBuf, RecursiveMode>, path: &Path) -> bool {
     false
 }
 
-fn classify_fsevent(flags: u32, path: PathBuf) -> WatchNotification {
+fn classify_fsevent(flags: u32, path: NormalizedPath) -> WatchNotification {
     if flags & (FLAG_MUST_SCAN_SUB_DIRS | FLAG_USER_DROPPED | FLAG_KERNEL_DROPPED) != 0 {
         return WatchNotification::RescanRequired(RescanRequired::new(false, vec![path]));
     }
@@ -176,7 +177,7 @@ unsafe extern "C" fn fs_event_callback(
             continue;
         }
         let path_str = unsafe { CStr::from_ptr(c_path) }.to_string_lossy();
-        let path = PathBuf::from(path_str.as_ref());
+        let path = NormalizedPath::from(path_str.as_ref());
         if !path_in_scope(&roots, &path) {
             continue;
         }
@@ -227,7 +228,7 @@ impl Watcher {
     ///
     /// Returns an error if `path` does not exist or FSEvents fails to start.
     pub fn watch(&mut self, path: &Path, mode: RecursiveMode) -> io::Result<()> {
-        let canonical = std::fs::canonicalize(path)?;
+        let canonical = NormalizedPath::canonicalize(path)?;
         self.0
              .0
             .state
@@ -244,7 +245,7 @@ impl Watcher {
     ///
     /// Returns an error if `path` was not being watched.
     pub fn unwatch(&mut self, path: &Path) -> io::Result<()> {
-        let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let key = NormalizedPath::canonicalize(path).unwrap_or_else(|_| NormalizedPath::from(path));
         let removed = self
             .0
              .0
@@ -278,7 +279,7 @@ impl WatcherInner {
 
     fn rebuild_stream(&mut self) -> io::Result<()> {
         self.stop_stream();
-        let paths: Vec<PathBuf> = self
+        let paths: Vec<NormalizedPath> = self
             .state
             .roots
             .lock()
@@ -367,7 +368,7 @@ impl Drop for WatcherInner {
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::time::{Duration, Instant};
 
     use super::*;
@@ -376,18 +377,21 @@ mod tests {
     fn create_event_classifies_as_created_file() {
         let notif = classify_fsevent(
             FLAG_ITEM_CREATED | FLAG_ITEM_IS_FILE,
-            PathBuf::from("a.txt"),
+            NormalizedPath::from("a.txt"),
         );
         let WatchNotification::Change(changed) = notif else {
             panic!("expected Change");
         };
         assert_eq!(changed.kind(), ChangeKind::Created(EntryKind::File));
-        assert_eq!(changed.paths(), &[PathBuf::from("a.txt")]);
+        assert_eq!(changed.paths(), &[NormalizedPath::from("a.txt")]);
     }
 
     #[test]
     fn remove_event_classifies_as_removed_folder() {
-        let notif = classify_fsevent(FLAG_ITEM_REMOVED | FLAG_ITEM_IS_DIR, PathBuf::from("dir"));
+        let notif = classify_fsevent(
+            FLAG_ITEM_REMOVED | FLAG_ITEM_IS_DIR,
+            NormalizedPath::from("dir"),
+        );
         let WatchNotification::Change(changed) = notif else {
             panic!("expected Change");
         };
@@ -396,7 +400,10 @@ mod tests {
 
     #[test]
     fn data_modify_event_classifies_as_content_modified() {
-        let notif = classify_fsevent(FLAG_ITEM_MODIFIED | FLAG_ITEM_IS_FILE, PathBuf::from("f"));
+        let notif = classify_fsevent(
+            FLAG_ITEM_MODIFIED | FLAG_ITEM_IS_FILE,
+            NormalizedPath::from("f"),
+        );
         let WatchNotification::Change(changed) = notif else {
             panic!("expected Change");
         };
@@ -405,7 +412,7 @@ mod tests {
 
     #[test]
     fn rescan_flag_becomes_rescan_required_with_the_watch_still_alive() {
-        let notification = classify_fsevent(FLAG_MUST_SCAN_SUB_DIRS, PathBuf::from("root"));
+        let notification = classify_fsevent(FLAG_MUST_SCAN_SUB_DIRS, NormalizedPath::from("root"));
         match notification {
             WatchNotification::RescanRequired(rescan) => assert!(!rescan.watch_lost()),
             WatchNotification::Change(_) => panic!("rescan flag must not become a Change"),
@@ -415,7 +422,8 @@ mod tests {
     #[test]
     fn watching_a_directory_reports_a_file_creation() {
         let directory = tempfile::tempdir().expect("temp directory");
-        let root = std::fs::canonicalize(directory.path()).expect("canonicalize temp directory");
+        let root =
+            NormalizedPath::canonicalize(directory.path()).expect("canonicalize temp directory");
         let (tx, rx) = std::sync::mpsc::channel();
         let mut watcher = Watcher::new(move |result| {
             let _ = tx.send(result);
@@ -435,7 +443,11 @@ mod tests {
                 continue;
             };
             if let Ok(WatchNotification::Change(change)) = notification {
-                if change.paths().iter().any(|path| path == Path::new(&target)) {
+                if change
+                    .paths()
+                    .iter()
+                    .any(|path| path.as_path() == Path::new(&target))
+                {
                     saw_creation = true;
                     break;
                 }

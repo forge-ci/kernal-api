@@ -27,9 +27,11 @@
 
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use crate::NormalizedPath;
 
 /// Asset arch directory string. Compile-time constant per target.
 pub(super) const fn arch_dir() -> &'static str {
@@ -60,7 +62,7 @@ pub(super) const fn arch_dir() -> &'static str {
     }
 }
 
-static CACHED_SIDECAR_DIR: OnceLock<io::Result<PathBuf>> = OnceLock::new();
+static CACHED_SIDECAR_DIR: OnceLock<io::Result<NormalizedPath>> = OnceLock::new();
 
 /// Returns the path to a directory containing a verified `conpty.dll`
 /// (and `OpenConsole.exe` alongside it). Resolves via:
@@ -76,7 +78,7 @@ static CACHED_SIDECAR_DIR: OnceLock<io::Result<PathBuf>> = OnceLock::new();
 /// process lifetime via `OnceLock`. Repeated calls do not re-attempt
 /// the fetch — preventing a hostile network from generating one
 /// request per ConPTY open.
-pub(super) fn ensure_cached_sidecar() -> io::Result<PathBuf> {
+pub(super) fn ensure_cached_sidecar() -> io::Result<NormalizedPath> {
     let cached = CACHED_SIDECAR_DIR.get_or_init(|| {
         let cache_root = resolve_cache_root(std::env::var_os("KERNAL_API_CONPTY_CACHE"))?;
         let dir = cache_root
@@ -96,10 +98,10 @@ pub(super) fn ensure_cached_sidecar() -> io::Result<PathBuf> {
 /// Resolve the cache root, honoring the env-var override.
 /// Defaults to the Local AppData known folder, the same path
 /// `dirs::cache_dir()` returned before this module stopped using `dirs`.
-fn resolve_cache_root(override_dir: Option<std::ffi::OsString>) -> io::Result<PathBuf> {
+fn resolve_cache_root(override_dir: Option<std::ffi::OsString>) -> io::Result<NormalizedPath> {
     if let Some(p) = override_dir {
         if !p.is_empty() {
-            return Ok(PathBuf::from(p));
+            return Ok(NormalizedPath::from(p));
         }
     }
     local_app_data_dir().ok_or_else(|| {
@@ -113,7 +115,7 @@ fn resolve_cache_root(override_dir: Option<std::ffi::OsString>) -> io::Result<Pa
 /// `FOLDERID_LocalAppData` via `SHGetKnownFolderPath` with no flags and the
 /// current user's token: exactly what `dirs::cache_dir()` (dirs-sys) asks
 /// for on Windows, so the cache location is unchanged.
-fn local_app_data_dir() -> Option<PathBuf> {
+fn local_app_data_dir() -> Option<NormalizedPath> {
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::System::Com::CoTaskMemFree;
     use windows_sys::Win32::UI::Shell::{FOLDERID_LocalAppData, SHGetKnownFolderPath};
@@ -133,7 +135,7 @@ fn local_app_data_dir() -> Option<PathBuf> {
             }
             std::slice::from_raw_parts(raw, len)
         };
-        Some(PathBuf::from(std::ffi::OsString::from_wide(wide)))
+        Some(NormalizedPath::from(std::ffi::OsString::from_wide(wide)))
     } else {
         None
     };
@@ -147,6 +149,7 @@ fn local_app_data_dir() -> Option<PathBuf> {
 /// present). Public helper for unit tests; production code reaches it
 /// through `ensure_cached_sidecar`.
 pub(super) fn ensure_in_dir(cache_dir: &Path) -> io::Result<()> {
+    let cache_dir = NormalizedPath::from(cache_dir);
     let dll = cache_dir.join("conpty.dll");
     let exe = cache_dir.join("OpenConsole.exe");
     if dll.is_file() && exe.is_file() {
@@ -162,7 +165,7 @@ pub(super) fn ensure_in_dir(cache_dir: &Path) -> io::Result<()> {
         ));
     }
 
-    fetch_and_extract(cache_dir)
+    fetch_and_extract(&cache_dir)
 }
 
 fn fetch_and_extract(cache_dir: &Path) -> io::Result<()> {
@@ -236,10 +239,11 @@ fn fetch_and_extract_from(
         }
     }
 
+    let cache_dir = NormalizedPath::from(cache_dir);
     let parent = cache_dir
-        .parent()
+        .parent_normalized()
         .ok_or_else(|| io::Error::other("cache dir has no parent"))?;
-    fs::create_dir_all(parent)?;
+    fs::create_dir_all(&parent)?;
 
     let tmp_dir = parent.join(format!(
         ".tmp-conpty-{}-{}",
@@ -265,7 +269,7 @@ fn fetch_and_extract_from(
         ));
     }
 
-    match fs::rename(&tmp_dir, cache_dir) {
+    match fs::rename(&tmp_dir, &cache_dir) {
         Ok(()) => Ok(()),
         Err(rename_err) => {
             // Another process may have won the race and the final
@@ -348,31 +352,31 @@ fn tar_cstr(slice: &[u8]) -> Result<&str, String> {
     std::str::from_utf8(&slice[..end]).map_err(|e| format!("non-utf8 tar entry path: {e}"))
 }
 
-fn tar_entry_path(header: &[u8; 512]) -> Result<PathBuf, String> {
+fn tar_entry_path(header: &[u8; 512]) -> Result<NormalizedPath, String> {
     let name = tar_cstr(&header[0..100])?;
     let prefix = if &header[257..262] == b"ustar" {
         tar_cstr(&header[345..500])?
     } else {
         ""
     };
-    let path = if prefix.is_empty() {
-        PathBuf::from(name)
-    } else {
-        PathBuf::from(prefix).join(name)
+    let raw_check = |raw: &str| {
+        Path::new(raw).components().any(|c| {
+            matches!(
+                c,
+                std::path::Component::ParentDir
+                    | std::path::Component::RootDir
+                    | std::path::Component::Prefix(_)
+            )
+        })
     };
-    if path.components().any(|c| {
-        matches!(
-            c,
-            std::path::Component::ParentDir
-                | std::path::Component::RootDir
-                | std::path::Component::Prefix(_)
-        )
-    }) {
-        return Err(format!(
-            "rejecting unsafe path in archive: {}",
-            path.display()
-        ));
+    if raw_check(name) || (!prefix.is_empty() && raw_check(prefix)) {
+        return Err(format!("rejecting unsafe path in archive: {prefix}/{name}"));
     }
+    let path = if prefix.is_empty() {
+        NormalizedPath::from(name)
+    } else {
+        NormalizedPath::from(prefix).join(name)
+    };
     Ok(path)
 }
 
@@ -414,6 +418,7 @@ fn read_tar_header(reader: &mut impl io::Read) -> Result<Option<[u8; 512]>, Stri
 fn extract_tar_zst(bytes: &[u8], dest: &Path) -> Result<(), String> {
     use io::Read as _;
 
+    let dest = NormalizedPath::from(dest);
     let mut decoder = ruzstd::decoding::StreamingDecoder::new(io::Cursor::new(bytes))
         .map_err(|e| e.to_string())?;
     while let Some(header) = read_tar_header(&mut decoder)? {
@@ -531,7 +536,8 @@ mod tests {
     }
 
     fn stage_fake_sidecar(dir: &Path) {
-        fs::create_dir_all(dir).expect("mkdir");
+        let dir = NormalizedPath::from(dir);
+        fs::create_dir_all(&dir).expect("mkdir");
         for name in ["conpty.dll", "OpenConsole.exe"] {
             let mut f = fs::File::create(dir.join(name)).expect("create");
             f.write_all(b"fake content for test").expect("write");
@@ -543,11 +549,12 @@ mod tests {
     #[test]
     fn cache_hit_returns_ok_without_network() {
         let tmp = tempfile::tempdir().unwrap();
-        stage_fake_sidecar(tmp.path());
-        ensure_in_dir(tmp.path()).expect("cache hit must succeed");
+        let root = NormalizedPath::from(tmp.path());
+        stage_fake_sidecar(&root);
+        ensure_in_dir(&root).expect("cache hit must succeed");
         // Files unchanged.
-        assert!(tmp.path().join("conpty.dll").is_file());
-        assert!(tmp.path().join("OpenConsole.exe").is_file());
+        assert!(root.join("conpty.dll").is_file());
+        assert!(root.join("OpenConsole.exe").is_file());
     }
 
     /// In offline mode with no cache, `ensure_in_dir` returns an
@@ -678,8 +685,7 @@ mod tests {
         const ATTEMPTS: u32 = 3;
         let mut last = String::new();
         for attempt in 1..=ATTEMPTS {
-            let cache_dir = tmp
-                .path()
+            let cache_dir = NormalizedPath::from(tmp.path())
                 .join(format!("attempt-{attempt}"))
                 .join(arch_dir());
             match fetch_and_extract_from(&url, &expected, &cache_dir) {
@@ -806,14 +812,9 @@ mod tests {
         ]);
         let dir = tempfile::tempdir().expect("tempdir");
         extract_tar_zst(&archive, dir.path()).expect("extract tar.zst");
-        assert_eq!(
-            fs::read(dir.path().join("conpty.dll")).unwrap(),
-            b"dll-bytes"
-        );
-        assert_eq!(
-            fs::read(dir.path().join("VERSION.txt")).unwrap(),
-            b"0.1.48\n"
-        );
+        let root = crate::NormalizedPath::from(dir.path());
+        assert_eq!(fs::read(root.join("conpty.dll")).unwrap(), b"dll-bytes");
+        assert_eq!(fs::read(root.join("VERSION.txt")).unwrap(), b"0.1.48\n");
     }
 
     #[test]

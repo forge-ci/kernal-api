@@ -499,7 +499,7 @@ mod tests {
         if std::env::var_os(MARKER).is_none() {
             let status = std::process::Command::new("dbus-run-session")
                 .arg("--")
-                .arg(std::env::current_exe().unwrap())
+                .arg(crate::NormalizedPath::current_exe().unwrap())
                 .args([
                     "--exact",
                     "platform_linux::system_tray::tests::missing_host_returns_unavailable_on_an_isolated_session_bus",

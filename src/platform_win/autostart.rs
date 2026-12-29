@@ -7,10 +7,10 @@
 //! line [`register`] would run -- the same argv, so a test that reads the
 //! rendering is reading the real thing.
 
-use std::path::PathBuf;
 use std::process::Command;
 
 use crate::platform::autostart::{AutostartError, AutostartProgram};
+use crate::NormalizedPath;
 
 /// Render the `schtasks /Create` invocation without running it.
 pub fn render_registration(program: &AutostartProgram<'_>) -> String {
@@ -22,7 +22,7 @@ pub fn render_registration(program: &AutostartProgram<'_>) -> String {
     )
 }
 
-pub fn register(program: &AutostartProgram<'_>) -> Result<PathBuf, AutostartError> {
+pub fn register(program: &AutostartProgram<'_>) -> Result<NormalizedPath, AutostartError> {
     let binary = program.program.to_string_lossy().into_owned();
     let run = format!("{binary} {}", program.start_argument);
     let status = Command::new("schtasks")
@@ -66,8 +66,8 @@ pub fn unregister(program: &AutostartProgram<'_>) -> Result<(), AutostartError> 
 /// Task Scheduler keeps tasks in the registry, not on disk, so this is not a
 /// real path -- it is the name to look for in `schtasks /Query`, in the shape
 /// the caller's contract asks for.
-fn task_location(program: &AutostartProgram<'_>) -> PathBuf {
-    PathBuf::from(format!(r"\Task Scheduler\{}", program.identifier))
+fn task_location(program: &AutostartProgram<'_>) -> NormalizedPath {
+    NormalizedPath::from(format!(r"\Task Scheduler\{}", program.identifier))
 }
 
 /// Wrap in CMD-style double quotes, doubling any embedded double quote, which

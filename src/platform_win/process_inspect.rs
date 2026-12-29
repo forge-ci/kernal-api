@@ -1,7 +1,6 @@
 //! Asking this host about another process (Windows).
 
 use std::io;
-use std::path::PathBuf;
 
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_INVALID_PARAMETER, WAIT_FAILED, WAIT_OBJECT_0, WAIT_TIMEOUT,
@@ -13,6 +12,7 @@ use windows_sys::Win32::System::Threading::{
 
 use super::process_exit_watch::{has_already_exited, KernelHandle, SYNCHRONIZE};
 use crate::platform::process::{ProcessId, ProcessInspectError, ProcessInspectErrorKind};
+use crate::NormalizedPath;
 
 /// `GetExitCodeProcess` reports this while a process is still running.
 ///
@@ -166,7 +166,7 @@ impl ProcessLiveness {
 }
 
 /// Resolve the on-disk image a running process was started from.
-pub fn process_executable_path(pid: u32) -> Result<PathBuf, io::Error> {
+pub fn process_executable_path(pid: u32) -> Result<NormalizedPath, io::Error> {
     // SAFETY: see `ProcessLiveness::open`.
     let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
     if handle.is_null() {
@@ -188,7 +188,7 @@ pub fn process_executable_path(pid: u32) -> Result<PathBuf, io::Error> {
     }
 
     path.truncate(len as usize);
-    Ok(PathBuf::from(String::from_utf16_lossy(&path)))
+    Ok(NormalizedPath::from(String::from_utf16_lossy(&path)))
 }
 
 /// Ask a process to stop.
@@ -253,7 +253,7 @@ mod tests {
         assert!(handle.is_alive());
         assert_eq!(
             process_executable_path(me).expect("exe"),
-            std::env::current_exe().expect("current_exe")
+            NormalizedPath::current_exe().expect("current_exe")
         );
     }
 
@@ -362,7 +362,7 @@ pub fn process_same_executable_path(actual: &std::path::Path, expected: &std::pa
 }
 
 fn comparable(path: &std::path::Path) -> String {
-    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let path = NormalizedPath::canonicalize(path).unwrap_or_else(|_| NormalizedPath::from(path));
     let path = path.to_string_lossy().replace('\\', "/");
     let path = path.strip_prefix("//?/").unwrap_or(&path);
     path.to_ascii_lowercase()

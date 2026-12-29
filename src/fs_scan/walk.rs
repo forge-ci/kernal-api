@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use super::{FileIdentity, Metadata, OwnedEntry as Entry, ScanError, ScanOptions, Summary};
 use crate::native_fs_scan::{self as platform, Dir};
+use crate::NormalizedPath;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
@@ -16,7 +17,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 struct Task {
     dir: Dir,
-    path: std::path::PathBuf,
+    path: NormalizedPath,
     system_root: bool,
     identity: FileIdentity,
 }
@@ -251,7 +252,7 @@ pub fn scan_stream(
         None
     };
     let mut summary = Summary::default();
-    let entry = Entry::new(std::path::PathBuf::new(), meta, meta.file_identity());
+    let entry = Entry::new(NormalizedPath::empty(), meta, meta.file_identity());
     account(&mut summary, &entry);
     if !sink(entry) {
         summary.cancelled = true;
@@ -329,7 +330,7 @@ impl Work {
         work.unique(meta, opts.follow_symlinks);
         lock(&work.queues[0]).push_back(Task {
             dir,
-            path: std::path::PathBuf::new(),
+            path: NormalizedPath::empty(),
             system_root: platform::is_system_root(meta),
             identity: meta.file_identity(),
         });

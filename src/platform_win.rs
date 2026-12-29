@@ -340,12 +340,14 @@ pub fn ipc_endpoint_scope_bytes(path: &std::path::Path) -> Vec<u8> {
 }
 
 #[cfg(feature = "ipc")]
-pub fn ipc_broker_v2_runtime_dir() -> std::path::PathBuf {
+pub fn ipc_broker_v2_runtime_dir() -> crate::NormalizedPath {
     // Named pipes have no directory, so this is chosen rather than derived.
     // `data_local_dir` is per-user and non-roaming, which is what a
     // machine-local endpoint file wants -- a roaming profile would carry a
     // port from another machine.
-    dirs::data_local_dir()
+    #[allow(unknown_lints, ban_std_pathbuf)]
+    let local_dir = dirs::data_local_dir().map(crate::NormalizedPath::from_os_boundary);
+    local_dir
         .map(|dir| dir.join("running-process").join("broker-v2"))
         .unwrap_or_else(crate::platform::ipc::per_user_runtime_fallback)
 }

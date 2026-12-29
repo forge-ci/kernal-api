@@ -23,7 +23,9 @@
 //! host that runs APE images natively (Windows) nothing is ever planned.
 
 use std::ffi::{OsStr, OsString};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+use crate::NormalizedPath;
 
 /// Environment variable naming an explicit APE loader (an `ape` binary or a
 /// POSIX shell). Read from the child environment first, then this process's.
@@ -60,7 +62,7 @@ pub struct ApeOptions {
     pub loader: Option<OsString>,
     /// Directories to install an extracted loader in, in order. The first
     /// private, exec-capable one wins; with none, a sealed memfd (Linux).
-    pub cache_dirs: Vec<PathBuf>,
+    pub cache_dirs: Vec<NormalizedPath>,
 }
 
 impl ApeOptions {
@@ -83,18 +85,33 @@ impl ApeOptions {
     }
 
     fn from_backend(options: running_process::ape::ApeOptions) -> Self {
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        // Crate boundary: `running_process::ape::ApeOptions::cache_dirs` is `Vec<PathBuf>`.
+        let cache_dirs = options
+            .cache_dirs
+            .into_iter()
+            .map(NormalizedPath::from_os_boundary)
+            .collect();
         Self {
             path: options.path,
             loader: options.loader,
-            cache_dirs: options.cache_dirs,
+            cache_dirs,
         }
     }
 
     fn to_backend(&self) -> running_process::ape::ApeOptions {
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        // Crate boundary: `running_process::ape::ApeOptions::cache_dirs` is `Vec<PathBuf>`.
+        let cache_dirs = self
+            .cache_dirs
+            .iter()
+            .cloned()
+            .map(NormalizedPath::into_path_buf)
+            .collect();
         running_process::ape::ApeOptions {
             path: self.path.clone(),
             loader: self.loader.clone(),
-            cache_dirs: self.cache_dirs.clone(),
+            cache_dirs,
         }
     }
 }
@@ -117,9 +134,9 @@ pub enum ApeLoaderKind {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ApeLaunch {
     kind: ApeLoaderKind,
-    loader: PathBuf,
-    image: PathBuf,
-    ape_path_dir: Option<PathBuf>,
+    loader: NormalizedPath,
+    image: NormalizedPath,
+    ape_path_dir: Option<NormalizedPath>,
 }
 
 impl ApeLaunch {
@@ -151,8 +168,9 @@ impl ApeLaunch {
     pub fn child_path(&self, inherited: Option<&OsStr>) -> Option<OsString> {
         let dir = self.ape_path_dir.as_ref()?;
         let rest = inherited.filter(|path| !path.is_empty());
+        let extra = rest.map(NormalizedPath::split_paths).unwrap_or_default();
         std::env::join_paths(
-            std::iter::once(dir.clone()).chain(rest.into_iter().flat_map(std::env::split_paths)),
+            std::iter::once(dir.as_path()).chain(extra.iter().map(NormalizedPath::as_path)),
         )
         .ok()
     }
@@ -163,7 +181,7 @@ impl ApeLaunch {
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
-        std::iter::once(self.image.clone().into_os_string())
+        std::iter::once(self.image.as_os_str().to_os_string())
             .chain(args.into_iter().map(|arg| arg.as_ref().to_os_string()))
             .collect()
     }
@@ -205,11 +223,13 @@ pub fn plan_launch(
         running_process::ape::LoaderKind::System => ApeLoaderKind::Installed,
         running_process::ape::LoaderKind::Shell => ApeLoaderKind::Shell,
     };
+    #[allow(unknown_lints, ban_std_pathbuf)]
+    // Crate boundary: `running_process::ape::ApeLaunch` fields are `PathBuf`.
     Some(ApeLaunch {
         kind,
-        loader: launch.loader,
-        image: launch.image,
-        ape_path_dir: launch.ape_path_dir,
+        loader: NormalizedPath::from_os_boundary(launch.loader),
+        image: NormalizedPath::from_os_boundary(launch.image),
+        ape_path_dir: launch.ape_path_dir.map(NormalizedPath::from_os_boundary),
     })
 }
 

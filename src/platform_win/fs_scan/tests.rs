@@ -29,6 +29,7 @@ pub fn mark_sparse(file: &File) -> io::Result<()> {
 }
 
 pub fn fixture(root: &Path) -> io::Result<()> {
+    let root = crate::NormalizedPath::from(root);
     std::os::windows::fs::symlink_dir("..", root.join("nested/loop"))?;
     // Deny file data reads to Everyone while retaining metadata access. This
     // tests scanning a file that cannot be opened for content, just like mode 0
@@ -54,12 +55,18 @@ pub fn allocation_observations(root: &Path) -> io::Result<()> {
         FileStandardInfo, GetFileInformationByHandleEx, FILE_FLAG_BACKUP_SEMANTICS,
         FILE_READ_ATTRIBUTES, FILE_STANDARD_INFO,
     };
+    let root = crate::NormalizedPath::from(root);
     for name in ["", "wide", "nested", "nested/data", "sparse"] {
         use std::os::windows::fs::OpenOptionsExt;
+        let target = if name.is_empty() {
+            root.clone()
+        } else {
+            root.join(name)
+        };
         let file = std::fs::OpenOptions::new()
             .access_mode(FILE_READ_ATTRIBUTES)
             .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
-            .open(root.join(name))?;
+            .open(&target)?;
         let mut info = MaybeUninit::<FILE_STANDARD_INFO>::zeroed();
         if unsafe {
             GetFileInformationByHandleEx(
@@ -80,7 +87,7 @@ pub fn allocation_observations(root: &Path) -> io::Result<()> {
         if name == "sparse" {
             println!(
                 "Windows physical allocation {name:?}: {}",
-                physical_allocation(&root.join(name))?
+                physical_allocation(&target)?
             );
         }
     }

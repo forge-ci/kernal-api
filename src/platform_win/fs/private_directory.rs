@@ -472,11 +472,12 @@ mod tests {
     #[test]
     fn embedded_nul_is_rejected_without_touching_the_prefix_path() {
         let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("prefix\0suffix");
+        let root = crate::NormalizedPath::from(temp.path());
+        let path = root.join("prefix\0suffix");
         let user = current_user_sid().unwrap();
         let error = create_dir_with_dacl(&path, &owner_only_sddl(&user)).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
-        assert!(!temp.path().join("prefix").exists());
+        assert!(!root.join("prefix").exists());
     }
 
     #[test]
@@ -509,7 +510,7 @@ mod tests {
     #[test]
     fn creation_persists_protected_dacl_and_tightening_is_verified() {
         let temp = tempfile::tempdir().unwrap();
-        let path = temp.path().join("private");
+        let path = crate::NormalizedPath::from(temp.path()).join("private");
         create_dir_all_private(&path).unwrap();
         let user = current_user_sid().unwrap();
         assert!(is_owner_only(&dacl_sddl(&path).unwrap(), &user));

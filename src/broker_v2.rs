@@ -22,7 +22,6 @@
 //! Payload protocol, daemon start policy, and retry policy remain with callers.
 
 use std::io::{self, Read, Write};
-use std::path::PathBuf;
 use std::time::Duration;
 
 use running_process::broker::client_v2 as backend;
@@ -33,6 +32,7 @@ use running_process::broker::server::backend_launcher as launch;
 
 use crate::daemon_identity::{DaemonEndpoint, DaemonIdentity};
 use crate::platform::ipc;
+use crate::NormalizedPath;
 
 /// Default deadline for the broker Hello round-trip in [`connect`].
 pub const DEFAULT_HELLO_DEADLINE: Duration = backend::DEFAULT_HELLO_DEADLINE;
@@ -124,14 +124,20 @@ fn checked(service: &str) -> Result<&str, BrokerV2Error> {
 
 /// The owner-private runtime directory holding v2 broker sockets and identities.
 #[must_use]
-pub fn runtime_dir() -> PathBuf {
-    names_v2::broker_v2_runtime_dir()
+pub fn runtime_dir() -> NormalizedPath {
+    #[allow(unknown_lints, ban_std_pathbuf)]
+    // Crate boundary: `running_process::names_v2::broker_v2_runtime_dir` returns `PathBuf`.
+    NormalizedPath::from_os_boundary(names_v2::broker_v2_runtime_dir())
 }
 
 /// Path of the identity file a daemon publishes for `service`; the v2 broker
 /// reads exactly this file to resolve the backend endpoint.
-pub fn daemon_identity_path(service: &str) -> Result<PathBuf, BrokerV2Error> {
-    Ok(names_v2::daemon_identity_path(checked(service)?))
+pub fn daemon_identity_path(service: &str) -> Result<NormalizedPath, BrokerV2Error> {
+    #[allow(unknown_lints, ban_std_pathbuf)]
+    // Crate boundary: `running_process::names_v2::daemon_identity_path` returns `PathBuf`.
+    Ok(NormalizedPath::from_os_boundary(
+        names_v2::daemon_identity_path(checked(service)?),
+    ))
 }
 
 /// An owner-private local endpoint for `service`'s daemon to bind: a socket in
@@ -211,7 +217,7 @@ impl BrokerLaunch {
 /// A published daemon identity; dropping it removes the identity file.
 #[derive(Debug)]
 pub struct Publication {
-    path: PathBuf,
+    path: NormalizedPath,
     identity: DaemonIdentity,
 }
 

@@ -72,7 +72,7 @@ pub use crate::fs_write_all_to_descriptor as write_all_to_descriptor;
 #[cfg(feature = "wasm-sketch-worker")]
 pub(crate) struct OwnedScratchDirectory {
     directory: Option<crate::ScratchDirectoryAnchor>,
-    path: std::path::PathBuf,
+    path: crate::NormalizedPath,
 }
 
 #[cfg(feature = "wasm-sketch-worker")]
@@ -84,7 +84,9 @@ impl OwnedScratchDirectory {
         let directory = crate::ScratchDirectoryAnchor::open(temporary.path())?;
         // Transfer cleanup ownership only after acquiring the handle. Never
         // let TempDir's pathname-based Drop remove a replacement directory.
-        let path = temporary.keep();
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        // Crate boundary: `tempfile::TempDir::keep` returns `PathBuf`.
+        let path = crate::NormalizedPath::from_os_boundary(temporary.keep());
         Ok(Self {
             directory: Some(directory),
             path,
@@ -132,7 +134,7 @@ pub use materialize::{
     deny_in_place_writes, extent_sharing, file_change_marker, file_id_width, hard_link_count,
     in_place_writes_denied, make_executable, make_owner_executable, metadata_mode,
     native_call_path, path_from_raw_bytes, set_readonly, symlink_file, sync_directory_if_supported,
-    volume_identity_u128, ExtentSharing, FileChangeMarker, LinkKind, WriterWait,
+    volume_identity_u128, ExtentSharing, FileChangeMarker, LinkKind, NativeCallPath, WriterWait,
 };
 /// Path-observed file identity with the native identifier width.
 #[cfg(feature = "fs")]
@@ -149,8 +151,10 @@ pub mod replacement;
 /// create directories or invent a temporary fallback. Unlike
 /// [`super::host::home_dir`], this is not an environment-only host fact.
 #[cfg(feature = "fs")]
-pub fn user_home_dir() -> Option<std::path::PathBuf> {
-    dirs::home_dir()
+pub fn user_home_dir() -> Option<crate::NormalizedPath> {
+    #[allow(unknown_lints, ban_std_pathbuf)]
+    // Crate boundary: `dirs::home_dir` returns `Option<PathBuf>`.
+    dirs::home_dir().map(crate::NormalizedPath::from_os_boundary)
 }
 
 /// Resolve the current user's cache directory, matching the `dirs` crate.
@@ -161,8 +165,10 @@ pub fn user_home_dir() -> Option<std::path::PathBuf> {
 /// does not create the directory. This is the shared per-user cache root, not
 /// an application-scoped subdirectory.
 #[cfg(feature = "fs")]
-pub fn user_cache_dir() -> Option<std::path::PathBuf> {
-    dirs::cache_dir()
+pub fn user_cache_dir() -> Option<crate::NormalizedPath> {
+    #[allow(unknown_lints, ban_std_pathbuf)]
+    // Crate boundary: `dirs::cache_dir` returns `Option<PathBuf>`.
+    dirs::cache_dir().map(crate::NormalizedPath::from_os_boundary)
 }
 
 /// Resolve the current user's pictures directory, matching the `dirs` crate.
@@ -172,8 +178,10 @@ pub fn user_cache_dir() -> Option<std::path::PathBuf> {
 /// (`FOLDERID_Pictures`). Returns `None` when the host cannot resolve it;
 /// does not create the directory.
 #[cfg(feature = "fs")]
-pub fn user_picture_dir() -> Option<std::path::PathBuf> {
-    dirs::picture_dir()
+pub fn user_picture_dir() -> Option<crate::NormalizedPath> {
+    #[allow(unknown_lints, ban_std_pathbuf)]
+    // Crate boundary: `dirs::picture_dir` returns `Option<PathBuf>`.
+    dirs::picture_dir().map(crate::NormalizedPath::from_os_boundary)
 }
 
 #[cfg(feature = "fs")]
@@ -321,8 +329,8 @@ pub fn context_path_metadata_no_follow(path: &Path) -> io::Result<ContextPathMet
 /// The returned path is inert text. It may be relative, dangling, or outside
 /// a caller's selected root; the caller owns any policy before following it.
 #[cfg(feature = "fs")]
-pub fn read_context_link(path: &Path) -> io::Result<PathBuf> {
-    std::fs::read_link(path)
+pub fn read_context_link(path: &Path) -> io::Result<crate::NormalizedPath> {
+    crate::NormalizedPath::read_link(path)
 }
 
 /// Resolve a path using the host's canonicalization rules.
@@ -330,8 +338,8 @@ pub fn read_context_link(path: &Path) -> io::Result<PathBuf> {
 /// This follows links and therefore is separate from
 /// [`context_path_metadata_no_follow`] and bounded regular-file reading.
 #[cfg(feature = "fs")]
-pub fn canonical_context_path(path: &Path) -> io::Result<PathBuf> {
-    std::fs::canonicalize(path)
+pub fn canonical_context_path(path: &Path) -> io::Result<crate::NormalizedPath> {
+    crate::NormalizedPath::canonicalize(path)
 }
 
 /// Read an ordinary user-authorized regular file with a bounded allocation.
@@ -370,7 +378,7 @@ pub fn read_context_regular_file_bounded(
 #[cfg(feature = "fs")]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DirectoryCursorEntry {
-    path: PathBuf,
+    path: crate::NormalizedPath,
     file_name: OsString,
     kind: ContextPathKind,
 }
@@ -442,7 +450,7 @@ impl DirectoryCursor {
         let entry = entry?;
         // Copy every facade value before `DirEntry` is dropped. On Unix a
         // retained `DirEntry` can retain the directory descriptor.
-        let path = entry.path();
+        let path = crate::NormalizedPath::from_dir_entry(&entry);
         let file_name = entry.file_name();
         let kind = context_path_kind(&std::fs::symlink_metadata(&path)?);
         Ok(Some(DirectoryCursorEntry {
@@ -494,6 +502,8 @@ pub fn read_private_regular_file_bounded(path: &Path, max_bytes: usize) -> io::R
 }
 
 #[cfg(feature = "fs")]
+use crate::NormalizedPath;
+#[cfg(feature = "fs")]
 use std::ffi::{OsStr, OsString};
 /// The regular-file handle type returned by the facade's openers and append seams.
 ///
@@ -509,7 +519,7 @@ pub use std::fs::File;
 #[cfg(feature = "fs")]
 use std::io;
 #[cfg(feature = "fs")]
-use std::path::{Path, PathBuf};
+use std::path::Path;
 #[cfg(feature = "fs")]
 use std::sync::Arc;
 #[cfg(feature = "fs")]
@@ -1230,7 +1240,7 @@ pub fn reflink_file(source: &Path, destination: &Path) -> io::Result<()> {
 #[cfg(feature = "fs")]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DirectoryEntry {
-    path: PathBuf,
+    path: NormalizedPath,
     depth: usize,
     is_directory: bool,
     is_file: bool,
@@ -1246,7 +1256,7 @@ impl DirectoryEntry {
     }
 
     /// Consume the entry, keeping only its path.
-    pub fn into_path(self) -> PathBuf {
+    pub fn into_path(self) -> NormalizedPath {
         self.path
     }
 
@@ -1416,7 +1426,7 @@ pub enum DirectoryWalkParallelism {
 /// there is no cycle to report.
 #[cfg(feature = "fs")]
 pub struct DirectoryWalk {
-    root: PathBuf,
+    root: NormalizedPath,
     follow_symbolic_links: bool,
     follow_root_symbolic_link: bool,
     include_hidden_entries: bool,
@@ -1433,7 +1443,7 @@ pub struct DirectoryWalk {
 #[cfg(feature = "fs")]
 impl DirectoryWalk {
     /// Start configuring a walk rooted at `root`.
-    pub fn new(root: PathBuf) -> Self {
+    pub fn new(root: NormalizedPath) -> Self {
         Self {
             root,
             follow_symbolic_links: false,
@@ -1643,7 +1653,7 @@ impl DirectoryWalk {
             std::fs::symlink_metadata(&self.root)
                 .ok()
                 .filter(|metadata| metadata.file_type().is_symlink())
-                .and_then(|_| std::fs::canonicalize(&self.root).ok())
+                .and_then(|_| NormalizedPath::canonicalize(&self.root).ok())
                 .map(|target| {
                     Arc::new(RootAlias {
                         target,
@@ -1679,17 +1689,17 @@ const DEFAULT_MAX_OPEN: usize = 10;
 /// paths are reported under.
 #[cfg(feature = "fs")]
 struct RootAlias {
-    target: PathBuf,
-    root: PathBuf,
+    target: NormalizedPath,
+    root: NormalizedPath,
 }
 
 #[cfg(feature = "fs")]
 impl RootAlias {
-    fn spell(&self, path: &Path) -> PathBuf {
+    fn spell(&self, path: &Path) -> NormalizedPath {
         match path.strip_prefix(&self.target) {
             Ok(relative) if relative.as_os_str().is_empty() => self.root.clone(),
             Ok(relative) => self.root.join(relative),
-            Err(_) => path.to_path_buf(),
+            Err(_) => NormalizedPath::new(path),
         }
     }
 }
@@ -1710,9 +1720,9 @@ enum WalkEngine {
         entries: Box<dyn Iterator<Item = io::Result<DirectoryEntry>> + Send>,
         max_depth: Option<usize>,
         /// The last entry yielded, and whether the walk descends into it.
-        last: Option<(PathBuf, bool)>,
+        last: Option<(NormalizedPath, bool)>,
         /// The directory whose remaining contents are being dropped.
-        skipping: Option<PathBuf>,
+        skipping: Option<NormalizedPath>,
     },
 }
 
@@ -1738,7 +1748,7 @@ impl DirectoryWalkIter {
                     *skipping = if descends {
                         Some(path)
                     } else {
-                        path.parent().map(Path::to_path_buf)
+                        path.parent_normalized()
                     };
                 }
             }
@@ -1796,7 +1806,7 @@ struct WalkAncestors(Option<Arc<WalkAncestor>>);
 #[cfg(feature = "fs")]
 #[derive(Debug)]
 struct WalkAncestor {
-    canonical: PathBuf,
+    canonical: NormalizedPath,
     parent: WalkAncestors,
 }
 
@@ -2258,10 +2268,10 @@ pub fn set_permissions(
 /// Returns an error when `path` is missing, is not a directory, or the listing
 /// is denied.
 #[cfg(feature = "fs")]
-pub fn read_dir_paths(path: impl AsRef<Path>) -> io::Result<Vec<PathBuf>> {
+pub fn read_dir_paths(path: impl AsRef<Path>) -> io::Result<Vec<NormalizedPath>> {
     let mut paths = Vec::new();
     for entry in std::fs::read_dir(path)? {
-        paths.push(entry?.path());
+        paths.push(NormalizedPath::from_dir_entry(&entry?));
     }
     Ok(paths)
 }
@@ -2281,7 +2291,7 @@ mod tests {
     #[test]
     fn a_freshly_created_private_directory_needs_no_tightening() {
         let root = tempfile::tempdir().expect("temp root");
-        let nested = root.path().join("outer").join("inner");
+        let nested = NormalizedPath::new(root.path()).join("outer").join("inner");
 
         create_dir_all_private(&nested).expect("create private directory");
 
@@ -2300,7 +2310,7 @@ mod tests {
     #[test]
     fn creating_a_private_directory_twice_succeeds() {
         let root = tempfile::tempdir().expect("temp root");
-        let path = root.path().join("twice");
+        let path = NormalizedPath::new(root.path()).join("twice");
 
         create_dir_all_private(&path).expect("first create");
         create_dir_all_private(&path).expect("second create");
@@ -2313,7 +2323,8 @@ mod tests {
     fn ensuring_a_missing_directory_is_private_reports_not_found() {
         let root = tempfile::tempdir().expect("temp root");
 
-        let error = ensure_dir_private(&root.path().join("absent")).expect_err("missing directory");
+        let error = ensure_dir_private(&NormalizedPath::new(root.path()).join("absent"))
+            .expect_err("missing directory");
 
         assert_eq!(error.kind(), io::ErrorKind::NotFound);
     }
@@ -2328,7 +2339,7 @@ mod tests {
         use std::io::Write as _;
 
         let root = tempfile::tempdir().expect("temp root");
-        let path = root.path().join("log");
+        let path = NormalizedPath::new(root.path()).join("log");
 
         let mut first = open_shared_append(&path).expect("first append handle");
         first.write_all(b"one\n").expect("first write");
@@ -2378,7 +2389,7 @@ mod tests {
     /// A file is the same file as itself, by whichever pair this host uses.
     #[test]
     fn a_file_has_one_identity_through_both_a_handle_and_its_path() {
-        let dir = std::env::temp_dir().join(format!("rp-fs-identity-{}", std::process::id()));
+        let dir = NormalizedPath::temp_dir().join(format!("rp-fs-identity-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create dir");
         let path = dir.join("subject");
         let file = std::fs::OpenOptions::new()
@@ -2401,7 +2412,8 @@ mod tests {
     /// caller relies on to notice its file was replaced underneath it.
     #[test]
     fn distinct_files_have_distinct_identities() {
-        let dir = std::env::temp_dir().join(format!("rp-fs-identity2-{}", std::process::id()));
+        let dir =
+            NormalizedPath::temp_dir().join(format!("rp-fs-identity2-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create dir");
         let (first, second) = (dir.join("first"), dir.join("second"));
         std::fs::write(&first, b"a").expect("write first");
@@ -2424,7 +2436,7 @@ mod tests {
     /// for the lock.
     #[test]
     fn an_exclusive_lock_excludes_a_second_holder_until_released() {
-        let dir = std::env::temp_dir().join(format!("rp-fs-lock-{}", std::process::id()));
+        let dir = NormalizedPath::temp_dir().join(format!("rp-fs-lock-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create dir");
         let path = dir.join("guard.lock");
 
@@ -2460,7 +2472,7 @@ mod tests {
     fn a_lock_does_not_obstruct_a_process_that_never_locked() {
         use std::io::{Read as _, Write as _};
 
-        let dir = std::env::temp_dir().join(format!("rp-fs-advisory-{}", std::process::id()));
+        let dir = NormalizedPath::temp_dir().join(format!("rp-fs-advisory-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create dir");
         let path = dir.join("holder.lock");
         std::fs::write(&path, b"00000").expect("seed contents");
@@ -2510,7 +2522,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn one_handle_cannot_upgrade_its_own_shared_lock() {
-        let dir = std::env::temp_dir().join(format!("rp-fs-upgrade-{}", std::process::id()));
+        let dir = NormalizedPath::temp_dir().join(format!("rp-fs-upgrade-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create dir");
         let path = dir.join("upgrade.lock");
 
@@ -2531,7 +2543,7 @@ mod tests {
     /// retry forever on something waiting cannot fix.
     #[test]
     fn an_unrelated_error_is_not_a_lock_conflict() {
-        let missing = std::env::temp_dir().join("rp-fs-lock-no-such-file");
+        let missing = NormalizedPath::temp_dir().join("rp-fs-lock-no-such-file");
         let _ = std::fs::remove_file(&missing);
         let error = std::fs::File::open(&missing).expect_err("must not exist");
         assert!(!is_lock_conflict(&error));
@@ -2543,11 +2555,11 @@ mod tests {
     #[test]
     fn a_path_survives_encoding_and_decoding_unchanged() {
         for original in [
-            std::path::PathBuf::from("relative/leaf.log"),
-            std::env::temp_dir()
+            NormalizedPath::from("relative/leaf.log"),
+            NormalizedPath::temp_dir()
                 .join("rp path with spaces")
                 .join("t.log"),
-            std::env::current_exe().expect("current image"),
+            NormalizedPath::current_exe().expect("current image"),
         ] {
             let decoded =
                 decode_path_bytes(&encode_path_bytes(&original)).expect("decode what we encoded");
@@ -2558,7 +2570,7 @@ mod tests {
     /// An empty path is a path, and must not become an error or a surprise.
     #[test]
     fn an_empty_path_round_trips_as_empty() {
-        let empty = std::path::PathBuf::new();
+        let empty = NormalizedPath::empty();
         assert!(encode_path_bytes(&empty).is_empty());
         assert_eq!(
             decode_path_bytes(&encode_path_bytes(&empty)).expect("decode empty"),
@@ -2573,7 +2585,7 @@ mod tests {
     /// call would owe that call's durability separately.
     #[test]
     fn a_file_is_replaced_whether_or_not_the_target_exists() {
-        let dir = std::env::temp_dir().join(format!("rp-fs-replace-{}", std::process::id()));
+        let dir = NormalizedPath::temp_dir().join(format!("rp-fs-replace-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create dir");
         let target = dir.join("manifest");
 
@@ -2607,7 +2619,8 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_first_write_and_an_overwrite_move_the_same_way() {
-        let dir = std::env::temp_dir().join(format!("rp-fs-replace-win-{}", std::process::id()));
+        let dir =
+            NormalizedPath::temp_dir().join(format!("rp-fs-replace-win-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create dir");
         let target = dir.join("manifest");
 
@@ -2641,7 +2654,7 @@ mod tests {
     /// everywhere.
     #[test]
     fn syncing_a_directory_that_does_not_exist_is_an_error() {
-        let missing = std::env::temp_dir()
+        let missing = NormalizedPath::temp_dir()
             .join(format!("rp-fs-no-such-dir-{}", std::process::id()))
             .join("nested");
         let _ = std::fs::remove_dir_all(&missing);
@@ -2664,7 +2677,7 @@ mod tests {
     /// succeed with weaker protection than the caller asked for.
     #[test]
     fn a_private_file_is_created_once_and_refuses_to_reopen() {
-        let dir = std::env::temp_dir().join(format!("rp-fs-private-{}", std::process::id()));
+        let dir = NormalizedPath::temp_dir().join(format!("rp-fs-private-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create dir");
         let path = dir.join("artifact.json");
         let _ = std::fs::remove_file(&path);
@@ -2696,7 +2709,8 @@ mod tests {
     /// holder has dropped.
     #[test]
     fn shared_locks_coexist_but_exclude_an_exclusive_request() {
-        let dir = std::env::temp_dir().join(format!("rp-fs-lock-shared-{}", std::process::id()));
+        let dir =
+            NormalizedPath::temp_dir().join(format!("rp-fs-lock-shared-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create dir");
         let path = dir.join("guard.lock");
 
@@ -2732,7 +2746,8 @@ mod tests {
     // Exercises the deprecated unbounded form until it is removed (#433).
     #[allow(deprecated)]
     fn blocking_lock_acquires_once_the_holder_releases() {
-        let dir = std::env::temp_dir().join(format!("rp-fs-lock-blocking-{}", std::process::id()));
+        let dir =
+            NormalizedPath::temp_dir().join(format!("rp-fs-lock-blocking-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create dir");
         let path = dir.join("guard.lock");
 
@@ -2756,7 +2771,7 @@ mod tests {
     /// [`FileTime::from_last_modification_time`].
     #[test]
     fn a_unix_time_survives_the_round_trip_through_a_file() {
-        let dir = std::env::temp_dir().join(format!("rp-fs-mtime-{}", std::process::id()));
+        let dir = NormalizedPath::temp_dir().join(format!("rp-fs-mtime-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create dir");
         let path = dir.join("stamped");
         std::fs::write(&path, b"payload").expect("write");
@@ -2781,7 +2796,8 @@ mod tests {
     /// mtimes back, so the gap only shows up off Linux.
     #[test]
     fn a_unix_time_survives_the_round_trip_through_a_directory() {
-        let dir = std::env::temp_dir().join(format!("rp-fs-dir-mtime-{}", std::process::id()));
+        let dir =
+            NormalizedPath::temp_dir().join(format!("rp-fs-dir-mtime-{}", std::process::id()));
         let stamped_dir = dir.join("nested");
         std::fs::create_dir_all(&stamped_dir).expect("create dir");
 
@@ -2798,7 +2814,8 @@ mod tests {
     /// agree, since a file's metadata is read through [`SystemTime`] itself.
     #[test]
     fn from_system_time_and_from_metadata_agree() {
-        let dir = std::env::temp_dir().join(format!("rp-fs-mtime-agree-{}", std::process::id()));
+        let dir =
+            NormalizedPath::temp_dir().join(format!("rp-fs-mtime-agree-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create dir");
         let path = dir.join("stamped");
         std::fs::write(&path, b"payload").expect("write");
@@ -2842,7 +2859,7 @@ mod tests {
     /// one happened.
     #[test]
     fn copy_file_reproduces_the_source_and_reports_its_strategy() {
-        let dir = std::env::temp_dir().join(format!("rp-fs-copy-{}", std::process::id()));
+        let dir = NormalizedPath::temp_dir().join(format!("rp-fs-copy-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create dir");
         let source = dir.join("source");
         let destination = dir.join("destination");
@@ -2874,7 +2891,7 @@ mod tests {
     /// [`copy_file`] is allowed to do and this is not.
     #[test]
     fn reflink_file_either_reflinks_or_reports_that_it_could_not() {
-        let dir = std::env::temp_dir().join(format!("rp-fs-reflink-{}", std::process::id()));
+        let dir = NormalizedPath::temp_dir().join(format!("rp-fs-reflink-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create dir");
         let source = dir.join("source");
         let destination = dir.join("destination");
@@ -2905,7 +2922,7 @@ mod tests {
     /// then accepted.
     #[test]
     fn an_owned_lock_excludes_a_second_holder_until_released() {
-        let dir = std::env::temp_dir().join(format!("rp-fs-owned-{}", std::process::id()));
+        let dir = NormalizedPath::temp_dir().join(format!("rp-fs-owned-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create dir");
         let path = dir.join("lockfile");
         std::fs::write(&path, b"").expect("create lock file");
@@ -3001,7 +3018,8 @@ mod tests {
     /// field -- not merely equal as a `SystemTime`.
     #[test]
     fn a_written_mtime_reads_back_through_the_accessors() {
-        let dir = std::env::temp_dir().join(format!("rp-fs-mtime-acc-{}", std::process::id()));
+        let dir =
+            NormalizedPath::temp_dir().join(format!("rp-fs-mtime-acc-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("create dir");
         let path = dir.join("stamped");
         std::fs::write(&path, b"x").expect("write file");
@@ -3021,7 +3039,7 @@ mod tests {
     /// contents never appear at all.
     #[test]
     fn a_walk_finds_files_and_honours_pruning() {
-        let dir = std::env::temp_dir().join(format!("rp-fs-walk-{}", std::process::id()));
+        let dir = NormalizedPath::temp_dir().join(format!("rp-fs-walk-{}", std::process::id()));
         let pruned = dir.join("pruned");
         let kept = dir.join("kept");
         std::fs::create_dir_all(&pruned).expect("create pruned dir");
@@ -3088,7 +3106,7 @@ mod tests {
     #[test]
     fn plain_mutation_accessors_round_trip() {
         let root = tempfile::tempdir().expect("temp root");
-        let nested = root.path().join("a").join("b");
+        let nested = NormalizedPath::new(root.path()).join("a").join("b");
         create_dir_all(&nested).expect("create nested directories");
         assert!(nested.is_dir(), "create_dir_all makes every parent");
 
@@ -3120,7 +3138,8 @@ mod tests {
     #[test]
     fn path_and_tree_accessors_round_trip() {
         let root = tempfile::tempdir().expect("temp root");
-        let outer = root.path().join("outer");
+        let root_path = NormalizedPath::new(root.path());
+        let outer = root_path.join("outer");
 
         create_dir(&outer).expect("create one directory");
         assert!(outer.is_dir(), "create_dir makes the named directory");
@@ -3129,7 +3148,7 @@ mod tests {
             "an existing directory is an error, not a silent success"
         );
         assert!(
-            create_dir(root.path().join("absent").join("child")).is_err(),
+            create_dir(root_path.join("absent").join("child")).is_err(),
             "create_dir does not create parents"
         );
 
@@ -3139,7 +3158,7 @@ mod tests {
         assert_eq!(metadata.len(), 7, "the stat describes the written bytes");
         assert!(metadata.is_file(), "the stat describes a regular file");
         assert_eq!(
-            path_metadata(root.path().join("missing.txt"))
+            path_metadata(root_path.join("missing.txt"))
                 .expect_err("a missing path is an error")
                 .kind(),
             io::ErrorKind::NotFound
@@ -3172,8 +3191,9 @@ mod tests {
     #[test]
     fn path_metadata_follows_a_final_symlink() {
         let root = tempfile::tempdir().expect("temp root");
-        let target = root.path().join("target.txt");
-        let link = root.path().join("link.txt");
+        let root_path = NormalizedPath::new(root.path());
+        let target = root_path.join("target.txt");
+        let link = root_path.join("link.txt");
         write_file(&target, b"resolved").expect("write target");
         if symlink_file(&target, &link).is_err() {
             // A host that will not create the link (Windows without Developer
@@ -3195,7 +3215,9 @@ mod tests {
     #[test]
     fn write_file_reports_a_missing_parent() {
         let root = tempfile::tempdir().expect("temp root");
-        let orphan = root.path().join("no-such-directory").join("file.txt");
+        let orphan = NormalizedPath::new(root.path())
+            .join("no-such-directory")
+            .join("file.txt");
 
         assert_eq!(
             write_file(&orphan, b"x")
@@ -3213,7 +3235,7 @@ mod tests {
     #[test]
     fn a_created_file_handle_round_trips_and_truncates() {
         let root = tempfile::tempdir().expect("temp root");
-        let path = root.path().join("streamed.bin");
+        let path = NormalizedPath::new(root.path()).join("streamed.bin");
 
         {
             let mut file = create_file(&path).expect("create handle");
@@ -3241,7 +3263,7 @@ mod tests {
     #[test]
     fn a_read_write_handle_creates_without_truncating() {
         let root = tempfile::tempdir().expect("temp root");
-        let path = root.path().join("journal.bin");
+        let path = NormalizedPath::new(root.path()).join("journal.bin");
 
         let mut first = open_read_write_file(&path).expect("create read/write handle");
         std::io::Write::write_all(&mut first, b"0000").expect("seed contents");
@@ -3264,7 +3286,8 @@ mod tests {
     #[test]
     fn the_streaming_open_reports_a_missing_path_and_reads_past_the_cap() {
         let root = tempfile::tempdir().expect("temp root");
-        let missing = root.path().join("absent.bin");
+        let root_path = NormalizedPath::new(root.path());
+        let missing = root_path.join("absent.bin");
 
         assert_eq!(
             open_read_regular_file(&missing)
@@ -3273,7 +3296,7 @@ mod tests {
             io::ErrorKind::NotFound
         );
 
-        let large = root.path().join("large.bin");
+        let large = root_path.join("large.bin");
         let payload = vec![b'z'; MAX_CONTEXT_REGULAR_FILE_BYTES + 1];
         write_file(&large, &payload).expect("write over the context cap");
         assert_eq!(
@@ -3291,7 +3314,7 @@ mod tests {
     #[test]
     fn the_single_path_allocation_agrees_with_the_metadata_form() {
         let root = tempfile::tempdir().expect("temp root");
-        let path = root.path().join("accounted.bin");
+        let path = NormalizedPath::new(root.path()).join("accounted.bin");
         write_file(&path, vec![b'q'; 8192]).expect("write accounted file");
 
         let metadata = path_metadata(&path).expect("path metadata");

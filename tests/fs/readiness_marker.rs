@@ -3,7 +3,7 @@ use std::io::Write;
 #[test]
 fn marker_is_invisible_until_payload_is_complete() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("ready.marker");
+    let path = kernal_api::NormalizedPath::new(dir.path()).join("ready.marker");
     crate::marker_support::publish_with(&path, |file| {
         file.write_all(b"ready:")?;
         assert!(
@@ -20,7 +20,7 @@ fn marker_is_invisible_until_payload_is_complete() {
 #[test]
 fn failed_marker_write_is_cleaned_up_and_existing_marker_is_preserved() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("ready.marker");
+    let path = kernal_api::NormalizedPath::new(dir.path()).join("ready.marker");
     assert!(crate::marker_support::publish_with(&path, |file| {
         file.write_all(b"partial")?;
         Err(std::io::Error::other("fixture write failure"))

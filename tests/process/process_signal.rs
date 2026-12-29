@@ -11,7 +11,7 @@ use kernal_api::process_signal::{
     on_signal, on_signal_chained, register_counter, register_flag, send, unregister_raw,
     Disposition, ProcessSignal, SignalInfo,
 };
-use kernal_api::SpawnSpec;
+use kernal_api::{NormalizedPath, SpawnSpec};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
@@ -24,8 +24,8 @@ fn real_signals_reach_sync_chained_and_raw_handlers() {
         run_child(std::path::Path::new(&report));
         return;
     }
-    let report =
-        std::env::temp_dir().join(format!("kernal-process-signal-{}.txt", std::process::id()));
+    let report = NormalizedPath::temp_dir()
+        .join(format!("kernal-process-signal-{}.txt", std::process::id()));
     let _ = std::fs::remove_file(&report);
     let runtime = RuntimeBuilder::current_thread()
         .enable_all()
@@ -34,7 +34,7 @@ fn real_signals_reach_sync_chained_and_raw_handlers() {
     let status = runtime
         .run_within(
             async {
-                let mut child = SpawnSpec::new(std::env::current_exe().expect("test binary"))
+                let mut child = SpawnSpec::new(NormalizedPath::current_exe().expect("test binary"))
                     .args([
                         "--exact",
                         "process_signal::real_signals_reach_sync_chained_and_raw_handlers",

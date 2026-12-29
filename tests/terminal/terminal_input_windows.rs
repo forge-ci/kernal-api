@@ -79,7 +79,7 @@ fn native_console_session_restores_mode_and_excludes_overlap() {
         return;
     }
 
-    let mut child = Command::new(std::env::current_exe().unwrap())
+    let mut child = Command::new(kernal_api::NormalizedPath::current_exe().unwrap())
         .args([
             "--exact",
             "terminal_input_windows::native_console_session_restores_mode_and_excludes_overlap",

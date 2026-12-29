@@ -4,10 +4,12 @@
 //! absent here; this module only owns semantic configuration and lifecycle data.
 
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+
+use crate::NormalizedPath;
 
 mod output;
 
@@ -30,16 +32,16 @@ const MAX_COOPERATIVE_CANCEL_GRACE: Duration = Duration::from_secs(60);
 /// escalates to process containment. No executable discovery occurs here.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SketchWorkerConfig {
-    executable: PathBuf,
+    executable: NormalizedPath,
     cooperative_cancel_grace: Duration,
-    output_destination: Option<PathBuf>,
+    output_destination: Option<NormalizedPath>,
     webview_url: Option<String>,
     #[cfg(feature = "tauri-webview-test-support")]
     trace: Option<SketchWorkerTrace>,
 }
 impl SketchWorkerConfig {
     pub fn new(
-        executable: PathBuf,
+        executable: NormalizedPath,
         cooperative_cancel_grace: Duration,
     ) -> Result<Self, SketchWorkerFailure> {
         if executable.as_os_str().is_empty()
@@ -62,7 +64,7 @@ impl SketchWorkerConfig {
     /// staging destination; publication follows successful execution and reap.
     pub fn with_output_destination(
         mut self,
-        destination: PathBuf,
+        destination: NormalizedPath,
     ) -> Result<Self, SketchWorkerFailure> {
         if !destination.is_absolute() || destination.file_name().is_none() {
             return Err(SketchWorkerFailure::InvalidConfiguration);
@@ -88,7 +90,7 @@ impl SketchWorkerConfig {
     pub fn with_webview_capture(
         self,
         grant: crate::webview::WebviewUrlGrant,
-        destination: PathBuf,
+        destination: NormalizedPath,
     ) -> Result<Self, SketchWorkerFailure> {
         let mut config = self.with_output_destination(destination)?;
         config.webview_url = Some(grant.worker_url().to_owned());
@@ -1457,7 +1459,7 @@ mod tests {
     fn output_cleanup_failure_reports_whether_publication_occurred() {
         for publish in [false, true] {
             let directory = tempfile::tempdir().unwrap();
-            let destination = directory.path().join("final");
+            let destination = NormalizedPath::new(directory.path()).join("final");
             std::fs::write(&destination, b"original").unwrap();
             let output = output::StagedOutput::new(&destination)
                 .unwrap()
@@ -1520,7 +1522,7 @@ mod tests {
             ),
         ] {
             let directory = tempfile::tempdir().unwrap();
-            let destination = directory.path().join("final");
+            let destination = NormalizedPath::new(directory.path()).join("final");
             std::fs::write(&destination, b"original").unwrap();
             let output = output::StagedOutput::new(&destination).unwrap();
             std::fs::write(output.worker_destination(), b"completed").unwrap();
@@ -1547,7 +1549,7 @@ mod tests {
     #[test]
     fn cancellation_after_parent_sync_preserves_output() {
         let directory = tempfile::tempdir().unwrap();
-        let destination = directory.path().join("final");
+        let destination = crate::NormalizedPath::new(directory.path()).join("final");
         std::fs::write(&destination, b"original").unwrap();
         let cancellation = crate::async_engine::CancellationSource::new();
         let cancel_at_publication = cancellation.clone();
@@ -1574,7 +1576,7 @@ mod tests {
     fn deadline_after_parent_sync_preserves_output_and_reports_cleanup_failure() {
         for cleanup_fails in [false, true] {
             let directory = tempfile::tempdir().unwrap();
-            let destination = directory.path().join("final");
+            let destination = NormalizedPath::new(directory.path()).join("final");
             std::fs::write(&destination, b"original").unwrap();
             // Advance the deadline predicate only at the post-sync boundary,
             // independent of host scheduling and without a timing-based sleep.
@@ -1791,7 +1793,7 @@ mod tests {
             Some(released_tx),
         );
         let directory = tempfile::tempdir().unwrap();
-        let final_path = directory.path().join("final");
+        let final_path = NormalizedPath::new(directory.path()).join("final");
         std::fs::write(&final_path, b"original").unwrap();
         let output = output::StagedOutput::new(&final_path).unwrap();
         let staged = output.worker_destination();
@@ -1887,10 +1889,10 @@ mod tests {
     #[test]
     fn worker_config_requires_absolute_path_and_bounded_nonzero_grace() {
         assert_eq!(
-            SketchWorkerConfig::new(PathBuf::from("worker"), Duration::from_secs(1)),
+            SketchWorkerConfig::new(NormalizedPath::from("worker"), Duration::from_secs(1)),
             Err(SketchWorkerFailure::InvalidConfiguration)
         );
-        let absolute = std::env::current_dir()
+        let absolute = NormalizedPath::current_dir()
             .expect("current directory")
             .join("worker");
         assert_eq!(
@@ -2021,7 +2023,7 @@ mod tests {
     #[test]
     #[cfg(feature = "tauri-webview")]
     fn native_capture_configuration_keeps_plain_worker_limits_and_exact_authority() {
-        let directory = std::env::temp_dir();
+        let directory = NormalizedPath::temp_dir();
         let plain =
             SketchWorkerConfig::new(directory.join("worker"), Duration::from_secs(1)).unwrap();
         assert_eq!(plain.process_limits().active_processes, Some(1));
@@ -2029,7 +2031,7 @@ mod tests {
         let grant = crate::webview::WebviewUrlGrant::new("https://example.test/exact").unwrap();
         assert!(plain
             .clone()
-            .with_webview_capture(grant.clone(), PathBuf::from("relative.png"))
+            .with_webview_capture(grant.clone(), NormalizedPath::from("relative.png"))
             .is_err());
         let output = directory.join("exact.png");
         let native = plain

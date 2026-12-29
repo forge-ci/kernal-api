@@ -183,8 +183,8 @@ mod tests {
     use super::*;
     #[test]
     fn native_bulk_matches_metadata() -> io::Result<()> {
-        let path = Path::new(".");
-        let dir = Dir::open(path, false)?;
+        let path = crate::NormalizedPath::from(".");
+        let dir = Dir::open(&path, false)?;
         let mut found = 0;
         let mut errors = Vec::new();
         dir.read(&mut vec![0; 128 * 1024], false, |name, result| {

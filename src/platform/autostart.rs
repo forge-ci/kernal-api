@@ -11,7 +11,8 @@
 //! [`AutostartProgram`].
 
 use std::io;
-use std::path::PathBuf;
+
+use crate::NormalizedPath;
 
 pub use crate::{
     autostart_register as register, autostart_render_registration as render_registration,
@@ -66,7 +67,7 @@ impl From<io::Error> for AutostartError {
 }
 
 /// Where a registration was written.
-pub type Registration = PathBuf;
+pub type Registration = NormalizedPath;
 
 /// Wrap a string in POSIX single quotes, escaping embedded single quotes with
 /// the standard `'\''` dance.

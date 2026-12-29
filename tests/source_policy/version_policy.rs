@@ -8,7 +8,7 @@ fn rust_and_python_versions_match_and_are_usable() {
         "the yanked/excluded namespace reservation must never be rebuilt"
     );
 
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = kernal_api::NormalizedPath::new(env!("CARGO_MANIFEST_DIR"));
     let pyproject = std::fs::read_to_string(root.join("pyproject.toml")).expect("pyproject.toml");
     let python_package = std::fs::read_to_string(root.join("python/kernal_api/__init__.py"))
         .expect("Python package");
@@ -36,7 +36,7 @@ const CARET_REQUIREMENTS: &[&str] = &["dirs", "globset", "jwalk", "tempfile"];
 
 #[test]
 fn every_direct_dependency_requirement_is_exact() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = kernal_api::NormalizedPath::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("Cargo.toml");
     let mut dependency_section = false;
 

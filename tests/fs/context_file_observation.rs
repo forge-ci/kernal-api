@@ -10,18 +10,20 @@ use kernal_api::platform::fs::{
 use kernal_api::platform::fs::{
     read_context_regular_file_bounded, ContextPathKind, MAX_CONTEXT_REGULAR_FILE_BYTES,
 };
+use kernal_api::NormalizedPath;
 
 #[test]
 fn bounded_context_read_accepts_ordinary_empty_exact_and_binary_files() {
     let directory = tempfile::tempdir().unwrap();
-    let empty = directory.path().join("empty");
+    let dir = NormalizedPath::new(directory.path());
+    let empty = dir.join("empty");
     fs::write(&empty, []).unwrap();
     assert_eq!(
         read_context_regular_file_bounded(&empty, 0).unwrap().bytes,
         b""
     );
 
-    let exact = directory.path().join("exact");
+    let exact = dir.join("exact");
     fs::write(&exact, b"abc").unwrap();
     #[cfg(unix)]
     {
@@ -34,7 +36,7 @@ fn bounded_context_read_accepts_ordinary_empty_exact_and_binary_files() {
     assert_eq!(observation.metadata.len, Some(3));
     assert!(observation.metadata.identity.is_some());
 
-    let binary = directory.path().join("binary");
+    let binary = dir.join("binary");
     fs::write(&binary, [0, 0xff, b'\n']).unwrap();
     assert_eq!(
         read_context_regular_file_bounded(&binary, 3).unwrap().bytes,
@@ -48,7 +50,7 @@ fn bounded_context_read_reports_unreadable_input_when_host_enforces_permissions(
     use std::os::unix::fs::PermissionsExt as _;
 
     let directory = tempfile::tempdir().unwrap();
-    let unreadable = directory.path().join("unreadable");
+    let unreadable = NormalizedPath::new(directory.path()).join("unreadable");
     fs::write(&unreadable, b"no").unwrap();
     fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
     let result = read_context_regular_file_bounded(&unreadable, 2);
@@ -66,7 +68,8 @@ fn bounded_context_read_reports_unreadable_input_when_host_enforces_permissions(
 #[test]
 fn bounded_context_read_refuses_oversize_directory_and_missing_input() {
     let directory = tempfile::tempdir().unwrap();
-    let file = directory.path().join("oversized");
+    let dir = NormalizedPath::new(directory.path());
+    let file = dir.join("oversized");
     fs::write(&file, b"abcd").unwrap();
     assert_eq!(
         read_context_regular_file_bounded(&file, 3)
@@ -81,7 +84,7 @@ fn bounded_context_read_refuses_oversize_directory_and_missing_input() {
         ErrorKind::InvalidInput
     );
     assert_eq!(
-        read_context_regular_file_bounded(&directory.path().join("missing"), 3)
+        read_context_regular_file_bounded(&dir.join("missing"), 3)
             .unwrap_err()
             .kind(),
         ErrorKind::NotFound
@@ -100,9 +103,10 @@ fn context_metadata_and_link_read_do_not_follow_final_symlinks() {
     use std::os::unix::fs::symlink;
 
     let directory = tempfile::tempdir().unwrap();
-    let target = directory.path().join("target");
+    let dir = NormalizedPath::new(directory.path());
+    let target = dir.join("target");
     fs::write(&target, b"ok").unwrap();
-    let link = directory.path().join("link");
+    let link = dir.join("link");
     symlink("target", &link).unwrap();
     assert_eq!(
         context_path_metadata_no_follow(&link).unwrap().kind,
@@ -110,7 +114,7 @@ fn context_metadata_and_link_read_do_not_follow_final_symlinks() {
     );
     assert_eq!(
         read_context_link(&link).unwrap(),
-        std::path::PathBuf::from("target")
+        NormalizedPath::from("target")
     );
     assert_eq!(
         read_context_regular_file_bounded(&link, 2)
@@ -125,10 +129,10 @@ fn context_metadata_and_link_read_do_not_follow_final_symlinks() {
     // platform spells the path on the way there.
     assert_eq!(
         canonical_context_path(&link).unwrap(),
-        target.canonicalize().unwrap()
+        NormalizedPath::canonicalize(&target).unwrap()
     );
 
-    let dangling = directory.path().join("dangling");
+    let dangling = dir.join("dangling");
     symlink("absent", &dangling).unwrap();
     assert_eq!(
         context_path_metadata_no_follow(&dangling).unwrap().kind,
@@ -136,14 +140,14 @@ fn context_metadata_and_link_read_do_not_follow_final_symlinks() {
     );
     assert_eq!(
         read_context_link(&dangling).unwrap(),
-        std::path::PathBuf::from("absent")
+        NormalizedPath::from("absent")
     );
     assert_eq!(
         canonical_context_path(&dangling).unwrap_err().kind(),
         ErrorKind::NotFound
     );
 
-    let directory_link = directory.path().join("directory-link");
+    let directory_link = dir.join("directory-link");
     symlink(directory.path(), &directory_link).unwrap();
     assert_eq!(
         read_context_regular_file_bounded(&directory_link, 2)
@@ -157,7 +161,7 @@ fn context_metadata_and_link_read_do_not_follow_final_symlinks() {
 #[test]
 fn bounded_context_read_refuses_fifo_without_blocking() {
     let directory = tempfile::tempdir().unwrap();
-    let fifo = directory.path().join("fifo");
+    let fifo = NormalizedPath::new(directory.path()).join("fifo");
     let name = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
     assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o644) }, 0);
     assert_eq!(
@@ -200,7 +204,7 @@ fn context_metadata_reports_whether_a_regular_file_is_executable() {
     use kernal_api::platform::fs::{context_path_metadata_no_follow, make_executable};
 
     let directory = tempfile::tempdir().unwrap();
-    let file = directory.path().join("tool");
+    let file = NormalizedPath::new(directory.path()).join("tool");
     fs::write(&file, b"#!/bin/sh\n").unwrap();
     assert!(!context_path_metadata_no_follow(&file).unwrap().executable);
     assert!(
@@ -241,7 +245,7 @@ fn an_owner_executable_private_file_stays_private() {
 
     let windows = kernal_api::platform::host::target_is_windows();
     let directory = kernal_api::platform::fs::TemporaryDirectory::new().unwrap();
-    let file = directory.path().join("tool");
+    let file = NormalizedPath::new(directory.path()).join("tool");
     create_private_file(&file)
         .unwrap()
         .write_all(b"#!/bin/sh\n")

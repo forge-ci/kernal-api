@@ -10,7 +10,7 @@ use std::collections::VecDeque;
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -18,6 +18,7 @@ use super::{
     symbolic_link_cycle, DirectoryEntry, DirectoryWalkParallelism, FilterEntries, PruneDirectories,
     RootAlias, WalkAncestor, WalkAncestors, SHARED_POOL_BUSY_TIMEOUT,
 };
+use crate::NormalizedPath;
 
 type Job = Box<dyn FnOnce() + Send + 'static>;
 
@@ -120,7 +121,7 @@ struct WalkConfig {
 }
 
 impl WalkConfig {
-    fn spell(&self, path: PathBuf) -> PathBuf {
+    fn spell(&self, path: NormalizedPath) -> NormalizedPath {
         match &self.alias {
             Some(alias) => alias.spell(&path),
             None => path,
@@ -210,7 +211,7 @@ fn is_hidden(name: &OsStr) -> bool {
 fn spawn_read_dir(
     pool: Arc<WorkerPool>,
     config: Arc<WalkConfig>,
-    dir_path: PathBuf,
+    dir_path: NormalizedPath,
     depth: usize,
     ancestors: WalkAncestors,
     slot: Arc<DirSlot>,
@@ -233,7 +234,7 @@ fn build_child_node(
     if !config.include_hidden && is_hidden(&dir_entry.file_name()) {
         return None;
     }
-    let real_path = dir_entry.path();
+    let real_path = NormalizedPath::from_dir_entry(dir_entry);
     let sym_ft = match dir_entry.file_type() {
         Ok(ft) => ft,
         Err(error) => return Some(ReadNode::Error(error)),
@@ -248,7 +249,7 @@ fn build_child_node(
         (sym_ft.is_dir(), sym_ft.is_file(), is_symlink)
     };
     if config.follow && is_dir && is_symlink {
-        if let Ok(canonical) = fs::canonicalize(&real_path) {
+        if let Ok(canonical) = NormalizedPath::canonicalize(&real_path) {
             if let Some(ancestor) = ancestors.find(&canonical) {
                 return Some(ReadNode::Error(symbolic_link_cycle(
                     &config.spell(real_path),
@@ -301,7 +302,7 @@ fn read_directory_node(
     mut ancestors: WalkAncestors,
 ) -> Vec<ReadNode> {
     if config.follow {
-        if let Ok(canonical) = fs::canonicalize(dir_path) {
+        if let Ok(canonical) = NormalizedPath::canonicalize(dir_path) {
             ancestors = WalkAncestors(Some(Arc::new(WalkAncestor {
                 canonical,
                 parent: ancestors,
@@ -385,8 +386,8 @@ impl Iterator for ParallelWalkIter {
 }
 
 pub(super) struct ParallelWalkParams {
-    pub(super) root: PathBuf,
-    pub(super) start: PathBuf,
+    pub(super) root: NormalizedPath,
+    pub(super) start: NormalizedPath,
     pub(super) alias: Option<Arc<RootAlias>>,
     pub(super) follow: bool,
     pub(super) include_hidden: bool,

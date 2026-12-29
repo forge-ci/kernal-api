@@ -9,7 +9,7 @@ use std::ffi::{CStr, CString, OsStr};
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -18,6 +18,7 @@ use crate::platform::fs_watch::{
     ChangeEvent, ChangeKind, EntryKind, RecursiveMode, RenameSide, RescanRequired,
     WatchNotification,
 };
+use crate::NormalizedPath;
 
 const WATCH_MASK: u32 = libc::IN_CREATE
     | libc::IN_DELETE
@@ -31,9 +32,9 @@ const WATCH_MASK: u32 = libc::IN_CREATE
 
 #[derive(Default)]
 struct WatchTable {
-    wd_to_entry: HashMap<i32, (PathBuf, bool)>,
-    path_to_wd: HashMap<PathBuf, i32>,
-    roots: HashMap<PathBuf, RecursiveMode>,
+    wd_to_entry: HashMap<i32, (NormalizedPath, bool)>,
+    path_to_wd: HashMap<NormalizedPath, i32>,
+    roots: HashMap<NormalizedPath, RecursiveMode>,
 }
 
 /// Watches filesystem paths for changes using Linux `inotify(7)`.
@@ -115,7 +116,7 @@ impl Watcher {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         add_single_watch(inner.inotify_fd.as_raw_fd(), &mut table, path, recursive)?;
-        table.roots.insert(path.to_path_buf(), mode);
+        table.roots.insert(NormalizedPath::from(path), mode);
         if recursive && meta.is_dir() {
             add_recursive_subdirs(inner.inotify_fd.as_raw_fd(), &mut table, path);
         }
@@ -133,13 +134,14 @@ impl Watcher {
             .table
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let Some(mode) = table.roots.remove(path) else {
+        let key = NormalizedPath::from(path);
+        let Some(mode) = table.roots.remove(&key) else {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
                 format!("path is not being watched: {}", path.display()),
             ));
         };
-        let to_remove: Vec<PathBuf> = if mode == RecursiveMode::Recursive {
+        let to_remove: Vec<NormalizedPath> = if mode == RecursiveMode::Recursive {
             table
                 .path_to_wd
                 .keys()
@@ -147,7 +149,7 @@ impl Watcher {
                 .cloned()
                 .collect()
         } else {
-            vec![path.to_path_buf()]
+            vec![key]
         };
         for target in to_remove {
             if let Some(wd) = table.path_to_wd.remove(&target) {
@@ -185,15 +187,16 @@ fn add_single_watch(
     if wd < 0 {
         return Err(io::Error::last_os_error());
     }
+    let normalized = NormalizedPath::from(path);
     table
         .wd_to_entry
-        .insert(wd, (path.to_path_buf(), recursive));
-    table.path_to_wd.insert(path.to_path_buf(), wd);
+        .insert(wd, (normalized.clone(), recursive));
+    table.path_to_wd.insert(normalized, wd);
     Ok(())
 }
 
 fn add_recursive_subdirs(ifd: i32, table: &mut WatchTable, root: &Path) {
-    let mut stack = vec![root.to_path_buf()];
+    let mut stack = vec![NormalizedPath::from(root)];
     while let Some(dir) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
@@ -203,7 +206,7 @@ fn add_recursive_subdirs(ifd: i32, table: &mut WatchTable, root: &Path) {
                 continue;
             };
             if ft.is_dir() && !ft.is_symlink() {
-                let sub = entry.path();
+                let sub = NormalizedPath::from_dir_entry(&entry);
                 if add_single_watch(ifd, table, &sub, true).is_ok() {
                     stack.push(sub);
                 }
@@ -216,7 +219,7 @@ struct RawInotifyRecord {
     wd: i32,
     mask: u32,
     cookie: u32,
-    name: Option<PathBuf>,
+    name: Option<NormalizedPath>,
 }
 
 fn parse_inotify_buffer(buf: &[u8]) -> Vec<RawInotifyRecord> {
@@ -241,7 +244,7 @@ fn parse_inotify_buffer(buf: &[u8]) -> Vec<RawInotifyRecord> {
                 .unwrap_or(name_bytes.len());
             if nul > 0 {
                 let cstr = CStr::from_bytes_with_nul(&name_bytes[..=nul]).ok();
-                cstr.map(|c| PathBuf::from(OsStr::from_bytes(c.to_bytes())))
+                cstr.map(|c| NormalizedPath::from(OsStr::from_bytes(c.to_bytes())))
             } else {
                 None
             }
@@ -259,7 +262,7 @@ fn parse_inotify_buffer(buf: &[u8]) -> Vec<RawInotifyRecord> {
     records
 }
 
-fn classify_mask(mask: u32, path: PathBuf) -> Option<WatchNotification> {
+fn classify_mask(mask: u32, path: NormalizedPath) -> Option<WatchNotification> {
     if mask & libc::IN_Q_OVERFLOW != 0 {
         return Some(WatchNotification::RescanRequired(RescanRequired::new(
             false,
@@ -431,24 +434,28 @@ fn watch_loop<F>(
 
 #[cfg(test)]
 mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::time::{Duration, Instant};
 
     use super::*;
 
     #[test]
     fn create_event_classifies_as_created_file() {
-        let notif = classify_mask(libc::IN_CREATE, PathBuf::from("a.txt")).unwrap();
+        let notif = classify_mask(libc::IN_CREATE, NormalizedPath::from("a.txt")).unwrap();
         let WatchNotification::Change(changed) = notif else {
             panic!("expected Change");
         };
         assert_eq!(changed.kind(), ChangeKind::Created(EntryKind::File));
-        assert_eq!(changed.paths(), &[PathBuf::from("a.txt")]);
+        assert_eq!(changed.paths(), &[NormalizedPath::from("a.txt")]);
     }
 
     #[test]
     fn remove_event_classifies_as_removed_folder() {
-        let notif = classify_mask(libc::IN_DELETE | libc::IN_ISDIR, PathBuf::from("dir")).unwrap();
+        let notif = classify_mask(
+            libc::IN_DELETE | libc::IN_ISDIR,
+            NormalizedPath::from("dir"),
+        )
+        .unwrap();
         let WatchNotification::Change(changed) = notif else {
             panic!("expected Change");
         };
@@ -457,7 +464,7 @@ mod tests {
 
     #[test]
     fn data_modify_event_classifies_as_content_modified() {
-        let notif = classify_mask(libc::IN_MODIFY, PathBuf::from("f")).unwrap();
+        let notif = classify_mask(libc::IN_MODIFY, NormalizedPath::from("f")).unwrap();
         let WatchNotification::Change(changed) = notif else {
             panic!("expected Change");
         };
@@ -471,19 +478,19 @@ mod tests {
             .lock()
             .unwrap()
             .wd_to_entry
-            .insert(1, (PathBuf::from("."), false));
+            .insert(1, (NormalizedPath::from("."), false));
         let records = vec![
             RawInotifyRecord {
                 wd: 1,
                 mask: libc::IN_MOVED_FROM,
                 cookie: 42,
-                name: Some(PathBuf::from("old")),
+                name: Some(NormalizedPath::from("old")),
             },
             RawInotifyRecord {
                 wd: 1,
                 mask: libc::IN_MOVED_TO,
                 cookie: 42,
-                name: Some(PathBuf::from("new")),
+                name: Some(NormalizedPath::from("new")),
             },
         ];
         let mut out = Vec::new();
@@ -495,13 +502,13 @@ mod tests {
         assert_eq!(changed.kind(), ChangeKind::NameModified(RenameSide::Both));
         assert_eq!(
             changed.paths(),
-            &[PathBuf::from("./old"), PathBuf::from("./new")]
+            &[NormalizedPath::from("./old"), NormalizedPath::from("./new")]
         );
     }
 
     #[test]
     fn overflow_mask_becomes_rescan_required_with_the_watch_still_alive() {
-        let notification = classify_mask(libc::IN_Q_OVERFLOW, PathBuf::new()).unwrap();
+        let notification = classify_mask(libc::IN_Q_OVERFLOW, NormalizedPath::default()).unwrap();
         match notification {
             WatchNotification::RescanRequired(rescan) => assert!(!rescan.watch_lost()),
             WatchNotification::Change(_) => panic!("overflow must not become a Change"),
@@ -520,7 +527,7 @@ mod tests {
             .watch(directory.path(), RecursiveMode::NonRecursive)
             .expect("watch directory");
 
-        let target = directory.path().join("created.txt");
+        let target = NormalizedPath::from(directory.path()).join("created.txt");
         std::fs::write(&target, b"hello").expect("write file");
 
         let deadline = Instant::now() + Duration::from_secs(10);
@@ -530,7 +537,11 @@ mod tests {
                 continue;
             };
             if let Ok(WatchNotification::Change(change)) = notification {
-                if change.paths().iter().any(|path| path == Path::new(&target)) {
+                if change
+                    .paths()
+                    .iter()
+                    .any(|path| path.as_path() == Path::new(&target))
+                {
                     saw_creation = true;
                     break;
                 }

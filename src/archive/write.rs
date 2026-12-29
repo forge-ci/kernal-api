@@ -5,6 +5,7 @@
 //! normalized to `0o755` (directories and executables) or `0o644`.
 
 use super::invalid;
+use crate::NormalizedPath;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, Write};
 use std::path::Path;
@@ -214,7 +215,7 @@ impl<W: Write + Seek> ZipWriter<W> {
             WalkKind::Dir => self.append_dir(name),
             WalkKind::File => self.append_file(name, path),
             WalkKind::Symlink => {
-                let target = fs::read_link(path)?;
+                let target = NormalizedPath::read_link(path)?;
                 let target = target
                     .to_str()
                     .ok_or_else(|| invalid("non-UTF-8 symlink target"))?
@@ -244,7 +245,8 @@ fn walk_sorted(
     prefix: &str,
     visit: &mut dyn FnMut(&str, &Path, WalkKind) -> io::Result<()>,
 ) -> io::Result<()> {
-    let mut children = fs::read_dir(root)?
+    let root = NormalizedPath::new(root);
+    let mut children = fs::read_dir(&root)?
         .map(|entry| entry.map(|entry| entry.file_name()))
         .collect::<io::Result<Vec<_>>>()?;
     children.sort();
