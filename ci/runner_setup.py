@@ -121,6 +121,8 @@ def packages_installed(packages: list[str]) -> bool:
             ["dpkg-query", "-W", "-f=${Status}\n", *packages],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
     except OSError:

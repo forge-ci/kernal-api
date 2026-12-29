@@ -100,7 +100,9 @@ def run_jobs() -> list[dict[str, Any]]:
 
 def checked_out_sha() -> str:
     """HEAD of the checkout this job verifies (stdout iterated, not captured)."""
-    with subprocess.Popen(["git", "rev-parse", "HEAD"], stdout=subprocess.PIPE, text=True) as git:
+    with subprocess.Popen(
+        ["git", "rev-parse", "HEAD"], stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace"
+    ) as git:
         assert git.stdout is not None
         sha = "".join(git.stdout).strip()
     if git.returncode != 0 or not sha:

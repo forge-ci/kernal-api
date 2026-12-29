@@ -21,6 +21,7 @@ import os
 import platform
 import queue
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -76,17 +77,23 @@ PARENT_DEATH_TEST = "wasm_worker_containment::failure_proof::d4_parent_death_kil
 # `wasm-sketch-worker-test-support` hooks or `tauri-webview`, and the
 # admission proof shows a guest cannot reach the webview when the webview is
 # not compiled in at all.
+def build_graphs(target_features: str | None = None) -> dict[str, tuple[str, ...]]:
+    features = _env.get_str(EnvKey.KERNAL_TARGET_FEATURES) if target_features is None else target_features
+    all_features = ("--features", features) if features else ("--all-features",)
+    return {
+        "all": (*all_features, "--lib", "--test", "integration"),
+        "production": (
+            "--features",
+            "wasm-sketch-worker",
+            "--test",
+            "integration",
+        ),
+    }
+
+
 TARGET_FEATURES = _env.get_str(EnvKey.KERNAL_TARGET_FEATURES)
 ALL_FEATURES = ("--features", TARGET_FEATURES) if TARGET_FEATURES else ("--all-features",)
-GRAPHS = {
-    "all": (*ALL_FEATURES, "--lib", "--test", "integration"),
-    "production": (
-        "--features",
-        "wasm-sketch-worker",
-        "--test",
-        "integration",
-    ),
-}
+GRAPHS = build_graphs(TARGET_FEATURES)
 
 
 @dataclass(frozen=True)
@@ -209,9 +216,18 @@ RESULT = re.compile(r"^test result: ok\. (\d+) passed; 0 failed;", re.MULTILINE)
 def capture(arguments: Sequence[object], *, env: dict[str, str] | None = None, cwd: Path = REPO) -> str:
     """Run a command and return its stdout; stderr streams to the log."""
     argv = [str(argument) for argument in arguments]
-    print("Running: " + " ".join(argv), flush=True)
+    print("Running: " + shlex.join(argv), flush=True)
     try:
-        return subprocess.run(argv, cwd=cwd, env=env, check=True, text=True, stdout=subprocess.PIPE).stdout
+        return subprocess.run(
+            argv,
+            cwd=cwd,
+            env=env,
+            check=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            stdout=subprocess.PIPE,
+        ).stdout
     except subprocess.CalledProcessError as error:
         print(error.stdout or "", end="", flush=True)
         raise
@@ -366,7 +382,7 @@ def stream(
     files, so without this a wedged webview spends the step budget silently.
     """
     argv = [str(argument) for argument in arguments]
-    print("Running: " + " ".join(argv), flush=True)
+    print("Running: " + shlex.join(argv), flush=True)
     process = subprocess.Popen(  # pylint: disable=consider-using-with
         argv,
         cwd=cwd,
@@ -486,7 +502,14 @@ def detect_host_triple() -> str:
     system = platform.system()
     translated = False
     if system == "Darwin":
-        probe = subprocess.run(["sysctl", "-n", "sysctl.proc_translated"], text=True, capture_output=True, check=False)
+        probe = subprocess.run(
+            ["sysctl", "-n", "sysctl.proc_translated"],
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+        )
         translated = probe.stdout.strip() == "1"
     return host_triple(
         system,

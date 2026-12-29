@@ -182,6 +182,8 @@ class SparseCheckoutTests(unittest.TestCase):
                 cwd=tmp_root,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 check=False,
             )
             self.assertEqual(result.returncode, 0, f"stderr:\n{result.stderr}")

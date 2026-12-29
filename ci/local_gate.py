@@ -38,7 +38,7 @@ WORKFLOW = ".github/workflows/ci.yml"
 # bosn names the repository after the checkout's origin URL. The repository
 # moved to forge-ci; checkouts made before the move still say zackees (#436).
 REPOSITORIES = frozenset({"forge-ci/kernal-api", "zackees/kernal-api"})
-CI_LINT = "ci-lint @ git+https://github.com/forge-ci/ci.yml@788865a5f41a6394bf3923ed4e38e2444c9b5be3"
+CI_LINT = "ci-lint @ git+https://github.com/forge-ci/ci.yml@80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6"
 PR_BASE_REF = "refs/remotes/origin/main"
 
 
