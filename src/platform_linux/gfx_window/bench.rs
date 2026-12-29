@@ -34,6 +34,7 @@ pub(super) fn run(
     let ppp = if hd { 1.5 } else { 1. };
     let mut bgra = Vec::new();
     let mut samples = Vec::new();
+    let mut resize_sync = Vec::new();
     let mut phases = [0.; 3];
     let mut cpu = 0.;
     let mut wall = Instant::now();
@@ -63,19 +64,8 @@ pub(super) fn run(
                 .map_err(backend_error)?;
             conn.sync().map_err(backend_error)?;
         }
-        if case.ends_with("_scroll") {
-            let sidebar = case == "dense_sidebar_scroll";
-            host.push_event(egui::Event::PointerMoved(egui::pos2(
-                if sidebar { 230. } else { 800. },
-                550.,
-            )));
-            host.push_event(egui::Event::MouseWheel {
-                phase: egui::TouchPhase::Move,
-                unit: egui::MouseWheelUnit::Point,
-                delta: egui::vec2(0., if sidebar { -42. } else { 42. }),
-                modifiers: egui::Modifiers::NONE,
-            });
-        }
+        let configured = start.elapsed();
+        scroll(&mut host, case);
         let mut render_cpu = || -> Result<Duration, GfxError> {
             let rgba = host.render(w, h, ppp);
             let paint = start.elapsed();
@@ -102,11 +92,21 @@ pub(super) fn run(
             phases[0] += layout.as_secs_f64() * 1000.;
             phases[1] += paint.saturating_sub(layout).as_secs_f64() * 1000.;
             phases[2] += (elapsed - paint).as_secs_f64() * 1000.;
+            if case == "resize_burst" {
+                resize_sync.push((configured + (elapsed - paint)).as_secs_f64() * 1000.);
+            }
             samples.push(elapsed.as_secs_f64() * 1000.);
         }
         std::thread::sleep(period.saturating_sub(start.elapsed()));
     }
     let seconds = wall.elapsed().as_secs_f64();
+    if !resize_sync.is_empty() {
+        resize_sync.sort_by(f64::total_cmp);
+        eprintln!(
+            "resize configure + present including fences, p50 {:.3} ms",
+            resize_sync[(resize_sync.len() - 1) / 2]
+        );
+    }
     let usage = (cpu_ms() - cpu) / (seconds * 10.);
     samples.sort_by(f64::total_cmp);
     let q = |p: usize| samples[(p * samples.len()).div_ceil(100) - 1];
@@ -122,4 +122,20 @@ pub(super) fn run(
         phases[2] / n
     );
     Ok(())
+}
+
+fn scroll(host: &mut FrameHost, case: &str) {
+    if case.ends_with("_scroll") {
+        let sidebar = case == "dense_sidebar_scroll";
+        host.push_event(egui::Event::PointerMoved(egui::pos2(
+            if sidebar { 230. } else { 800. },
+            550.,
+        )));
+        host.push_event(egui::Event::MouseWheel {
+            phase: egui::TouchPhase::Move,
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0., if sidebar { -42. } else { 42. }),
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
 }

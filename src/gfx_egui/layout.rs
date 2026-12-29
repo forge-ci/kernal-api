@@ -134,6 +134,20 @@ fn apply_region_size(ui: &mut egui::Ui, style: &RegionStyle) {
 }
 
 impl FrameImp<'_> {
+    pub(crate) fn skip_clipped_row(&mut self, height: f32) -> bool {
+        let y = self.ui.cursor().top();
+        let clip = self.ui.clip_rect();
+        if height.is_finite()
+            && height > 0.0
+            && (y + height < clip.top() - 4.0 || y > clip.bottom() + 4.0)
+        {
+            // Match the single id and inter-row spacing consumed by ui.scope.
+            self.ui.allocate_space(egui::vec2(0.0, height));
+            return true;
+        }
+        false
+    }
+
     pub(crate) fn tracked(&mut self, body: &mut dyn FnMut(FrameImp<'_>)) -> Rect {
         let shared = &mut *self.shared;
         let scope = self.ui.scope(|ui| body(FrameImp { ui, shared }));
@@ -711,6 +725,50 @@ mod tests {
         harness.text("c");
         harness.run(&mut app, 2);
         assert_eq!((app.search.as_str(), app.draft.as_str()), ("c", ""));
+    }
+
+    #[test]
+    fn virtual_rows_preserve_scroll_extent_and_click_targets() {
+        #[derive(Default)]
+        struct List {
+            heights: [Option<f32>; 32],
+            drawn: usize,
+            bottom: bool,
+            picked: bool,
+            extent: f32,
+        }
+
+        impl App for List {
+            fn frame(&mut self, f: &mut Frame<'_>) {
+                self.drawn = 0;
+                let options = ScrollOptions::fill("list").scroll_to_bottom(self.bottom);
+                let output = f.scroll_with(&options, |f| {
+                    for (i, height) in self.heights.iter_mut().enumerate() {
+                        *height = Some(f.virtual_row(*height, |f| {
+                            self.drawn += 1;
+                            if i % 2 == 0 {
+                                f.label("extra line");
+                            }
+                            if f.button(&format!("item {i}")) {
+                                self.picked = i == 31;
+                            }
+                        }));
+                    }
+                });
+                self.extent = output.content_height;
+            }
+        }
+
+        let mut app = List::default();
+        let mut harness = harness();
+        harness.step(&mut app);
+        let extent = app.extent;
+        app.bottom = true;
+        harness.run(&mut app, 4);
+        assert!(app.drawn < 16);
+        assert!((extent - app.extent).abs() < 1.0);
+        assert!(harness.click_text(&mut app, "item 31"));
+        assert!(app.picked);
     }
 
     struct Sessions {

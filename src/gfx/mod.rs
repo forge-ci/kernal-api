@@ -197,6 +197,9 @@ mod backend {
         pub(crate) fn text_area(&mut self, _: &mut String, _: usize) -> bool {
             match self.0 {}
         }
+        pub(crate) fn skip_clipped_row(&mut self, _: f32) -> bool {
+            match self.0 {}
+        }
         pub(crate) fn tracked(&mut self, _: &mut dyn FnMut(FrameImp<'_>)) -> super::Rect {
             match self.0 {}
         }

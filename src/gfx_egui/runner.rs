@@ -316,7 +316,9 @@ impl FrameHost {
     /// Run one `egui` layout/paint pass and rasterize it into an internal
     /// premultiplied RGBA8 framebuffer of size `width x height`.
     pub(crate) fn render(&mut self, width: u32, height: u32, ppp: f32) -> &[u8] {
-        self.render_with(width, height, ppp, 1.0 / 60.0, |_, jobs, _, _| Some(jobs))
+        self.render_with(width, height, ppp, 1.0 / 60.0, |ctx, ppp, shapes, _, _| {
+            Some(ctx.tessellate(shapes, ppp))
+        })
     }
 
     #[allow(
@@ -330,8 +332,9 @@ impl FrameHost {
         ppp: f32,
         predicted_dt: f32,
         paint: impl FnOnce(
+            &egui::Context,
             f32,
-            Vec<egui::ClippedPrimitive>,
+            Vec<egui::epaint::ClippedShape>,
             &egui::TexturesDelta,
             [f32; 4],
         ) -> Option<Vec<egui::ClippedPrimitive>>,
@@ -445,19 +448,23 @@ impl FrameHost {
         full: egui::FullOutput,
         requested_screenshot: bool,
         paint: impl FnOnce(
+            &egui::Context,
             f32,
-            Vec<egui::ClippedPrimitive>,
+            Vec<egui::epaint::ClippedShape>,
             &egui::TexturesDelta,
             [f32; 4],
         ) -> Option<Vec<egui::ClippedPrimitive>>,
     ) -> &[u8] {
         let clear = clear_color(&self.ctx, self.theme, self.transparent);
-        let jobs = self.ctx.tessellate(full.shapes, full.pixels_per_point);
+
         for (id, delta) in &full.textures_delta.set {
             self.renderer.update_texture(*id, delta);
         }
         // Mirror atlas deltas so an on-demand capture always uses the reference renderer.
         if requested_screenshot {
+            let jobs = self
+                .ctx
+                .tessellate(full.shapes.clone(), full.pixels_per_point);
             let _ = self
                 .renderer
                 .paint(w, h, full.pixels_per_point, &jobs, clear);
@@ -465,7 +472,13 @@ impl FrameHost {
             self.screenshots.push(screenshot_event(&image));
             self.schedule_repaint(Duration::ZERO);
         }
-        if let Some(jobs) = paint(full.pixels_per_point, jobs, &full.textures_delta, clear) {
+        if let Some(jobs) = paint(
+            &self.ctx,
+            full.pixels_per_point,
+            full.shapes,
+            &full.textures_delta,
+            clear,
+        ) {
             if !requested_screenshot {
                 let _ = self
                     .renderer

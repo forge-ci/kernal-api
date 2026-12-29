@@ -21,9 +21,12 @@ a public type position or `pub use`s one.
 ### Accelerated presentation
 
 Use `gfx-gl` to send clipped meshes and atlas updates directly to OpenGL.
-Unchanged frames skip drawing and swapping. On changes, redraw the rotating
-back buffer and report changed triangle bounds to EGL on drivers supporting
-swap with damage. Texture updates, exposure and resize invalidate history.
+Compare clipped shapes before tessellation. Unchanged frames skip drawing
+and swapping. Repair the union of changed bounds since the back buffer was
+last used, based on EGL buffer age. Only report the latest damage to EGL.
+When the driver reports zero age, keep one RGBA8 renderbuffer on the GPU
+and blit it to the window. Allocation failure falls back to full redraws.
+Texture updates, exposure and resize force a complete draw.
 The host keeps the Wayland connection alive through surface destruction.
 If EGL setup fails, a software driver is detected or `LIBGL_ALWAYS_SOFTWARE=1`
 is set, the existing CPU path handles the window. Offscreen snapshots and

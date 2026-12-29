@@ -232,10 +232,10 @@ pub(crate) fn draw(
     body: &mut dyn FnMut(&mut crate::gfx::Frame<'_>),
 ) {
     widgets::refresh_system_theme(ui);
-    let margin = ui
+    shared.current_theme = ui
         .ctx()
-        .data(|data| data.get_temp::<Theme>(egui::Id::new("kernal-theme")))
-        .and_then(|theme| theme.window_margin);
+        .data(|data| data.get_temp::<Theme>(egui::Id::new("kernal-theme")));
+    let margin = shared.current_theme.and_then(|theme| theme.window_margin);
     let panel = egui::CentralPanel::default();
     let panel = match (transparent, margin) {
         (true, None) => panel.frame(egui::Frame::NONE),
@@ -256,6 +256,7 @@ pub(crate) fn draw(
 /// What one frame of app code asked of the backend.
 pub(crate) struct Shared {
     pub(crate) events: Vec<Event>,
+    current_theme: Option<Theme>,
     pub(crate) theme: Option<Theme>,
     pub(crate) close: bool,
     pub(crate) screenshot: bool,
@@ -279,6 +280,7 @@ impl Shared {
     pub(crate) fn new(events: Vec<Event>) -> Self {
         Self {
             events,
+            current_theme: None,
             theme: None,
             close: false,
             screenshot: false,

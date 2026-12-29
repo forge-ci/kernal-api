@@ -1,8 +1,7 @@
 //! egui layout for `Frame::markdown`.
 //!
-//! The rasterizer is CPU-only and every frame redraws the window, so a long
-//! transcript must cost close to nothing while it sits still. Three things
-//! keep it that way:
+//! A long transcript should cost little to lay out on each frame. Three
+//! things keep it that way:
 //!
 //! - The text is cut into top-level pieces ([`markdown::chunks`]) and each
 //!   piece is parsed once, keyed by its content. While a reply streams, only
@@ -16,6 +15,7 @@
 //! copies it. Each paragraph is one label; a click on it is mapped back to
 //! the character under the pointer to find the link it hit.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -208,7 +208,7 @@ impl Look {
 struct Painter<'a> {
     look: &'a Look,
     /// Galleys in drawing order: reused up to `next`, appended past it.
-    pieces: Vec<Piece>,
+    pieces: Cow<'a, [Piece]>,
     next: usize,
     clicked: Option<String>,
 }
@@ -241,24 +241,18 @@ impl Painter<'_> {
         }
     }
 
-    /// The next piece: the cached one, or `build`'s on a first layout.
-    fn piece(&mut self, build: impl FnOnce() -> Piece) -> Piece {
-        if self.next == self.pieces.len() {
-            self.pieces.push(build());
-        }
-        let piece = self.pieces[self.next].clone();
-        self.next += 1;
-        piece
-    }
-
     /// Draw one run of rich text as a selectable label, wrapped to `width`.
     fn rich(&mut self, ui: &mut egui::Ui, text: &Inline, size: f32, strong: bool, width: f32) {
         let look = self.look;
-        let piece = self.piece(|| layout_rich(ui, look, text, size, strong, width));
-        self.show(ui, &piece);
+        self.show(ui, |ui| layout_rich(ui, look, text, size, strong, width));
     }
 
-    fn show(&mut self, ui: &mut egui::Ui, piece: &Piece) {
+    fn show(&mut self, ui: &mut egui::Ui, build: impl FnOnce(&egui::Ui) -> Piece) {
+        if self.next == self.pieces.len() {
+            self.pieces.to_mut().push(build(ui));
+        }
+        let piece = &self.pieces[self.next];
+        self.next += 1;
         let response = ui.add(egui::Label::new(Arc::clone(&piece.galley)));
         if !ui.is_rect_visible(response.rect) {
             return;
@@ -305,8 +299,7 @@ impl Painter<'_> {
                     });
                 });
                 let width = ui.available_width();
-                let piece = self.piece(|| layout_code(ui, look, text, width));
-                self.show(ui, &piece);
+                self.show(ui, |ui| layout_code(ui, look, text, width));
             });
     }
 
@@ -408,17 +401,19 @@ fn layout_rich(
         job
     };
     let mut links = Vec::new();
-    let mut at = 0;
-    for span in &text.spans {
-        let end = at + span.text.chars().count();
-        let target = span
-            .style
-            .link
-            .and_then(|link| text.links.get(usize::from(link)));
-        if let Some(target) = target {
-            links.push((at..end, Arc::from(target.as_str())));
+    if !text.links.is_empty() {
+        let mut at = 0;
+        for span in &text.spans {
+            let end = at + span.text.chars().count();
+            let target = span
+                .style
+                .link
+                .and_then(|link| text.links.get(usize::from(link)));
+            if let Some(target) = target {
+                links.push((at..end, Arc::from(target.as_str())));
+            }
+            at = end;
         }
-        at = end;
     }
     let bold = strong || text.spans.iter().any(|span| span.style.bold);
     ui.fonts_mut(|fonts| Piece {
@@ -529,7 +524,7 @@ fn show_chunk(
     let mut painter = Painter {
         look,
         pieces: cached
-            .map(|layout| layout.pieces.clone())
+            .map(|layout| Cow::Borrowed(layout.pieces.as_slice()))
             .unwrap_or_default(),
         next: 0,
         clicked: None,
@@ -539,7 +534,7 @@ fn show_chunk(
     let unchanged = cached.is_some_and(|layout| layout.size == size);
     let fresh = (!unchanged).then(|| Layout {
         key,
-        pieces: painter.pieces,
+        pieces: painter.pieces.into_owned(),
         size,
     });
     Some((fresh, painter.clicked))

@@ -57,9 +57,13 @@ pub(super) fn refresh_system_theme(ui: &mut egui::Ui) {
 impl FrameImp<'_> {
     fn widget_theme(&self) -> Theme {
         let mut theme = self
-            .ui
-            .ctx()
-            .data(|data| data.get_temp::<Theme>(egui::Id::new("kernal-theme")))
+            .shared
+            .current_theme
+            .or_else(|| {
+                self.ui
+                    .ctx()
+                    .data(|data| data.get_temp::<Theme>(egui::Id::new("kernal-theme")))
+            })
             .unwrap_or_default();
         theme.mode = if self.ui.visuals().dark_mode {
             ThemeMode::Dark
@@ -90,7 +94,7 @@ impl FrameImp<'_> {
             .unwrap_or_else(|| self.widget_theme().role_color(style.role));
         let mut rich = egui::RichText::new(text).color(color32(color));
         if style.display {
-            let sz = size.unwrap_or(self.widget_theme().text_size);
+            let sz = size.unwrap_or_else(|| self.widget_theme().text_size);
             let display_family = egui::FontFamily::Name("display".into());
             let has_display = self
                 .ui
@@ -103,7 +107,7 @@ impl FrameImp<'_> {
             };
             rich = rich.font(egui::FontId::new(sz, family));
         } else if style.monospace {
-            let sz = size.unwrap_or(self.widget_theme().text_size);
+            let sz = size.unwrap_or_else(|| self.widget_theme().text_size);
             rich = rich.font(egui::FontId::new(sz, egui::FontFamily::Monospace));
         } else if let Some(size) = size {
             rich = rich.size(size);

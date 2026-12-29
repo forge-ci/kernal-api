@@ -580,6 +580,26 @@ fn join_paragraph(lines: &[&str]) -> String {
 
 /// Parse inline markup. See [`parse`] for `open`.
 pub(super) fn inline(text: &str, open: bool) -> Inline {
+    // A growing plain paragraph misses the content cache on every token.
+    // Keep all possible InlineParser::step constructs on the full parser.
+    if !text.is_empty()
+        && !text
+            .bytes()
+            .any(|byte| matches!(byte, b'\\' | b'`' | b'*' | b'_' | b'~' | b'[' | b'<' | b'&'))
+        && !text.contains("http")
+    {
+        return Inline {
+            spans: vec![Span {
+                text: text.to_owned(),
+                style: Style::default(),
+            }],
+            links: Vec::new(),
+        };
+    }
+    parse_inline(text, open)
+}
+
+fn parse_inline(text: &str, open: bool) -> Inline {
     let mut parser = InlineParser {
         src: text,
         open,
@@ -1115,6 +1135,22 @@ fn merge(toks: Vec<Tok>) -> Vec<Span> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn literal_fast_path_matches_full_parser_across_stream_boundaries() {
+        for text in [
+            "Drafting specs/verify-later.md: 中文 🦀 token",
+            "plain https://example.org and <http://example.org>",
+            r"escaped \* and ![pic](url), &amp; **x** ~y~ _z_ `code`",
+        ] {
+            for (end, _) in text.char_indices().chain([(text.len(), ' ')]) {
+                let prefix = &text[..end];
+                for open in [false, true] {
+                    assert_eq!(inline(prefix, open), parse_inline(prefix, open), "{prefix}");
+                }
+            }
+        }
+    }
 
     fn styled(text: &str, open: bool) -> Vec<(String, Style)> {
         inline(text, open)

@@ -1,27 +1,20 @@
-//! EGL swaps rotate buffers, so redraw the back buffer on change and restrict
-//! compositor damage to the changed triangles. Never assume preserved contents.
-use egui::{
-    epaint::{Mesh, Primitive, Vertex},
-    ClippedPrimitive, Rect,
-};
+//! Compare egui shapes before tessellation so static regions generate no vertices.
+use egui::{epaint::ClippedShape, Rect, Shape};
 
 #[derive(Default)]
 pub(super) struct History {
-    previous: Vec<ClippedPrimitive>,
+    previous: Vec<ClippedShape>,
     background: Option<([u32; 4], u32)>,
 }
 
 impl History {
-    pub(super) fn retain(&mut self, jobs: Vec<ClippedPrimitive>) {
-        self.previous = jobs;
-    }
     pub(super) fn invalidate(&mut self) {
         self.background = None;
     }
 
-    pub(super) fn compare(
+    pub(super) fn update(
         &mut self,
-        jobs: &[ClippedPrimitive],
+        shapes: Vec<ClippedShape>,
         ppp: f32,
         clear: [f32; 4],
         textures_changed: bool,
@@ -30,84 +23,70 @@ impl History {
         let dirty = if textures_changed || self.background != Some(key) {
             Rect::EVERYTHING
         } else {
-            changes(&self.previous, jobs)
+            changes(&self.previous, &shapes)
         };
-
         self.background = Some(key);
+        self.previous = shapes;
         dirty
     }
-}
 
-fn triangles(mesh: &Mesh) -> impl DoubleEndedIterator<Item = [Vertex; 3]> + '_ {
-    mesh.indices
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .map(|tri| tri.map(|i| mesh.vertices[i as usize]))
-}
-
-fn changed_bounds(a: &Mesh, b: &Mesh) -> Rect {
-    if a == b {
-        return Rect::NOTHING;
-    }
-    // Inserting a caret can renumber every later index. Compare actual triangles.
-    let front = triangles(a)
-        .zip(triangles(b))
-        .take_while(|(x, y)| x == y)
-        .count();
-    let back = triangles(a)
-        .rev()
-        .zip(triangles(b).rev())
-        .take(a.indices.len().min(b.indices.len()) / 3 - front)
-        .take_while(|(x, y)| x == y)
-        .count();
-    let mut bounds = Rect::NOTHING;
-    for mesh in [a, b] {
-        for vertex in triangles(mesh)
-            .skip(front)
-            .take(mesh.indices.len() / 3 - front - back)
-            .flatten()
-        {
-            bounds.extend_with(vertex.pos);
-        }
-    }
-    bounds
-}
-
-fn changes(old: &[ClippedPrimitive], new: &[ClippedPrimitive]) -> Rect {
-    // A separately clipped caret inserts a whole job before the composer chrome.
-    // Align the unchanged suffix before comparing the affected job range.
-    let suffix = if old.len() == new.len() {
-        0
-    } else {
-        old.iter()
-            .rev()
-            .zip(new.iter().rev())
-            .take_while(|(a, b)| {
-                a.clip_rect == b.clip_rect
-                    && matches!((&a.primitive,&b.primitive),
-                (Primitive::Mesh(x), Primitive::Mesh(y)) if x==y)
+    pub(super) fn visible(&self, clip: Rect, ppp: f32) -> Vec<ClippedShape> {
+        // A tessellated edge can contribute one antialiased pixel outside
+        // the geometric bounds. Preserve it at the repair boundary.
+        let fringe = clip.expand(1. / ppp);
+        self.previous
+            .iter()
+            .filter(|s| bounds(s).intersects(fringe) && s.clip_rect.intersects(clip))
+            .cloned()
+            .map(|mut s| {
+                s.clip_rect = s.clip_rect.intersect(clip);
+                s
             })
-            .count()
-    };
-    let old = &old[..old.len() - suffix];
-    let new = &new[..new.len() - suffix];
+            .collect()
+    }
+
+    pub(super) fn all(&self) -> Vec<ClippedShape> {
+        self.previous.clone()
+    }
+}
+
+fn bounds(s: &ClippedShape) -> Rect {
+    s.shape.visual_bounding_rect().intersect(s.clip_rect)
+}
+
+fn same(a: &ClippedShape, b: &ClippedShape) -> bool {
+    a.clip_rect == b.clip_rect && a.shape == b.shape
+}
+
+fn changes(old: &[ClippedShape], new: &[ClippedShape]) -> Rect {
+    if old
+        .iter()
+        .chain(new)
+        .any(|s| matches!(s.shape, Shape::Callback(_)))
+    {
+        return Rect::EVERYTHING;
+    }
+    // A blinking cursor inserts one shape in front of otherwise unchanged chrome.
+    let front = old.iter().zip(new).take_while(|(a, b)| same(a, b)).count();
+    let old = &old[front..];
+    let new = &new[front..];
+    let back = old
+        .iter()
+        .rev()
+        .zip(new.iter().rev())
+        .take_while(|(a, b)| same(a, b))
+        .count();
+    let old = &old[..old.len() - back];
+    let new = &new[..new.len() - back];
     let mut dirty = Rect::NOTHING;
     for i in 0..old.len().max(new.len()) {
-        let pair = (old.get(i), new.get(i));
-        if let (Some(a), Some(b)) = pair {
-            if let (Primitive::Mesh(x), Primitive::Mesh(y)) = (&a.primitive, &b.primitive) {
-                if a.clip_rect == b.clip_rect && x.texture_id == y.texture_id {
-                    dirty = dirty.union(changed_bounds(x, y).intersect(a.clip_rect));
-                    continue;
-                }
+        if let (Some(a), Some(b)) = (old.get(i), new.get(i)) {
+            if same(a, b) {
+                continue;
             }
         }
-        for job in [pair.0, pair.1].into_iter().flatten() {
-            let Primitive::Mesh(mesh) = &job.primitive else {
-                return Rect::EVERYTHING;
-            };
-            dirty = dirty.union(mesh.calc_bounds().intersect(job.clip_rect));
+        for shape in [old.get(i), new.get(i)].into_iter().flatten() {
+            dirty = dirty.union(bounds(shape));
         }
     }
     dirty
@@ -117,45 +96,30 @@ fn changes(old: &[ClippedPrimitive], new: &[ClippedPrimitive]) -> Rect {
 mod tests {
     use super::*;
     #[test]
-    fn caret_damage_covers_insertions_and_removals() {
+    fn caret_damage_covers_insertions_removals_and_moves() {
         let mut history = History::default();
-        let caret = Rect::from_min_size(egui::pos2(24., 70.), egui::vec2(1., 16.));
-        let frame = |show| {
-            let mut mesh = Mesh::default();
-            if show {
-                mesh.add_colored_rect(caret, egui::Color32::WHITE);
-            }
-            mesh.add_colored_rect(
-                Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(900., 600.)),
-                egui::Color32::BLACK,
-            );
-            vec![ClippedPrimitive {
-                clip_rect: Rect::EVERYTHING,
-                primitive: Primitive::Mesh(mesh),
-            }]
+        let shape = |x| ClippedShape {
+            clip_rect: Rect::EVERYTHING,
+            shape: Shape::rect_filled(
+                Rect::from_min_size(egui::pos2(x, 70.), egui::vec2(1., 16.)),
+                0,
+                egui::Color32::WHITE,
+            ),
         };
-        let mut next = |show, texture| {
-            let jobs = frame(show);
-            let d = history.compare(&jobs, 1., [0.; 4], texture);
-            history.retain(jobs);
-            d
+        let mut next = |x: Option<f32>, texture| {
+            let mut shapes = vec![shape(2.)];
+            shapes.extend(x.map(shape));
+            shapes.push(shape(500.));
+            history.update(shapes, 1., [0.; 4], texture)
         };
-        assert_eq!(next(false, false), Rect::EVERYTHING);
-        assert_eq!(next(false, false), Rect::NOTHING);
-        assert_eq!(next(true, false), caret);
-        assert_eq!(next(false, false), caret);
-        assert_eq!(next(false, true), Rect::EVERYTHING);
-        let mut separate = frame(false);
-        let mut cursor = Mesh::default();
-        cursor.add_colored_rect(caret, egui::Color32::WHITE);
-        separate.insert(
-            0,
-            ClippedPrimitive {
-                clip_rect: caret,
-                primitive: Primitive::Mesh(cursor),
-            },
-        );
-        assert_eq!(changes(&frame(false), &separate), caret);
-        assert_eq!(changes(&separate, &frame(false)), caret);
+        let caret = bounds(&shape(24.));
+        assert_eq!(next(None, false), Rect::EVERYTHING);
+        assert_eq!(next(None, false), Rect::NOTHING);
+        assert_eq!(next(Some(24.), false), caret);
+        assert_eq!(next(Some(32.), false), caret.union(bounds(&shape(32.))));
+        assert_eq!(next(None, false), bounds(&shape(32.)));
+        assert_eq!(next(None, true), Rect::EVERYTHING);
+        assert_eq!(history.visible(bounds(&shape(2.)), 1.).len(), 1);
+        assert_eq!(history.all().len(), 2);
     }
 }

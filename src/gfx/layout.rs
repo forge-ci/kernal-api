@@ -252,6 +252,23 @@ impl Frame<'_> {
         Tracked { inner, rect }
     }
 
+    /// Draw one variable-height row in a top-down list and return its height
+    /// excluding inter-row spacing. Pass the previous measurement to skip
+    /// the closure when the row falls outside the viewport. Pass `None` on
+    /// first draw or whenever content, width, scale or style changes.
+    ///
+    /// Keep side effects outside the closure except for widget interactions.
+    pub fn virtual_row(
+        &mut self,
+        height: Option<f32>,
+        contents: impl FnOnce(&mut Frame<'_>),
+    ) -> f32 {
+        if let Some(height) = height.filter(|&h| self.imp.skip_clipped_row(h)) {
+            return height;
+        }
+        self.tracked(contents).rect.height
+    }
+
     /// Carve a pane off one edge of the space this layout has left and lay
     /// `contents` out in it, top to bottom. Widgets added afterwards go in
     /// what remains, so panes are declared first and the main content last:
