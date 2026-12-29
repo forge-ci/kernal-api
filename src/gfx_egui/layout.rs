@@ -340,6 +340,13 @@ impl FrameImp<'_> {
         let click = self
             .ui
             .interact(response.rect, response.id, egui::Sense::click());
+        if let Some(targets) = &mut shared.recording {
+            targets.push(super::retained::Target {
+                rect: click.rect,
+                id: click.id,
+                clip: self.ui.clip_rect(),
+            });
+        }
         if click.hovered() && style.fill.is_none() {
             let tint = if dark {
                 egui::Color32::from_white_alpha(12)

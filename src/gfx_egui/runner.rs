@@ -455,6 +455,15 @@ impl FrameHost {
             [f32; 4],
         ) -> Option<Vec<egui::ClippedPrimitive>>,
     ) -> &[u8] {
+        // A replacement atlas can move the glyphs used by a retained label.
+        if full
+            .textures_delta
+            .set
+            .iter()
+            .any(|(id, delta)| *id == egui::TextureId::Managed(0) && delta.pos.is_none())
+        {
+            super::invalidate_retained(&self.ctx);
+        }
         let clear = clear_color(&self.ctx, self.theme, self.transparent);
 
         for (id, delta) in &full.textures_delta.set {

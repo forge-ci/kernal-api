@@ -252,6 +252,29 @@ impl Frame<'_> {
         Tracked { inner, rect }
     }
 
+    /// Retain the paint output of a fixed pane containing labels, icons, images,
+    /// and [clickable regions](Self::clickable_region). Use a stable, unique
+    /// `id` per pane. Set `refresh` when any data used to draw the pane changes.
+    /// The closure runs on changes, while interacting, and on geometry changes.
+    /// Returns true if this frame replayed a previous draw instead.
+    ///
+    /// Call once as the entire contents of a pane or tracked group. Do not
+    /// include nested retained groups, scrolling, animation, editable fields
+    /// or other controls. Keep all per-frame work outside the closure.
+    pub fn retained(
+        &mut self,
+        id: &str,
+        refresh: bool,
+        contents: impl FnOnce(&mut Frame<'_>),
+    ) -> bool {
+        let mut draw = Some(contents);
+        self.imp.retained(id, refresh, &mut |imp| {
+            if let Some(draw) = draw.take() {
+                draw(&mut Frame { imp });
+            }
+        })
+    }
+
     /// Draw one variable-height row in a top-down list and return its height
     /// excluding inter-row spacing. Pass the previous measurement to skip
     /// the closure when the row falls outside the viewport. Pass `None` on

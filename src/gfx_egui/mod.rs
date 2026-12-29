@@ -4,6 +4,8 @@
 pub(crate) mod harness;
 pub(crate) mod input;
 mod layout;
+mod retained;
+pub(crate) use retained::invalidate_retained;
 mod markdown;
 mod markdown_view;
 pub(crate) mod offscreen;
@@ -100,6 +102,7 @@ pub(crate) fn color32(color: Color) -> egui::Color32 {
 }
 
 pub(crate) fn apply_theme(ctx: &egui::Context, theme: Theme) {
+    invalidate_retained(ctx);
     let mode = match theme.mode {
         ThemeMode::FollowSystem => match ctx.system_theme() {
             Some(egui::Theme::Light) => ThemeMode::Light,
@@ -257,6 +260,7 @@ pub(crate) fn draw(
 pub(crate) struct Shared {
     pub(crate) events: Vec<Event>,
     current_theme: Option<Theme>,
+    recording: Option<Vec<retained::Target>>,
     pub(crate) theme: Option<Theme>,
     pub(crate) close: bool,
     pub(crate) screenshot: bool,
@@ -281,6 +285,7 @@ impl Shared {
         Self {
             events,
             current_theme: None,
+            recording: None,
             theme: None,
             close: false,
             screenshot: false,
