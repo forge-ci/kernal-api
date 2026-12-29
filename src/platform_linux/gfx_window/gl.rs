@@ -20,9 +20,12 @@ use raw_window_handle::{
 use std::{ffi::CString, num::NonZeroU32, ptr::NonNull};
 
 pub(super) struct Gl {
+    #[cfg(feature = "gfx-bench")]
+    pub(super) metrics: Metrics,
     painter: Painter,
     surface: Surface<WindowSurface>,
     context: PossiblyCurrentContext,
+    child: Option<u32>,
     size: [u32; 2],
     history: damage::History,
     dirty: Option<Pixels>,
@@ -30,8 +33,68 @@ pub(super) struct Gl {
     retained: Option<Retained>,
 }
 
+fn glyph_append(delta: &egui::TexturesDelta) -> bool {
+    delta.free.is_empty()
+        && !delta.set.is_empty()
+        && delta
+            .set
+            .iter()
+            .all(|(id, patch)| *id == egui::TextureId::Managed(0) && patch.pos.is_some())
+}
+
+// Grow in small steps and release oversized storage after a large shrink.
+// The application still lays out at the exact parent dimensions.
+fn capacity(previous: u32, needed: u32) -> u32 {
+    if needed > previous || needed * 2 < previous {
+        (needed + needed / 8).min(u16::MAX.into())
+    } else {
+        previous
+    }
+}
+
 impl Gl {
-    pub(super) fn x11(screen: usize, win: u32, visual: u32) -> Option<Self> {
+    // A resizable top-level window clips its child at the parent edges.
+    // The driver can keep the same swapchain across small size changes.
+    pub(super) fn x11(
+        conn: &RustConnection,
+        screen: usize,
+        parent: u32,
+        w: u16,
+        h: u16,
+    ) -> Result<Option<Self>, GfxError> {
+        let root = &conn.setup().roots[screen];
+        let win = conn.generate_id().map_err(backend_error)?;
+        conn.create_window(
+            root.root_depth,
+            win,
+            parent,
+            0,
+            0,
+            w,
+            h,
+            0,
+            WindowClass::INPUT_OUTPUT,
+            root.root_visual,
+            &CreateWindowAux::new().event_mask(EventMask::EXPOSURE),
+        )
+        .map_err(backend_error)?
+        .check()
+        .map_err(backend_error)?;
+        if let Some(mut gl) = Self::attach(screen, win, root.root_visual) {
+            gl.child = Some(win);
+            gl.size = [w.into(), h.into()];
+            conn.map_window(win)
+                .map_err(backend_error)?
+                .check()
+                .map_err(backend_error)?;
+            Ok(Some(gl))
+        } else {
+            conn.destroy_window(win).map_err(backend_error)?;
+            Ok(None)
+        }
+    }
+
+    fn attach(screen: usize, win: u32, visual: u32) -> Option<Self> {
         let display = XlibDisplayHandle::new(None, screen.try_into().ok()?);
         let mut window = XlibWindowHandle::new(win.into());
         window.visual_id = visual.into();
@@ -92,9 +155,12 @@ impl Gl {
             let _ = surface.set_swap_interval(&context, SwapInterval::DontWait);
             let painter = Painter::new(Arc::new(gl), "", None, false).ok()?;
             Some(Self {
+                #[cfg(feature = "gfx-bench")]
+                metrics: Metrics::new(painter.gl()),
                 painter,
                 surface,
                 context,
+                child: None,
                 size: [1, 1],
                 history: damage::History::default(),
                 dirty: None,
@@ -110,8 +176,36 @@ impl Gl {
         self.repair.previous.fill(None);
     }
 
+    pub(super) fn draw_x11(
+        &mut self,
+        conn: &RustConnection,
+        host: &mut FrameHost,
+        w: u32,
+        h: u32,
+        scale: f32,
+    ) -> Result<(), GfxError> {
+        if let Some(child) = self.child {
+            let next = [capacity(self.size[0], w), capacity(self.size[1], h)];
+            if next != self.size {
+                conn.configure_window(
+                    child,
+                    &ConfigureWindowAux::new().width(next[0]).height(next[1]),
+                )
+                .map_err(backend_error)?
+                .check()
+                .map_err(backend_error)?;
+                self.size = next;
+                self.invalidate();
+            }
+        }
+        self.draw(host, w, h, scale);
+        Ok(())
+    }
+
     pub(super) fn draw(&mut self, host: &mut FrameHost, w: u32, h: u32, scale: f32) {
-        if self.size != [w, h] {
+        #[cfg(feature = "gfx-bench")]
+        self.metrics.reset();
+        if self.child.is_none() && self.size != [w, h] {
             self.surface.resize(
                 &self.context,
                 NonZeroU32::new(w).unwrap_or(NonZeroU32::MIN),
@@ -123,14 +217,25 @@ impl Gl {
         // egui subtracts the predicted frame time from timers. At the default
         // 16 ms, an uncapped host spins for 16 ms before every caret transition.
         host.render_with(w, h, scale, 0.001, |ctx, ppp, shapes, delta, clear| {
-            let dirty = self.history.update(shapes, ppp, clear, !delta.is_empty());
+            // A partial Managed(0) patch appends glyphs in epaint's atlas.
+            // Existing UVs keep their texels. Atlas growth, replacement and
+            // non-font texture changes still invalidate the complete scene.
+            let append = glyph_append(delta);
+            let dirty = self
+                .history
+                .update(shapes, ppp, clear, !delta.is_empty() && !append);
             self.dirty = damage_rect(dirty, ppp, self.size);
             if let Some(rect) = self.dirty {
                 let area = self.begin_frame(rect);
                 if let Some(area) = area {
                     let clip = self.clear_area(area, ppp, clear);
+                    #[cfg(feature = "gfx-bench")]
+                    let before = Instant::now();
                     let jobs = ctx.tessellate(self.history.visible(clip, ppp), ppp);
-                    self.painter.paint_primitives(self.size, ppp, &jobs);
+                    #[cfg(feature = "gfx-bench")]
+                    self.metrics.start(self.painter.gl(), before.elapsed());
+                    self.painter
+                        .paint_and_update_textures(self.size, ppp, &jobs, delta);
                     #[cfg(feature = "gfx-bench")]
                     if std::env::var_os("KERNAL_VERIFY_DAMAGE").is_some() {
                         let partial = self.read_back();
@@ -146,13 +251,24 @@ impl Gl {
                         eprintln!("verified partial redraw");
                     }
                 } else {
+                    #[cfg(feature = "gfx-bench")]
+                    let before = Instant::now();
                     let jobs = ctx.tessellate(self.history.all(), ppp);
+                    #[cfg(feature = "gfx-bench")]
+                    self.metrics.start(self.painter.gl(), before.elapsed());
                     self.painter.clear(self.size, clear);
                     self.painter
                         .paint_and_update_textures(self.size, ppp, &jobs, delta);
                 }
                 if let Some(buffer) = &self.retained {
                     buffer.present(self.painter.gl());
+                }
+                #[cfg(feature = "gfx-bench")]
+                self.metrics.end(self.painter.gl());
+            } else if append {
+                // A clipped row may have introduced glyphs used on a later frame.
+                for (id, image) in &delta.set {
+                    self.painter.set_texture(*id, image);
                 }
             }
 
@@ -223,9 +339,91 @@ impl Gl {
     }
 }
 
+#[cfg(feature = "gfx-bench")]
+pub(super) struct Metrics {
+    pub(super) tessellation: Duration,
+    pub(super) submission: Duration,
+    pub(super) gpu: Duration,
+    query: Option<glow::Query>,
+    start: Option<Instant>,
+}
+
+#[cfg(feature = "gfx-bench")]
+impl Metrics {
+    fn new(gl: &glow::Context) -> Self {
+        // SAFETY: TIME_ELAPSED is core in our current GL 3.3 context.
+        let query = unsafe { gl.create_query().ok() };
+        if query.is_none() {
+            eprintln!("OpenGL timer unavailable");
+        }
+        Self {
+            tessellation: Duration::ZERO,
+            submission: Duration::ZERO,
+            gpu: Duration::ZERO,
+            query,
+            start: None,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.tessellation = Duration::ZERO;
+        self.submission = Duration::ZERO;
+        self.gpu = Duration::ZERO;
+        self.start = None;
+    }
+
+    fn start(&mut self, gl: &glow::Context, tessellation: Duration) {
+        self.tessellation = tessellation;
+        self.start = Some(Instant::now());
+        if let Some(query) = self.query {
+            // SAFETY: a single paired query runs per painted frame.
+            unsafe {
+                gl.begin_query(glow::TIME_ELAPSED, query);
+            }
+        }
+    }
+
+    fn end(&mut self, gl: &glow::Context) {
+        if self.query.is_some() {
+            // SAFETY: paired with start on the same current context.
+            unsafe {
+                gl.end_query(glow::TIME_ELAPSED);
+            }
+        }
+        self.submission = self.start.unwrap().elapsed();
+    }
+
+    fn destroy(&self, gl: &glow::Context) {
+        if let Some(query) = self.query {
+            // SAFETY: destroy before releasing the current context.
+            unsafe {
+                gl.delete_query(query);
+            }
+        }
+    }
+}
+
+#[cfg(feature = "gfx-bench")]
+impl Gl {
+    pub(super) fn collect(&mut self) {
+        if let (Some(query), Some(_)) = (self.metrics.query, self.metrics.start) {
+            // SAFETY: glFinish has completed the query. The benchmark reports
+            // sub-second frame timings, well within a 32-bit nanosecond count.
+            let ns = unsafe {
+                self.painter
+                    .gl()
+                    .get_query_parameter_u32(query, glow::QUERY_RESULT)
+            };
+            self.metrics.gpu = Duration::from_nanos(ns.into());
+        }
+    }
+}
+
 impl Drop for Gl {
     fn drop(&mut self) {
         self.release_buffer();
+        #[cfg(feature = "gfx-bench")]
+        self.metrics.destroy(self.painter.gl());
         self.painter.destroy();
         let _ = self.context.make_not_current_in_place();
     }
@@ -382,6 +580,30 @@ impl Retained {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backing_size_contains_every_resize_without_reallocating_on_small_shrinks() {
+        assert_eq!(capacity(1200, 1100), 1200);
+        assert_eq!(capacity(1200, 1300), 1462);
+        assert_eq!(capacity(4096, 1024), 1152);
+        assert_eq!(capacity(48000, 65535), 65535);
+    }
+
+    #[test]
+    fn only_incremental_font_atlas_updates_preserve_other_shapes() {
+        let image = egui::ColorImage::filled([2, 2], egui::Color32::WHITE);
+        let patch = egui::epaint::ImageDelta::partial([1, 1], image.clone(), Default::default());
+        let mut delta = egui::TexturesDelta::default();
+        delta.set.push((egui::TextureId::Managed(0), patch));
+        assert!(glyph_append(&delta));
+        delta.set[0].0 = egui::TextureId::Managed(1);
+        assert!(!glyph_append(&delta));
+        delta.set[0] = (
+            egui::TextureId::Managed(0),
+            egui::epaint::ImageDelta::full(image, Default::default()),
+        );
+        assert!(!glyph_append(&delta));
+    }
 
     #[test]
     fn repair_only_unseen_swaps_or_fall_back_to_full_redraw() {

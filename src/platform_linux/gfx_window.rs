@@ -455,7 +455,7 @@ impl X11Target<'_> {
     fn render(&mut self, host: &mut FrameHost, w: u32, h: u32, scale: f32) -> Result<(), GfxError> {
         #[cfg(feature = "gfx-gl")]
         if let Some(gl) = &mut self.gpu {
-            gl.draw(host, w, h, scale);
+            gl.draw_x11(self.conn, host, w, h, scale)?;
             return gl.present();
         }
         rgba_to_bgra(host.render(w, h, scale), &mut self.bgra);
@@ -488,7 +488,7 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
         mut height,
     } = create_x11_window(&conn, screen_num, &spec)?;
     #[cfg(feature = "gfx-gl")]
-    let gpu = gl::Gl::x11(screen_num, win, conn.setup().roots[screen_num].root_visual);
+    let gpu = gl::Gl::x11(&conn, screen_num, win, width, height)?;
     #[cfg(feature = "gfx-bench")]
     if let Ok(case) = std::env::var("KERNAL_FRAME_BENCH") {
         return bench::run(

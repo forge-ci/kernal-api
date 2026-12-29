@@ -26,7 +26,14 @@ and swapping. Repair the union of changed bounds since the back buffer was
 last used, based on EGL buffer age. Only report the latest damage to EGL.
 When the driver reports zero age, keep one RGBA8 renderbuffer on the GPU
 and blit it to the window. Allocation failure falls back to full redraws.
-Texture updates, exposure and resize force a complete draw.
+Full atlas replacement, changes to other textures, exposure and backing
+storage changes force a complete draw. New glyphs appended to the existing
+font atlas only require drawing the changed shapes.
+
+On X11, a child drawable grows with spare capacity and shrinks when less
+than half a dimension remains in use. The top-level window clips that
+drawable and still receives the input. Layout uses the exact window size.
+This avoids creating a new driver swapchain for every pixel of a drag.
 The host keeps the Wayland connection alive through surface destruction.
 If EGL setup fails, a software driver is detected or `LIBGL_ALWAYS_SOFTWARE=1`
 is set, the existing CPU path handles the window. Offscreen snapshots and
