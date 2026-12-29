@@ -23,6 +23,8 @@ def manifests() -> list[str]:
         check=True,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     ).stdout.split()
     return [path for path in tracked if path not in GENERATED]
 

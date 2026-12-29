@@ -90,6 +90,7 @@ def read(
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT if merge_stderr else None,
         text=True,
+        encoding="utf-8",
         errors="replace",
     ) as process:
         assert process.stdout is not None

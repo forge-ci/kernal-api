@@ -942,16 +942,6 @@
                 }
             }
         ],
-        "./ci/lint_lane.py": [
-            {
-                "code": "reportSysPathMutation",
-                "range": {
-                    "startColumn": 4,
-                    "endColumn": 40,
-                    "lineCount": 1
-                }
-            }
-        ],
         "./ci/lint_stringly.py": [
             {
                 "code": "reportDictRecord",
@@ -1223,14 +1213,6 @@
             }
         ],
         "./ci/native_proof.py": [
-            {
-                "code": "reportDictRecord",
-                "range": {
-                    "startColumn": 9,
-                    "endColumn": 1,
-                    "lineCount": 9
-                }
-            },
             {
                 "code": "reportTupleRecord",
                 "range": {
@@ -1800,16 +1782,6 @@
                 "range": {
                     "startColumn": 15,
                     "endColumn": 78,
-                    "lineCount": 1
-                }
-            }
-        ],
-        "./ci/test_native_proof.py": [
-            {
-                "code": "reportTypeIgnoreComment",
-                "range": {
-                    "startColumn": 72,
-                    "endColumn": 94,
                     "lineCount": 1
                 }
             }

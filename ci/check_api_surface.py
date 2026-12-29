@@ -20,6 +20,7 @@ import argparse
 import difflib
 import json
 import re
+import shlex
 import subprocess
 import sys
 from collections.abc import Mapping
@@ -915,10 +916,12 @@ def generate_rustdoc_json(feature_args: tuple[str, ...], toolchain: str) -> Rust
         "--output-format",
         "json",
     ]
-    result = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True, check=False)
+    result = subprocess.run(
+        cmd, cwd=ROOT, text=True, encoding="utf-8", errors="replace", capture_output=True, check=False
+    )
     if result.returncode != 0:
         raise SystemExit(
-            f"api surface: {' '.join(cmd)} failed (exit {result.returncode})\nstderr:\n{result.stderr or '(empty)'}"
+            f"api surface: {shlex.join(cmd)} failed (exit {result.returncode})\nstderr:\n{result.stderr or '(empty)'}"
         )
     if not DOC_JSON_PATH.is_file():
         raise SystemExit(f"api surface: expected rustdoc JSON at {DOC_JSON_PATH}")

@@ -39,12 +39,14 @@ def main() -> None:
     if sys.argv[1:] == ["--verify-source"]:
         if _env.require(EnvKey.RELEASE_TAG) != tag:
             raise ValueError("release tag does not match Cargo.toml")
-        head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, encoding="utf-8").strip()
         if head != _env.require(EnvKey.RELEASE_SHA):
             raise ValueError("release source must be the candidate commit")
-        tags = subprocess.check_output(["git", "tag", "--list", tag], text=True)
+        tags = subprocess.check_output(["git", "tag", "--list", tag], text=True, encoding="utf-8")
         if tags.strip():
-            tagged = subprocess.check_output(["git", "rev-parse", f"refs/tags/{tag}^{{commit}}"], text=True).strip()
+            tagged = subprocess.check_output(
+                ["git", "rev-parse", f"refs/tags/{tag}^{{commit}}"], text=True, encoding="utf-8"
+            ).strip()
             if tagged != head:
                 raise ValueError("existing release tag points to a different commit")
         return
@@ -56,7 +58,7 @@ def main() -> None:
         before = _env.require(EnvKey.RELEASE_BEFORE)
         if not re.fullmatch(r"[0-9a-f]{40}", before) or set(before) == {"0"}:
             raise ValueError("automatic release requires a valid previous commit")
-        previous = subprocess.check_output(["git", "show", f"{before}:Cargo.toml"], text=True)
+        previous = subprocess.check_output(["git", "show", f"{before}:Cargo.toml"], text=True, encoding="utf-8")
         # The first usable release may follow the namespace reservation.
         previous_tag = "v" + tomllib.loads(previous)["package"]["version"]
     proceed = should_release(tag, previous_tag, manual)
@@ -71,6 +73,7 @@ def main() -> None:
                 ".[].tag_name",
             ],
             text=True,
+            encoding="utf-8",
         ).splitlines()
         proceed = tag not in existing
     plan = build_auto_release_plan(

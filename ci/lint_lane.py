@@ -29,14 +29,17 @@ running-process, never ``subprocess``.
 from __future__ import annotations
 
 import argparse
+import shlex
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
 try:
     from ci.soldr_lint_cached import ALL_EXTENSIONS, DEFAULT_CACHE_FILE, build_fp_check_command
+    from ci.target_features import target_features as _target_features
 except ImportError:  # run as a script: ci/ is sys.path[0]
     from soldr_lint_cached import ALL_EXTENSIONS, DEFAULT_CACHE_FILE, build_fp_check_command
+    from target_features import target_features as _target_features
 
 ROOT = Path(__file__).resolve().parent.parent
 HOST_LINT = ("soldr", "lint", "rust", "--host-only", "--check", "--all-features")
@@ -51,10 +54,7 @@ CROSS_TARGETS = (
 
 
 def target_features() -> str:
-    sys.path.insert(0, str(ROOT / "ci"))
-    from target_features import target_features as features  # pylint: disable=import-outside-toplevel
-
-    return ",".join(features())
+    return ",".join(_target_features())
 
 
 def cross_commands(target: str, features: str) -> list[list[str]]:
@@ -127,7 +127,7 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     try:
         for cmd in commands(target_features()):
-            print(f"lint lane: {' '.join(cmd)}", flush=True)
+            print(f"lint lane: {shlex.join(cmd)}", flush=True)
             RunningProcess.run(cmd, cwd=ROOT, check=True)
     except Exception:
         if use_fp:

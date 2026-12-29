@@ -72,7 +72,7 @@ def nextest_version() -> str:
         command = ["cargo-nextest", "nextest", "--version"]
     else:
         command = ["soldr", "cargo", "nextest", "--version"]
-    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as process:
+    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace") as process:
         assert process.stdout is not None
         lines = list(process.stdout)
     for line in lines:
