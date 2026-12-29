@@ -112,7 +112,9 @@ impl Gl {
             self.size = [w, h];
             self.invalidate();
         }
-        host.render_with(w, h, scale, |ppp, jobs, delta, clear| {
+        // egui subtracts the predicted frame time from timers. At the default
+        // 16 ms, an uncapped host spins for 16 ms before every caret transition.
+        host.render_with(w, h, scale, 0.001, |ppp, jobs, delta, clear| {
             let dirty = self.history.compare(&jobs, ppp, clear, !delta.is_empty());
             self.dirty = damage_rect(dirty, ppp, self.size);
             if self.dirty.is_some() {

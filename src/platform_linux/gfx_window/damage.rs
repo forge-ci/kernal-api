@@ -75,6 +75,23 @@ fn changed_bounds(a: &Mesh, b: &Mesh) -> Rect {
 }
 
 fn changes(old: &[ClippedPrimitive], new: &[ClippedPrimitive]) -> Rect {
+    // A separately clipped caret inserts a whole job before the composer chrome.
+    // Align the unchanged suffix before comparing the affected job range.
+    let suffix = if old.len() == new.len() {
+        0
+    } else {
+        old.iter()
+            .rev()
+            .zip(new.iter().rev())
+            .take_while(|(a, b)| {
+                a.clip_rect == b.clip_rect
+                    && matches!((&a.primitive,&b.primitive),
+                (Primitive::Mesh(x), Primitive::Mesh(y)) if x==y)
+            })
+            .count()
+    };
+    let old = &old[..old.len() - suffix];
+    let new = &new[..new.len() - suffix];
     let mut dirty = Rect::NOTHING;
     for i in 0..old.len().max(new.len()) {
         let pair = (old.get(i), new.get(i));
@@ -128,5 +145,17 @@ mod tests {
         assert_eq!(next(true, false), caret);
         assert_eq!(next(false, false), caret);
         assert_eq!(next(false, true), Rect::EVERYTHING);
+        let mut separate = frame(false);
+        let mut cursor = Mesh::default();
+        cursor.add_colored_rect(caret, egui::Color32::WHITE);
+        separate.insert(
+            0,
+            ClippedPrimitive {
+                clip_rect: caret,
+                primitive: Primitive::Mesh(cursor),
+            },
+        );
+        assert_eq!(changes(&frame(false), &separate), caret);
+        assert_eq!(changes(&separate, &frame(false)), caret);
     }
 }

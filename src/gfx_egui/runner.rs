@@ -316,7 +316,7 @@ impl FrameHost {
     /// Run one `egui` layout/paint pass and rasterize it into an internal
     /// premultiplied RGBA8 framebuffer of size `width x height`.
     pub(crate) fn render(&mut self, width: u32, height: u32, ppp: f32) -> &[u8] {
-        self.render_with(width, height, ppp, |_, jobs, _, _| Some(jobs))
+        self.render_with(width, height, ppp, 1.0 / 60.0, |_, jobs, _, _| Some(jobs))
     }
 
     #[allow(
@@ -328,6 +328,7 @@ impl FrameHost {
         width: u32,
         height: u32,
         ppp: f32,
+        predicted_dt: f32,
         paint: impl FnOnce(
             f32,
             Vec<egui::ClippedPrimitive>,
@@ -345,6 +346,7 @@ impl FrameHost {
         };
         let logical = egui::vec2(w as f32 / ppp, h as f32 / ppp);
         let mut raw_input = egui::RawInput {
+            predicted_dt,
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, logical)),
             time: Some(self.start.elapsed().as_secs_f64()),
             events: std::mem::take(&mut self.raw_events),
