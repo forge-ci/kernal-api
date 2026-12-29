@@ -648,6 +648,11 @@ impl FrameImp<'_> {
         self.ui.fonts_mut(|fonts| fonts.row_height(&font))
     }
 
+    /// Pixel density used to shape text in this frame.
+    pub(crate) fn pixels_per_point(&self) -> f32 {
+        self.ui.ctx().pixels_per_point()
+    }
+
     pub(crate) fn available_width(&self) -> f32 {
         self.ui.available_width()
     }

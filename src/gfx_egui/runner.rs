@@ -35,6 +35,8 @@ pub(crate) struct NativeWindowSpec {
 /// Neutral per-window `egui` + software rasterizer state driven by a concrete
 /// platform window loop.
 pub(crate) struct FrameHost {
+    #[cfg(feature = "gfx-bench")]
+    pub(crate) bench_layout: Duration,
     app: Box<dyn App>,
     dock: Option<window_dock::WindowDock>,
     theme: Theme,
@@ -174,6 +176,8 @@ impl FrameHost {
             transparent: options.transparent,
             ctx,
             renderer: SoftwareRenderer::new(),
+            #[cfg(feature = "gfx-bench")]
+            bench_layout: Duration::ZERO,
             start: Instant::now(),
             raw_events: Vec::new(),
             events: Vec::new(),
@@ -311,11 +315,28 @@ impl FrameHost {
 
     /// Run one `egui` layout/paint pass and rasterize it into an internal
     /// premultiplied RGBA8 framebuffer of size `width x height`.
+    pub(crate) fn render(&mut self, width: u32, height: u32, ppp: f32) -> &[u8] {
+        self.render_with(width, height, ppp, |_, jobs, _, _| Some(jobs))
+    }
+
     #[allow(
         clippy::cast_precision_loss,
         reason = "window sizes are well below 2^24"
     )]
-    pub(crate) fn render(&mut self, width: u32, height: u32, ppp: f32) -> &[u8] {
+    pub(crate) fn render_with(
+        &mut self,
+        width: u32,
+        height: u32,
+        ppp: f32,
+        paint: impl FnOnce(
+            f32,
+            Vec<egui::ClippedPrimitive>,
+            &egui::TexturesDelta,
+            [f32; 4],
+        ) -> Option<Vec<egui::ClippedPrimitive>>,
+    ) -> &[u8] {
+        #[cfg(feature = "gfx-bench")]
+        let started = Instant::now();
         let (w, h) = (width.max(1), height.max(1));
         let ppp = if ppp.is_finite() && ppp > 0.0 {
             ppp
@@ -408,7 +429,11 @@ impl FrameHost {
         if requested_close {
             self.closed = true;
         }
-        self.rasterize(w, h, full, requested_screenshot)
+        #[cfg(feature = "gfx-bench")]
+        {
+            self.bench_layout = started.elapsed();
+        }
+        self.rasterize(w, h, full, requested_screenshot, paint)
     }
 
     fn rasterize(
@@ -417,19 +442,33 @@ impl FrameHost {
         h: u32,
         full: egui::FullOutput,
         requested_screenshot: bool,
+        paint: impl FnOnce(
+            f32,
+            Vec<egui::ClippedPrimitive>,
+            &egui::TexturesDelta,
+            [f32; 4],
+        ) -> Option<Vec<egui::ClippedPrimitive>>,
     ) -> &[u8] {
         let clear = clear_color(&self.ctx, self.theme, self.transparent);
         let jobs = self.ctx.tessellate(full.shapes, full.pixels_per_point);
         for (id, delta) in &full.textures_delta.set {
             self.renderer.update_texture(*id, delta);
         }
-        let _ = self
-            .renderer
-            .paint(w, h, full.pixels_per_point, &jobs, clear);
+        // Mirror atlas deltas so an on-demand capture always uses the reference renderer.
         if requested_screenshot {
+            let _ = self
+                .renderer
+                .paint(w, h, full.pixels_per_point, &jobs, clear);
             let image = self.renderer.snapshot_image(w, h);
             self.screenshots.push(screenshot_event(&image));
             self.schedule_repaint(Duration::ZERO);
+        }
+        if let Some(jobs) = paint(full.pixels_per_point, jobs, &full.textures_delta, clear) {
+            if !requested_screenshot {
+                let _ = self
+                    .renderer
+                    .paint(w, h, full.pixels_per_point, &jobs, clear);
+            }
         }
         for id in &full.textures_delta.free {
             self.renderer.free_texture(id);

@@ -10,11 +10,37 @@ records the decisions; the rustdoc on `src/gfx/` is the API reference.
 | ---------- | ----------------------------------------------------------------------- |
 | `gfx`      | The neutral vocabulary only. No dependencies. `run` returns `NoBackend`. |
 | `gfx-egui` | `gfx` plus the private egui backend: egui for layout, a pure-Rust CPU rasterizer, and a native window host per platform (Win32, AppKit through objc2, X11 through x11rb, Wayland through smithay-client-toolkit). No GPU, no eframe, winit or wgpu. |
+| `gfx-gl` | Optional OpenGL 3.3 via EGL for Linux top-level Wayland and X11 windows. |
+| `gfx-bench` | Opt-in X11 timing and input driver for a fixture app. |
 
-Neither is default. Every backend crate is an optional `dep:` and lives in
+None is default. Every backend crate is an optional `dep:` and lives in
 `OWNED_IMPLEMENTATION_CRATES`, so the `kernal_api_boundary` Dylint rejects a
 client that depends on or names one, and rejects this crate if it puts one in
 a public type position or `pub use`s one.
+
+### Accelerated presentation
+
+Use `gfx-gl` to send clipped meshes and atlas updates directly to OpenGL.
+Unchanged frames skip drawing and swapping. On changes, redraw the rotating
+back buffer and report changed triangle bounds to EGL on drivers supporting
+swap with damage. Texture updates, exposure and resize invalidate history.
+The host keeps the Wayland connection alive through surface destruction.
+If EGL setup fails, a software driver is detected or `LIBGL_ALWAYS_SOFTWARE=1`
+is set, the existing CPU path handles the window. Offscreen snapshots and
+requested captures always rasterize in software for reproducibility.
+
+### Live timing
+
+Enable `gfx-bench` alongside the desired renderer. For example, run
+`env -u WAYLAND_DISPLAY KERNAL_FRAME_BENCH=resize_burst soldr cargo run --release --features gfx-bench,gfx-gl --example gfx-frame-count`.
+Use a real X11 display. Set `BENCH_HIDPI=1` for 1920×1200 at 1.5×.
+The host runs five warmups then 100 frames (10 at 2 Hz for idle), injecting
+scroll or resize input and synchronizing with the X server after presentation.
+The client provides the content. Hermes desktop-native's `e2e/bench.py` drives
+all five cases with real widgets and appends tokens for streaming.
+The result fields are case, HiDPI, p50/p95/p99 active ms, paced FPS,
+process CPU percent and mean layout, paint and presentation ms. Paint includes
+tessellation and resize setup. Presentation includes the GPU completion fence.
 
 ## Public vocabulary
 
@@ -28,9 +54,9 @@ a public type position or `pub use`s one.
 | Drop-down panels | `Frame::show_panel(&PanelOptions) -> Result<(), GfxError>`, `App::panel(&mut Frame)`, `Event::PanelDismissed`, `PanelOptions::new(w, h).edge(Edge).offset(f32)`, `Capabilities::panels` | One panel at a time, beside a running dock. See "Panels". |
 | Dock length | `WindowOptions::dock_length(DockLength::{Full, Fixed(f32)})`, `WindowOptions::dock_align(DockAlign::{Start, Center, End})`, `Frame::set_dock_length(DockLength) -> Result<(), GfxError>` | Default `Full` (today's behaviour). A shorter dock still reserves exactly its thickness; panel offsets are measured from the dock's start. See "Docks". |
 | Frame lifecycle | `App::frame(&mut Frame)` once per frame; `App::close_requested() -> bool` | Immediate mode: the app owns all state; a frame is a pure function of state plus events. `Frame::close`, `Frame::request_repaint`, `Frame::request_repaint_after(Duration)` drive the loop. |
-| Layout metrics | `Frame::text_width(&str, size) -> f32`, `Frame::line_height(size) -> f32`, `Frame::available_width() -> f32`, `Frame::available_height() -> f32` | Plain logical-pixel `f32`s, read per frame. See "Layout metrics". |
+| Layout metrics | `Frame::pixels_per_point()`, `Frame::text_width(&str, size) -> f32`, `Frame::line_height(size) -> f32`, `Frame::available_width() -> f32`, `Frame::available_height() -> f32` | Plain logical-pixel `f32`s, read per frame. See "Layout metrics". |
 | Widget subset | `label`, `heading`, `button`, `button_click` (which pointer button: `Some(PointerButton::Secondary)` for a context click), `primary_button`, `secondary_button`, `radio`, `toggle`, `text_field`, `secret_input`, `secret_input_labelled`, `slider`, `separator`, `space`, `horizontal`, `vertical`, `right_aligned`, `card`, `code_box`, `icon`, `scroll`, `list`, `selectable_row` | The intersection every candidate backend can render. Each interactive widget returns "acted on this frame" as `bool`; no widget handles or response objects. See "Provisional widget set". |
-| Input | `Frame::events() -> &[Event]`: `Key`, `Text`, `PointerMoved`, `PointerButton`, `PointerLeft`, `Scroll` (pixels), `Focused`, `Screenshot`, `PanelDismissed` | Logical pixels, delivery order. `Frame::request_screenshot()` reads back the window's own rendered framebuffer (not the compositor's) and delivers it in a later frame as `Event::Screenshot { width, height, rgba }` (physical pixels, straight-alpha sRGB); it works wherever the renderer does, including llvmpipe, so CI can prove what was drawn. Backend-specific events (IME, touch, accessibility, clipboard) are dropped, not passed through. |
+| Input | `Frame::events() -> &[Event]`: `Key`, `Text`, `PointerMoved`, `PointerButton`, `PointerLeft`, `Scroll` (pixels), `Focused`, `Screenshot`, `PanelDismissed` | Logical pixels, delivery order. `Frame::request_screenshot()` captures the window mesh with the software renderer and delivers it in a later frame as `Event::Screenshot { width, height, rgba }` (physical pixels, straight-alpha sRGB); it works wherever the renderer does, including llvmpipe, so CI can prove what was drawn. Backend-specific events (IME, touch, accessibility, clipboard) are dropped, not passed through. |
 | Theme tokens | `Theme { mode, accent, background, foreground, panel, text_size, spacing, corner_radius }`, `Color`; builders `with_mode/with_accent/with_background/with_foreground/with_panel`, `for_panel()` | Tokens, not a style tree. A backend maps them onto its own style system. `foreground` overrides body text; `panel` fills drop-down panels (`for_panel()` is the theme a panel surface draws with: `background` replaced by `panel`). Added for talos-bar's `[theme]` config: `#[non_exhaustive]`, so callers outside the crate build a `Theme` from `default()`/`with_mode()` and the builders. |
 | Windowless render | `gfx::snapshot(&WindowOptions, &mut impl App) -> Result<Snapshot, GfxError>`; `Snapshot::{width, height, rgba}` | Lays the UI out at `options.size` (one pixel per point) over three input-less settling frames and paints it offscreen. No window, no compositor, so it works on a locked or display-less session where `request_screenshot` cannot. Same pixel layout as `Event::Screenshot`; fields are private. It draws what a **focused** window shows (see "Snapshot parity"). Placement is ignored, so a `Dock` renders on any host. |
 | Cross-thread repaint | `Frame::waker() -> Waker`, `Waker::wake()` (`Clone + Send + Sync`) | The only way a worker thread reaches the event loop. See "Chat-grade widgets". |

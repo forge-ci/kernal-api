@@ -337,6 +337,11 @@ mod backend {
         }
         pub(crate) fn line_height(&self, _: f32) -> f32 {
             match self.0 {}
+
+            /// Pixel density used to shape text in this frame.
+            pub(crate) fn pixels_per_point(&self) -> f32 {
+                1.0
+            }
         }
         pub(crate) fn available_width(&self) -> f32 {
             match self.0 {}

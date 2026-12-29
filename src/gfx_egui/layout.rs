@@ -200,7 +200,8 @@ impl FrameImp<'_> {
         let output = area.show_rows(self.ui, row_height, rows, |ui, visible| {
             for index in visible {
                 let size = egui::vec2(ui.available_width(), row_height);
-                let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                // Reserve geometry only. A second hover target would compete with the row.
+                let (_, rect) = ui.allocate_space(size);
                 // Ids follow the row's index, not its place among the rows
                 // in view, so a row keeps its state while it scrolls.
                 let mut row = ui.new_child(

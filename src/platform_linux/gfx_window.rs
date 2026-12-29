@@ -349,6 +349,14 @@ fn create_x11_window(
     let gc = conn.generate_id().map_err(backend_error)?;
     conn.create_gc(gc, win, &CreateGCAux::new())
         .map_err(backend_error)?;
+    #[cfg(feature = "gfx-bench")]
+    if std::env::var_os("KERNAL_FRAME_BENCH").is_some() {
+        conn.change_window_attributes(
+            win,
+            &x11rb::protocol::xproto::ChangeWindowAttributesAux::new().override_redirect(1u32),
+        )
+        .map_err(backend_error)?;
+    }
     conn.map_window(win).map_err(backend_error)?;
     conn.flush().map_err(backend_error)?;
     Ok(X11Window {
@@ -384,6 +392,82 @@ fn x11_request_attention(conn: &RustConnection, win: u32, wm_hints: u32) {
     let _ = conn.flush();
 }
 
+#[cfg(feature = "gfx-bench")]
+#[path = "gfx_window/bench.rs"]
+mod bench;
+
+#[cfg(feature = "gfx-gl")]
+#[path = "gfx_window/damage.rs"]
+mod damage;
+#[cfg(feature = "gfx-gl")]
+#[path = "gfx_window/gl.rs"]
+mod gl;
+
+fn clipboard_event(
+    conn: &RustConnection,
+    ev: &XEvent,
+    clipboard: &mut Option<X11Clipboard>,
+    host: &mut FrameHost,
+) -> bool {
+    match (&mut *clipboard, ev) {
+        (Some(clipboard), XEvent::SelectionRequest(request)) => {
+            clipboard.serve(conn, request);
+            return true;
+        }
+        (Some(clipboard), XEvent::SelectionClear(cleared)) => {
+            clipboard.clear(cleared);
+            return true;
+        }
+        _ => {}
+    }
+    if let (Some(clipboard), XEvent::SelectionNotify(notify)) = (&*clipboard, ev) {
+        if clipboard.answers(notify) {
+            if let Some(text) = clipboard.receive(conn, notify) {
+                host.paste(text);
+            } else if clipboard.should_fallback(notify) {
+                clipboard.request_string(conn);
+            }
+            return true;
+        }
+    }
+    false
+}
+
+struct X11Target<'a> {
+    conn: &'a RustConnection,
+    win: u32,
+    gc: u32,
+    depth: u8,
+    bgra: Vec<u8>,
+    #[cfg(feature = "gfx-gl")]
+    gpu: Option<gl::Gl>,
+}
+
+impl X11Target<'_> {
+    fn render(&mut self, host: &mut FrameHost, w: u32, h: u32, scale: f32) -> Result<(), GfxError> {
+        #[cfg(feature = "gfx-gl")]
+        if let Some(gl) = &mut self.gpu {
+            gl.draw(host, w, h, scale);
+            return gl.present();
+        }
+        rgba_to_bgra(host.render(w, h, scale), &mut self.bgra);
+        present_x11(self.conn, self.win, self.gc, self.depth, w, h, &self.bgra)
+    }
+}
+
+fn install_x11_wake(host: &mut FrameHost) -> Result<X11WakePipe, GfxError> {
+    let wake = X11WakePipe::new()?;
+    // The callback owns its end of the pipe: a `gfx::Waker` on another
+    // thread may still be inside it while this function returns.
+    let write_end = Arc::clone(&wake.write_fd);
+    host.set_wake_callback(move || {
+        let byte = 1u8;
+        let _ = unsafe { libc::write(write_end.as_raw_fd(), (&byte as *const u8).cast(), 1) };
+    });
+
+    Ok(wake)
+}
+
 fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> {
     let (conn, screen_num) = RustConnection::connect(None).map_err(backend_error)?;
     let X11Window {
@@ -395,45 +479,48 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
         mut width,
         mut height,
     } = create_x11_window(&conn, screen_num, &spec)?;
+    #[cfg(feature = "gfx-gl")]
+    let gpu = gl::Gl::x11(screen_num, win, conn.setup().roots[screen_num].root_visual);
+    #[cfg(feature = "gfx-bench")]
+    if let Ok(case) = std::env::var("KERNAL_FRAME_BENCH") {
+        return bench::run(
+            &conn,
+            win,
+            gc,
+            root_depth,
+            host,
+            &case,
+            #[cfg(feature = "gfx-gl")]
+            gpu,
+        );
+    }
     let keymap = X11Keymap::fetch(&conn);
     let mut clipboard = X11Clipboard::new(&conn, win);
 
-    let wake = X11WakePipe::new()?;
-    // The callback owns its end of the pipe: a `gfx::Waker` on another
-    // thread may still be inside it while this function returns.
-    let write_end = Arc::clone(&wake.write_fd);
-    host.set_wake_callback(move || {
-        let byte = 1u8;
-        let _ = unsafe { libc::write(write_end.as_raw_fd(), (&byte as *const u8).cast(), 1) };
-    });
-
+    let wake = install_x11_wake(&mut host)?;
     let x11_fd = conn.stream().as_raw_fd();
-    let mut bgra = Vec::new();
+    let mut target = X11Target {
+        conn: &conn,
+        win,
+        gc,
+        depth: root_depth,
+        bgra: Vec::new(),
+        #[cfg(feature = "gfx-gl")]
+        gpu,
+    };
     let mut pointer = egui::Pos2::ZERO;
     host.schedule_repaint(Duration::ZERO);
 
     while !host.should_close() {
         while let Some(ev) = conn.poll_for_event().map_err(backend_error)? {
-            match (&mut clipboard, &ev) {
-                (Some(clipboard), XEvent::SelectionRequest(request)) => {
-                    clipboard.serve(&conn, request);
-                    continue;
+            #[cfg(feature = "gfx-gl")]
+            if matches!(ev, XEvent::Expose(_)) {
+                if let Some(gl) = &mut target.gpu {
+                    gl.invalidate();
                 }
-                (Some(clipboard), XEvent::SelectionClear(cleared)) => {
-                    clipboard.clear(cleared);
-                    continue;
-                }
-                _ => {}
             }
-            if let (Some(clipboard), XEvent::SelectionNotify(notify)) = (&clipboard, &ev) {
-                if clipboard.answers(notify) {
-                    if let Some(text) = clipboard.receive(&conn, notify) {
-                        host.paste(text);
-                    } else if clipboard.should_fallback(notify) {
-                        clipboard.request_string(&conn);
-                    }
-                    continue;
-                }
+            if clipboard_event(&conn, &ev, &mut clipboard, &mut host) {
+                continue;
             }
             handle_x11_event(
                 ev,
@@ -454,17 +541,7 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
             break;
         }
         if host.repaint_due() {
-            let rgba = host.render(u32::from(width), u32::from(height), 1.0);
-            rgba_to_bgra(rgba, &mut bgra);
-            present_x11(
-                &conn,
-                win,
-                gc,
-                root_depth,
-                u32::from(width),
-                u32::from(height),
-                &bgra,
-            )?;
+            target.render(&mut host, width.into(), height.into(), 1.0)?;
             if host.take_focus_request() {
                 x11_request_focus(&conn, root, win, atoms.net_active_window);
             }
@@ -486,6 +563,7 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
         wait_x11_or_wake(x11_fd, &wake, host.next_repaint_delay());
     }
     host.detach_dock();
+    drop(target);
     let _ = conn.destroy_window(win);
     let _ = conn.flush();
     Ok(())
@@ -622,6 +700,8 @@ fn handle_x11_event(
 }
 
 struct WaylandApp {
+    #[cfg(feature = "gfx-gl")]
+    gpu: Option<gl::Gl>,
     registry: RegistryState,
     outputs: OutputState,
     seats: SeatState,
@@ -664,11 +744,20 @@ impl WaylandApp {
         let px_w = self.width.max(1).saturating_mul(scale);
         let px_h = self.height.max(1).saturating_mul(scale);
         #[allow(clippy::cast_precision_loss, reason = "small integer scale factor")]
-        let rgba = self.host.render(px_w, px_h, scale as f32);
+        let ppp = scale as f32;
+        #[cfg(feature = "gfx-gl")]
+        if let Some(gl) = &mut self.gpu {
+            self.surface.set_buffer_scale(self.scale.max(1));
+            gl.draw(&mut self.host, px_w, px_h, ppp);
+            return gl.present();
+        }
+        let rgba = self.host.render(px_w, px_h, ppp);
         rgba_to_bgra(rgba, &mut self.bgra);
         let w = i32::try_from(px_w).map_err(backend_error)?;
         let h = i32::try_from(px_h).map_err(backend_error)?;
-        let stride = w.checked_mul(4).ok_or_else(|| backend_error("stride overflow"))?;
+        let stride = w
+            .checked_mul(4)
+            .ok_or_else(|| backend_error("stride overflow"))?;
         let (buffer, canvas) = self
             .pool
             .create_buffer(w, h, stride, self.format)
@@ -716,7 +805,10 @@ fn run_wayland(spec: NativeWindowSpec, host: FrameHost) -> Result<(), GfxError> 
     } else {
         wl_shm::Format::Xrgb8888
     };
+    // Keep conn alive through EGL teardown, including on dispatch errors.
     let mut state = WaylandApp {
+        #[cfg(feature = "gfx-gl")]
+        gpu: gl::Gl::wayland(&conn, &surface),
         registry: RegistryState::new(&globals),
         outputs: OutputState::new(&globals, &qh),
         seats: SeatState::new(&globals, &qh),
@@ -743,7 +835,7 @@ fn run_wayland(spec: NativeWindowSpec, host: FrameHost) -> Result<(), GfxError> 
         host,
     };
     let mut event_loop: EventLoop<'_, WaylandApp> = EventLoop::try_new().map_err(backend_error)?;
-    WaylandSource::new(conn, queue)
+    WaylandSource::new(conn.clone(), queue)
         .insert(event_loop.handle())
         .map_err(|error| backend_error(error.error))?;
     // Interrupts `dispatch` when another thread asks for a frame (a

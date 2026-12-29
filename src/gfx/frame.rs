@@ -411,6 +411,11 @@ impl Frame<'_> {
         self.imp.line_height(size)
     }
 
+    /// Pixel density used to shape text in this frame.
+    pub fn pixels_per_point(&self) -> f32 {
+        self.imp.pixels_per_point()
+    }
+
     /// Width in logical pixels left for widgets at the current layout
     /// position: the real surface width minus the theme's panel margin at
     /// the top level, less inside nested layouts. A per-frame value; it
