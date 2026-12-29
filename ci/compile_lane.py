@@ -136,7 +136,7 @@ def cross(target: str) -> None:
     # This is the cross pass emitted by soldr lint --cross-dylint.
     # Run it directly to avoid repeating the workspace's host lint and extras.
     run(
-        [
+        [  # ci-lint: allow GEN-039 cross-target dylint pass only; host lint and extras run in lint job
             *CARGO,
             "dylint",
             "--all",
