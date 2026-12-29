@@ -2,13 +2,14 @@
 
 use std::{
     io::{self, Write},
-    path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
     },
     time::Duration,
 };
+
+use crate::NormalizedPath;
 
 /// Shared admission and byte limits for asynchronous file writes. Clones share
 /// the same budget. At capacity operations fail with `WouldBlock`, without
@@ -58,7 +59,7 @@ impl AsyncFileIo {
     /// Reports oversize input (`InvalidInput`), exhausted capacity (`WouldBlock`),
     /// timeout (`TimedOut`), missing runtime, worker failure, or native I/O errors.
     /// Requires a runtime with timers enabled.
-    pub async fn write(&self, path: PathBuf, bytes: Vec<u8>) -> io::Result<()> {
+    pub async fn write(&self, path: NormalizedPath, bytes: Vec<u8>) -> io::Result<()> {
         if bytes.len() > self.max_bytes {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -198,11 +199,12 @@ mod tests {
     #[tokio::test]
     async fn bounded_write_creates_parents_and_rejects_oversize_before_effects() {
         let root = tempfile::tempdir().unwrap();
+        let root_path = NormalizedPath::new(root.path());
         let io = AsyncFileIo::new(1, 4, Duration::from_secs(1)).unwrap();
-        let path = root.path().join("nested/file");
+        let path = root_path.join("nested/file");
         io.write(path.clone(), b"data".to_vec()).await.unwrap();
-        assert_eq!(std::fs::read(path).unwrap(), b"data");
-        let rejected = root.path().join("absent/file");
+        assert_eq!(std::fs::read(&path).unwrap(), b"data");
+        let rejected = root_path.join("absent/file");
         assert_eq!(
             io.write(rejected.clone(), b"large".to_vec())
                 .await

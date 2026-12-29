@@ -80,7 +80,8 @@ mod tests {
     /// coherent capacity or an explicit "not applicable" -- never an error.
     #[test]
     fn probing_an_existing_directory_answers_coherently() {
-        let probed = inode_capacity(&std::env::temp_dir()).expect("probing temp dir must succeed");
+        let probed = inode_capacity(&crate::NormalizedPath::temp_dir())
+            .expect("probing temp dir must succeed");
         if let Some(capacity) = probed {
             assert!(capacity.total > 0, "a reported table is never empty");
             assert!(
@@ -94,7 +95,7 @@ mod tests {
     /// capacity, and a real filesystem never reports zero total bytes.
     #[test]
     fn space_probes_are_coherent_for_an_existing_directory() {
-        let directory = std::env::temp_dir();
+        let directory = crate::NormalizedPath::temp_dir();
         let total = total_space(&directory).expect("total space must succeed");
         let available = available_space(&directory).expect("available space must succeed");
         assert!(total > 0, "a mounted filesystem is never zero bytes");

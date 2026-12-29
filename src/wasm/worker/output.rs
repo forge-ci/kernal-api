@@ -3,11 +3,13 @@
 //! destination. Only successful, reaped execution may publish staged bytes.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+use crate::NormalizedPath;
 
 pub(super) struct StagedOutput {
     directory: crate::platform::fs::OwnedScratchDirectory,
-    destination: PathBuf,
+    destination: NormalizedPath,
     #[cfg(test)]
     fail_cleanup: bool,
     #[cfg(test)]
@@ -54,7 +56,7 @@ impl StagedOutput {
                 "output file name is not a normal path component",
             ));
         }
-        let parent = std::fs::canonicalize(parent)?;
+        let parent = NormalizedPath::canonicalize(parent)?;
         let directory = crate::platform::fs::OwnedScratchDirectory::create_in(&parent)?;
         Ok(Self {
             directory,
@@ -66,8 +68,8 @@ impl StagedOutput {
         })
     }
 
-    pub(super) fn worker_destination(&self) -> PathBuf {
-        self.directory.path().join("completed-output")
+    pub(super) fn worker_destination(&self) -> NormalizedPath {
+        NormalizedPath::new(self.directory.path()).join("completed-output")
     }
 
     /// Call only after successful worker completion and reap. Never publish
@@ -141,9 +143,10 @@ mod tests {
     #[test]
     fn output_grant_rejects_parent_path_component() {
         let root = tempfile::tempdir().unwrap();
-        let approved = root.path().join("approved");
+        let approved = NormalizedPath::new(root.path()).join("approved");
         std::fs::create_dir(&approved).unwrap();
-        let error = StagedOutput::new(&approved.join("..").join("result.png"))
+        let with_parent = format!("{}/../result.png", approved.display());
+        let error = StagedOutput::new(Path::new(&with_parent))
             .err()
             .expect("a parent path component must not broaden an exact output grant");
         assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
@@ -152,7 +155,7 @@ mod tests {
     #[test]
     fn staged_output_is_invisible_until_parent_commit() {
         let root = tempfile::tempdir().unwrap();
-        let final_path = root.path().join("result.png");
+        let final_path = NormalizedPath::new(root.path()).join("result.png");
         std::fs::write(&final_path, b"original").unwrap();
         let output = StagedOutput::new(&final_path).unwrap();
         let staged = output.worker_destination();
@@ -168,10 +171,14 @@ mod tests {
     fn parent_discard_removes_worker_partial_and_completed_files() {
         for completed in [false, true] {
             let root = tempfile::tempdir().unwrap();
-            let final_path = root.path().join("result.png");
+            let final_path = NormalizedPath::new(root.path()).join("result.png");
             std::fs::write(&final_path, b"original").unwrap();
             let output = StagedOutput::new(&final_path).unwrap();
-            std::fs::write(output.directory.path().join("partial.tmp"), b"partial").unwrap();
+            std::fs::write(
+                NormalizedPath::new(output.directory.path()).join("partial.tmp"),
+                b"partial",
+            )
+            .unwrap();
             if completed {
                 std::fs::write(output.worker_destination(), b"uncommitted").unwrap();
             }
@@ -184,8 +191,9 @@ mod tests {
     #[test]
     fn parent_discard_cleans_staging_after_destination_parent_is_renamed() {
         let root = tempfile::tempdir().unwrap();
-        let parent = root.path().join("destination-parent");
-        let moved = root.path().join("moved-parent");
+        let root_path = NormalizedPath::new(root.path());
+        let parent = root_path.join("destination-parent");
+        let moved = root_path.join("moved-parent");
         std::fs::create_dir(&parent).unwrap();
         let final_path = parent.join("result.png");
         std::fs::write(&final_path, b"original").unwrap();
@@ -218,8 +226,9 @@ mod tests {
     #[test]
     fn commit_error_cleans_staging_after_destination_parent_is_renamed() {
         let root = tempfile::tempdir().unwrap();
-        let parent = root.path().join("parent");
-        let moved = root.path().join("moved");
+        let root_path = NormalizedPath::new(root.path());
+        let parent = root_path.join("parent");
+        let moved = root_path.join("moved");
         std::fs::create_dir(&parent).unwrap();
         let destination = parent.join("result.png");
         std::fs::write(&destination, b"original").unwrap();
@@ -238,10 +247,14 @@ mod tests {
     #[test]
     fn missing_completed_output_preserves_destination_and_cleans_staging() {
         let root = tempfile::tempdir().unwrap();
-        let final_path = root.path().join("result.png");
+        let final_path = NormalizedPath::new(root.path()).join("result.png");
         std::fs::write(&final_path, b"original").unwrap();
         let output = StagedOutput::new(&final_path).unwrap();
-        std::fs::write(output.directory.path().join("partial.tmp"), b"partial").unwrap();
+        std::fs::write(
+            NormalizedPath::new(output.directory.path()).join("partial.tmp"),
+            b"partial",
+        )
+        .unwrap();
         assert!(output.commit(|| None).is_err());
         assert_eq!(std::fs::read(&final_path).unwrap(), b"original");
         assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
@@ -250,7 +263,7 @@ mod tests {
     #[test]
     fn replacement_failure_preserves_existing_directory_and_cleans_staging() {
         let root = tempfile::tempdir().unwrap();
-        let final_path = root.path().join("existing-directory");
+        let final_path = NormalizedPath::new(root.path()).join("existing-directory");
         std::fs::create_dir(&final_path).unwrap();
         std::fs::write(final_path.join("keep"), b"original").unwrap();
         let output = StagedOutput::new(&final_path).unwrap();
@@ -264,8 +277,9 @@ mod tests {
     #[test]
     fn completed_symlink_is_not_published_or_followed() {
         let root = tempfile::tempdir().unwrap();
-        let final_path = root.path().join("result.png");
-        let unrelated = root.path().join("unrelated");
+        let root_path = NormalizedPath::new(root.path());
+        let final_path = root_path.join("result.png");
+        let unrelated = root_path.join("unrelated");
         std::fs::write(&final_path, b"original").unwrap();
         std::fs::write(&unrelated, b"private").unwrap();
         let output = StagedOutput::new(&final_path).unwrap();

@@ -2,7 +2,7 @@
 //! `kernal-inputd [--socket PATH] --allow-uid UID [--allow-uid UID ...]`.
 
 fn main() {
-    let mut socket = std::path::PathBuf::from("/run/kernal-inputd/socket");
+    let mut socket = kernal_api::NormalizedPath::from("/run/kernal-inputd/socket");
     let mut allowed = Vec::new();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {

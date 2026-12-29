@@ -1,0 +1,334 @@
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:9:13
+   |
+LL |     direct: PathBuf,
+   |             ^^^^^^^
+   |
+   = note: `#[deny(ban_std_pathbuf)]` on by default
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:12:24
+   |
+LL | fn explicit_sig(input: PathBuf) -> PathBuf {
+   |                        ^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:12:36
+   |
+LL | fn explicit_sig(input: PathBuf) -> PathBuf {
+   |                                    ^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:13:16
+   |
+LL |     let local: PathBuf = input;
+   |                ^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:19:12
+   |
+LL |     a: Vec<PathBuf>,
+   |            ^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:20:15
+   |
+LL |     b: Option<PathBuf>,
+   |               ^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:21:15
+   |
+LL |     c: Result<PathBuf, io::Error>,
+   |               ^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:22:17
+   |
+LL |     d: (String, PathBuf),
+   |                 ^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:24:9
+   |
+LL |     let _ = (a, b, c, d);
+   |         ^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:28:12
+   |
+LL | type Reg = PathBuf;
+   |            ^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:29:20
+   |
+LL | type RegList = Vec<PathBuf>;
+   |                    ^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:31:21
+   |
+LL | fn returns_alias(r: Reg) -> Reg {
+   |                     ^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:31:29
+   |
+LL | fn returns_alias(r: Reg) -> Reg {
+   |                             ^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:36:12
+   |
+LL |     items: RegList,
+   |            ^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:41:13
+   |
+LL |     let a = dir.to_path_buf();
+   |             ^^^^^^^^^^^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:41:9
+   |
+LL |     let a = dir.to_path_buf();
+   |         ^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:42:13
+   |
+LL |     let b = dir.join("x");
+   |             ^^^^^^^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:42:9
+   |
+LL |     let b = dir.join("x");
+   |         ^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:43:13
+   |
+LL |     let c = dir.with_extension("o");
+   |             ^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:43:9
+   |
+LL |     let c = dir.with_extension("o");
+   |         ^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:44:13
+   |
+LL |     let d = dir.with_file_name("f");
+   |             ^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:44:9
+   |
+LL |     let d = dir.with_file_name("f");
+   |         ^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:45:13
+   |
+LL |     let e = entry.path();
+   |             ^^^^^^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:45:9
+   |
+LL |     let e = entry.path();
+   |         ^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:46:9
+   |
+LL |     let _ = (a, b, c, d, e);
+   |         ^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:51:13
+   |
+LL |     let a = std::env::current_dir()?;
+   |             ^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:51:13
+   |
+LL |     let a = std::env::current_dir()?;
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:51:9
+   |
+LL |     let a = std::env::current_dir()?;
+   |         ^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:52:13
+   |
+LL |     let b = std::env::current_exe()?;
+   |             ^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:52:13
+   |
+LL |     let b = std::env::current_exe()?;
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:52:9
+   |
+LL |     let b = std::env::current_exe()?;
+   |         ^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:53:13
+   |
+LL |     let c = std::env::temp_dir();
+   |             ^^^^^^^^^^^^^^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:53:9
+   |
+LL |     let c = std::env::temp_dir();
+   |         ^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:54:13
+   |
+LL |     let d = std::fs::canonicalize(p)?;
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:54:13
+   |
+LL |     let d = std::fs::canonicalize(p)?;
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:54:9
+   |
+LL |     let d = std::fs::canonicalize(p)?;
+   |         ^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:55:13
+   |
+LL |     let e = std::fs::read_link(p)?;
+   |             ^^^^^^^^^^^^^^^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:55:13
+   |
+LL |     let e = std::fs::read_link(p)?;
+   |             ^^^^^^^^^^^^^^^^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:55:9
+   |
+LL |     let e = std::fs::read_link(p)?;
+   |         ^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:56:9
+   |
+LL |     let _ = (a, b, c, d, e);
+   |         ^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:62:27
+   |
+LL |     if let Ok(resolved) = std::fs::canonicalize(p) {
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:62:15
+   |
+LL |     if let Ok(resolved) = std::fs::canonicalize(p) {
+   |               ^^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:63:13
+   |
+LL |         let _ = resolved;
+   |             ^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:65:26
+   |
+LL |     let v: Vec<_> = vec![p.join("child")];
+   |                          ^^^^^^^^^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:65:9
+   |
+LL |     let v: Vec<_> = vec![p.join("child")];
+   |         ^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:66:9
+   |
+LL |     let _ = v;
+   |         ^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:71:9
+   |
+LL |     let _ = PathBuf::new();
+   |         ^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:71:13
+   |
+LL |     let _ = PathBuf::new();
+   |             ^^^^^^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:71:13
+   |
+LL |     let _ = PathBuf::new();
+   |             ^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:72:9
+   |
+LL |     let _ = PathBuf::from("abc");
+   |         ^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:72:13
+   |
+LL |     let _ = PathBuf::from("abc");
+   |             ^^^^^^^^^^^^^^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:72:13
+   |
+LL |     let _ = PathBuf::from("abc");
+   |             ^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:73:42
+   |
+LL |     let f: fn(&'static str) -> PathBuf = PathBuf::from;
+   |                                          ^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:73:32
+   |
+LL |     let f: fn(&'static str) -> PathBuf = PathBuf::from;
+   |                                ^^^^^^^
+
+error: `std::path::PathBuf` is forbidden; use `kernal_api::path::NormalizedPath` instead
+  --> $DIR/disallowed.rs:74:9
+   |
+LL |     let _ = f;
+   |         ^
+
+error: aborting due to 55 previous errors
+

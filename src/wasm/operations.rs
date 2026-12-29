@@ -10,7 +10,10 @@ use std::fs::{self, File};
 #[cfg(feature = "wasm-sketch-host")]
 use std::io::Write;
 #[cfg(feature = "wasm-sketch-host")]
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+#[cfg(feature = "wasm-sketch-host")]
+use crate::NormalizedPath;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -343,7 +346,7 @@ enum ResourceValue {
         sealed: bool,
     },
     #[cfg(feature = "wasm-sketch-host")]
-    ExactOutput(PathBuf),
+    ExactOutput(NormalizedPath),
 }
 
 struct OperationSlot {
@@ -2065,7 +2068,7 @@ impl OperationHub {
     ) -> Result<OpaqueToken, HubError> {
         let parent = destination.parent().ok_or(HubError::Invalid)?;
         let name = destination.file_name().ok_or(HubError::Invalid)?;
-        let parent = fs::canonicalize(parent).map_err(|_| HubError::Invalid)?;
+        let parent = NormalizedPath::canonicalize(parent).map_err(|_| HubError::Invalid)?;
         let destination = parent.join(name);
         let token = self.create_resource_value(
             store,
@@ -2362,7 +2365,11 @@ impl OperationHub {
     }
 
     #[cfg(feature = "wasm-sketch-host")]
-    fn exact_output_path(&self, store: u64, output: OpaqueToken) -> std::io::Result<PathBuf> {
+    fn exact_output_path(
+        &self,
+        store: u64,
+        output: OpaqueToken,
+    ) -> std::io::Result<NormalizedPath> {
         let state = self
             .state
             .lock()
@@ -2380,10 +2387,12 @@ impl OperationHub {
     }
 
     #[cfg(feature = "wasm-sketch-host")]
-    fn temporary_output_path(&self, destination: &Path) -> std::io::Result<PathBuf> {
-        let parent = destination
-            .parent()
-            .ok_or_else(|| hub_io_error(HubError::Invalid))?;
+    fn temporary_output_path(&self, destination: &Path) -> std::io::Result<NormalizedPath> {
+        let parent = NormalizedPath::new(
+            destination
+                .parent()
+                .ok_or_else(|| hub_io_error(HubError::Invalid))?,
+        );
         let name = destination
             .file_name()
             .ok_or_else(|| hub_io_error(HubError::Invalid))?;
@@ -3368,7 +3377,7 @@ enum OutputFault {
 // kill the worker: cooperative guest cancellation cannot finish this I/O job.
 #[cfg(feature = "wasm-sketch-worker-test-support")]
 fn pause_worker_output_for_containment_proof(destination: &Path) -> std::io::Result<()> {
-    let Some(parent) = destination.parent() else {
+    let Some(parent) = destination.parent().map(NormalizedPath::new) else {
         return Ok(());
     };
     let armed = parent.join(".proof-pause-output");
@@ -3384,13 +3393,13 @@ fn pause_worker_output_for_containment_proof(destination: &Path) -> std::io::Res
 #[cfg(feature = "wasm-sketch-host")]
 struct TemporaryOutput {
     file: Option<File>,
-    path: PathBuf,
+    path: NormalizedPath,
     committed: bool,
 }
 
 #[cfg(feature = "wasm-sketch-host")]
 impl TemporaryOutput {
-    fn create(path: PathBuf) -> std::io::Result<Self> {
+    fn create(path: NormalizedPath) -> std::io::Result<Self> {
         let file = File::options().write(true).create_new(true).open(&path)?;
         Ok(Self {
             file: Some(file),
@@ -4071,7 +4080,7 @@ mod tests {
     #[test]
     fn wire_output_commit_uses_only_the_scoped_host_grant() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("authorized");
+        let path = NormalizedPath::new(directory.path()).join("authorized");
         std::fs::write(&path, b"previous").unwrap();
         let hub = OperationHub::new(8, 4).unwrap();
         let runtime = crate::async_engine::RuntimeBuilder::current_thread()
@@ -4125,7 +4134,7 @@ mod tests {
             OutputFault::Replace,
         ] {
             let directory = tempfile::tempdir().unwrap();
-            let path = directory.path().join("final");
+            let path = NormalizedPath::new(directory.path()).join("final");
             fs::write(&path, b"original").unwrap();
             let hub =
                 OperationHub::with_blob_limits(4, 2, BlobLimits::new(4, 8, 8).unwrap()).unwrap();
@@ -4186,8 +4195,8 @@ mod tests {
     fn temporary_output_unwind_closes_and_removes_only_its_owned_file() {
         for close_before_panic in [false, true] {
             let directory = tempfile::tempdir().unwrap();
-            let final_path = directory.path().join("final");
-            let temporary_path = directory.path().join("temporary");
+            let final_path = NormalizedPath::new(directory.path()).join("final");
+            let temporary_path = NormalizedPath::new(directory.path()).join("temporary");
             fs::write(&final_path, b"original").unwrap();
             let panic = std::panic::catch_unwind(|| {
                 let mut temporary = TemporaryOutput::create(temporary_path.clone()).unwrap();
@@ -4251,7 +4260,7 @@ mod tests {
         let blob = hub.create_blob(1).unwrap();
         hub.blob_write(1, blob, b"data").unwrap();
         let output = hub
-            .grant_exact_output(1, &directory.path().join("output"))
+            .grant_exact_output(1, &NormalizedPath::new(directory.path()).join("output"))
             .unwrap();
         let (started_tx, started_rx) = std::sync::mpsc::channel();
         let (release_tx, release_rx) = std::sync::mpsc::channel();
@@ -4302,7 +4311,7 @@ mod tests {
     #[test]
     fn output_commit_runs_on_supplied_runtime_and_cancellation_wins_before_rename() {
         let directory = tempfile::tempdir().unwrap();
-        let final_path = directory.path().join("final");
+        let final_path = NormalizedPath::new(directory.path()).join("final");
         let hub = OperationHub::new(8, 8).unwrap();
         let runtime = crate::async_engine::RuntimeBuilder::current_thread()
             .enable_all()
@@ -4362,7 +4371,7 @@ mod tests {
     #[test]
     fn output_commit_refuses_a_blob_with_a_pending_reader() {
         let directory = tempfile::tempdir().unwrap();
-        let destination = directory.path().join("final");
+        let destination = NormalizedPath::new(directory.path()).join("final");
         let hub = OperationHub::new(4, 4).unwrap();
         let blob = hub.create_blob(1).unwrap();
         let output = hub.grant_exact_output(1, &destination).unwrap();
@@ -4395,8 +4404,8 @@ mod tests {
     fn revoked_output_cannot_replace_final_after_the_temporary_is_flushed() {
         for teardown in [false, true] {
             let directory = tempfile::tempdir().unwrap();
-            let final_path = directory.path().join("final");
-            let temporary = directory.path().join("staged");
+            let final_path = NormalizedPath::new(directory.path()).join("final");
+            let temporary = NormalizedPath::new(directory.path()).join("staged");
             std::fs::write(&final_path, b"original").unwrap();
             std::fs::write(&temporary, b"replacement").unwrap();
             let hub = OperationHub::new(4, 4).unwrap();
@@ -5740,7 +5749,7 @@ mod tests {
     #[test]
     fn exact_output_commits_only_the_authorized_path_after_bounded_blob_flush() {
         let directory = tempfile::tempdir().unwrap();
-        let final_path = directory.path().join("capture.png");
+        let final_path = NormalizedPath::new(directory.path()).join("capture.png");
         std::fs::write(&final_path, b"old").unwrap();
         let limits = BlobLimits::new(4, 8, 8).unwrap();
         let hub = OperationHub::with_blob_limits(4, 4, limits).unwrap();
@@ -5766,7 +5775,7 @@ mod tests {
     #[test]
     fn exact_output_handle_cannot_be_used_by_another_instance() {
         let directory = tempfile::tempdir().unwrap();
-        let final_path = directory.path().join("capture.png");
+        let final_path = NormalizedPath::new(directory.path()).join("capture.png");
         let hub = OperationHub::with_blob_limits(4, 4, BlobLimits::new(4, 8, 8).unwrap()).unwrap();
         let blob = hub.create_blob(1).unwrap();
         let output = hub.grant_exact_output(1, &final_path).unwrap();
@@ -5784,7 +5793,7 @@ mod tests {
         // A directory is a canonical, exact host object but not a replaceable
         // file. It gives this test a real platform rename failure without a
         // test-only filesystem side channel.
-        let final_path = directory.path().join("not-a-file");
+        let final_path = NormalizedPath::new(directory.path()).join("not-a-file");
         std::fs::create_dir(&final_path).unwrap();
         let hub = OperationHub::with_blob_limits(4, 4, BlobLimits::new(4, 8, 8).unwrap()).unwrap();
         let blob = hub.create_blob(1).unwrap();
@@ -5814,7 +5823,7 @@ mod tests {
     #[test]
     fn empty_unsealed_blob_cannot_commit_a_truncated_output() {
         let directory = tempfile::tempdir().unwrap();
-        let destination = directory.path().join("output");
+        let destination = NormalizedPath::new(directory.path()).join("output");
         std::fs::write(&destination, b"previous").unwrap();
         let hub = OperationHub::new(4, 4).unwrap();
         let blob = hub.create_blob(1).unwrap();

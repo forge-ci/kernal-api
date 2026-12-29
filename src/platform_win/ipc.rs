@@ -131,7 +131,7 @@ fn pipe_path(path: &str) -> String {
 
 pub fn select_endpoint_address(
     kernel_namespace: Option<String>,
-    _filesystem: Option<std::path::PathBuf>,
+    _filesystem: Option<crate::NormalizedPath>,
 ) -> Option<String> {
     kernel_namespace
 }

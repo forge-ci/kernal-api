@@ -663,7 +663,7 @@ fn builder(spec: SpawnSpec) -> AsyncProcessBuilder {
         builder = builder.spawn_admission(admission.into_inner());
     }
     if let Some(current_dir) = current_dir {
-        builder = builder.current_dir(current_dir);
+        builder = builder.current_dir(current_dir.as_path());
     }
     if clear_env {
         builder = builder.clear_env(true);

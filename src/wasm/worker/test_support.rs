@@ -27,7 +27,7 @@ pub(super) fn publish_worker_identity(pid: u32) -> Result<(), ()> {
     if text.len() > 256 {
         return Err(());
     }
-    let path = std::path::PathBuf::from(path);
+    let path = crate::NormalizedPath::from(path);
     let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
     std::fs::write(&temporary, text).map_err(|_| ())?;
     std::fs::rename(&temporary, &path).map_err(|_| {

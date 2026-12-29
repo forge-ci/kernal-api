@@ -2,8 +2,6 @@
 
 #![cfg(feature = "daemon-frame-v1")]
 
-use std::path::Path;
-
 use kernal_api::daemon_frame_v1::{
     DaemonFrame, DaemonFrameCodec, DaemonFrameDecode, DaemonFrameError, DaemonFrameKind,
     DaemonPayloadEncoding,
@@ -143,7 +141,7 @@ fn partial_foreign_malformed_and_oversize_buffers_keep_the_frozen_contract() {
 #[test]
 fn facade_public_source_does_not_name_backend_or_runtime_types() {
     let source = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("src/daemon_frame_v1.rs"),
+        kernal_api::NormalizedPath::new(env!("CARGO_MANIFEST_DIR")).join("src/daemon_frame_v1.rs"),
     )
     .expect("read facade source");
     for line in source

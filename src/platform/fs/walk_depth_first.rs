@@ -16,13 +16,14 @@
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::{symbolic_link_cycle, DirectoryEntry, FilterEntries, PruneDirectories};
+use crate::NormalizedPath;
 
 /// What the depth-first engine was configured with.
 pub(super) struct DepthFirstOptions {
-    pub(super) root: PathBuf,
+    pub(super) root: NormalizedPath,
     pub(super) follow_symbolic_links: bool,
     pub(super) follow_root_symbolic_link: bool,
     pub(super) include_hidden_entries: bool,
@@ -61,10 +62,10 @@ impl Children {
 
 /// A directory being iterated.
 struct Frame {
-    path: PathBuf,
+    path: NormalizedPath,
     children: Children,
     /// Its canonical path when links are followed, for cycle detection.
-    canonical: Option<PathBuf>,
+    canonical: Option<NormalizedPath>,
     /// The directory's own entry, held back until its contents are done
     /// when the walk is `contents_first`.
     deferred: Option<DirectoryEntry>,
@@ -149,7 +150,7 @@ impl DepthFirst {
             self.oldest_open += 1;
         }
         let canonical = if self.options.follow_symbolic_links {
-            fs::canonicalize(&path).ok()
+            NormalizedPath::canonicalize(&path).ok()
         } else {
             None
         };
@@ -214,7 +215,7 @@ impl DepthFirst {
         if !self.options.include_hidden_entries && is_hidden(&name) {
             return None;
         }
-        let path = child.path();
+        let path = NormalizedPath::from_dir_entry(&child);
         let mut file_type = match child.file_type() {
             Ok(file_type) => file_type,
             Err(error) => return Some(Err(walk_io_error(&path, &error))),
@@ -259,8 +260,8 @@ impl DepthFirst {
         }
     }
 
-    fn loops_to(&self, link: &Path) -> Option<PathBuf> {
-        let canonical = fs::canonicalize(link).ok()?;
+    fn loops_to(&self, link: &Path) -> Option<NormalizedPath> {
+        let canonical = NormalizedPath::canonicalize(link).ok()?;
         self.stack
             .iter()
             .rev()

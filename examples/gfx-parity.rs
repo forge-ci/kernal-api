@@ -13,6 +13,7 @@
 use std::io::Write as _;
 
 use kernal_api::gfx::{self, App, Event, Frame, WindowOptions};
+use kernal_api::NormalizedPath;
 
 /// Frames drawn before the window asks for its own pixels.
 const SETTLE: u32 = 10;
@@ -20,7 +21,7 @@ const SETTLE: u32 = 10;
 struct Popover {
     query: String,
     frames: u32,
-    out: Option<std::path::PathBuf>,
+    out: Option<NormalizedPath>,
 }
 
 impl App for Popover {

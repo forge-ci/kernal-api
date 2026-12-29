@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use kernal_api::{shell_spec, SpawnSpec, StreamMode};
+use kernal_api::{shell_spec, NormalizedPath, SpawnSpec, StreamMode};
 use sysinfo::{Pid, ProcessStatus, System};
 
 const HELPER_ENV: &str = "KERNAL_API_OWNER_DEATH_HELPER";
@@ -44,7 +44,7 @@ fn owner_death_helper_spawns_an_adapted_child() {
         .expect("test runtime budget");
     // Publish atomically: the owner polls for this path, so it must never see
     // it exist before its contents are complete (kernal-api#569).
-    let pid_file = std::path::PathBuf::from(pid_file);
+    let pid_file = NormalizedPath::from(pid_file);
     let staging = pid_file.with_extension("pid.tmp");
     std::fs::write(&staging, pid.to_string()).expect("stage adapted child PID");
     std::fs::rename(&staging, &pid_file).expect("publish adapted child PID");
@@ -53,8 +53,8 @@ fn owner_death_helper_spawns_an_adapted_child() {
 #[test]
 fn adapted_child_dies_when_its_spawning_owner_exits() {
     let directory = tempfile::tempdir().expect("owner-death test directory");
-    let pid_file = directory.path().join("adapted-child.pid");
-    let mut helper = Command::new(std::env::current_exe().expect("test executable"))
+    let pid_file = NormalizedPath::new(directory.path()).join("adapted-child.pid");
+    let mut helper = Command::new(NormalizedPath::current_exe().expect("test executable"))
         .arg("--exact")
         .arg(HELPER_TEST)
         .arg("--nocapture")

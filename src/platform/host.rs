@@ -406,8 +406,8 @@ mod tests {
     mod machine_id_sources {
         use super::super::machine_id_from;
 
-        fn temp_dir(label: &str) -> std::path::PathBuf {
-            let dir = std::env::temp_dir().join(format!(
+        fn temp_dir(label: &str) -> crate::NormalizedPath {
+            let dir = crate::NormalizedPath::temp_dir().join(format!(
                 "rp-host-{label}-{}-{:?}",
                 std::process::id(),
                 std::thread::current().id(),
@@ -416,7 +416,7 @@ mod tests {
             dir
         }
 
-        fn write(dir: &std::path::Path, name: &str, content: &str) -> String {
+        fn write(dir: &crate::NormalizedPath, name: &str, content: &str) -> String {
             let path = dir.join(name);
             std::fs::write(&path, content).expect("write fixture file");
             path.to_string_lossy().into_owned()

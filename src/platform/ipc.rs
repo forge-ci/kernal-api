@@ -166,12 +166,15 @@ pub struct HandoffAttachment {
 #[cfg(feature = "ipc")]
 pub struct EndpointAddressCandidates {
     kernel_namespace: Option<String>,
-    filesystem: Option<std::path::PathBuf>,
+    filesystem: Option<crate::NormalizedPath>,
 }
 
 #[cfg(feature = "ipc")]
 impl EndpointAddressCandidates {
-    pub fn new(kernel_namespace: Option<String>, filesystem: Option<std::path::PathBuf>) -> Self {
+    pub fn new(
+        kernel_namespace: Option<String>,
+        filesystem: Option<crate::NormalizedPath>,
+    ) -> Self {
         Self {
             kernel_namespace,
             filesystem,
@@ -342,13 +345,14 @@ pub struct EndpointNameTooLong {
 /// runtime variable is missing -- cron and sessionless ssh being the realistic
 /// cases.
 #[cfg(feature = "ipc")]
-pub(crate) fn per_user_runtime_fallback() -> std::path::PathBuf {
-    dirs::cache_dir()
+pub(crate) fn per_user_runtime_fallback() -> crate::NormalizedPath {
+    #[allow(unknown_lints, ban_std_pathbuf)] // Crate boundary: `dirs::*` returns `Option<PathBuf>`.
+    let base = dirs::cache_dir()
         .or_else(dirs::data_local_dir)
         .or_else(dirs::home_dir)
-        .unwrap_or_else(std::env::temp_dir)
-        .join("running-process")
-        .join("broker-v2")
+        .map(crate::NormalizedPath::from_os_boundary)
+        .unwrap_or_else(crate::NormalizedPath::temp_dir);
+    base.join("running-process").join("broker-v2")
 }
 
 /// Canonical byte spelling of `path` for endpoint-scope identity.
@@ -374,7 +378,7 @@ pub fn endpoint_scope_bytes(path: &std::path::Path) -> Vec<u8> {
 /// owner-only at that point; a caller that only reads treats an absent
 /// directory as "nothing published", which is a normal state.
 #[cfg(feature = "ipc")]
-pub fn broker_v2_runtime_dir() -> std::path::PathBuf {
+pub fn broker_v2_runtime_dir() -> crate::NormalizedPath {
     crate::ipc_broker_v2_runtime_dir()
 }
 
@@ -412,7 +416,7 @@ mod tests {
     #[test]
     fn ensure_private_dir_passes_private_check() {
         let temporary = tempfile::tempdir().expect("temporary directory");
-        let path = temporary.path().join("private");
+        let path = crate::NormalizedPath::new(temporary.path()).join("private");
         ensure_owner_private_directory(&path).expect("harden directory");
         assert!(owner_private_directory(&path).expect("inspect directory"));
     }

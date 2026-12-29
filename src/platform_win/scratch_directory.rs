@@ -10,8 +10,11 @@ use std::mem::MaybeUninit;
 use std::os::windows::ffi::OsStringExt;
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::os::windows::io::{AsRawHandle, FromRawHandle};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+
+use crate::path::NativeCallPath;
+use crate::NormalizedPath;
 use windows_sys::Win32::Storage::FileSystem::{
     FileDispositionInfo, FileIdInfo, FileIdType, GetFileInformationByHandleEx,
     GetFinalPathNameByHandleW, OpenFileById, SetFileInformationByHandle, DELETE,
@@ -52,9 +55,9 @@ impl Anchor {
             .access_mode(FILE_READ_ATTRIBUTES | DELETE)
             .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
             .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
-            .open(&current)?;
+            .open(current.as_path())?;
         require_same_directory(&self.0, &cleanup)?;
-        remove_dir_contents_nofollow(&current)?;
+        remove_dir_contents_nofollow(current.as_path())?;
         let disposition = FILE_DISPOSITION_INFO { DeleteFile: true };
         // SAFETY: cleanup is a live handle opened with DELETE access and disposition is valid.
         let ok = unsafe {
@@ -83,7 +86,7 @@ fn remove_dir_contents_nofollow(dir: &Path) -> io::Result<()> {
             Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
             Err(error) => return Err(error),
         };
-        let path = entry.path();
+        let path = NormalizedPath::from_dir_entry(&entry);
         let meta = match std::fs::symlink_metadata(&path) {
             Ok(meta) => meta,
             Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
@@ -174,7 +177,7 @@ fn identity(file: &File) -> io::Result<(u64, [u8; 16])> {
     Ok((info.VolumeSerialNumber, info.FileId.Identifier))
 }
 
-fn current_path(file: &File) -> io::Result<PathBuf> {
+fn current_path(file: &File) -> io::Result<NativeCallPath> {
     // Maximum extended Win32 path plus its terminator. One bounded query also
     // avoids a sizing-call/requery race if an ancestor is being renamed.
     let mut path = vec![0_u16; 32_768];
@@ -196,7 +199,8 @@ fn current_path(file: &File) -> io::Result<PathBuf> {
             "scratch directory path exceeds Win32 limit",
         ));
     }
-    Ok(PathBuf::from(OsString::from_wide(&path[..length as usize])))
+    let os_path = OsString::from_wide(&path[..length as usize]);
+    Ok(NativeCallPath::from_path(Path::new(&os_path)))
 }
 
 #[cfg(test)]
@@ -208,13 +212,14 @@ mod tests {
     #[test]
     fn id_opened_directory_survives_ancestor_rename_and_cleans_original() {
         let root = tempfile::tempdir().unwrap();
-        let parent = root.path().join("parent");
+        let root_path = NormalizedPath::from(root.path());
+        let parent = root_path.join("parent");
         let scratch = parent.join("scratch");
         std::fs::create_dir_all(&scratch).unwrap();
         std::fs::write(scratch.join("partial"), b"owned").unwrap();
         let by_id = Anchor::open(&scratch).unwrap();
 
-        let moved = root.path().join("moved");
+        let moved = root_path.join("moved");
         std::fs::rename(&parent, &moved).unwrap();
         std::fs::create_dir_all(&scratch).unwrap();
         std::fs::write(scratch.join("keep"), b"unrelated").unwrap();

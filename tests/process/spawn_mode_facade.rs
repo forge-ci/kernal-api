@@ -14,9 +14,9 @@ use kernal_api::{
 
 fn spec() -> LaunchSpec {
     LaunchSpec {
-        program: std::env::current_exe().unwrap().into_os_string(),
+        program: kernal_api::NormalizedPath::current_exe().unwrap().into(),
         args: Vec::new(),
-        cwd: std::env::temp_dir().into_os_string(),
+        cwd: kernal_api::NormalizedPath::temp_dir().into(),
         environment: Vec::new(),
         stdout: None,
         stderr: None,

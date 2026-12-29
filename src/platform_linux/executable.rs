@@ -1,7 +1,9 @@
 //! linux executable naming and image-relative discovery.
 
 use std::ffi::{OsStr, OsString};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+use crate::NormalizedPath;
 
 /// File-name extension the host requires on a runnable image, if any.
 pub const EXECUTABLE_EXTENSION: Option<&str> = None;
@@ -30,9 +32,9 @@ pub fn file_name_os(bare: &OsStr) -> OsString {
 /// Returns `None` when the current image cannot be resolved, has no parent
 /// directory, or the sibling is not a file — all of which mean the same thing
 /// to a caller: this program is not installed next to us, look elsewhere.
-pub fn sibling_of_current_image(bare: &str) -> Option<PathBuf> {
-    let current = std::env::current_exe().ok()?;
-    let candidate = current.parent()?.join(file_name(bare));
+pub fn sibling_of_current_image(bare: &str) -> Option<NormalizedPath> {
+    let current = NormalizedPath::current_exe().ok()?;
+    let candidate = current.parent_normalized()?.join(file_name(bare));
     candidate.is_file().then_some(candidate)
 }
 
@@ -56,7 +58,7 @@ pub fn native_library_name(stem: &OsStr) -> OsString {
 /// Search order and `PATHEXT` are search concerns, not naming ones -- see
 /// [`file_name`] for the naming half. This host has no extension search: a
 /// candidate either exists under `name` verbatim or it does not.
-pub fn find_in_paths(name: &OsStr, directories: &[PathBuf]) -> Option<PathBuf> {
+pub fn find_in_paths(name: &OsStr, directories: &[NormalizedPath]) -> Option<NormalizedPath> {
     directories
         .iter()
         .map(|directory| directory.join(name))

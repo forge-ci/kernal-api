@@ -1,9 +1,8 @@
 //! Owned native temporary directories; cache publication is caller policy.
 
-use std::{
-    io,
-    path::{Path, PathBuf},
-};
+use std::{io, path::Path};
+
+use crate::NormalizedPath;
 
 /// Maximum UTF-8 prefix length, excluding the 16-character generated suffix.
 pub const MAX_TEMP_PREFIX_BYTES: usize = 128;
@@ -32,7 +31,7 @@ impl TemporaryDirectory {
     /// # Errors
     /// Reports native creation failures. No existing directory is overwritten.
     pub fn new() -> io::Result<Self> {
-        Self::in_directory(std::env::temp_dir(), "kernal-")
+        Self::in_directory(NormalizedPath::temp_dir(), "kernal-")
     }
 
     /// Create under an existing directory, with the default prefix.
@@ -69,8 +68,11 @@ impl TemporaryDirectory {
 
     /// Transfer the existing path to the caller, disabling automatic cleanup.
     #[must_use]
-    pub fn persist(self) -> PathBuf {
-        self.inner.keep()
+    pub fn persist(self) -> NormalizedPath {
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        // Crate boundary: `tempfile::TempDir::keep` returns `PathBuf`.
+        let kept = self.inner.keep();
+        NormalizedPath::from_os_boundary(kept)
     }
 
     /// Recursively remove the owned directory, reporting native errors.

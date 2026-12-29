@@ -5,9 +5,11 @@
 //! write. This facade deliberately owns no manifest, loader, negotiation,
 //! endpoint, or runtime policy.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use running_process::daemon_registration_v2 as backend;
+
+use crate::NormalizedPath;
 
 /// Failure while validating or persisting a frozen v2 service definition.
 #[derive(Debug, thiserror::Error)]
@@ -25,7 +27,7 @@ pub enum DaemonRegistrationV2Error {
     #[error("v2 service-definition directory is not owner-private: {}", path.display())]
     InsecureDirectory {
         /// Directory rejected by the persistence layer.
-        path: PathBuf,
+        path: NormalizedPath,
     },
     /// A definition failed a frozen semantic validation not otherwise exposed.
     #[error("invalid frozen v2 service definition: {detail}")]
@@ -43,8 +45,12 @@ fn service_error(error: backend::ServiceDefinitionError) -> DaemonRegistrationV2
                 detail: error.to_string(),
             }
         }
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        // Crate boundary: `running_process::ServiceDefinitionError::InsecureDirectory` carries `PathBuf`.
         backend::ServiceDefinitionError::InsecureDirectory(path) => {
-            DaemonRegistrationV2Error::InsecureDirectory { path }
+            DaemonRegistrationV2Error::InsecureDirectory {
+                path: NormalizedPath::from_os_boundary(path),
+            }
         }
         other => DaemonRegistrationV2Error::InvalidDefinition {
             detail: other.to_string(),
@@ -57,8 +63,10 @@ fn service_error(error: backend::ServiceDefinitionError) -> DaemonRegistrationV2
 /// The directory remains the established `running-process/services` root; v2
 /// uses a distinct file suffix so it can coexist with frozen v1 records.
 #[must_use]
-pub fn service_definition_directory() -> PathBuf {
-    backend::service_definition_dir_v2()
+pub fn service_definition_directory() -> NormalizedPath {
+    #[allow(unknown_lints, ban_std_pathbuf)]
+    // Crate boundary: `running_process::service_definition_dir_v2` returns `PathBuf`.
+    NormalizedPath::from_os_boundary(backend::service_definition_dir_v2())
 }
 
 /// Compute the v2 path for one service definition beneath `root`.
@@ -70,8 +78,12 @@ pub fn service_definition_directory() -> PathBuf {
 pub fn service_definition_path(
     root: impl AsRef<Path>,
     service_name: impl AsRef<str>,
-) -> Result<PathBuf, DaemonRegistrationV2Error> {
-    backend::service_definition_path_v2(root.as_ref(), service_name.as_ref()).map_err(service_error)
+) -> Result<NormalizedPath, DaemonRegistrationV2Error> {
+    #[allow(unknown_lints, ban_std_pathbuf)]
+    // Crate boundary: `running_process::service_definition_path_v2` returns `Result<PathBuf, _>`.
+    backend::service_definition_path_v2(root.as_ref(), service_name.as_ref())
+        .map(NormalizedPath::from_os_boundary)
+        .map_err(service_error)
 }
 
 /// Write a v2 service definition into an explicit owner-private directory.
@@ -81,8 +93,12 @@ pub fn service_definition_path(
 pub fn write_service_definition(
     root: impl AsRef<Path>,
     definition: &ServiceDefinition,
-) -> Result<PathBuf, DaemonRegistrationV2Error> {
-    backend::write_service_definition_v2(root.as_ref(), &definition.inner).map_err(service_error)
+) -> Result<NormalizedPath, DaemonRegistrationV2Error> {
+    #[allow(unknown_lints, ban_std_pathbuf)]
+    // Crate boundary: `running_process::write_service_definition_v2` returns `Result<PathBuf, _>`.
+    backend::write_service_definition_v2(root.as_ref(), &definition.inner)
+        .map(NormalizedPath::from_os_boundary)
+        .map_err(service_error)
 }
 
 /// Builder for the shared-broker frozen v2 service definition used by current consumers.
@@ -159,13 +175,16 @@ impl ServiceDefinitionBuilder {
     }
 
     /// Write the definition into the default owner-private v2 directory.
-    pub fn install(self) -> Result<PathBuf, DaemonRegistrationV2Error> {
+    pub fn install(self) -> Result<NormalizedPath, DaemonRegistrationV2Error> {
         let root = service_definition_directory();
         self.install_in(root)
     }
 
     /// Write the definition into an explicit owner-private v2 directory.
-    pub fn install_in(self, root: impl AsRef<Path>) -> Result<PathBuf, DaemonRegistrationV2Error> {
+    pub fn install_in(
+        self,
+        root: impl AsRef<Path>,
+    ) -> Result<NormalizedPath, DaemonRegistrationV2Error> {
         write_service_definition(root, &self.build())
     }
 }
@@ -247,9 +266,12 @@ mod tests {
 
         let facade_path =
             write_service_definition(facade_root.path(), &definition).expect("facade write");
-        let backend_path =
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        // Crate boundary: compares direct backend output in test.
+        let backend_path = NormalizedPath::from_os_boundary(
             backend::write_service_definition_v2(backend_root.path(), &definition.inner)
-                .expect("backend write");
+                .expect("backend write"),
+        );
 
         assert_eq!(
             std::fs::read(facade_path).expect("facade bytes"),

@@ -17,11 +17,12 @@
 //! All parsing stays in this short-lived worker process.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use prost::Message as _;
 
 use kernal_api::symbolize::wire::{DiscoveryConfig, DiscoverySource, ModuleRef};
+use kernal_api::NormalizedPath;
 
 /// Environment variable containing build-id cache roots.
 #[allow(dead_code)]
@@ -164,7 +165,7 @@ pub enum ArtifactStorage {
     /// A path relative to the manifest directory.
     RelativePath {
         /// Traversal-free relative path.
-        path: PathBuf,
+        path: NormalizedPath,
     },
 }
 
@@ -348,7 +349,7 @@ impl TryFrom<manifest_proto::Artifact> for ManifestArtifact {
         Ok(Self {
             format,
             storage: ArtifactStorage::RelativePath {
-                path: PathBuf::from(value.relative_path),
+                path: NormalizedPath::from(value.relative_path),
             },
             sha256: value.sha256,
             expected_size: value.expected_size,
@@ -362,7 +363,7 @@ pub struct ResolvedSymbolSource {
     /// Discovery tier that won.
     pub source: DiscoverySource,
     /// Verified symbol-file path.
-    pub path: PathBuf,
+    pub path: NormalizedPath,
 }
 
 /// Outcome of walking every discovery tier.
@@ -412,7 +413,7 @@ pub enum ServerResolve<T> {
 #[derive(Clone, Debug, Hash, PartialEq, Eq)]
 struct Candidate {
     source: DiscoverySource,
-    path: PathBuf,
+    path: NormalizedPath,
     claimed_identity: Option<SymbolIdentity>,
     format: Option<SymbolArtifactFormat>,
     sha256: Option<String>,
@@ -431,7 +432,7 @@ pub fn resolve_symbols(
     expected_debug_id: &str,
     expected_format: SymbolArtifactFormat,
     symbol_file_name: &Path,
-    configured_stores: &[PathBuf],
+    configured_stores: &[NormalizedPath],
     mut verify: impl FnMut(&Path) -> bool,
 ) -> ResolveOutcome {
     let Some(expected_identity) = SymbolIdentity::parse(expected_debug_id) else {
@@ -485,14 +486,14 @@ fn candidates(
     config: &DiscoveryConfig,
     expected_debug_id: &str,
     symbol_file_name: &Path,
-    configured_stores: &[PathBuf],
+    configured_stores: &[NormalizedPath],
 ) -> Vec<Candidate> {
     let mut out = Vec::new();
 
     if let Some(path) = module.embedded_symbol_path.as_deref() {
         out.push(Candidate {
             source: DiscoverySource::Embedded,
-            path: PathBuf::from(path),
+            path: NormalizedPath::from(path),
             claimed_identity: None,
             format: None,
             sha256: None,
@@ -529,7 +530,7 @@ fn candidates(
         if let Some(parent) = image.parent() {
             out.push(Candidate {
                 source: DiscoverySource::AdjacentNative,
-                path: parent.join(symbol_file_name),
+                path: NormalizedPath::from(parent).join(symbol_file_name),
                 claimed_identity: None,
                 format: None,
                 sha256: None,
@@ -563,13 +564,14 @@ fn candidates(
     out
 }
 
-fn adjacent_manifest_paths(image: &Path) -> [PathBuf; 2] {
-    let appended = PathBuf::from(format!("{}.kernal-symbols.pb", image.to_string_lossy()));
-    let replaced = image.with_extension("kernal-symbols.pb");
+fn adjacent_manifest_paths(image: &Path) -> [NormalizedPath; 2] {
+    let appended = NormalizedPath::from(format!("{}.kernal-symbols.pb", image.to_string_lossy()));
+    let replaced = NormalizedPath::from(image).with_extension("kernal-symbols.pb");
     [appended, replaced]
 }
 
-fn cache_candidate(root: &Path, identity: &str, symbol_file_name: &Path) -> PathBuf {
+fn cache_candidate(root: &Path, identity: &str, symbol_file_name: &Path) -> NormalizedPath {
+    let root = NormalizedPath::from(root);
     if let Some(build_id) = identity.strip_prefix("elf:") {
         let split = build_id.len().min(2);
         return root
@@ -596,7 +598,7 @@ fn pdb_guid_age_key(debug_id: &str) -> Option<String> {
     ))
 }
 
-fn cache_roots() -> Vec<PathBuf> {
+fn cache_roots() -> Vec<NormalizedPath> {
     let mut roots = parse_path_list(crate::env::EnvKey::KernalApiBuildIdCache.get_os());
     if roots.is_empty() {
         roots.push(default_cache_root());
@@ -604,27 +606,31 @@ fn cache_roots() -> Vec<PathBuf> {
     roots
 }
 
-fn default_cache_root() -> PathBuf {
+fn default_cache_root() -> NormalizedPath {
     #[cfg(windows)]
     {
         crate::env::EnvKey::LocalAppData.get_os().map_or_else(
-            || PathBuf::from(r"C:\ProgramData\kernal-api\symbol-cache"),
-            |base| PathBuf::from(base).join("kernal-api").join("symbol-cache"),
+            || NormalizedPath::from(r"C:\ProgramData\kernal-api\symbol-cache"),
+            |base| {
+                NormalizedPath::from(base)
+                    .join("kernal-api")
+                    .join("symbol-cache")
+            },
         )
     }
     #[cfg(unix)]
     {
         crate::env::EnvKey::XdgStateHome
             .get_os()
-            .map(PathBuf::from)
+            .map(NormalizedPath::from)
             .or_else(|| {
                 crate::env::EnvKey::Home
                     .get_os()
-                    .map(PathBuf::from)
+                    .map(NormalizedPath::from)
                     .map(|home| home.join(".local").join("state"))
             })
             .map_or_else(
-                || PathBuf::from("/tmp/kernal-api-state/symbol-cache"),
+                || NormalizedPath::from("/tmp/kernal-api-state/symbol-cache"),
                 |base| base.join("kernal-api").join("symbol-cache"),
             )
     }
@@ -656,10 +662,8 @@ fn extend_manifest(
     if manifest.schema != MANIFEST_SCHEMA || manifest.modules.len() > MAX_MANIFEST_MODULES {
         return;
     }
-    let Ok(parent) = manifest_path
-        .parent()
-        .unwrap_or_else(|| Path::new(""))
-        .canonicalize()
+    let Ok(parent) =
+        NormalizedPath::canonicalize(manifest_path.parent().unwrap_or_else(|| Path::new("")))
     else {
         return;
     };
@@ -682,7 +686,7 @@ fn extend_manifest(
                 continue;
             }
             let joined = parent.join(path);
-            let Ok(resolved) = joined.canonicalize() else {
+            let Ok(resolved) = NormalizedPath::canonicalize(&joined) else {
                 continue;
             };
             if !resolved.starts_with(&parent) {
@@ -700,17 +704,18 @@ fn extend_manifest(
     }
 }
 
-fn candidate_from_declared_path(path: &Path, symbol_file_name: &Path) -> PathBuf {
+fn candidate_from_declared_path(path: &Path, symbol_file_name: &Path) -> NormalizedPath {
     if path.is_dir() {
-        path.join(symbol_file_name)
+        NormalizedPath::from(path).join(symbol_file_name)
     } else {
-        path.to_path_buf()
+        NormalizedPath::from(path)
     }
 }
 
-fn parse_path_list(raw: Option<std::ffi::OsString>) -> Vec<PathBuf> {
+fn parse_path_list(raw: Option<std::ffi::OsString>) -> Vec<NormalizedPath> {
     raw.map_or_else(Vec::new, |value| {
-        std::env::split_paths(&value)
+        NormalizedPath::split_paths(&value)
+            .into_iter()
             .filter(|path| !path.as_os_str().is_empty())
             .collect()
     })
@@ -1114,6 +1119,7 @@ fn resolve_from_release<T>(
         if !entry.header().entry_type().is_file() {
             continue;
         }
+        #[allow(unknown_lints, ban_std_pathbuf)]
         let matches = entry
             .path()
             .is_ok_and(|path| normal_components(&path) == wanted);
@@ -1367,16 +1373,17 @@ mod tests {
     #[test]
     fn embedded_precedes_adjacent_manifest_and_native() {
         let temp = TempDir::new().unwrap();
-        let image = temp.path().join("app.exe");
+        let root = NormalizedPath::from(temp.path());
+        let image = root.join("app.exe");
         touch(&image);
-        let embedded = temp.path().join("embedded.pdb");
-        let manifest_symbols = temp.path().join("manifest.pdb");
-        let adjacent = temp.path().join("app.pdb");
+        let embedded = root.join("embedded.pdb");
+        let manifest_symbols = root.join("manifest.pdb");
+        let adjacent = root.join("app.pdb");
         for path in [&embedded, &manifest_symbols, &adjacent] {
             touch(path);
         }
         write_manifest(
-            &PathBuf::from(format!("{}.kernal-symbols.pb", image.display())),
+            &NormalizedPath::from(format!("{}.kernal-symbols.pb", image.display())),
             "manifest.pdb",
             "elf:abcd",
         );
@@ -1404,16 +1411,17 @@ mod tests {
     #[test]
     fn adjacent_manifest_precedes_registration_and_adjacent_native() {
         let temp = TempDir::new().unwrap();
-        let image = temp.path().join("app.exe");
+        let root = NormalizedPath::from(temp.path());
+        let image = root.join("app.exe");
         touch(&image);
-        let manifest_symbols = temp.path().join("manifest.pdb");
-        let registered = temp.path().join("registered.pdb");
-        let adjacent = temp.path().join("app.pdb");
+        let manifest_symbols = root.join("manifest.pdb");
+        let registered = root.join("registered.pdb");
+        let adjacent = root.join("app.pdb");
         for path in [&manifest_symbols, &registered, &adjacent] {
             touch(path);
         }
         write_manifest(
-            &PathBuf::from(format!("{}.kernal-symbols.pb", image.display())),
+            &NormalizedPath::from(format!("{}.kernal-symbols.pb", image.display())),
             "manifest.pdb",
             "elf:abcd",
         );
@@ -1444,12 +1452,13 @@ mod tests {
     #[test]
     fn mismatched_manifest_identity_is_refused_not_symbolized() {
         let temp = TempDir::new().unwrap();
-        let image = temp.path().join("app.exe");
+        let root = NormalizedPath::from(temp.path());
+        let image = root.join("app.exe");
         touch(&image);
-        let symbols = temp.path().join("wrong.pdb");
+        let symbols = root.join("wrong.pdb");
         touch(&symbols);
         write_manifest(
-            &PathBuf::from(format!("{}.kernal-symbols.pb", image.display())),
+            &NormalizedPath::from(format!("{}.kernal-symbols.pb", image.display())),
             "wrong.pdb",
             "elf:dcba",
         );
@@ -1476,12 +1485,13 @@ mod tests {
     #[test]
     fn manifest_guid_spelling_is_normalized_before_exact_selection() {
         let temp = TempDir::new().unwrap();
-        let image = temp.path().join("app.exe");
-        let symbols = temp.path().join("app.pdb");
+        let root = NormalizedPath::from(temp.path());
+        let image = root.join("app.exe");
+        let symbols = root.join("app.pdb");
         touch(&image);
         touch(&symbols);
         write_manifest_with(
-            &PathBuf::from(format!("{}.kernal-symbols.pb", image.display())),
+            &NormalizedPath::from(format!("{}.kernal-symbols.pb", image.display())),
             "app.pdb",
             "pdb:AABBCCDD-EEFF-0011-2233-445566778899-10",
             SymbolArtifactFormat::Pdb,
@@ -1505,12 +1515,13 @@ mod tests {
     #[test]
     fn mismatched_manifest_format_is_refused_before_parsing() {
         let temp = TempDir::new().unwrap();
-        let image = temp.path().join("app.exe");
-        let symbols = temp.path().join("wrong-format.pdb");
+        let root = NormalizedPath::from(temp.path());
+        let image = root.join("app.exe");
+        let symbols = root.join("wrong-format.pdb");
         touch(&image);
         touch(&symbols);
         write_manifest_with(
-            &PathBuf::from(format!("{}.kernal-symbols.pb", image.display())),
+            &NormalizedPath::from(format!("{}.kernal-symbols.pb", image.display())),
             "wrong-format.pdb",
             "elf:abcd",
             SymbolArtifactFormat::Pdb,
@@ -1540,12 +1551,13 @@ mod tests {
     #[test]
     fn manifest_integrity_mismatch_is_refused_before_parsing() {
         let temp = TempDir::new().unwrap();
-        let image = temp.path().join("app.exe");
-        let symbols = temp.path().join("symbols.debug");
+        let root = NormalizedPath::from(temp.path());
+        let image = root.join("app.exe");
+        let symbols = root.join("symbols.debug");
         touch(&image);
         touch(&symbols);
         write_manifest_with(
-            &PathBuf::from(format!("{}.kernal-symbols.pb", image.display())),
+            &NormalizedPath::from(format!("{}.kernal-symbols.pb", image.display())),
             "symbols.debug",
             "elf:abcd",
             SymbolArtifactFormat::ElfDwarf,
@@ -1575,10 +1587,11 @@ mod tests {
     #[test]
     fn a_bad_earlier_candidate_does_not_hide_a_later_exact_build() {
         let temp = TempDir::new().unwrap();
-        let image = temp.path().join("app.exe");
+        let root = NormalizedPath::from(temp.path());
+        let image = root.join("app.exe");
         touch(&image);
-        let wrong = temp.path().join("wrong.pdb");
-        let good = temp.path().join("good.pdb");
+        let wrong = root.join("wrong.pdb");
+        let good = root.join("good.pdb");
         std::fs::write(&wrong, b"wrong build").unwrap();
         std::fs::write(&good, b"exact build").unwrap();
         let input = module(&image);
@@ -1611,8 +1624,9 @@ mod tests {
     #[test]
     fn verification_uses_a_private_snapshot_but_reports_the_declared_path() {
         let temp = TempDir::new().unwrap();
-        let image = temp.path().join("app.exe");
-        let symbols = temp.path().join("app.debug");
+        let root = NormalizedPath::from(temp.path());
+        let image = root.join("app.exe");
+        let symbols = root.join("app.debug");
         touch(&image);
         std::fs::write(&symbols, b"immutable symbol bytes").unwrap();
         let config = DiscoveryConfig {
@@ -1629,7 +1643,7 @@ mod tests {
             Path::new("unused.debug"),
             &[],
             |path| {
-                verified_path = Some(path.to_path_buf());
+                verified_path = Some(NormalizedPath::from(path));
                 std::fs::read(path).is_ok_and(|bytes| bytes == b"immutable symbol bytes")
             },
         );
@@ -1651,12 +1665,13 @@ mod tests {
     #[test]
     fn a_bad_manifest_declaration_does_not_dedupe_a_good_registration_path() {
         let temp = TempDir::new().unwrap();
-        let image = temp.path().join("app.exe");
-        let symbols = temp.path().join("shared.debug");
+        let root = NormalizedPath::from(temp.path());
+        let image = root.join("app.exe");
+        let symbols = root.join("shared.debug");
         touch(&image);
         touch(&symbols);
         write_manifest(
-            &PathBuf::from(format!("{}.kernal-symbols.pb", image.display())),
+            &NormalizedPath::from(format!("{}.kernal-symbols.pb", image.display())),
             "shared.debug",
             "elf:dcba",
         );
@@ -1684,7 +1699,7 @@ mod tests {
     #[test]
     fn no_symbols_is_distinct_from_identity_rejection() {
         let temp = TempDir::new().unwrap();
-        let image = temp.path().join("app.exe");
+        let image = NormalizedPath::from(temp.path()).join("app.exe");
         touch(&image);
         assert_eq!(
             resolve_symbols(
@@ -1704,11 +1719,11 @@ mod tests {
     fn standard_cache_layouts_are_identity_keyed() {
         assert_eq!(
             cache_candidate(Path::new("/cache"), "elf:abcdef", Path::new("app.debug")),
-            PathBuf::from("/cache/.build-id/ab/cdef.debug")
+            NormalizedPath::from("/cache/.build-id/ab/cdef.debug")
         );
         assert_eq!(
             cache_candidate(Path::new("/cache"), "pdb:aabb-10", Path::new("app.pdb")),
-            PathBuf::from("/cache/app.pdb/AABBa/app.pdb")
+            NormalizedPath::from("/cache/app.pdb/AABBa/app.pdb")
         );
         assert_eq!(
             server_key("pdb:aabb-17", Path::new("app.pdb")),
@@ -1738,12 +1753,13 @@ mod tests {
     #[test]
     fn manifest_relative_paths_cannot_escape_the_manifest_directory() {
         let temp = TempDir::new().unwrap();
-        let image = temp.path().join("app.exe");
+        let root = NormalizedPath::from(temp.path());
+        let image = root.join("app.exe");
         touch(&image);
-        let outside = temp.path().parent().unwrap().join("outside.pdb");
+        let outside = root.parent_normalized().unwrap().join("outside.pdb");
         touch(&outside);
         write_manifest(
-            &PathBuf::from(format!("{}.kernal-symbols.pb", image.display())),
+            &NormalizedPath::from(format!("{}.kernal-symbols.pb", image.display())),
             "../outside.pdb",
             "elf:abcd",
         );
@@ -1772,14 +1788,15 @@ mod tests {
         use std::os::unix::fs::symlink;
 
         let temp = TempDir::new().unwrap();
-        let root = temp.path().join("root");
-        let outside = temp.path().join("outside.debug");
+        let base = NormalizedPath::from(temp.path());
+        let root = base.join("root");
+        let outside = base.join("outside.debug");
         let image = root.join("app");
         touch(&image);
         touch(&outside);
         symlink(&outside, root.join("escape.debug")).unwrap();
         write_manifest(
-            &PathBuf::from(format!("{}.kernal-symbols.pb", image.display())),
+            &NormalizedPath::from(format!("{}.kernal-symbols.pb", image.display())),
             "escape.debug",
             "elf:abcd",
         );
@@ -1801,10 +1818,10 @@ mod tests {
     #[test]
     fn windows_drive_relative_manifest_paths_are_refused() {
         let temp = TempDir::new().unwrap();
-        let image = temp.path().join("app.exe");
+        let image = NormalizedPath::from(temp.path()).join("app.exe");
         touch(&image);
         write_manifest(
-            &PathBuf::from(format!("{}.kernal-symbols.pb", image.display())),
+            &NormalizedPath::from(format!("{}.kernal-symbols.pb", image.display())),
             r"C:escape.debug",
             "elf:abcd",
         );
@@ -1857,7 +1874,7 @@ mod tests {
         let ServerResolve::Found { retained, .. } = outcome else {
             panic!("expected a verified server response");
         };
-        let path = retained.to_path_buf();
+        let path = NormalizedPath::new(&retained);
         assert!(
             path.is_file(),
             "the verified download must still exist at {}",
@@ -1907,7 +1924,7 @@ mod tests {
     #[test]
     fn capture_identity_rejects_a_replaced_module_image() {
         let temp = TempDir::new().unwrap();
-        let image = temp.path().join("app.exe");
+        let image = NormalizedPath::from(temp.path()).join("app.exe");
         std::fs::write(&image, b"loaded build").unwrap();
         let digest = kernal_api::hash::sha256_bytes(b"loaded build").to_hex();
         let mut input = module(&image);
@@ -1921,7 +1938,7 @@ mod tests {
     #[test]
     fn unusable_capture_identity_fails_closed() {
         let temp = TempDir::new().unwrap();
-        let image = temp.path().join("app.exe");
+        let image = NormalizedPath::from(temp.path()).join("app.exe");
         touch(&image);
         let mut input = module(&image);
         input.code_id = Some("sha256:unavailable".into());

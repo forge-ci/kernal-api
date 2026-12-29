@@ -7,8 +7,10 @@
 
 use std::fs::{File, OpenOptions};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use crate::NormalizedPath;
 
 /// Override for the owner-private directory containing pending records.
 pub const SPOOL_DIR_ENV: &str = "KERNAL_API_CRASH_SPOOL_DIR";
@@ -155,51 +157,51 @@ pub struct RawCrashReport {
 /// Default owner-private spool directory: [`SPOOL_DIR_ENV`] when set,
 /// otherwise a per-user runtime directory. An explicit
 /// [`super::InstallOptions::spool_dir`] takes precedence over both.
-pub fn spool_dir() -> PathBuf {
+pub fn spool_dir() -> NormalizedPath {
     crate::env::EnvKey::KernalApiCrashSpoolDir
         .get_os()
-        .map(PathBuf::from)
+        .map(NormalizedPath::from)
         .unwrap_or_else(|| default_owner_root().join("probe-spool"))
 }
 
 /// Default durable report directory.
-pub fn report_dir() -> PathBuf {
+pub fn report_dir() -> NormalizedPath {
     crate::env::EnvKey::KernalApiCrashReportDir
         .get_os()
-        .map(PathBuf::from)
+        .map(NormalizedPath::from)
         .unwrap_or_else(|| default_owner_root().join("probe-crashes"))
 }
 
 #[cfg(unix)]
-fn default_owner_root() -> PathBuf {
+fn default_owner_root() -> NormalizedPath {
     if let Some(runtime) = crate::env::EnvKey::XdgRuntimeDir.get_os() {
-        let runtime = PathBuf::from(runtime);
+        let runtime = NormalizedPath::from(runtime);
         if runtime.is_absolute() {
             return runtime.join("kernal-api");
         }
     }
     // SAFETY: `geteuid` is side-effect-free and always available on Unix.
     let uid = unsafe { libc::geteuid() };
-    std::env::temp_dir().join(format!("kernal-api-{uid}"))
+    NormalizedPath::temp_dir().join(format!("kernal-api-{uid}"))
 }
 
 #[cfg(not(unix))]
-fn default_owner_root() -> PathBuf {
-    std::env::temp_dir().join("kernal-api")
+fn default_owner_root() -> NormalizedPath {
+    NormalizedPath::temp_dir().join("kernal-api")
 }
 
 /// Prepare the pre-opened sink and record template in `dir`.
 pub(crate) fn create_sink_in(
     dir: &Path,
     metadata: &CrashMetadata,
-) -> io::Result<(File, PathBuf, [u8; RECORD_SIZE])> {
+) -> io::Result<(File, NormalizedPath, [u8; RECORD_SIZE])> {
     create_private_dir(dir)?;
     // Arming is the natural point to pay for one directory read: a sink whose
     // owner exited through `std::process::exit` never ran `CrashGuard::drop`
     // and would otherwise stay here forever (#97).
     reap_abandoned_sinks(dir);
     let now = unix_ms();
-    let path = dir.join(format!(
+    let path = NormalizedPath::new(dir).join(format!(
         "pending-{}-{now}-{:016x}.rpcrash",
         std::process::id(),
         random_suffix()
@@ -237,7 +239,7 @@ fn reap_abandoned_sinks(dir: &Path) {
         return;
     };
     for entry in entries.flatten() {
-        let path = entry.path();
+        let path = NormalizedPath::from_dir_entry(&entry);
         let Some(pid) = sink_owner_pid(&path) else {
             continue;
         };
@@ -907,15 +909,16 @@ mod tests {
         use std::os::unix::fs::{symlink, PermissionsExt as _};
 
         let root = tempfile::tempdir().unwrap();
-        let permissive = root.path().join("permissive");
+        let root_path = NormalizedPath::new(root.path());
+        let permissive = root_path.join("permissive");
         std::fs::create_dir(&permissive).unwrap();
         std::fs::set_permissions(&permissive, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert!(create_private_dir(&permissive).is_err());
 
-        let private = root.path().join("private");
+        let private = root_path.join("private");
         std::fs::create_dir(&private).unwrap();
         std::fs::set_permissions(&private, std::fs::Permissions::from_mode(0o700)).unwrap();
-        let linked = root.path().join("linked");
+        let linked = root_path.join("linked");
         symlink(&private, &linked).unwrap();
         assert!(create_private_dir(&linked).is_err());
     }
@@ -945,7 +948,7 @@ mod tests {
         let dead = exited_pid();
         let root = tempfile::tempdir().unwrap();
         // Owner-private, exactly as `create_sink` insists on finding it.
-        let dir = root.path().join("probe-spool");
+        let dir = NormalizedPath::new(root.path()).join("probe-spool");
         create_private_dir(&dir).expect("spool directory");
         let write = |name: &str, len: usize| {
             let path = dir.join(name);

@@ -1,20 +1,20 @@
 //! `.app` bundles in the standard Applications folders, launched and opened through `open`.
 use crate::app_catalog::{AppEntry, LaunchError, OpenOptions};
-use std::path::{Path, PathBuf};
+use crate::NormalizedPath;
 use std::process::Stdio;
 
-fn roots() -> Vec<PathBuf> {
-    let mut roots: Vec<PathBuf> = [
+fn roots() -> Vec<NormalizedPath> {
+    let mut roots: Vec<NormalizedPath> = [
         "/Applications",
         "/Applications/Utilities",
         "/System/Applications",
         "/System/Applications/Utilities",
     ]
-    .iter()
-    .map(PathBuf::from)
+    .into_iter()
+    .map(NormalizedPath::from)
     .collect();
     if let Some(home) = std::env::var_os("HOME") {
-        roots.push(Path::new(&home).join("Applications"));
+        roots.push(NormalizedPath::from(home).join("Applications"));
     }
     roots
 }
@@ -25,7 +25,7 @@ pub(crate) async fn list_apps() -> Vec<AppEntry> {
             .iter()
             .filter_map(|root| std::fs::read_dir(root).ok())
             .flat_map(|entries| entries.flatten())
-            .map(|entry| entry.path())
+            .map(|entry| NormalizedPath::from_dir_entry(&entry))
             .filter(|path| path.extension().is_some_and(|e| e == "app"))
             .filter_map(|path| {
                 Some(AppEntry {

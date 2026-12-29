@@ -9,6 +9,7 @@ use kernal_api::hash::{
     blake3_bytes, blake3_file, blake3_open_file, blake3_reader, Blake3HashErrorKind,
     Blake3ReadOptions,
 };
+use kernal_api::NormalizedPath;
 
 const EMPTY_BLAKE3: &str = "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262";
 const ABC_BLAKE3: &str = "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85";
@@ -27,7 +28,7 @@ fn hashes_published_byte_vectors_through_kernel_owned_types() {
 fn hashes_equivalent_reader_and_file_content() {
     let content = b"kernal-api BLAKE3 facade\n";
     let directory = tempfile::tempdir().expect("temporary directory");
-    let path = directory.path().join("content.bin");
+    let path = NormalizedPath::new(directory.path()).join("content.bin");
     std::fs::write(&path, content).expect("write fixture");
 
     let from_reader = blake3_reader(Cursor::new(content), Blake3ReadOptions::default())
@@ -48,7 +49,7 @@ fn reader_and_file_failures_have_deterministic_kernel_owned_kinds() {
 
     let directory = tempfile::tempdir().expect("temporary directory");
     let missing = blake3_file(
-        directory.path().join("missing"),
+        NormalizedPath::new(directory.path()).join("missing"),
         Blake3ReadOptions::default(),
     )
     .expect_err("missing file must fail at open");
@@ -74,7 +75,7 @@ fn configured_size_bound_rejects_reader_and_file_content_before_hashing_extra_by
     assert_eq!(reader_error.io_error_kind(), None);
 
     let directory = tempfile::tempdir().expect("temporary directory");
-    let path = directory.path().join("too-large.bin");
+    let path = NormalizedPath::new(directory.path()).join("too-large.bin");
     std::fs::write(&path, b"abcd").expect("write fixture");
     let file_error =
         blake3_file(&path, options).expect_err("file content exceeds configured bound");
@@ -102,7 +103,7 @@ impl Read for FailingReader {
 #[test]
 fn an_open_handle_hashes_the_same_as_its_path() {
     let directory = tempfile::tempdir().expect("temporary directory");
-    let path = directory.path().join("large.bin");
+    let path = NormalizedPath::new(directory.path()).join("large.bin");
     let contents = vec![0x5a_u8; 512 * 1024];
     std::fs::write(&path, &contents).expect("write fixture");
 
@@ -136,7 +137,7 @@ fn an_open_handle_hashes_the_same_as_its_path() {
 #[test]
 fn an_empty_open_handle_falls_back_to_the_buffered_read() {
     let directory = tempfile::tempdir().expect("temporary directory");
-    let path = directory.path().join("empty.bin");
+    let path = NormalizedPath::new(directory.path()).join("empty.bin");
     std::fs::write(&path, b"").expect("write fixture");
 
     let file = std::fs::File::open(&path).expect("open fixture");
@@ -150,7 +151,7 @@ fn an_empty_open_handle_falls_back_to_the_buffered_read() {
 #[test]
 fn an_open_handle_still_honors_the_size_limit() {
     let directory = tempfile::tempdir().expect("temporary directory");
-    let path = directory.path().join("bounded.bin");
+    let path = NormalizedPath::new(directory.path()).join("bounded.bin");
     std::fs::write(&path, b"abcd").expect("write fixture");
 
     let file = std::fs::File::open(&path).expect("open fixture");

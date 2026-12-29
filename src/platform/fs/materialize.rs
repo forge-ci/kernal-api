@@ -6,9 +6,11 @@
 //! isolation primitives. The caller controls the paths involved.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::native_fs_materialize as native;
+pub use crate::path::NativeCallPath;
+use crate::NormalizedPath;
 
 // ---------------------------------------------------------------------------
 // Links
@@ -313,7 +315,7 @@ pub fn allocated_bytes(path: &Path, metadata: &std::fs::Metadata) -> u64 {
 /// byte stream cannot represent native UTF-16 losslessly, and returns `None`
 /// otherwise rather than converting lossily. This does not validate the path
 /// for filesystem use (an embedded NUL is retained).
-pub fn path_from_raw_bytes(bytes: &[u8]) -> Option<PathBuf> {
+pub fn path_from_raw_bytes(bytes: &[u8]) -> Option<NormalizedPath> {
     native::path_from_raw_bytes(bytes)
 }
 
@@ -329,7 +331,7 @@ pub fn path_from_raw_bytes(bytes: &[u8]) -> Option<PathBuf> {
 ///
 /// On Windows, `InvalidInput` when `path` has no file name, or the parent's
 /// canonicalization error.
-pub fn native_call_path(path: &Path) -> io::Result<PathBuf> {
+pub fn native_call_path(path: &Path) -> io::Result<NativeCallPath> {
     native::native_call_path(path)
 }
 

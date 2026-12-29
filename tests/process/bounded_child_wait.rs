@@ -22,7 +22,7 @@ fn slow_helper() {
 }
 
 fn slow_command() -> Command {
-    let mut command = Command::new(std::env::current_exe().unwrap());
+    let mut command = Command::new(kernal_api::NormalizedPath::current_exe().unwrap());
     command
         .args([HELPER_TEST, "--exact", "--ignored"])
         .env(HELPER_ENV, "1");

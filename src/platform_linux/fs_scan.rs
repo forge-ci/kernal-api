@@ -271,8 +271,8 @@ mod tests {
 
     #[test]
     fn fd_relative_walk_exceeds_path_max() -> Result<(), Box<dyn std::error::Error>> {
-        use std::path::PathBuf;
-        let base = std::env::current_dir()?
+        use crate::NormalizedPath;
+        let base = NormalizedPath::current_dir()?
             .join("target/test-fixtures")
             .join(format!(
                 "long-{}-{}",
@@ -285,7 +285,7 @@ mod tests {
         let mut parents = vec![Dir::open(&base, false)?];
         let name = CString::new(vec![b'd'; 200])?;
         let os_name = OsStr::from_bytes(name.to_bytes());
-        let mut path = PathBuf::from(&base);
+        let mut path = base.clone();
         for _ in 0..32 {
             let dir = parents
                 .last()
@@ -295,7 +295,7 @@ mod tests {
             }
             let next = dir.open_at(os_name, false)?;
             parents.push(next);
-            path.push(os_name);
+            path = path.join(os_name);
         }
         assert!(path.as_os_str().as_bytes().len() > 4096);
         let mut found = false;
@@ -332,7 +332,7 @@ mod tests {
 
     #[test]
     fn one_filesystem_skips_followed_foreign_mount() -> Result<(), Box<dyn std::error::Error>> {
-        let base = std::env::current_dir()?
+        let base = crate::NormalizedPath::current_dir()?
             .join("target/test-fixtures")
             .join(format!(
                 "mount-{}-{}",

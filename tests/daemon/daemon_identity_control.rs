@@ -3,7 +3,6 @@
 //! Field-level identity records, frozen sidecar/probe bytes, explicit-endpoint
 //! probes, and generation-safe control of a verified daemon process.
 
-use std::path::PathBuf;
 use std::time::Duration;
 
 use kernal_api::daemon_identity::{
@@ -11,6 +10,7 @@ use kernal_api::daemon_identity::{
     ProbeMuxResult, ProbeResponder, ProbeSameEndpoint,
 };
 use kernal_api::platform::process::{ProcessIdentityAction, ProcessIdentityUnavailable};
+use kernal_api::NormalizedPath;
 
 const SLEEPER_ENV: &str = "KERNAL_API_DAEMON_CONTROL_SLEEPER";
 const SLEEPER_TEST: &str = "daemon_identity_control::sleeper_child";
@@ -18,7 +18,7 @@ const SLEEPER_TEST: &str = "daemon_identity_control::sleeper_child";
 fn fixed_record() -> DaemonIdentityRecord {
     DaemonIdentityRecord {
         pid: 4242,
-        executable_path: PathBuf::from("/opt/d"),
+        executable_path: NormalizedPath::from("/opt/d"),
         blake3_digest: [0x11; 32],
         legacy_sha256_digest: [0; 32],
         boot_id: "boot-1".to_owned(),
@@ -68,7 +68,7 @@ fn record_round_trips_every_field() {
     let identity = DaemonIdentity::from_record(fixed_record());
     assert_eq!(identity.to_record(), fixed_record());
     assert_eq!(identity.pid(), 4242);
-    assert_eq!(identity.executable_path(), PathBuf::from("/opt/d"));
+    assert_eq!(identity.executable_path(), NormalizedPath::from("/opt/d"));
     assert_eq!(identity.blake3_digest(), &[0x11; 32]);
     assert_eq!(identity.legacy_sha256_digest(), &[0; 32]);
     assert_eq!(identity.boot_id(), "boot-1");
@@ -86,7 +86,7 @@ fn record_round_trips_every_field() {
 #[test]
 fn sidecar_bytes_are_frozen() {
     let directory = tempfile::tempdir().expect("temporary directory");
-    let sidecar = directory.path().join("daemon.running-process.json");
+    let sidecar = NormalizedPath::new(directory.path()).join("daemon.running-process.json");
     let mut record = fixed_record();
     record.legacy_sha256_digest = [0x22; 32];
     DaemonIdentity::from_record(record.clone())
@@ -204,7 +204,7 @@ fn blocking_probe_of_a_live_endpoint_is_current() {
     use std::os::unix::net::UnixListener;
 
     let directory = tempfile::tempdir().expect("temporary endpoint directory");
-    let address = directory.path().join("blocking.sock");
+    let address = NormalizedPath::new(directory.path()).join("blocking.sock");
     let endpoint = DaemonEndpoint::new("kernal-api-blocking-probe", address.to_string_lossy());
     let identity = current(endpoint.clone());
     let responder = ProbeResponder::new(identity.clone(), []);
@@ -279,7 +279,7 @@ fn verification_rejects_every_mismatched_field() {
     );
 
     let mut record = identity.to_record();
-    record.executable_path = std::env::temp_dir().join("kernal-api-not-this-daemon");
+    record.executable_path = NormalizedPath::temp_dir().join("kernal-api-not-this-daemon");
     assert!(matches!(
         DaemonIdentity::from_record(record).verify_live(),
         Err(DaemonVerifyError::ExecutablePathMismatch { pid: actual, .. }) if actual == pid
@@ -304,7 +304,7 @@ fn sleeper_child() {
 
 #[test]
 fn verified_child_is_killed_exactly_once() {
-    let executable = std::env::current_exe().expect("test executable");
+    let executable = NormalizedPath::current_exe().expect("test executable");
     let mut child = std::process::Command::new(&executable)
         .args([SLEEPER_TEST, "--exact", "--ignored", "--nocapture"])
         .env(SLEEPER_ENV, "1")

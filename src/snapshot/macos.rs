@@ -362,7 +362,7 @@ mod tests {
             return;
         }
 
-        let test_binary = std::env::current_exe().expect("locate test binary");
+        let test_binary = crate::NormalizedPath::current_exe().expect("locate test binary");
         let mut helper = std::process::Command::new(test_binary)
             .arg("--exact")
             .arg("snapshot::macos::tests::snapshot_sees_every_spawned_thread_and_resumes_them")

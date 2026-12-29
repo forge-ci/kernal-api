@@ -6,8 +6,6 @@
 //! fallback instead (manylinux2014's kernel floor is Linux 3.10). The
 //! link-time `objdump -T` check that #395 also asks for belongs in CI.
 
-use std::path::Path;
-
 use super::facade_policy::rust_sources;
 
 /// Wrappers newer than glibc 2.17, with the release that added each.
@@ -68,7 +66,7 @@ fn statx_layout_type_does_not_require_a_libc_wrapper() {
 
 #[test]
 fn no_libc_wrapper_newer_than_the_glibc_2_17_floor() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let root = kernal_api::NormalizedPath::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut found = Vec::new();
     for path in rust_sources(&root) {
         let text = std::fs::read_to_string(&path).expect("read source");

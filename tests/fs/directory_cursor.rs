@@ -4,6 +4,7 @@ use std::fs;
 use std::io::ErrorKind;
 
 use kernal_api::platform::fs::{ContextPathKind, DirectoryCursor};
+use kernal_api::NormalizedPath;
 
 fn entries(cursor: &mut DirectoryCursor) -> Vec<kernal_api::platform::fs::DirectoryCursorEntry> {
     let mut entries = Vec::new();
@@ -16,17 +17,18 @@ fn entries(cursor: &mut DirectoryCursor) -> Vec<kernal_api::platform::fs::Direct
 #[test]
 fn cursor_yields_owned_hidden_and_ordinary_entries_without_descending() {
     let root = tempfile::tempdir().unwrap();
-    fs::write(root.path().join("plain"), b"x").unwrap();
-    fs::write(root.path().join(".hidden"), b"x").unwrap();
-    fs::create_dir(root.path().join("child")).unwrap();
-    fs::write(root.path().join("child").join("nested"), b"x").unwrap();
+    let root_path = NormalizedPath::new(root.path());
+    fs::write(root_path.join("plain"), b"x").unwrap();
+    fs::write(root_path.join(".hidden"), b"x").unwrap();
+    fs::create_dir(root_path.join("child")).unwrap();
+    fs::write(root_path.join("child").join("nested"), b"x").unwrap();
 
-    let mut cursor = DirectoryCursor::open(root.path()).unwrap();
+    let mut cursor = DirectoryCursor::open(&root_path).unwrap();
     let entries = entries(&mut cursor);
     assert_eq!(entries.len(), 3);
     assert!(entries.iter().any(|entry| {
         entry.file_name() == "plain"
-            && entry.path() == root.path().join("plain")
+            && entry.path() == root_path.join("plain")
             && entry.kind() == ContextPathKind::RegularFile
     }));
     assert!(entries.iter().any(|entry| entry.file_name() == ".hidden"));
@@ -42,8 +44,9 @@ fn cursor_reports_links_inertly_including_dangling_links() {
     use std::os::unix::fs::symlink;
 
     let root = tempfile::tempdir().unwrap();
-    symlink("missing-target", root.path().join("dangling")).unwrap();
-    symlink(root.path(), root.path().join("directory-link")).unwrap();
+    let root_path = NormalizedPath::new(root.path());
+    symlink("missing-target", root_path.join("dangling")).unwrap();
+    symlink(&root_path, root_path.join("directory-link")).unwrap();
 
     let mut cursor = DirectoryCursor::open(root.path()).unwrap();
     let entries = entries(&mut cursor);
@@ -56,14 +59,15 @@ fn cursor_reports_links_inertly_including_dangling_links() {
 #[test]
 fn cursor_reports_open_and_entry_errors() {
     let root = tempfile::tempdir().unwrap();
+    let root_path = NormalizedPath::new(root.path());
     assert_eq!(
-        DirectoryCursor::open(root.path().join("missing"))
+        DirectoryCursor::open(root_path.join("missing"))
             .err()
             .expect("missing directory must fail")
             .kind(),
         ErrorKind::NotFound
     );
-    let file = root.path().join("file");
+    let file = root_path.join("file");
     fs::write(&file, b"x").unwrap();
     assert_eq!(
         DirectoryCursor::open(&file)
@@ -88,7 +92,7 @@ fn cursor_reports_unreadable_directory_when_host_enforces_permissions() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let root = tempfile::tempdir().unwrap();
-    let unreadable = root.path().join("unreadable");
+    let unreadable = NormalizedPath::new(root.path()).join("unreadable");
     fs::create_dir(&unreadable).unwrap();
     fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
     let result = DirectoryCursor::open(&unreadable);
@@ -108,8 +112,9 @@ fn cursor_reports_unreadable_directory_when_host_enforces_permissions() {
 #[test]
 fn dropping_cursor_stops_early_and_releases_the_directory() {
     let root = tempfile::tempdir().unwrap();
-    fs::write(root.path().join("first"), b"x").unwrap();
-    fs::write(root.path().join("second"), b"x").unwrap();
+    let root_path = NormalizedPath::new(root.path());
+    fs::write(root_path.join("first"), b"x").unwrap();
+    fs::write(root_path.join("second"), b"x").unwrap();
 
     let mut cursor = DirectoryCursor::open(root.path()).unwrap();
     assert!(cursor.next_entry().unwrap().is_some());
@@ -123,10 +128,11 @@ fn dropping_cursor_stops_early_and_releases_the_directory() {
 
 #[cfg(target_os = "linux")]
 fn open_directory_fd_count(path: &std::path::Path) -> usize {
-    fs::read_dir("/proc/self/fd")
+    let fd_dir = NormalizedPath::new("/proc/self/fd");
+    fs::read_dir(&fd_dir)
         .unwrap()
         .flatten()
-        .filter_map(|entry| fs::read_link(entry.path()).ok())
+        .filter_map(|entry| NormalizedPath::read_link(fd_dir.join(entry.file_name())).ok())
         .filter(|target| target == path)
         .count()
 }
@@ -135,7 +141,7 @@ fn open_directory_fd_count(path: &std::path::Path) -> usize {
 #[test]
 fn retained_facade_entry_does_not_retain_the_native_directory_handle() {
     let root = tempfile::tempdir().unwrap();
-    fs::write(root.path().join("entry"), b"x").unwrap();
+    fs::write(NormalizedPath::new(root.path()).join("entry"), b"x").unwrap();
     let before = open_directory_fd_count(root.path());
 
     let mut cursor = DirectoryCursor::open(root.path()).unwrap();

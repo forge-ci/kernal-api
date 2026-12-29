@@ -9,20 +9,20 @@
 //! the spawn tests there assert only that no plan is made.
 
 use std::ffi::{OsStr, OsString};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use kernal_api::ape::{self, ApeLoaderKind, ApeOptions};
 use kernal_api::platform::process::{spawn_sync, SpawnStdio, StdioSource, SyncEnvironment};
-use kernal_api::{run_bounded_command, BoundedProcessError, SpawnSpec, StreamMode};
+use kernal_api::{run_bounded_command, BoundedProcessError, NormalizedPath, SpawnSpec, StreamMode};
 
 const PROLOGUE: &str = "MZqFpD='\n'\nprintf 'ape-ok:%s|' \"$@\"\nexit 0\n";
 
 /// Write the fixture image with the permissions of this (executable) test
 /// binary, which is how a neutral test obtains an executable file.
-fn image(dir: &Path) -> PathBuf {
-    let path = dir.join("tool.com");
-    std::fs::copy(std::env::current_exe().unwrap(), &path).expect("copy executable mode");
+fn image(dir: &Path) -> NormalizedPath {
+    let path = NormalizedPath::new(dir).join("tool.com");
+    std::fs::copy(NormalizedPath::current_exe().unwrap(), &path).expect("copy executable mode");
     std::fs::write(&path, PROLOGUE).expect("write prologue");
     path
 }
@@ -58,7 +58,7 @@ fn every_ape_magic_is_recognized_and_native_headers_are_not() {
 
 #[test]
 fn this_test_binary_is_native_and_has_no_plan() {
-    let exe = std::env::current_exe().unwrap();
+    let exe = NormalizedPath::current_exe().unwrap();
     assert!(!ape::is_ape_file(&exe));
     assert_eq!(
         ape::plan_launch(exe.as_os_str(), None, &ApeOptions::inherited()),
@@ -71,12 +71,12 @@ fn an_installed_loader_is_preferred_and_receives_the_image_first() {
     let dir = tempfile::tempdir().unwrap();
     let image = image(dir.path());
     assert!(ape::is_ape_file(&image));
-    let loaders = dir.path().join("loaders");
+    let loaders = NormalizedPath::new(dir.path()).join("loaders");
     std::fs::create_dir(&loaders).unwrap();
-    std::fs::copy(std::env::current_exe().unwrap(), loaders.join("ape")).unwrap();
+    std::fs::copy(NormalizedPath::current_exe().unwrap(), loaders.join("ape")).unwrap();
     std::fs::write(loaders.join("ape"), b"stand-in loader").unwrap();
     let environment = ApeOptions {
-        path: Some(std::env::join_paths([dir.path(), &loaders]).unwrap()),
+        path: Some(std::env::join_paths([dir.path(), loaders.as_path()]).unwrap()),
         ..ApeOptions::default()
     };
 
@@ -92,7 +92,7 @@ fn an_installed_loader_is_preferred_and_receives_the_image_first() {
     assert_eq!(
         plan.args(["--flag", "two words"]),
         vec![
-            image.clone().into_os_string(),
+            OsString::from(&image),
             OsString::from("--flag"),
             OsString::from("two words"),
         ]
@@ -184,7 +184,7 @@ fn a_sync_spawn_recovers_a_refused_image() {
     if shell_plan(&image).is_none() {
         return;
     }
-    let out_path = dir.path().join("out.txt");
+    let out_path = NormalizedPath::new(dir.path()).join("out.txt");
     let out = std::fs::File::create(&out_path).unwrap();
     let mut command = std::process::Command::new(&image);
     command.arg("y");
@@ -239,19 +239,20 @@ fn a_refused_image_that_is_not_ape_keeps_its_error() {
 
 /// The cosmocc hello-world (`tests/fixtures/ape-hello`): a fat x86_64 +
 /// aarch64 APE image that prints `hello world` and its arguments.
-fn hello() -> PathBuf {
+fn hello() -> kernal_api::NormalizedPath {
     // Source-free nextest archives have no checkout at the remapped workspace.
     // Keep the real image in the binary and retain its executable mode.
     static FIXTURE: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
     let dir = FIXTURE.get_or_init(|| {
         let dir = tempfile::tempdir().expect("APE fixture directory");
-        let path = dir.path().join("hello.com");
-        std::fs::copy(std::env::current_exe().unwrap(), &path).expect("copy executable mode");
+        let path = kernal_api::NormalizedPath::new(dir.path()).join("hello.com");
+        std::fs::copy(kernal_api::NormalizedPath::current_exe().unwrap(), &path)
+            .expect("copy executable mode");
         std::fs::write(&path, include_bytes!("../fixtures/ape-hello/hello.com"))
             .expect("materialize real APE fixture");
         dir
     });
-    dir.path().join("hello.com")
+    kernal_api::NormalizedPath::new(dir.path()).join("hello.com")
 }
 
 /// Whether this host runs the real image through its own embedded loader,
@@ -259,7 +260,7 @@ fn hello() -> PathBuf {
 /// `cc`) the hostile-environment tests below do not apply.
 fn embedded_loader_in(cache: &Path) -> bool {
     let options = ApeOptions {
-        cache_dirs: vec![cache.to_path_buf()],
+        cache_dirs: vec![kernal_api::NormalizedPath::new(cache)],
         ..ApeOptions::default()
     };
     ape::plan_launch(hello().as_os_str(), None, &options)
@@ -347,14 +348,11 @@ fn a_nested_spawn_finds_the_loader_through_the_ape_path_directory() {
         return;
     }
     let options = ApeOptions {
-        cache_dirs: vec![cache.path().to_path_buf()],
+        cache_dirs: vec![kernal_api::NormalizedPath::new(cache.path())],
         ..ApeOptions::default()
     };
     let launch = ape::plan_launch(hello().as_os_str(), None, &options).expect("planned");
-    let dir = launch
-        .ape_path_dir()
-        .expect("an ape directory")
-        .to_path_buf();
+    let dir = kernal_api::NormalizedPath::new(launch.ape_path_dir().expect("an ape directory"));
     assert!(dir.join("ape").is_file());
     let search = launch.child_path(None).expect("search path");
     let output = run_bounded_command(

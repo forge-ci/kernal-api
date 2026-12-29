@@ -9,7 +9,9 @@ use std::io;
 use std::mem::MaybeUninit;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+use crate::NormalizedPath;
 
 pub(crate) struct Anchor(OwnedFd);
 
@@ -105,8 +107,8 @@ fn fstatat_identity(dir_fd: libc::c_int, name: &CStr) -> io::Result<(libc::dev_t
     Ok((stat.st_dev, stat.st_ino))
 }
 
-fn current_path(fd: libc::c_int) -> io::Result<PathBuf> {
-    std::fs::read_link(format!("/proc/self/fd/{fd}"))
+fn current_path(fd: libc::c_int) -> io::Result<NormalizedPath> {
+    NormalizedPath::read_link(Path::new(&format!("/proc/self/fd/{fd}")))
 }
 
 fn read_dir_entries(dir_fd: libc::c_int) -> io::Result<Vec<CString>> {
@@ -210,13 +212,14 @@ mod tests {
     #[test]
     fn anchor_survives_ancestor_rename_and_cleans_original() {
         let root = tempfile::tempdir().unwrap();
-        let parent = root.path().join("parent");
+        let root_path = NormalizedPath::from(root.path());
+        let parent = root_path.join("parent");
         let scratch = parent.join("scratch");
         std::fs::create_dir_all(scratch.join("nested")).unwrap();
         std::fs::write(scratch.join("nested").join("partial"), b"owned").unwrap();
         let anchor = Anchor::open(&scratch).unwrap();
 
-        let moved = root.path().join("moved");
+        let moved = root_path.join("moved");
         std::fs::rename(&parent, &moved).unwrap();
         std::fs::create_dir_all(&scratch).unwrap();
         std::fs::write(scratch.join("keep"), b"unrelated").unwrap();
@@ -229,8 +232,9 @@ mod tests {
     #[test]
     fn anchor_does_not_follow_symlinks_during_cleanup() {
         let root = tempfile::tempdir().unwrap();
-        let outside = root.path().join("outside");
-        let scratch = root.path().join("scratch");
+        let root_path = NormalizedPath::from(root.path());
+        let outside = root_path.join("outside");
+        let scratch = root_path.join("scratch");
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(outside.join("precious"), b"stay").unwrap();
         std::fs::create_dir_all(&scratch).unwrap();

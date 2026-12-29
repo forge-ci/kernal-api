@@ -20,8 +20,8 @@ pub use crate::{
 /// from `platform::executable` alongside [`sibling_of_current_image`], which
 /// resolves against exactly this path. The result is the host's answer and can
 /// name a deleted or replaced file; it is not revalidated here.
-pub fn current_image() -> std::io::Result<std::path::PathBuf> {
-    std::env::current_exe()
+pub fn current_image() -> std::io::Result<crate::NormalizedPath> {
+    crate::NormalizedPath::current_exe()
 }
 
 /// Finds a runnable host image using the process `PATH`.
@@ -30,9 +30,9 @@ pub fn current_image() -> std::io::Result<std::path::PathBuf> {
 /// [`find_in_paths`], so Windows' `PATHEXT` suffix search applies exactly as
 /// it does for an explicit directory list. An unset `PATH` reports nothing
 /// found rather than treating every directory as implicitly on it.
-pub fn find_on_path(name: &std::ffi::OsStr) -> Option<std::path::PathBuf> {
+pub fn find_on_path(name: &std::ffi::OsStr) -> Option<crate::NormalizedPath> {
     let path = std::env::var_os("PATH")?;
-    let directories: Vec<_> = std::env::split_paths(&path).collect();
+    let directories = crate::NormalizedPath::split_paths(&path);
     find_in_paths(name, &directories)
 }
 
@@ -85,7 +85,7 @@ mod tests {
     /// host without assuming what else is installed.
     #[test]
     fn the_running_image_is_found_beside_itself() {
-        let current = std::env::current_exe().expect("current image");
+        let current = crate::NormalizedPath::current_exe().expect("current image");
         let bare = current
             .file_stem()
             .expect("image stem")
@@ -125,8 +125,8 @@ mod tests {
     /// [`sibling_of_current_image`], restated for the lower-level primitive.
     #[test]
     fn find_in_paths_locates_the_current_image_beside_itself() {
-        let image = std::env::current_exe().expect("current executable image");
-        let directory = image.parent().expect("image directory").to_path_buf();
+        let image = crate::NormalizedPath::current_exe().expect("current executable image");
+        let directory = image.parent_normalized().expect("image directory");
         let name = image.file_name().expect("image file name");
         assert_eq!(find_in_paths(name, &[directory]), Some(image));
     }
@@ -134,7 +134,7 @@ mod tests {
     /// A name absent from every candidate directory is reported as absent.
     #[test]
     fn find_in_paths_reports_absence_for_an_unknown_name() {
-        let directory = std::env::temp_dir();
+        let directory = crate::NormalizedPath::temp_dir();
         assert_eq!(
             find_in_paths(OsStr::new("rp-no-such-executable-xyz"), &[directory]),
             None,
@@ -168,7 +168,7 @@ mod tests {
     /// lives inside the scratch directory this test removes afterwards.
     #[test]
     fn unlock_for_replacement_matches_host_locking_semantics() {
-        let dir = std::env::temp_dir().join(format!(
+        let dir = crate::NormalizedPath::temp_dir().join(format!(
             "rp-executable-unlock-{}-{:?}",
             std::process::id(),
             std::thread::current().id(),

@@ -7,10 +7,10 @@
 //! warning. Half a registration the operator can finish by hand beats none at
 //! all, and the file on disk is the half that is hard to reproduce.
 
-use std::path::PathBuf;
 use std::process::Command;
 
 use crate::platform::autostart::{shell_quote_single, AutostartError, AutostartProgram};
+use crate::NormalizedPath;
 
 /// Render the unit text without touching the filesystem.
 pub fn render_registration(program: &AutostartProgram<'_>) -> String {
@@ -35,7 +35,7 @@ pub fn render_registration(program: &AutostartProgram<'_>) -> String {
     )
 }
 
-pub fn register(program: &AutostartProgram<'_>) -> Result<PathBuf, AutostartError> {
+pub fn register(program: &AutostartProgram<'_>) -> Result<NormalizedPath, AutostartError> {
     let path = unit_path(program)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -83,14 +83,14 @@ fn unit_filename(program: &AutostartProgram<'_>) -> String {
 
 /// `$XDG_CONFIG_HOME/systemd/user/<identifier>.service`, falling back to
 /// `~/.config/` when `XDG_CONFIG_HOME` is unset.
-fn unit_path(program: &AutostartProgram<'_>) -> Result<PathBuf, AutostartError> {
+fn unit_path(program: &AutostartProgram<'_>) -> Result<NormalizedPath, AutostartError> {
     let base = match crate::env::EnvKey::XdgConfigHome.get_os() {
-        Some(value) if !value.is_empty() => PathBuf::from(value),
+        Some(value) if !value.is_empty() => NormalizedPath::from(value),
         _ => {
             let home = crate::env::EnvKey::Home.get_os().ok_or_else(|| {
                 AutostartError::Resolve("neither XDG_CONFIG_HOME nor HOME is set".into())
             })?;
-            PathBuf::from(home).join(".config")
+            NormalizedPath::from(home).join(".config")
         }
     };
     Ok(base

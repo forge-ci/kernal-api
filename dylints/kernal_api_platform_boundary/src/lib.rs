@@ -249,7 +249,8 @@ const GUEST_MANIFESTS: [&str; 5] = [
 /// purpose. The list is exact; an unclassified manifest fails
 /// `every_manifest_is_classified`.
 #[cfg(test)]
-const LINT_MANIFESTS: [&str; 2] = [
+const LINT_MANIFESTS: [&str; 3] = [
+    "dylints/ban_std_pathbuf/Cargo.toml",
     "dylints/kernal_api_boundary/Cargo.toml",
     "dylints/kernal_api_platform_boundary/Cargo.toml",
 ];

@@ -2,7 +2,9 @@
 
 use std::fs::File;
 use std::io::{self, Read as _};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+use crate::NormalizedPath;
 
 #[cfg(test)]
 #[path = "fs_walk_link_tests.rs"]
@@ -16,27 +18,33 @@ mod private_acl_tests;
 mod private_acl;
 pub use private_acl::ensure_no_extended_acl;
 
+fn host_home_dir() -> Option<NormalizedPath> {
+    #[allow(unknown_lints, ban_std_pathbuf)]
+    let home = dirs::home_dir().map(NormalizedPath::from_os_boundary);
+    home
+}
+
 /// Directory for `product`'s ephemeral runtime artifacts (sockets, pid files).
 ///
 /// macOS ships no `XDG_RUNTIME_DIR`, but honours it when a caller's
 /// environment sets one. The fallback qualifies `/tmp` with the caller's uid,
 /// because `/tmp` is shared and two accounts must not land on one directory.
-pub fn user_runtime_dir(product: &str) -> PathBuf {
+pub fn user_runtime_dir(product: &str) -> NormalizedPath {
     if let Some(dir) = crate::env::EnvKey::XdgRuntimeDir.get_os() {
-        return PathBuf::from(dir).join(product);
+        return NormalizedPath::from(dir).join(product);
     }
     let uid = unsafe { libc::getuid() };
-    PathBuf::from(format!("/tmp/{product}-{uid}"))
+    NormalizedPath::from(format!("/tmp/{product}-{uid}"))
 }
 
 /// Directory for `product`'s persistent state (databases that outlive a boot).
-pub fn user_state_dir(product: &str) -> PathBuf {
+pub fn user_state_dir(product: &str) -> NormalizedPath {
     if let Some(dir) = crate::env::EnvKey::XdgStateHome.get_os() {
-        PathBuf::from(dir).join(product)
-    } else if let Some(home) = dirs::home_dir() {
+        NormalizedPath::from(dir).join(product)
+    } else if let Some(home) = host_home_dir() {
         home.join(".local/state").join(product)
     } else {
-        PathBuf::from(format!("/tmp/{product}-state"))
+        NormalizedPath::from(format!("/tmp/{product}-state"))
     }
 }
 
@@ -44,9 +52,9 @@ pub fn user_state_dir(product: &str) -> PathBuf {
 ///
 /// macOS gives each user a `Library/Caches` for exactly this class of data,
 /// which is where it belongs rather than beside the sockets.
-pub fn user_run_data_root(product: &str) -> PathBuf {
-    dirs::home_dir()
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
+pub fn user_run_data_root(product: &str) -> NormalizedPath {
+    host_home_dir()
+        .unwrap_or_else(|| NormalizedPath::from("/tmp"))
         .join("Library/Caches")
         .join(product)
 }
@@ -238,10 +246,12 @@ pub fn encode_path_bytes(path: &Path) -> Vec<u8> {
 }
 
 /// Reconstruct a path from [`encode_path_bytes`] output produced on this host.
-pub fn decode_path_bytes(bytes: &[u8]) -> io::Result<PathBuf> {
+pub fn decode_path_bytes(bytes: &[u8]) -> io::Result<NormalizedPath> {
     use std::os::unix::ffi::OsStringExt as _;
 
-    Ok(PathBuf::from(std::ffi::OsString::from_vec(bytes.to_vec())))
+    Ok(NormalizedPath::from(std::ffi::OsString::from_vec(
+        bytes.to_vec(),
+    )))
 }
 
 /// Directory for `product`'s shared application data.
@@ -249,9 +259,9 @@ pub fn decode_path_bytes(bytes: &[u8]) -> io::Result<PathBuf> {
 /// Distinct from [`user_state_dir`]: state is this machine's private
 /// bookkeeping, while this is the data a user expects to follow their account.
 /// macOS keeps it under `Application Support`.
-pub fn user_data_dir(product: &str) -> PathBuf {
-    dirs::home_dir()
-        .unwrap_or_else(std::env::temp_dir)
+pub fn user_data_dir(product: &str) -> NormalizedPath {
+    host_home_dir()
+        .unwrap_or_else(NormalizedPath::temp_dir)
         .join("Library")
         .join("Application Support")
         .join(product)
@@ -262,7 +272,7 @@ pub fn user_data_dir(product: &str) -> PathBuf {
 /// The same location as [`user_data_dir`] here. macOS does not separate the
 /// two, and inventing a split would put files where no macOS user or tool
 /// looks for them.
-pub fn user_config_dir(product: &str) -> PathBuf {
+pub fn user_config_dir(product: &str) -> NormalizedPath {
     user_data_dir(product)
 }
 
@@ -560,7 +570,7 @@ mod private_directory_tests {
     #[test]
     fn an_exposed_directory_is_tightened_to_owner_only() {
         let root = tempfile::tempdir().expect("temp root");
-        let path = root.path().join("exposed");
+        let path = NormalizedPath::from(root.path()).join("exposed");
         std::fs::create_dir(&path).expect("create");
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o777)).expect("expose");
 
@@ -575,7 +585,7 @@ mod private_directory_tests {
     #[test]
     fn an_owner_only_directory_is_left_alone() {
         let root = tempfile::tempdir().expect("temp root");
-        let path = root.path().join("private");
+        let path = NormalizedPath::from(root.path()).join("private");
         std::fs::create_dir(&path).expect("create");
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).expect("tighten");
 
@@ -591,7 +601,7 @@ mod private_directory_tests {
     #[test]
     fn a_sticky_shared_root_is_not_tightened() {
         let root = tempfile::tempdir().expect("temp root");
-        let path = root.path().join("shared");
+        let path = NormalizedPath::from(root.path()).join("shared");
         std::fs::create_dir(&path).expect("create");
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o1777)).expect("sticky");
 
@@ -606,7 +616,7 @@ mod private_directory_tests {
     #[test]
     fn created_directories_and_their_parents_are_owner_only() {
         let root = tempfile::tempdir().expect("temp root");
-        let outer = root.path().join("outer");
+        let outer = NormalizedPath::from(root.path()).join("outer");
         let inner = outer.join("inner");
 
         create_dir_all_private(&inner).expect("create");
@@ -621,6 +631,7 @@ mod temporary_file_mode_tests {
     use std::os::unix::fs::PermissionsExt as _;
 
     use crate::platform::fs::{TemporaryDirectory, TemporaryFile};
+    use crate::NormalizedPath;
 
     // Issue #662: suffixed temporary files are created owner-only.
     #[test]
@@ -633,7 +644,7 @@ mod temporary_file_mode_tests {
             .unwrap();
         let mode = std::fs::metadata(file.path()).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);
-        let dest = parent.path().join("published.json");
+        let dest = NormalizedPath::from(parent.path()).join("published.json");
         file.persist_noclobber(&dest).unwrap();
         let mode = std::fs::metadata(&dest).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o600);

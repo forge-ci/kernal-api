@@ -1,11 +1,12 @@
 //! Async client for the crash-isolated symbolization worker.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Stdio;
 
 use tokio::io::AsyncWriteExt as _;
 
 use super::wire::{RawCapture, SymbolReport};
+use crate::NormalizedPath;
 
 /// Optional explicit path to the `kernal-symbolize` worker executable.
 pub const SYMBOLIZER_WORKER_ENV: &str = "KERNAL_API_SYMBOLIZER";
@@ -16,30 +17,29 @@ pub const SYMBOLIZER_WORKER_ENV: &str = "KERNAL_API_SYMBOLIZER";
 /// environment variable to a release asset installed elsewhere. A Cargo
 /// library dependency intentionally does not smuggle parser code into the
 /// long-lived application process.
-pub fn default_worker_path() -> std::io::Result<PathBuf> {
+pub fn default_worker_path() -> std::io::Result<NormalizedPath> {
     if let Some(path) = std::env::var_os(SYMBOLIZER_WORKER_ENV) {
         if !path.is_empty() {
-            return Ok(path.into());
+            return Ok(NormalizedPath::from(path));
         }
     }
-    let mut path = std::env::current_exe()?;
-    path.set_file_name(if cfg!(windows) {
+    let path = NormalizedPath::current_exe()?;
+    Ok(path.with_file_name(if cfg!(windows) {
         "kernal-symbolize.exe"
     } else {
         "kernal-symbolize"
-    });
-    Ok(path)
+    }))
 }
 
 /// A configured off-process symbolizer.
 #[derive(Clone, Debug)]
 pub struct SymbolizerWorker {
-    executable: PathBuf,
+    executable: NormalizedPath,
 }
 
 impl SymbolizerWorker {
     /// Use an explicit worker executable.
-    pub fn new(executable: impl Into<PathBuf>) -> Self {
+    pub fn new(executable: impl Into<NormalizedPath>) -> Self {
         Self {
             executable: executable.into(),
         }
@@ -94,7 +94,7 @@ pub enum WorkerError {
     #[error("cannot start symbolizer worker {executable}: {source}", executable = executable.display())]
     Spawn {
         /// Requested executable.
-        executable: PathBuf,
+        executable: NormalizedPath,
         /// Operating-system failure.
         source: std::io::Error,
     },

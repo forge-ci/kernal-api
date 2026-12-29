@@ -277,7 +277,7 @@ pub fn path_for(
     id: u64,
     records: &std::collections::HashMap<u64, Record>,
     root: &std::path::Path,
-) -> io::Result<Option<std::path::PathBuf>> {
+) -> io::Result<Option<crate::NormalizedPath>> {
     let mut current = id;
     let mut chain = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -296,9 +296,9 @@ pub fn path_for(
             return Err(invalid());
         }
     }
-    let mut path = root.to_path_buf();
+    let mut path = crate::NormalizedPath::from(root);
     for name in chain.into_iter().rev() {
-        path.push(name);
+        path = path.join(name);
     }
     Ok(Some(path))
 }
@@ -338,14 +338,14 @@ mod tests {
             (11, metadata),
             (43, extension),
         ]);
-        let base = std::path::Path::new("volume");
-        assert_eq!(path_for(5, &records, base)?, Some(base.to_path_buf()));
+        let base = crate::NormalizedPath::from("volume");
+        assert_eq!(path_for(5, &records, &base)?, Some(base.clone()));
         assert_eq!(
-            path_for(42, &records, base)?,
+            path_for(42, &records, &base)?,
             Some(base.join("$RECYCLE.BIN"))
         );
-        assert_eq!(path_for(11, &records, base)?, None);
-        assert_eq!(path_for(43, &records, base)?, None);
+        assert_eq!(path_for(11, &records, &base)?, None);
+        assert_eq!(path_for(43, &records, &base)?, None);
         Ok(())
     }
 

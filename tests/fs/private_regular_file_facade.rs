@@ -4,6 +4,7 @@ use std::fs;
 use std::os::unix::fs::{symlink, PermissionsExt as _};
 
 use kernal_api::platform::fs::{read_private_regular_file_bounded, MAX_PRIVATE_REGULAR_FILE_BYTES};
+use kernal_api::NormalizedPath;
 
 fn private_directory() -> tempfile::TempDir {
     let directory = tempfile::tempdir().expect("temporary directory");
@@ -12,8 +13,8 @@ fn private_directory() -> tempfile::TempDir {
     directory
 }
 
-fn private_file(directory: &tempfile::TempDir, name: &str, bytes: &[u8]) -> std::path::PathBuf {
-    let path = directory.path().join(name);
+fn private_file(directory: &tempfile::TempDir, name: &str, bytes: &[u8]) -> NormalizedPath {
+    let path = NormalizedPath::new(directory.path()).join(name);
     fs::write(&path, bytes).expect("write test file");
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).expect("make test file private");
     path
@@ -69,12 +70,13 @@ fn bounded_private_read_rejects_an_insecure_parent_and_an_over_cap_request() {
 #[test]
 fn bounded_private_read_rejects_links_and_non_regular_files() {
     let directory = private_directory();
+    let dir = NormalizedPath::new(directory.path());
     let target = private_file(&directory, "target", b"ok");
-    let link = directory.path().join("link");
+    let link = dir.join("link");
     symlink(&target, &link).unwrap();
     assert!(read_private_regular_file_bounded(&link, 2).is_err());
-    let dangling = directory.path().join("dangling");
-    symlink(directory.path().join("missing"), &dangling).unwrap();
+    let dangling = dir.join("dangling");
+    symlink(dir.join("missing"), &dangling).unwrap();
     assert!(read_private_regular_file_bounded(&dangling, 2).is_err());
     assert!(read_private_regular_file_bounded(directory.path(), 2).is_err());
 }
@@ -83,7 +85,7 @@ fn bounded_private_read_rejects_links_and_non_regular_files() {
 #[test]
 fn bounded_private_read_rejects_fifo_without_blocking() {
     let directory = private_directory();
-    let fifo = directory.path().join("fifo");
+    let fifo = NormalizedPath::new(directory.path()).join("fifo");
     let name = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
     assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
     assert!(read_private_regular_file_bounded(&fifo, 2).is_err());

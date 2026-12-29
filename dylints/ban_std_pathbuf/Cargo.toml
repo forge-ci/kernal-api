@@ -1,0 +1,30 @@
+[package]
+name = "ban_std_pathbuf"
+version = "0.1.0"
+description = "Forbid std::path::PathBuf in favor of kernal_api::path::NormalizedPath"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+dylint_linting = "=6.6.0"
+
+[dev-dependencies]
+dylint_testing = "=6.6.0"
+
+[package.metadata.rust-analyzer]
+rustc_private = true
+
+# Warnings are errors here, as in the kernal-api workspace.
+[lints.rust]
+warnings = "deny"
+
+[workspace]
+
+[profile.release]
+opt-level = 0
+lto = false
+codegen-units = 16
+strip = "none"

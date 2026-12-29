@@ -4,7 +4,6 @@
 //! and externally controlled crash/parent-death proofs on native Windows,
 //! Linux, and macOS targets.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,6 +13,7 @@ use kernal_api::wasm::{
     SketchExecutionLimits, SketchFuelLimits, SketchModulePolicy, SketchWorkerConfig,
     SketchWorkerStopReason, SketchWorkerTerminal, ThreadedRootOutcome,
 };
+use kernal_api::NormalizedPath;
 
 use crate::threaded_fixture;
 
@@ -45,12 +45,12 @@ const GRACE: Duration = Duration::from_secs(1);
 /// this file impossible to compile under `cargo check --all-targets`, which is
 /// the lane the boundary lints run in. A check-only lane never runs the test,
 /// so the `expect` here can only be reached from a run that had the path.
-fn worker_executable() -> PathBuf {
+fn worker_executable() -> NormalizedPath {
     if let Some(exported) = std::env::var_os("NEXTEST_BIN_EXE_kernal-wasm-worker") {
-        return PathBuf::from(exported);
+        return NormalizedPath::from(exported);
     }
     match option_env!("CARGO_BIN_EXE_kernal-wasm-worker") {
-        Some(path) => PathBuf::from(path),
+        Some(path) => NormalizedPath::from(path),
         None => panic!("a cargo test run supplies the worker path"),
     }
 }
@@ -339,7 +339,7 @@ fn cargo_built_threaded_guest_commits_parent_owned_output() {
     let compiler = compiler(Duration::from_secs(20), long_fuel());
     let sketch = admit(&compiler, std::fs::read(artifact).unwrap());
     let directory = tempfile::tempdir().unwrap();
-    let destination = directory.path().join("output.png");
+    let destination = NormalizedPath::new(directory.path()).join("output.png");
     std::fs::write(&destination, b"original").unwrap();
     let config = worker_config()
         .with_output_destination(destination.clone())
@@ -404,7 +404,7 @@ fn cargo_built_threaded_guest_forced_output_cleanup() {
     let compiler = compiler(Duration::from_secs(30), long_fuel());
     let sketch = admit(&compiler, std::fs::read(artifact).unwrap());
     let directory = tempfile::tempdir().unwrap();
-    let destination = directory.path().join("output.png");
+    let destination = NormalizedPath::new(directory.path()).join("output.png");
     std::fs::write(&destination, b"original").unwrap();
     let config = worker_config()
         .with_output_destination(destination.clone())
@@ -427,12 +427,13 @@ fn cargo_built_threaded_guest_forced_output_cleanup() {
                             .await
                     }
                 });
+                let dir_root = NormalizedPath::new(directory.path());
                 let staging = async_engine::timeout(Duration::from_secs(5), async {
                     loop {
-                        if let Some(path) = std::fs::read_dir(directory.path())
+                        if let Some(path) = std::fs::read_dir(&dir_root)
                             .unwrap()
                             .filter_map(Result::ok)
-                            .map(|entry| entry.path())
+                            .map(|entry| dir_root.join(entry.file_name()))
                             .find(|path| path.is_dir())
                         {
                             break path;
@@ -456,7 +457,7 @@ fn cargo_built_threaded_guest_forced_output_cleanup() {
                         .filter_map(Result::ok)
                         .any(|entry| {
                             !entry.file_name().to_string_lossy().starts_with(".proof-")
-                                && std::fs::read(entry.path())
+                                && std::fs::read(staging.join(entry.file_name()))
                                     .is_ok_and(|bytes| bytes == b"guest exact output")
                         }),
                     "the worker must hold a nonempty partial output before cancellation"
@@ -568,10 +569,10 @@ mod failure_proof {
 
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     struct Artifacts {
-        root: std::path::PathBuf,
-        marker: std::path::PathBuf,
-        result: std::path::PathBuf,
-        release: std::path::PathBuf,
+        root: NormalizedPath,
+        marker: NormalizedPath,
+        result: NormalizedPath,
+        release: NormalizedPath,
     }
     #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
     impl Artifacts {
@@ -584,7 +585,7 @@ mod failure_proof {
                     .expect("clock")
                     .as_nanos()
             );
-            let root = std::env::temp_dir().join(unique);
+            let root = NormalizedPath::temp_dir().join(unique);
             fs::create_dir(&root).expect("artifact directory");
             Self {
                 marker: root.join("identity"),
@@ -673,7 +674,7 @@ mod failure_proof {
         let worker = worker_executable();
         assert!(worker.is_absolute(), "real worker path must be absolute");
         InnerChild(Some(
-            Command::new(std::env::current_exe().expect("test executable"))
+            Command::new(NormalizedPath::current_exe().expect("test executable"))
                 .args(["--exact", inner, "--ignored", "--nocapture"])
                 .env(MARKER, &files.marker)
                 .env(RESULT, &files.result)
@@ -687,7 +688,7 @@ mod failure_proof {
         let compiler = compiler(FAILURE_PROOF_DEADLINE, long_fuel());
         let sketch = admit(&compiler, threaded_fixture::atomic_wait32_wasm());
         let config = SketchWorkerConfig::new(
-            PathBuf::from(std::env::var_os("KERNAL_API_D4_REAL_WORKER").expect("worker")),
+            NormalizedPath::from(std::env::var_os("KERNAL_API_D4_REAL_WORKER").expect("worker")),
             GRACE,
         )
         .expect("config");
@@ -713,7 +714,7 @@ mod failure_proof {
         let compiler = compiler(FAILURE_PROOF_DEADLINE, long_fuel());
         let sketch = admit(&compiler, threaded_fixture::atomic_wait32_wasm());
         let config = SketchWorkerConfig::new(
-            PathBuf::from(std::env::var_os("KERNAL_API_D4_REAL_WORKER").expect("worker")),
+            NormalizedPath::from(std::env::var_os("KERNAL_API_D4_REAL_WORKER").expect("worker")),
             GRACE,
         )
         .expect("config");
@@ -731,7 +732,7 @@ mod failure_proof {
                 )
                 .await;
         });
-        let release = std::path::PathBuf::from(std::env::var_os(RELEASE).expect("release"));
+        let release = NormalizedPath::from(std::env::var_os(RELEASE).expect("release"));
         runtime
             .run_within(
                 async {

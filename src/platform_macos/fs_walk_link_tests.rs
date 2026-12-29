@@ -5,9 +5,9 @@
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::os::unix::fs::symlink;
-use std::path::PathBuf;
 
 use crate::platform::fs::{DirectoryWalk, DirectoryWalkParallelism};
+use crate::NormalizedPath;
 
 const MODES: [DirectoryWalkParallelism; 3] = [
     DirectoryWalkParallelism::Sequential,
@@ -18,7 +18,7 @@ const MODES: [DirectoryWalkParallelism; 3] = [
 #[test]
 fn a_followed_cycle_is_an_error_item_and_the_walk_goes_on() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().canonicalize().unwrap();
+    let root = NormalizedPath::canonicalize(dir.path()).unwrap();
     std::fs::create_dir_all(root.join("a/b")).unwrap();
     std::fs::write(root.join("a/b/file.txt"), "x").unwrap();
     std::fs::write(root.join("z.txt"), "z").unwrap();
@@ -36,10 +36,10 @@ fn a_followed_cycle_is_an_error_item_and_the_walk_goes_on() {
             .iter()
             .filter_map(|item| item.as_ref().err())
             .collect();
-        let paths: BTreeSet<PathBuf> = items
+        let paths: BTreeSet<NormalizedPath> = items
             .iter()
             .filter_map(|item| item.as_ref().ok())
-            .map(|entry| entry.path().to_path_buf())
+            .map(|entry| NormalizedPath::from(entry.path()))
             .collect();
         assert_eq!(errors.len(), 2, "{mode:?}: {errors:?}");
         for error in &errors {
@@ -57,7 +57,7 @@ fn a_followed_cycle_is_an_error_item_and_the_walk_goes_on() {
 #[test]
 fn an_unfollowed_link_is_an_entry_whose_metadata_is_the_link() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().to_path_buf();
+    let root = NormalizedPath::from(dir.path());
     std::fs::create_dir(root.join("target_dir")).unwrap();
     symlink(root.join("target_dir"), root.join("link")).unwrap();
     symlink("missing", root.join("dangling")).unwrap();
@@ -92,7 +92,7 @@ fn an_unfollowed_link_is_an_entry_whose_metadata_is_the_link() {
 #[test]
 fn a_root_link_is_followed_by_default_and_keeps_its_spelling() {
     let dir = tempfile::tempdir().unwrap();
-    let base = dir.path().to_path_buf();
+    let base = NormalizedPath::from(dir.path());
     std::fs::create_dir_all(base.join("real/sub")).unwrap();
     std::fs::write(base.join("real/sub/f.txt"), "f").unwrap();
     let link = base.join("link");
@@ -110,10 +110,12 @@ fn a_root_link_is_followed_by_default_and_keeps_its_spelling() {
 
         let kept_paths = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let seen = std::sync::Arc::clone(&kept_paths);
-        let followed: BTreeSet<PathBuf> = DirectoryWalk::new(link.clone())
+        let followed: BTreeSet<NormalizedPath> = DirectoryWalk::new(link.clone())
             .parallelism(mode)
             .filter_entries(move |entry| {
-                seen.lock().unwrap().push(entry.path().to_path_buf());
+                seen.lock()
+                    .unwrap()
+                    .push(NormalizedPath::from(entry.path()));
                 true
             })
             .walk()
@@ -126,9 +128,10 @@ fn a_root_link_is_followed_by_default_and_keeps_its_spelling() {
                 entry.into_path()
             })
             .collect();
-        let expected: BTreeSet<PathBuf> = [link.clone(), link.join("sub"), link.join("sub/f.txt")]
-            .into_iter()
-            .collect();
+        let expected: BTreeSet<NormalizedPath> =
+            [link.clone(), link.join("sub"), link.join("sub/f.txt")]
+                .into_iter()
+                .collect();
         assert_eq!(followed, expected, "{mode:?}");
         for path in kept_paths.lock().unwrap().iter() {
             assert!(path.starts_with(&link), "{mode:?}: predicate saw {path:?}");

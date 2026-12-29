@@ -201,7 +201,7 @@ pub(super) fn extract_tar(
     dest: &Path,
     format: ArchiveFormat,
     limits: ExtractionLimits,
-    member: Option<PathBuf>,
+    member: Option<NormalizedPath>,
 ) -> io::Result<()> {
     let compression = super::stream::TarCompression::for_format(format)
         .ok_or_else(|| invalid("expected tar encoding"))?;
@@ -222,6 +222,8 @@ pub(super) fn extract_tar(
         if kind.is_pax_global_extensions() {
             continue;
         }
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        // Crate boundary: `tar::Entry::path` returns `Cow<'_, Path>`.
         let name = entry.path()?;
         let name = name.to_str().ok_or_else(|| invalid("non-UTF-8 tar path"))?;
         if kind.is_dir() && matches!(name, "." | "./") {
@@ -238,6 +240,8 @@ pub(super) fn extract_tar(
             if member.is_some() {
                 return Err(invalid("selected tar member is not a regular file"));
             }
+            #[allow(unknown_lints, ban_std_pathbuf)]
+            // Crate boundary: `tar::Entry::link_name` returns `Option<Cow<'_, Path>>`.
             let target = entry
                 .link_name()?
                 .ok_or_else(|| invalid("missing tar link target"))?;
@@ -256,7 +260,7 @@ pub(super) fn extract_tar(
             let target = if kind.is_hard_link() {
                 relative_path(target, limits.max_path_bytes)?
             } else {
-                PathBuf::from(target)
+                NormalizedPath::from(target)
             };
             if links
                 .insert(
@@ -274,7 +278,7 @@ pub(super) fn extract_tar(
         }
         let output = root
             .as_ref()
-            .map_or_else(|| dest.to_path_buf(), |root| root.join(relative));
+            .map_or_else(|| NormalizedPath::new(dest), |root| root.join(&relative));
         if kind.is_dir() {
             if member.is_some() {
                 return Err(invalid("selected tar member is not a regular file"));

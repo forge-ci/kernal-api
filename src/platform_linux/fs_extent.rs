@@ -137,7 +137,7 @@ mod tests {
         let Ok(dir) = tempfile::tempdir_in("/dev/shm") else {
             return;
         };
-        let path = dir.path().join("fresh");
+        let path = crate::NormalizedPath::from(dir.path()).join("fresh");
         std::fs::write(&path, [1_u8; 8192]).unwrap();
         assert_eq!(extent_sharing(&path).unwrap(), ExtentSharing::Exclusive);
     }
@@ -145,9 +145,10 @@ mod tests {
     #[test]
     fn a_reflinked_pair_reports_shared_where_the_volume_clones() {
         let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("source");
+        let root = crate::NormalizedPath::from(dir.path());
+        let source = root.join("source");
         std::fs::write(&source, vec![3_u8; 256 * 1024]).unwrap();
-        let clone = dir.path().join("clone");
+        let clone = root.join("clone");
         if crate::platform::fs::reflink_file(&source, &clone).is_err() {
             return;
         }

@@ -159,7 +159,7 @@ struct Tracee {
     parent_start_key: Option<u64>,
     start_key: Option<u64>,
     process_leader: bool,
-    executable: Option<std::path::PathBuf>,
+    executable: Option<crate::NormalizedPath>,
     argv: Option<Vec<OsString>>,
     origin: Option<TraceOriginArtifact>,
 }
@@ -688,8 +688,8 @@ fn read_syscall_pointers(pid: u32) -> (Option<u64>, Option<u64>) {
     )
 }
 
-fn read_executable(pid: u32) -> Option<std::path::PathBuf> {
-    std::fs::read_link(format!("/proc/{pid}/exe")).ok()
+fn read_executable(pid: u32) -> Option<crate::NormalizedPath> {
+    crate::NormalizedPath::read_link(std::path::Path::new(&format!("/proc/{pid}/exe"))).ok()
 }
 
 fn read_argv(pid: u32) -> Option<Vec<OsString>> {

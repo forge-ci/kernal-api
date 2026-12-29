@@ -25,7 +25,7 @@
 //! `src/platform_win/fs_watch.rs` for the implementation and the exact
 //! rationale carried alongside each fix.
 
-use std::path::PathBuf;
+use crate::NormalizedPath;
 
 /// Whether a watched directory's descendants are included.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -104,7 +104,7 @@ pub enum ChangeKind {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangeEvent {
     kind: ChangeKind,
-    paths: Vec<PathBuf>,
+    paths: Vec<NormalizedPath>,
 }
 
 impl ChangeEvent {
@@ -124,7 +124,7 @@ impl ChangeEvent {
     /// supplied none. Nothing enforces that here, because a test that wants
     /// to feed its own conversion a malformed event to see what happens is a
     /// legitimate test.
-    pub fn new(kind: ChangeKind, paths: Vec<PathBuf>) -> Self {
+    pub fn new(kind: ChangeKind, paths: Vec<NormalizedPath>) -> Self {
         Self { kind, paths }
     }
 
@@ -134,7 +134,7 @@ impl ChangeEvent {
     }
 
     /// The path(s) this change applies to.
-    pub fn paths(&self) -> &[PathBuf] {
+    pub fn paths(&self) -> &[NormalizedPath] {
         &self.paths
     }
 }
@@ -151,7 +151,7 @@ impl ChangeEvent {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RescanRequired {
     watch_lost: bool,
-    paths: Vec<PathBuf>,
+    paths: Vec<NormalizedPath>,
 }
 
 impl RescanRequired {
@@ -166,7 +166,7 @@ impl RescanRequired {
     /// the second keeps a watch that has quietly stopped reporting -- which is
     /// the failure this variant exists to make visible. Testing that requires
     /// constructing both.
-    pub fn new(watch_lost: bool, paths: Vec<PathBuf>) -> Self {
+    pub fn new(watch_lost: bool, paths: Vec<NormalizedPath>) -> Self {
         Self { watch_lost, paths }
     }
 
@@ -180,7 +180,7 @@ impl RescanRequired {
     /// A hint of which subtree needs rescanning, when the host backend can
     /// supply one. An empty list means the caller should treat every
     /// watched root as suspect.
-    pub fn paths(&self) -> &[PathBuf] {
+    pub fn paths(&self) -> &[NormalizedPath] {
         &self.paths
     }
 }
@@ -206,17 +206,20 @@ mod tests {
     fn change_event_exposes_its_kind_and_paths() {
         let event = ChangeEvent::new(
             ChangeKind::ContentModified,
-            vec![PathBuf::from("a"), PathBuf::from("b")],
+            vec![NormalizedPath::from("a"), NormalizedPath::from("b")],
         );
         assert_eq!(event.kind(), ChangeKind::ContentModified);
-        assert_eq!(event.paths(), &[PathBuf::from("a"), PathBuf::from("b")]);
+        assert_eq!(
+            event.paths(),
+            &[NormalizedPath::from("a"), NormalizedPath::from("b")]
+        );
     }
 
     #[test]
     fn rescan_required_distinguishes_a_lost_watch_from_a_skipped_window() {
-        let lost = RescanRequired::new(true, vec![PathBuf::from("dir")]);
+        let lost = RescanRequired::new(true, vec![NormalizedPath::from("dir")]);
         assert!(lost.watch_lost());
-        assert_eq!(lost.paths(), &[PathBuf::from("dir")]);
+        assert_eq!(lost.paths(), &[NormalizedPath::from("dir")]);
 
         let skipped = RescanRequired::new(false, Vec::new());
         assert!(!skipped.watch_lost());

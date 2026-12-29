@@ -7,13 +7,14 @@ use kernal_api::archive::{
     ExistingDestination, ExtractionLimits, TarCompression, TarEntryKind, TarReader, TarWriter,
     ZipCompression, ZipWriter,
 };
+use kernal_api::NormalizedPath;
 use std::fs;
 use std::io::{Cursor, Read};
 use std::path::Path;
 
 // Populate the same tree in the given file order, so directory iteration order
 // and creation times differ between calls.
-fn populate(root: &Path, reverse: bool) {
+fn populate(root: &NormalizedPath, reverse: bool) {
     let mut files: Vec<(&str, &[u8])> = vec![
         ("a/b.txt", b"hello"),
         ("a/nested/deep.bin", &[0, 1, 2, 3, 255]),
@@ -31,7 +32,7 @@ fn populate(root: &Path, reverse: bool) {
     fs::create_dir_all(root.join("empty")).unwrap();
 }
 
-fn assert_tree(root: &Path) {
+fn assert_tree(root: &NormalizedPath) {
     assert_eq!(fs::read(root.join("a/b.txt")).unwrap(), b"hello");
     assert_eq!(
         fs::read(root.join("a/nested/deep.bin")).unwrap(),
@@ -63,18 +64,30 @@ fn write_zip(source: &Path, output: &Path) {
 #[test]
 fn tar_zstd_writer_is_deterministic_and_round_trips() {
     let temp = tempfile::tempdir().unwrap();
-    let (first, second) = (temp.path().join("one"), temp.path().join("two"));
+    let (first, second) = (
+        NormalizedPath::new(temp.path()).join("one"),
+        NormalizedPath::new(temp.path()).join("two"),
+    );
     populate(&first, false);
     std::thread::sleep(std::time::Duration::from_millis(1100));
     populate(&second, true);
-    write_tar_zstd(&first, &temp.path().join("one.tar.zst"));
-    write_tar_zstd(&second, &temp.path().join("two.tar.zst"));
-    let bytes = fs::read(temp.path().join("one.tar.zst")).unwrap();
-    assert_eq!(bytes, fs::read(temp.path().join("two.tar.zst")).unwrap());
+    write_tar_zstd(
+        &first,
+        &NormalizedPath::new(temp.path()).join("one.tar.zst"),
+    );
+    write_tar_zstd(
+        &second,
+        &NormalizedPath::new(temp.path()).join("two.tar.zst"),
+    );
+    let bytes = fs::read(NormalizedPath::new(temp.path()).join("one.tar.zst")).unwrap();
+    assert_eq!(
+        bytes,
+        fs::read(NormalizedPath::new(temp.path()).join("two.tar.zst")).unwrap()
+    );
 
-    let out = temp.path().join("out");
+    let out = NormalizedPath::new(temp.path()).join("out");
     extract(
-        &temp.path().join("one.tar.zst"),
+        &NormalizedPath::new(temp.path()).join("one.tar.zst"),
         &out,
         ArchiveFormat::TarZstd,
         ExtractionLimits::default(),
@@ -120,19 +133,22 @@ fn tar_zstd_writer_is_deterministic_and_round_trips() {
 #[test]
 fn zip_writer_is_deterministic_and_round_trips() {
     let temp = tempfile::tempdir().unwrap();
-    let (first, second) = (temp.path().join("one"), temp.path().join("two"));
+    let (first, second) = (
+        NormalizedPath::new(temp.path()).join("one"),
+        NormalizedPath::new(temp.path()).join("two"),
+    );
     populate(&first, false);
     std::thread::sleep(std::time::Duration::from_millis(2100));
     populate(&second, true);
-    write_zip(&first, &temp.path().join("one.zip"));
-    write_zip(&second, &temp.path().join("two.zip"));
+    write_zip(&first, &NormalizedPath::new(temp.path()).join("one.zip"));
+    write_zip(&second, &NormalizedPath::new(temp.path()).join("two.zip"));
     assert_eq!(
-        fs::read(temp.path().join("one.zip")).unwrap(),
-        fs::read(temp.path().join("two.zip")).unwrap()
+        fs::read(NormalizedPath::new(temp.path()).join("one.zip")).unwrap(),
+        fs::read(NormalizedPath::new(temp.path()).join("two.zip")).unwrap()
     );
-    let out = temp.path().join("out");
+    let out = NormalizedPath::new(temp.path()).join("out");
     extract(
-        &temp.path().join("one.zip"),
+        &NormalizedPath::new(temp.path()).join("one.zip"),
         &out,
         ArchiveFormat::Zip,
         ExtractionLimits::default(),
@@ -154,7 +170,7 @@ fn writer_symlinks_round_trip_through_extraction() {
     let tar = tar.finish().unwrap();
     extract_reader(
         &tar[..],
-        &temp.path().join("tar"),
+        &NormalizedPath::new(temp.path()).join("tar"),
         ArchiveFormat::TarZstd,
         ExtractionLimits::default(),
     )
@@ -162,7 +178,7 @@ fn writer_symlinks_round_trip_through_extraction() {
     let zstd_tar = zstd_encode(&tar, 3).unwrap();
     extract_reader(
         &zstd_tar[..],
-        &temp.path().join("tar"),
+        &NormalizedPath::new(temp.path()).join("tar"),
         ArchiveFormat::TarZstd,
         ExtractionLimits::default(),
     )
@@ -172,16 +188,16 @@ fn writer_symlinks_round_trip_through_extraction() {
     zip.append_bytes("bin/tool", b"#!/bin/sh\n", 0o755).unwrap();
     zip.append_symlink("tool", "bin/tool").unwrap();
     let zip = zip.finish().unwrap().into_inner();
-    fs::write(temp.path().join("links.zip"), zip).unwrap();
+    fs::write(NormalizedPath::new(temp.path()).join("links.zip"), zip).unwrap();
     extract(
-        &temp.path().join("links.zip"),
-        &temp.path().join("zip"),
+        &NormalizedPath::new(temp.path()).join("links.zip"),
+        &NormalizedPath::new(temp.path()).join("zip"),
         ArchiveFormat::Zip,
         ExtractionLimits::default(),
     )
     .unwrap();
     for root in ["tar", "zip"] {
-        let link = temp.path().join(root).join("tool");
+        let link = NormalizedPath::new(temp.path()).join(root).join("tool");
         assert!(fs::symlink_metadata(&link)
             .unwrap()
             .file_type()
@@ -229,13 +245,13 @@ fn tar_reader_and_extract_reader_accept_any_reader() {
     };
     extract_reader(
         &gzip[..],
-        &temp.path().join("out"),
+        &NormalizedPath::new(temp.path()).join("out"),
         ArchiveFormat::TarGzip,
         ExtractionLimits::default(),
     )
     .unwrap();
     assert_eq!(
-        fs::read(temp.path().join("out/pkg/data.txt")).unwrap(),
+        fs::read(NormalizedPath::new(temp.path()).join("out/pkg/data.txt")).unwrap(),
         b"payload"
     );
     let too_small = ExtractionLimits {
@@ -244,14 +260,14 @@ fn tar_reader_and_extract_reader_accept_any_reader() {
     };
     assert!(extract_reader(
         &gzip[..],
-        &temp.path().join("small"),
+        &NormalizedPath::new(temp.path()).join("small"),
         ArchiveFormat::TarGzip,
         too_small
     )
     .is_err());
     assert!(extract_reader(
         &gzip[..],
-        &temp.path().join("zip"),
+        &NormalizedPath::new(temp.path()).join("zip"),
         ArchiveFormat::Zip,
         ExtractionLimits::default()
     )
@@ -267,24 +283,29 @@ fn tar_xz_extracts_from_file_and_reader() {
     encoder.write_all(&plain_tar()).unwrap();
     let xz = encoder.finish().unwrap();
     let temp = tempfile::tempdir().unwrap();
-    fs::write(temp.path().join("a.tar.xz"), &xz).unwrap();
+    fs::write(NormalizedPath::new(temp.path()).join("a.tar.xz"), &xz).unwrap();
     extract(
-        &temp.path().join("a.tar.xz"),
-        &temp.path().join("file"),
+        &NormalizedPath::new(temp.path()).join("a.tar.xz"),
+        &NormalizedPath::new(temp.path()).join("file"),
         ArchiveFormat::TarXz,
         ExtractionLimits::default(),
     )
     .unwrap();
     extract_reader(
         &xz[..],
-        &temp.path().join("reader"),
+        &NormalizedPath::new(temp.path()).join("reader"),
         ArchiveFormat::TarXz,
         ExtractionLimits::default(),
     )
     .unwrap();
     for root in ["file", "reader"] {
         assert_eq!(
-            fs::read(temp.path().join(root).join("pkg/data.txt")).unwrap(),
+            fs::read(
+                NormalizedPath::new(temp.path())
+                    .join(root)
+                    .join("pkg/data.txt")
+            )
+            .unwrap(),
             b"payload"
         );
     }
@@ -300,24 +321,29 @@ fn tar_bzip2_extracts_from_file_and_reader() {
     encoder.write_all(&plain_tar()).unwrap();
     let bz2 = encoder.finish().unwrap();
     let temp = tempfile::tempdir().unwrap();
-    fs::write(temp.path().join("a.tar.bz2"), &bz2).unwrap();
+    fs::write(NormalizedPath::new(temp.path()).join("a.tar.bz2"), &bz2).unwrap();
     extract(
-        &temp.path().join("a.tar.bz2"),
-        &temp.path().join("file"),
+        &NormalizedPath::new(temp.path()).join("a.tar.bz2"),
+        &NormalizedPath::new(temp.path()).join("file"),
         ArchiveFormat::TarBzip2,
         ExtractionLimits::default(),
     )
     .unwrap();
     extract_reader(
         &bz2[..],
-        &temp.path().join("reader"),
+        &NormalizedPath::new(temp.path()).join("reader"),
         ArchiveFormat::TarBzip2,
         ExtractionLimits::default(),
     )
     .unwrap();
     for root in ["file", "reader"] {
         assert_eq!(
-            fs::read(temp.path().join(root).join("pkg/data.txt")).unwrap(),
+            fs::read(
+                NormalizedPath::new(temp.path())
+                    .join(root)
+                    .join("pkg/data.txt")
+            )
+            .unwrap(),
             b"payload"
         );
     }
@@ -328,9 +354,9 @@ fn tar_bzip2_extracts_from_file_and_reader() {
 #[test]
 fn merge_into_nonempty_destination_is_explicit_opt_in() {
     let temp = tempfile::tempdir().unwrap();
-    let archive = temp.path().join("a.tar.zst");
+    let archive = NormalizedPath::new(temp.path()).join("a.tar.zst");
     fs::write(&archive, zstd_encode(&plain_tar(), 3).unwrap()).unwrap();
-    let dest = temp.path().join("dest");
+    let dest = NormalizedPath::new(temp.path()).join("dest");
     fs::create_dir_all(dest.join("pkg")).unwrap();
     fs::write(dest.join("keep.txt"), b"mine").unwrap();
     fs::write(dest.join("pkg/data.txt"), b"stale").unwrap();
@@ -359,8 +385,7 @@ fn unresolved_symlinks_are_explicit_opt_in_and_still_confined() {
         let mut tar = TarWriter::plain(Vec::new());
         tar.append_bytes("file.txt", b"x", 0o644).unwrap();
         tar.append_symlink("link", target).unwrap();
-        let path = temp
-            .path()
+        let path = NormalizedPath::new(temp.path())
             .join(format!("{}.tar.zst", target.replace(['/', '.'], "_")));
         fs::write(&path, zstd_encode(&tar.finish().unwrap(), 3).unwrap()).unwrap();
         path
@@ -371,10 +396,10 @@ fn unresolved_symlinks_are_explicit_opt_in_and_still_confined() {
         ..ExtractionLimits::default()
     };
     for policy in [DanglingLinks::Reject, DanglingLinks::PreserveMissingLeaf] {
-        let out = temp.path().join(format!("{policy:?}"));
+        let out = NormalizedPath::new(temp.path()).join(format!("{policy:?}"));
         assert!(extract(&missing, &out, ArchiveFormat::TarZstd, limits(policy)).is_err());
     }
-    let out = temp.path().join("unresolved");
+    let out = NormalizedPath::new(temp.path()).join("unresolved");
     extract(
         &missing,
         &out,
@@ -388,7 +413,7 @@ fn unresolved_symlinks_are_explicit_opt_in_and_still_confined() {
         .is_symlink());
 
     let escaping = archive_with("missing/../../outside");
-    let out = temp.path().join("escape");
+    let out = NormalizedPath::new(temp.path()).join("escape");
     assert!(extract(
         &escaping,
         &out,
@@ -420,14 +445,14 @@ fn size_caps_are_removed_only_on_request() {
     };
     assert!(extract_reader(
         &archive[..],
-        &temp.path().join("tiny"),
+        &NormalizedPath::new(temp.path()).join("tiny"),
         ArchiveFormat::TarZstd,
         tiny
     )
     .is_err());
     extract_reader(
         &archive[..],
-        &temp.path().join("open"),
+        &NormalizedPath::new(temp.path()).join("open"),
         ArchiveFormat::TarZstd,
         caps,
     )
@@ -470,11 +495,11 @@ fn zip_entry_with_unsupported_method_fails_with_a_facade_error() {
         .unwrap();
     let mut archive = writer.finish().unwrap().into_inner();
     relabel_zip_method(&mut archive, 12);
-    let path = temp.path().join("bzip2.zip");
+    let path = NormalizedPath::new(temp.path()).join("bzip2.zip");
     fs::write(&path, &archive).unwrap();
     let error = extract(
         &path,
-        &temp.path().join("out"),
+        &NormalizedPath::new(temp.path()).join("out"),
         ArchiveFormat::Zip,
         ExtractionLimits::default(),
     )

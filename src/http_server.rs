@@ -88,7 +88,7 @@ impl FileResponses {
     /// Reports native failures, non-files/oversize prefixes (`InvalidInput`),
     /// capacity exhaustion (`WouldBlock`), deadlines (`TimedOut`), and missing
     /// runtime context. Requires timers enabled on the caller's runtime.
-    pub async fn open(&self, path: std::path::PathBuf, prefix: Vec<u8>) -> io::Result<Response> {
+    pub async fn open(&self, path: crate::NormalizedPath, prefix: Vec<u8>) -> io::Result<Response> {
         crate::async_engine::RuntimeHandle::current().map_err(io::Error::other)?;
         if prefix.len() > 1024 * 1024 {
             return Err(io::Error::new(

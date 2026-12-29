@@ -4,10 +4,11 @@ use std::{
     fmt,
     fs::File,
     io::{self, Read, Seek, SeekFrom, Write},
-    path::{Path, PathBuf},
+    path::Path,
 };
 
 use super::temporary::validate_prefix;
+use crate::NormalizedPath;
 
 /// A newly created, exclusively owned regular file that is deleted on drop.
 ///
@@ -44,7 +45,7 @@ impl TemporaryFile {
     /// # Errors
     /// Reports native creation failures. No existing file is overwritten.
     pub fn new() -> io::Result<Self> {
-        Self::in_directory(&std::env::temp_dir(), "kernal-")
+        Self::in_directory(&NormalizedPath::temp_dir(), "kernal-")
     }
 
     /// Create under an existing directory, with the default prefix.
@@ -187,11 +188,13 @@ impl TemporaryFile {
     /// # Errors
     /// On failure the guard is returned inside the error, still owning
     /// cleanup.
-    pub fn keep(self) -> Result<PathBuf, TemporaryFilePersistError> {
+    pub fn keep(self) -> Result<NormalizedPath, TemporaryFilePersistError> {
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        // Crate boundary: `tempfile::NamedTempFile::keep` returns `(File, PathBuf)`.
         match self.inner.keep() {
             Ok((file, path)) => {
                 drop(file);
-                Ok(path)
+                Ok(NormalizedPath::from_os_boundary(path))
             }
             Err(failure) => Err(TemporaryFilePersistError {
                 error: failure.error,
@@ -323,7 +326,7 @@ impl TemporaryFileBuilder {
     /// # Errors
     /// See [`Self::in_directory`].
     pub fn create(&self) -> io::Result<TemporaryFile> {
-        self.in_directory(&std::env::temp_dir())
+        self.in_directory(&NormalizedPath::temp_dir())
     }
 
     /// Create `<parent>/<prefix><random><suffix>` exclusively. Relative
@@ -335,7 +338,7 @@ impl TemporaryFileBuilder {
     pub fn in_directory(&self, parent: &Path) -> io::Result<TemporaryFile> {
         validate_prefix(&self.prefix, "invalid temporary-file prefix")?;
         validate_prefix(&self.suffix, "invalid temporary-file suffix")?;
-        let parent = std::path::absolute(parent)?;
+        let parent = NormalizedPath::absolute(parent)?;
         let mut builder = tempfile::Builder::new();
         builder
             .prefix(&self.prefix)
@@ -410,9 +413,12 @@ impl TemporaryPath {
     /// # Errors
     /// On failure the guard is returned inside the error, still owning
     /// cleanup.
-    pub fn keep(self) -> Result<PathBuf, TemporaryPathPersistError> {
+    pub fn keep(self) -> Result<NormalizedPath, TemporaryPathPersistError> {
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        // Crate boundary: `tempfile::TempPath::keep` returns `PathBuf`.
         self.inner
             .keep()
+            .map(NormalizedPath::from_os_boundary)
             .map_err(|failure| TemporaryPathPersistError {
                 error: failure.error,
                 path: Self {

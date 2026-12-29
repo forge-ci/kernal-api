@@ -228,7 +228,7 @@ fn a_handful_of_threads_fills_a_small_ring() {
         // cost can consume this fixture's sampling window (#408).
         // Isolate this one real four-worker proof; the suite stays parallel.
         let output = crate::run_bounded_command(
-            crate::SpawnSpec::new(std::env::current_exe().expect("test executable"))
+            crate::SpawnSpec::new(crate::NormalizedPath::current_exe().expect("test executable"))
                 .args([
                     "--exact",
                     "profile::tests::a_handful_of_threads_fills_a_small_ring",

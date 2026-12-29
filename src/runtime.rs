@@ -1,17 +1,19 @@
 //! Shared async-engine runtime diagnostics.
 
 use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use tracing_subscriber::prelude::*;
+
+use crate::NormalizedPath;
 
 /// Product-neutral configuration for the Tokio Console server.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DiagnosticsConfig {
     bind: String,
     publish_interval: Option<Duration>,
-    recording_path: Option<PathBuf>,
+    recording_path: Option<NormalizedPath>,
 }
 
 impl DiagnosticsConfig {
@@ -31,7 +33,7 @@ impl DiagnosticsConfig {
     }
 
     /// Record console events to a file as well as serving them live.
-    pub fn with_recording_path(mut self, path: impl Into<PathBuf>) -> Self {
+    pub fn with_recording_path(mut self, path: impl Into<NormalizedPath>) -> Self {
         self.recording_path = Some(path.into());
         self
     }

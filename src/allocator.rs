@@ -7,7 +7,9 @@
 //! from a library.
 
 use std::alloc::{GlobalAlloc, Layout};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+use crate::NormalizedPath;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Facade-owned mimalloc allocator with dormant heap sampling support.
@@ -282,9 +284,9 @@ pub fn dump_to_vec() -> Vec<u8> {
 }
 
 /// Create `directory` asynchronously and write a uniquely named pprof dump.
-pub async fn dump_in(directory: impl AsRef<Path>) -> std::io::Result<PathBuf> {
-    let directory = directory.as_ref();
-    tokio::fs::create_dir_all(directory).await?;
+pub async fn dump_in(directory: impl AsRef<Path>) -> std::io::Result<NormalizedPath> {
+    let directory = NormalizedPath::new(directory.as_ref());
+    tokio::fs::create_dir_all(&directory).await?;
     let path = directory.join(next_dump_name());
     let dump_path = path.clone();
     tokio::task::spawn_blocking(move || dump_to(&dump_path))

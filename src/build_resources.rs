@@ -60,7 +60,9 @@
 //! `*-pc-windows-msvc`, and the `RC`/`RC_<target>` environment variables
 //! override both. The target is read from Cargo's `CARGO_CFG_TARGET_OS`.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+use crate::NormalizedPath;
 
 /// Resource id of the application icon group. `IDI_APPLICATION`'s value, which
 /// is also what Tauri-built executables used, so window classes and shells that
@@ -95,7 +97,7 @@ pub struct WindowsAppResources {
     file_description: String,
     version: [u16; 4],
     version_text: String,
-    icon: Option<PathBuf>,
+    icon: Option<NormalizedPath>,
 }
 
 impl WindowsAppResources {
@@ -134,7 +136,7 @@ impl WindowsAppResources {
 
     /// Embeds an `.ico` file as the application icon. A relative path is
     /// resolved against the calling package's manifest directory.
-    pub fn with_icon(mut self, icon: impl Into<PathBuf>) -> Self {
+    pub fn with_icon(mut self, icon: impl Into<NormalizedPath>) -> Self {
         self.icon = Some(icon.into());
         self
     }
@@ -157,7 +159,7 @@ pub enum WindowsResourceError {
     NotInBuildScript(&'static str),
     /// The icon file does not exist.
     #[error("icon file {} does not exist", .0.display())]
-    MissingIcon(PathBuf),
+    MissingIcon(NormalizedPath),
     /// Writing the generated resource script failed.
     #[error("cannot write the resource script: {0}")]
     Io(#[source] std::io::Error),
@@ -177,8 +179,8 @@ pub fn embed_windows_app_resources(
     if target_os != "windows" {
         return Ok(());
     }
-    let out_dir = PathBuf::from(build_env("OUT_DIR")?);
-    let manifest_dir = PathBuf::from(build_env("CARGO_MANIFEST_DIR")?);
+    let out_dir = NormalizedPath::from(build_env("OUT_DIR")?);
+    let manifest_dir = NormalizedPath::from(build_env("CARGO_MANIFEST_DIR")?);
 
     let icon = match &resources.icon {
         Some(icon) => {

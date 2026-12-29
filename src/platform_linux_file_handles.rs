@@ -16,7 +16,8 @@ pub fn read_process_file_handles(pid: u32) -> std::io::Result<Vec<String>> {
         // `read_link` returns the target as a PathBuf Ã¢â‚¬â€ keep the
         // raw lossy-decoded string so anonymous targets survive
         // intact for downstream pattern-matching.
-        let Ok(target) = std::fs::read_link(entry.path()) else {
+        let entry_path = crate::NormalizedPath::from_dir_entry(&entry);
+        let Ok(target) = crate::NormalizedPath::read_link(&entry_path) else {
             continue;
         };
         handles.push(target.to_string_lossy().into_owned());

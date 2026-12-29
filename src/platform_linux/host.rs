@@ -4,6 +4,8 @@ use std::ffi::OsString;
 use std::io;
 use std::path::Path;
 
+use crate::NormalizedPath;
+
 /// A privileged system identity this process may be running as.
 ///
 /// The variants name the *answer*, not the mechanism: what a caller does with
@@ -121,7 +123,7 @@ fn read_trimmed(path: &str) -> Option<String> {
 }
 
 fn read_link_lossy(path: &str) -> Option<String> {
-    std::fs::read_link(path)
+    NormalizedPath::read_link(Path::new(path))
         .ok()
         .map(|p| p.to_string_lossy().into_owned())
 }
@@ -145,10 +147,8 @@ pub fn current_user() -> Option<String> {
 /// container, a stripped service unit -- has no answer here; a caller that
 /// needs a directory even then wants [`crate::fs_user_data_dir`] and its
 /// siblings, which synthesize a fallback path instead of reporting `None`.
-pub fn home_dir() -> Option<std::path::PathBuf> {
-    crate::env::EnvKey::Home
-        .get_os()
-        .map(std::path::PathBuf::from)
+pub fn home_dir() -> Option<NormalizedPath> {
+    crate::env::EnvKey::Home.get_os().map(NormalizedPath::from)
 }
 
 /// Whether this process holds host administrator privileges.
@@ -391,7 +391,7 @@ mod tests {
     /// answer alike, and a directory that exists always answers.
     #[test]
     fn filesystem_device_id_answers_for_an_existing_directory() {
-        let cwd = std::env::current_dir().expect("cwd");
+        let cwd = NormalizedPath::current_dir().expect("cwd");
         let dev = filesystem_device_id(&cwd).expect("an existing directory has a device");
         assert_eq!(filesystem_device_id(&cwd), Some(dev), "stable across reads");
     }
@@ -401,7 +401,7 @@ mod tests {
     /// about a path, and the honest answer is that the host does not know.
     #[test]
     fn filesystem_device_id_declines_a_missing_path() {
-        let missing = std::env::temp_dir().join(format!(
+        let missing = NormalizedPath::temp_dir().join(format!(
             "rp-host-absent-{}-{:?}",
             std::process::id(),
             std::thread::current().id()

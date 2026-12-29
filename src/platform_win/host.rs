@@ -4,6 +4,8 @@ use std::ffi::OsString;
 use std::io;
 use std::path::Path;
 
+use crate::NormalizedPath;
+
 /// A privileged system identity this process may be running as.
 ///
 /// The variants name the *answer*, not the mechanism: what a caller does with
@@ -516,11 +518,11 @@ fn volume_serial(path: &Path) -> Option<u64> {
 
 /// Volume identity is a property of the volume, not of the leaf, so a path
 /// that does not exist yet is answered by its nearest existing ancestor.
-fn existing_volume_probe_path(path: &Path) -> Option<std::path::PathBuf> {
+fn existing_volume_probe_path(path: &Path) -> Option<NormalizedPath> {
     path.ancestors()
         .find(|candidate| !candidate.as_os_str().is_empty() && candidate.exists())
-        .map(Path::to_path_buf)
-        .or_else(|| std::env::current_dir().ok())
+        .map(NormalizedPath::from)
+        .or_else(|| NormalizedPath::current_dir().ok())
 }
 
 fn wide_str(value: &str) -> Vec<u16> {
@@ -657,11 +659,11 @@ pub fn current_user() -> Option<String> {
 /// neither has no answer here; a caller that needs a directory even then
 /// wants [`crate::fs_user_data_dir`] and its siblings, which synthesize a
 /// fallback path instead of reporting `None`.
-pub fn home_dir() -> Option<std::path::PathBuf> {
+pub fn home_dir() -> Option<NormalizedPath> {
     crate::env::EnvKey::UserProfile
         .get_os()
         .or_else(|| crate::env::EnvKey::Home.get_os())
-        .map(std::path::PathBuf::from)
+        .map(NormalizedPath::from)
 }
 
 /// Whether this process's token carries UAC elevation.
@@ -777,7 +779,7 @@ mod tests {
     /// computer name -- the fallback exists, but a healthy host never uses it.
     #[test]
     fn windows_identity_uses_machine_and_volume_ids() {
-        let cwd = std::env::current_dir().unwrap();
+        let cwd = NormalizedPath::current_dir().unwrap();
         assert_ne!(machine_id(), hostname());
         assert_ne!(filesystem_device_id(&cwd), Some(0));
         assert!(filesystem_device_id(&cwd).is_some());

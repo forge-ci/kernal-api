@@ -1,7 +1,13 @@
 # Client boundary lint
 
-The suite contains nine lints:
+The suite contains ten lints:
 
+- `ban_std_pathbuf` rejects explicit, generic/nested, type-aliased, and
+  type-inferred uses of `std::path::PathBuf` in favor of
+  `kernal_api::path::NormalizedPath` (`forge-ci/soldr#5843`, `#5844`).
+  Only `src/path.rs` (which defines `NormalizedPath` and `NativeCallPath`) is
+  unconditionally exempt; thin OS/FFI conversion edges in platform trees use
+  explicit narrow shims.
 - `kernal_api_boundary` rejects direct client use of implementation crates.
 - `kernal_api_unbounded_wait` rejects a client call to a kernal-api wait that
   has no time budget when a bounded replacement exists (#433), for example

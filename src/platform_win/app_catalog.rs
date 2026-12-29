@@ -1,24 +1,25 @@
 //! Start Menu shortcuts, launched and opened through `ShellExecuteW`.
 use crate::app_catalog::{AppEntry, LaunchError, OpenOptions};
+use crate::NormalizedPath;
 use std::os::windows::ffi::OsStrExt as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
-fn start_menus() -> Vec<PathBuf> {
+fn start_menus() -> Vec<NormalizedPath> {
     ["APPDATA", "ProgramData"]
         .iter()
         .filter_map(std::env::var_os)
-        .map(|root| Path::new(&root).join(r"Microsoft\Windows\Start Menu\Programs"))
+        .map(|root| NormalizedPath::from(root).join(r"Microsoft\Windows\Start Menu\Programs"))
         .collect()
 }
 
-fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: u8) {
+fn walk(dir: &Path, out: &mut Vec<NormalizedPath>, depth: u8) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
-        let path = entry.path();
+        let path = NormalizedPath::from_dir_entry(&entry);
         if path.is_dir() && depth < 4 {
             walk(&path, out, depth + 1);
         } else if path

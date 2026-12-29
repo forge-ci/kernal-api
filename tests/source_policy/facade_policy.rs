@@ -1,6 +1,8 @@
 //! Source-level release guards for the public facade and protocol boundary.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+use kernal_api::NormalizedPath;
 
 #[test]
 fn http_parser_version_is_pinned_for_published_consumers() {
@@ -21,8 +23,9 @@ fn http_parser_version_is_pinned_for_published_consumers() {
 /// the graph, such as through zccache, fails every all-features native link.
 #[test]
 fn crash_handler_is_locked_at_exactly_one_version() {
-    let lock = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.lock"))
-        .expect("read Cargo.lock");
+    let lock =
+        std::fs::read_to_string(NormalizedPath::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.lock"))
+            .expect("read Cargo.lock");
     let versions: Vec<&str> = lock
         .split("[[package]]")
         .filter(|package| {
@@ -45,7 +48,7 @@ fn crash_handler_is_locked_at_exactly_one_version() {
 /// keeps the documented same-name build-dependency shape.
 #[test]
 fn build_resources_is_an_opt_in_feature_of_the_one_package() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = NormalizedPath::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read manifest");
     assert!(
         manifest.contains("build-resources = [\"dep:embed-resource\"]"),
@@ -96,12 +99,12 @@ fn build_resources_is_an_opt_in_feature_of_the_one_package() {
     );
 }
 
-pub(crate) fn rust_sources(root: &Path) -> Vec<PathBuf> {
-    let mut pending = vec![root.to_path_buf()];
+pub(crate) fn rust_sources(root: &Path) -> Vec<NormalizedPath> {
+    let mut pending = vec![NormalizedPath::new(root)];
     let mut sources = Vec::new();
     while let Some(directory) = pending.pop() {
-        for entry in std::fs::read_dir(directory).expect("read source directory") {
-            let path = entry.expect("source entry").path();
+        for entry in std::fs::read_dir(&directory).expect("read source directory") {
+            let path = directory.join(entry.expect("source entry").file_name());
             if path.is_dir() {
                 pending.push(path);
             } else if path.extension().is_some_and(|extension| extension == "rs") {
@@ -210,7 +213,7 @@ fn pub_use_roots(source: &str) -> Vec<(usize, String, String)> {
 
 #[test]
 fn implementation_crates_are_not_publicly_reexported() {
-    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let manifest_dir = NormalizedPath::new(env!("CARGO_MANIFEST_DIR"));
     let root = manifest_dir.join("src");
     let manifest =
         std::fs::read_to_string(manifest_dir.join("Cargo.toml")).expect("read Cargo.toml");
@@ -296,7 +299,7 @@ fn implementation_crates_are_not_publicly_reexported() {
 /// backend re-export past the Dylint.
 #[test]
 fn no_boundary_lint_exemptions_in_facade() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let root = NormalizedPath::new(env!("CARGO_MANIFEST_DIR")).join("src");
     for path in rust_sources(&root) {
         let source = std::fs::read_to_string(&path).expect("read Rust source");
         assert!(
@@ -313,7 +316,7 @@ fn no_boundary_lint_exemptions_in_facade() {
 /// `core`, or `alloc` re-export can be added.
 #[test]
 fn no_new_std_reexports_in_facade() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let root = NormalizedPath::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let grandfathered_fs = root.join("platform").join("fs.rs");
     for path in rust_sources(&root) {
         let source = std::fs::read_to_string(&path).expect("read Rust source");
@@ -362,7 +365,7 @@ pub use crate::platform::fs;\n";
 
 #[test]
 fn process_substrate_is_exact_feature_minimal_and_private() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = NormalizedPath::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read manifest");
     assert!(
         manifest.contains(
@@ -465,7 +468,7 @@ fn process_substrate_is_exact_feature_minimal_and_private() {
 
 #[test]
 fn sqlite_is_opt_in_bundled_and_backend_private() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = NormalizedPath::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read manifest");
     assert!(
         manifest.contains("sqlite = [\"dep:rusqlite\"]"),
@@ -493,7 +496,7 @@ fn sqlite_is_opt_in_bundled_and_backend_private() {
 
 #[test]
 fn daemon_identity_remains_opt_in_and_out_of_full() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = NormalizedPath::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read manifest");
     assert!(
         manifest.contains("daemon-identity = [\"running-process/backend-identity\"]"),
@@ -521,7 +524,7 @@ fn daemon_identity_remains_opt_in_and_out_of_full() {
 /// stays opt-in and outside `full`, and delegates the wire to the substrate.
 #[test]
 fn broker_v2_remains_opt_in_out_of_full_and_an_adapter() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = NormalizedPath::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read manifest");
     assert!(
         manifest.contains(
@@ -562,7 +565,7 @@ fn broker_v2_remains_opt_in_out_of_full_and_an_adapter() {
 /// broker implementation.
 #[test]
 fn broker_client_remains_opt_in_out_of_full_and_an_adapter() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = NormalizedPath::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read manifest");
     assert!(
         manifest.contains("broker-client = [\"running-process/broker-client\"]"),
@@ -603,7 +606,7 @@ fn broker_client_remains_opt_in_out_of_full_and_an_adapter() {
 
 #[test]
 fn daemon_frame_v1_remains_transport_free_and_product_neutral() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = NormalizedPath::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read manifest");
     assert!(
         manifest.contains("daemon-frame-v1 = [\"running-process/frame-v1-codec\"]"),
@@ -674,7 +677,7 @@ fn daemon_frame_v1_remains_transport_free_and_product_neutral() {
 
 #[test]
 fn daemon_registration_remains_opt_in_and_client_free() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = NormalizedPath::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read manifest");
     assert!(
         manifest.contains("daemon-registration = [\"running-process/daemon-registration\"]"),
@@ -790,7 +793,7 @@ fn daemon_registration_remains_opt_in_and_client_free() {
     reason = "Existing function complexity measured at ratchet adoption"
 )]
 fn daemon_registration_v2_remains_opt_in_and_client_free() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = NormalizedPath::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read manifest");
     assert!(
         manifest.contains("daemon-registration-v2 = [\"running-process/daemon-registration-v2\"]"),
@@ -903,7 +906,7 @@ fn daemon_registration_v2_remains_opt_in_and_client_free() {
 
 #[test]
 fn process_session_surface_keeps_backend_and_native_status_types_private() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = NormalizedPath::new(env!("CARGO_MANIFEST_DIR"));
     let lib = std::fs::read_to_string(root.join("src/lib.rs")).expect("read facade root");
     let session = lib
         .split("/// Explicit bounds and terminal-owner policy for [`ProcessSession`].")
@@ -982,7 +985,7 @@ const OWNED_BACKEND_PATHS: [&str; 27] = [
 /// `lint` job's `soldr lint rust`, so that command must carry the flag.
 #[test]
 fn the_dylint_job_lints_every_feature_gated_module() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = NormalizedPath::new(env!("CARGO_MANIFEST_DIR"));
     let workflow =
         std::fs::read_to_string(root.join(".github/workflows/ci.yml")).expect("read CI workflow");
     let lint = workflow_job(&workflow, "lint");
@@ -1002,7 +1005,7 @@ fn the_dylint_job_lints_every_feature_gated_module() {
 /// the lint.
 #[test]
 fn backend_types_are_absent_from_public_type_positions() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let root = NormalizedPath::new(env!("CARGO_MANIFEST_DIR")).join("src");
     for path in rust_sources(&root) {
         let source = std::fs::read_to_string(&path).expect("read Rust source");
         for (line, position) in public_type_positions(&source) {
@@ -1223,7 +1226,7 @@ fn joined_declaration(lines: &[&str], start: usize) -> (String, usize) {
 
 #[test]
 fn json_backend_is_confined_to_owned_document_and_firefox_adapters() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let root = NormalizedPath::new(env!("CARGO_MANIFEST_DIR")).join("src");
     for path in rust_sources(&root) {
         let relative = path.strip_prefix(&root).expect("source below root");
         let normalized = relative.to_string_lossy().replace('\\', "/");
@@ -1249,7 +1252,7 @@ fn json_backend_is_confined_to_owned_document_and_firefox_adapters() {
 /// absent without this feature.
 #[test]
 fn window_icon_stays_an_opt_in_gui_capability() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = NormalizedPath::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read manifest");
     assert!(
         manifest.contains(r#"window-icon = ["dep:png", "dep:x11rb"]"#),
@@ -1341,7 +1344,7 @@ fn item_is_window_icon_gated(source: &str, item: &str) -> bool {
 /// there is the crate-level rustdoc on docs.rs.
 #[test]
 fn documents_do_not_claim_the_process_substrate_is_still_pending() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = NormalizedPath::new(env!("CARGO_MANIFEST_DIR"));
     // Each entry pairs the exact wording that document carried before the
     // adapter landed with wording that must be present now. Both halves
     // matter: the banned list alone would pass vacuously against a document
@@ -1408,7 +1411,7 @@ fn collapse_whitespace(text: &str) -> String {
 /// backed by the attribute that acts on it rather than dead config.
 #[test]
 fn published_documentation_renders_every_public_module() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let root = NormalizedPath::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read manifest");
     let metadata = manifest
         .split("[package.metadata.docs.rs]")

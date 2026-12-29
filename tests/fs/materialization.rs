@@ -12,6 +12,7 @@ use kernal_api::platform::fs::{
     path_from_raw_bytes, replacement, set_readonly, symlink_file, sync_directory_if_supported,
     volume_identity_u128, LinkKind,
 };
+use kernal_api::NormalizedPath;
 
 fn write(path: &Path, contents: &str) {
     fs::write(path, contents).expect("write fixture");
@@ -28,8 +29,8 @@ fn read(path: &Path) -> String {
 #[test]
 fn atomic_replace_swaps_the_destination_and_consumes_the_source() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let source = dir.path().join("source");
-    let destination = dir.path().join("destination");
+    let source = NormalizedPath::new(dir.path()).join("source");
+    let destination = NormalizedPath::new(dir.path()).join("destination");
     write(&source, "new");
     write(&destination, "old");
 
@@ -42,11 +43,14 @@ fn atomic_replace_swaps_the_destination_and_consumes_the_source() {
 #[test]
 fn a_failed_atomic_replace_leaves_the_destination_intact() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let destination = dir.path().join("destination");
+    let destination = NormalizedPath::new(dir.path()).join("destination");
     write(&destination, "old");
 
-    let error = replacement::atomic_replace(&dir.path().join("missing"), &destination)
-        .expect_err("a missing source cannot replace");
+    let error = replacement::atomic_replace(
+        &NormalizedPath::new(dir.path()).join("missing"),
+        &destination,
+    )
+    .expect_err("a missing source cannot replace");
 
     assert_eq!(error.kind(), io::ErrorKind::NotFound);
     assert_eq!(read(&destination), "old");
@@ -55,8 +59,8 @@ fn a_failed_atomic_replace_leaves_the_destination_intact() {
 #[test]
 fn rename_generation_moves_into_an_unused_name() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let source = dir.path().join("generation.tmp");
-    let destination = dir.path().join("generation-1");
+    let source = NormalizedPath::new(dir.path()).join("generation.tmp");
+    let destination = NormalizedPath::new(dir.path()).join("generation-1");
     write(&source, "generation");
 
     replacement::rename_generation(&source, &destination).expect("rename");
@@ -68,8 +72,8 @@ fn rename_generation_moves_into_an_unused_name() {
 #[test]
 fn rename_generation_collision_behavior_is_host_native() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let source = dir.path().join("source");
-    let destination = dir.path().join("destination");
+    let source = NormalizedPath::new(dir.path()).join("source");
+    let destination = NormalizedPath::new(dir.path()).join("destination");
     write(&source, "new");
     write(&destination, "old");
 
@@ -88,8 +92,8 @@ fn rename_generation_collision_behavior_is_host_native() {
 #[test]
 fn replace_with_delete_fallback_replaces_an_existing_destination() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let source = dir.path().join("source");
-    let destination = dir.path().join("destination");
+    let source = NormalizedPath::new(dir.path()).join("source");
+    let destination = NormalizedPath::new(dir.path()).join("destination");
     write(&source, "new");
     write(&destination, "old");
 
@@ -102,8 +106,10 @@ fn replace_with_delete_fallback_replaces_an_existing_destination() {
 #[test]
 fn install_directory_creates_the_parent_for_a_fresh_destination() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let staged = dir.path().join("staged");
-    let requested = dir.path().join("nested").join("installed");
+    let staged = NormalizedPath::new(dir.path()).join("staged");
+    let requested = NormalizedPath::new(dir.path())
+        .join("nested")
+        .join("installed");
     fs::create_dir(&staged).expect("staged dir");
     write(&staged.join("file"), "contents");
 
@@ -116,8 +122,8 @@ fn install_directory_creates_the_parent_for_a_fresh_destination() {
 #[test]
 fn install_directory_replaces_an_existing_tree_and_removes_the_old_one() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let staged = dir.path().join("staged");
-    let requested = dir.path().join("installed");
+    let staged = NormalizedPath::new(dir.path()).join("staged");
+    let requested = NormalizedPath::new(dir.path()).join("installed");
     fs::create_dir(&staged).expect("staged dir");
     fs::create_dir(&requested).expect("existing dir");
     write(&staged.join("new"), "new");
@@ -170,8 +176,8 @@ fn share_error_classifiers_recognize_only_windows_codes() {
 #[test]
 fn hard_link_count_tracks_each_new_name() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let source = dir.path().join("source");
-    let peer = dir.path().join("peer");
+    let source = NormalizedPath::new(dir.path()).join("source");
+    let peer = NormalizedPath::new(dir.path()).join("peer");
     write(&source, "linked");
     let before = hard_link_count(&source).expect("initial count");
 
@@ -185,13 +191,13 @@ fn hard_link_count_tracks_each_new_name() {
 #[test]
 fn hard_link_count_of_a_missing_path_is_an_error() {
     let dir = tempfile::tempdir().expect("tempdir");
-    hard_link_count(&dir.path().join("missing")).expect_err("missing path");
+    hard_link_count(&NormalizedPath::new(dir.path()).join("missing")).expect_err("missing path");
 }
 
 #[test]
 fn ordinary_files_and_directories_classify_as_regular() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let file = dir.path().join("file");
+    let file = NormalizedPath::new(dir.path()).join("file");
     write(&file, "regular");
 
     assert_eq!(classify(&file).expect("classify file"), LinkKind::Regular);
@@ -200,7 +206,7 @@ fn ordinary_files_and_directories_classify_as_regular() {
         LinkKind::Regular
     );
     assert_eq!(
-        classify(&dir.path().join("missing"))
+        classify(&NormalizedPath::new(dir.path()).join("missing"))
             .expect_err("missing entry")
             .kind(),
         io::ErrorKind::NotFound
@@ -227,8 +233,8 @@ fn try_symlink(target: &Path, link: &Path) -> bool {
 #[test]
 fn symlinks_classify_without_being_followed() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let target = dir.path().join("target");
-    let link = dir.path().join("link");
+    let target = NormalizedPath::new(dir.path()).join("target");
+    let link = NormalizedPath::new(dir.path()).join("link");
     write(&target, "target");
     if !try_symlink(&target, &link) {
         return;
@@ -241,8 +247,8 @@ fn symlinks_classify_without_being_followed() {
 #[test]
 fn a_dangling_link_classifies_but_its_link_count_does_not_resolve() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let link = dir.path().join("link");
-    if !try_symlink(&dir.path().join("missing"), &link) {
+    let link = NormalizedPath::new(dir.path()).join("link");
+    if !try_symlink(&NormalizedPath::new(dir.path()).join("missing"), &link) {
         return;
     }
 
@@ -257,7 +263,7 @@ fn a_dangling_link_classifies_but_its_link_count_does_not_resolve() {
 #[test]
 fn readonly_round_trip_restores_writability() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let file = dir.path().join("file");
+    let file = NormalizedPath::new(dir.path()).join("file");
     write(&file, "data");
 
     set_readonly(&file, true).expect("set readonly");
@@ -279,7 +285,7 @@ fn readonly_round_trip_restores_writability() {
 fn set_readonly_on_a_missing_path_is_not_found() {
     let dir = tempfile::tempdir().expect("tempdir");
     assert_eq!(
-        set_readonly(&dir.path().join("missing"), false)
+        set_readonly(&NormalizedPath::new(dir.path()).join("missing"), false)
             .expect_err("missing path")
             .kind(),
         io::ErrorKind::NotFound
@@ -289,7 +295,7 @@ fn set_readonly_on_a_missing_path_is_not_found() {
 #[test]
 fn metadata_mode_round_trips_through_apply_metadata_mode() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let file = dir.path().join("file");
+    let file = NormalizedPath::new(dir.path()).join("file");
     write(&file, "data");
     let writable = metadata_mode(&fs::metadata(&file).expect("metadata"));
 
@@ -316,7 +322,7 @@ fn windows_metadata_mode_is_the_readonly_attribute() {
         return;
     }
     let dir = tempfile::tempdir().expect("tempdir");
-    let file = dir.path().join("file");
+    let file = NormalizedPath::new(dir.path()).join("file");
     write(&file, "data");
     assert_eq!(metadata_mode(&fs::metadata(&file).expect("metadata")), 0);
     apply_metadata_mode(&file, 7).expect("any nonzero value is readonly");
@@ -330,7 +336,7 @@ fn unix_permission_toggles_retain_unrelated_mode_bits() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let dir = tempfile::tempdir().expect("tempdir");
-    let file = dir.path().join("file");
+    let file = NormalizedPath::new(dir.path()).join("file");
     write(&file, "data");
     let mode = |path: &Path| fs::metadata(path).expect("metadata").permissions().mode() & 0o7777;
     fs::set_permissions(&file, fs::Permissions::from_mode(0o664)).expect("chmod");
@@ -354,7 +360,7 @@ fn unix_permission_toggles_retain_unrelated_mode_bits() {
 #[test]
 fn make_executable_leaves_contents_readable() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let file = dir.path().join("tool");
+    let file = NormalizedPath::new(dir.path()).join("tool");
     write(&file, "data");
     make_executable(&file).expect("make executable");
     assert_eq!(read(&file), "data");
@@ -367,9 +373,9 @@ fn make_executable_leaves_contents_readable() {
 #[test]
 fn hard_links_share_a_path_identity_and_copies_do_not() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let original = dir.path().join("original");
-    let link = dir.path().join("link");
-    let copy = dir.path().join("copy");
+    let original = NormalizedPath::new(dir.path()).join("original");
+    let link = NormalizedPath::new(dir.path()).join("link");
+    let copy = NormalizedPath::new(dir.path()).join("copy");
     write(&original, "data");
     fs::hard_link(&original, &link).expect("hard link");
     fs::copy(&original, &copy).expect("copy");
@@ -384,7 +390,7 @@ fn hard_links_share_a_path_identity_and_copies_do_not() {
 #[test]
 fn path_identity_admits_directories() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let child = dir.path().join("child");
+    let child = NormalizedPath::new(dir.path()).join("child");
     fs::create_dir(&child).expect("child dir");
     assert_eq!(
         path_file::file_identity(&child).expect("directory identity"),
@@ -395,8 +401,8 @@ fn path_identity_admits_directories() {
 #[test]
 fn missing_paths_have_no_identity() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let present = dir.path().join("present");
-    let missing = dir.path().join("missing");
+    let present = NormalizedPath::new(dir.path()).join("present");
+    let missing = NormalizedPath::new(dir.path()).join("missing");
     write(&present, "data");
 
     assert_eq!(
@@ -416,7 +422,7 @@ fn missing_paths_have_no_identity() {
 #[test]
 fn change_markers_are_host_journal_observations() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let file = dir.path().join("file");
+    let file = NormalizedPath::new(dir.path()).join("file");
     write(&file, "v1");
 
     let first = file_change_marker(&file);
@@ -428,7 +434,10 @@ fn change_markers_are_host_journal_observations() {
     if !kernal_api::platform::host::target_is_windows() {
         assert_eq!(first, None, "Linux and macOS keep no change journal");
     }
-    assert_eq!(file_change_marker(&dir.path().join("missing")), None);
+    assert_eq!(
+        file_change_marker(&NormalizedPath::new(dir.path()).join("missing")),
+        None
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -438,15 +447,18 @@ fn change_markers_are_host_journal_observations() {
 #[test]
 fn siblings_share_a_raw_volume_identity() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let first = dir.path().join("first");
-    let second = dir.path().join("second");
+    let first = NormalizedPath::new(dir.path()).join("first");
+    let second = NormalizedPath::new(dir.path()).join("second");
     write(&first, "first");
     write(&second, "second");
 
     let volume = volume_identity_u128(&first).expect("volume identity");
     assert_eq!(Some(volume), volume_identity_u128(&second));
     assert_eq!(Some(volume), volume_identity_u128(dir.path()));
-    assert_eq!(volume_identity_u128(&dir.path().join("missing")), None);
+    assert_eq!(
+        volume_identity_u128(&NormalizedPath::new(dir.path()).join("missing")),
+        None
+    );
 }
 
 #[test]
@@ -463,7 +475,7 @@ fn file_id_width_matches_the_host_identifier() {
 #[test]
 fn allocated_bytes_reports_storage_not_a_failure() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let file = dir.path().join("file");
+    let file = NormalizedPath::new(dir.path()).join("file");
     fs::write(&file, vec![7_u8; 64 * 1024]).expect("write");
     let metadata = fs::metadata(&file).expect("metadata");
 
@@ -503,9 +515,9 @@ fn raw_path_bytes_keep_utf8_and_follow_the_host_rule_otherwise() {
 #[test]
 fn native_call_path_names_the_same_file() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let file = dir.path().join("file");
+    let file = NormalizedPath::new(dir.path()).join("file");
     write(&file, "data");
-    let missing = dir.path().join("not-yet-created");
+    let missing = NormalizedPath::new(dir.path()).join("not-yet-created");
 
     let native = native_call_path(&file).expect("native path");
     assert_eq!(read(&native), "data");
@@ -516,7 +528,7 @@ fn native_call_path_names_the_same_file() {
         assert!(native.is_absolute());
         assert!(native_call_path(Path::new("..")).is_err(), "no file name");
     } else {
-        assert_eq!(native, file, "Unix returns the path unchanged");
+        assert_eq!(native, file.as_path(), "Unix returns the path unchanged");
     }
 }
 
@@ -525,7 +537,7 @@ fn directory_sync_is_best_effort_only_where_unsupported() {
     let dir = tempfile::tempdir().expect("tempdir");
     sync_directory_if_supported(dir.path()).expect("sync existing directory");
 
-    let missing = sync_directory_if_supported(&dir.path().join("missing"));
+    let missing = sync_directory_if_supported(&NormalizedPath::new(dir.path()).join("missing"));
     if kernal_api::platform::host::target_is_windows() {
         missing.expect("Windows does not resolve the directory");
     } else {
@@ -543,7 +555,7 @@ fn await_no_writers_never_reports_clear_while_a_writer_is_open() {
     use std::time::Duration;
 
     let dir = tempfile::tempdir().expect("tempdir");
-    let path = dir.path().join("artifact");
+    let path = NormalizedPath::new(dir.path()).join("artifact");
     let writer = fs::File::create(&path).expect("create");
     let open = await_no_writers(&path, Duration::from_millis(20)).expect("observe");
     assert!(
@@ -557,9 +569,12 @@ fn await_no_writers_never_reports_clear_while_a_writer_is_open() {
         "{closed:?}"
     );
     assert_eq!(
-        await_no_writers(&dir.path().join("missing"), Duration::ZERO)
-            .expect_err("missing file")
-            .kind(),
+        await_no_writers(
+            &NormalizedPath::new(dir.path()).join("missing"),
+            Duration::ZERO
+        )
+        .expect_err("missing file")
+        .kind(),
         io::ErrorKind::NotFound
     );
 }
@@ -569,7 +584,7 @@ fn extent_sharing_never_calls_a_reflinked_copy_exclusive() {
     use kernal_api::platform::fs::{extent_sharing, reflink_file, ExtentSharing};
 
     let dir = tempfile::tempdir().expect("tempdir");
-    let source = dir.path().join("source");
+    let source = NormalizedPath::new(dir.path()).join("source");
     fs::write(&source, vec![7_u8; 256 * 1024]).expect("write");
     let fresh = extent_sharing(&source).expect("observe fresh file");
     assert_ne!(
@@ -578,7 +593,7 @@ fn extent_sharing_never_calls_a_reflinked_copy_exclusive() {
         "a fresh file shares no blocks"
     );
 
-    let clone = dir.path().join("clone");
+    let clone = NormalizedPath::new(dir.path()).join("clone");
     if reflink_file(&source, &clone).is_ok() {
         // The volume can clone, so both names now share every extent.
         for path in [&source, &clone] {
@@ -588,7 +603,7 @@ fn extent_sharing_never_calls_a_reflinked_copy_exclusive() {
     }
 
     assert_eq!(
-        extent_sharing(&dir.path().join("missing"))
+        extent_sharing(&NormalizedPath::new(dir.path()).join("missing"))
             .expect_err("missing file")
             .kind(),
         io::ErrorKind::NotFound

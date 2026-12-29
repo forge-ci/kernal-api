@@ -1,7 +1,9 @@
 //! win executable naming and image-relative discovery.
 
 use std::ffi::{OsStr, OsString};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+use crate::NormalizedPath;
 
 /// File-name extension the host requires on a runnable image, if any.
 pub const EXECUTABLE_EXTENSION: Option<&str> = Some("exe");
@@ -38,9 +40,9 @@ pub fn file_name_os(bare: &OsStr) -> OsString {
 /// Returns `None` when the current image cannot be resolved, has no parent
 /// directory, or the sibling is not a file — all of which mean the same thing
 /// to a caller: this program is not installed next to us, look elsewhere.
-pub fn sibling_of_current_image(bare: &str) -> Option<PathBuf> {
-    let current = std::env::current_exe().ok()?;
-    let candidate = current.parent()?.join(file_name(bare));
+pub fn sibling_of_current_image(bare: &str) -> Option<NormalizedPath> {
+    let current = NormalizedPath::current_exe().ok()?;
+    let candidate = current.parent_normalized()?.join(file_name(bare));
     candidate.is_file().then_some(candidate)
 }
 
@@ -66,7 +68,7 @@ pub fn native_library_name(stem: &OsStr) -> OsString {
 /// extension is looked up verbatim; one that does not is tried against every
 /// `PATHEXT` suffix in order, falling back to the customary
 /// `.COM;.EXE;.BAT;.CMD` when the environment does not set `PATHEXT` at all.
-pub fn find_in_paths(name: &OsStr, directories: &[PathBuf]) -> Option<PathBuf> {
+pub fn find_in_paths(name: &OsStr, directories: &[NormalizedPath]) -> Option<NormalizedPath> {
     let path = Path::new(name);
     let suffixes: Vec<OsString> = if path.extension().is_some() {
         vec![OsString::new()]
@@ -125,7 +127,7 @@ pub fn unlock_for_replacement(image: &Path) -> std::io::Result<bool> {
             .elapsed()
             .unwrap_or_default()
             .subsec_nanos();
-    let retired = image.with_extension(format!("exe.old.{nonce}"));
+    let retired = NormalizedPath::from(image).with_extension(format!("exe.old.{nonce}"));
     std::fs::rename(image, &retired)?;
     let _ = std::fs::copy(&retired, image);
     Ok(true)

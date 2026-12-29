@@ -54,7 +54,7 @@ fn write_raw(bytes: &[u8]) {
 }
 
 fn probe(mode: &str) -> Child {
-    Command::new(std::env::current_exe().expect("test binary"))
+    Command::new(kernal_api::NormalizedPath::current_exe().expect("test binary"))
         .args(["--exact", "process_usage::child_probe", "--nocapture"])
         .env(PROBE, mode)
         .stdin(Stdio::piped())

@@ -2,7 +2,9 @@
 
 use std::fs::File;
 use std::io::{self, Read as _};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+use crate::NormalizedPath;
 
 #[cfg(test)]
 #[path = "fs_acl_unsupported_tests.rs"]
@@ -38,15 +40,33 @@ pub fn open_shared_append(path: &Path) -> io::Result<File> {
         .open(path)
 }
 
+fn host_data_local_dir() -> Option<NormalizedPath> {
+    #[allow(unknown_lints, ban_std_pathbuf)]
+    let dir = dirs::data_local_dir().map(NormalizedPath::from_os_boundary);
+    dir
+}
+
+fn host_data_dir() -> Option<NormalizedPath> {
+    #[allow(unknown_lints, ban_std_pathbuf)]
+    let dir = dirs::data_dir().map(NormalizedPath::from_os_boundary);
+    dir
+}
+
+fn host_config_dir() -> Option<NormalizedPath> {
+    #[allow(unknown_lints, ban_std_pathbuf)]
+    let dir = dirs::config_dir().map(NormalizedPath::from_os_boundary);
+    dir
+}
+
 /// Directory for `product`'s ephemeral runtime artifacts (pid files, run data).
 ///
 /// `LOCALAPPDATA` is per-user and non-roaming, which is what machine-local
 /// artifacts want: a roaming profile would carry another machine's state here.
 /// Sockets are not placed by this — Windows named pipes live in a kernel
 /// namespace with no directory at all.
-pub fn user_runtime_dir(product: &str) -> PathBuf {
-    dirs::data_local_dir()
-        .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"))
+pub fn user_runtime_dir(product: &str) -> NormalizedPath {
+    host_data_local_dir()
+        .unwrap_or_else(|| NormalizedPath::from(r"C:\ProgramData"))
         .join(product)
 }
 
@@ -54,12 +74,12 @@ pub fn user_runtime_dir(product: &str) -> PathBuf {
 ///
 /// Windows draws no line between runtime and state locations; both are
 /// per-user under `LOCALAPPDATA`.
-pub fn user_state_dir(product: &str) -> PathBuf {
+pub fn user_state_dir(product: &str) -> NormalizedPath {
     user_runtime_dir(product)
 }
 
 /// Root under which `product` keeps per-run scratch data.
-pub fn user_run_data_root(product: &str) -> PathBuf {
+pub fn user_run_data_root(product: &str) -> NormalizedPath {
     user_runtime_dir(product)
 }
 
@@ -406,7 +426,7 @@ pub fn encode_path_bytes(path: &Path) -> Vec<u8> {
 ///
 /// Windows paths are UTF-16, so an odd byte count cannot have come from this
 /// encoder and is rejected rather than silently truncated.
-pub fn decode_path_bytes(bytes: &[u8]) -> io::Result<PathBuf> {
+pub fn decode_path_bytes(bytes: &[u8]) -> io::Result<NormalizedPath> {
     use std::os::windows::ffi::OsStringExt as _;
 
     if !bytes.len().is_multiple_of(2) {
@@ -421,7 +441,7 @@ pub fn decode_path_bytes(bytes: &[u8]) -> io::Result<PathBuf> {
         .iter()
         .map(|chunk| u16::from_le_bytes(*chunk))
         .collect::<Vec<_>>();
-    Ok(PathBuf::from(std::ffi::OsString::from_wide(&wide)))
+    Ok(NormalizedPath::from(std::ffi::OsString::from_wide(&wide)))
 }
 
 /// Directory for `product`'s shared application data.
@@ -430,9 +450,9 @@ pub fn decode_path_bytes(bytes: &[u8]) -> io::Result<PathBuf> {
 /// bookkeeping, while this is the data a user expects to follow their account.
 /// That is exactly the roaming/local split, so this uses the roaming root
 /// while the state and runtime roles use the local one.
-pub fn user_data_dir(product: &str) -> PathBuf {
-    dirs::data_dir()
-        .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"))
+pub fn user_data_dir(product: &str) -> NormalizedPath {
+    host_data_dir()
+        .unwrap_or_else(|| NormalizedPath::from(r"C:\ProgramData"))
         .join(product)
 }
 
@@ -441,9 +461,9 @@ pub fn user_data_dir(product: &str) -> PathBuf {
 /// Distinct from [`user_data_dir`] on this host: Windows separates roaming
 /// configuration from local application data, and a setting a user expects to
 /// follow them between machines belongs in the former.
-pub fn user_config_dir(product: &str) -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"))
+pub fn user_config_dir(product: &str) -> NormalizedPath {
+    host_config_dir()
+        .unwrap_or_else(|| NormalizedPath::from(r"C:\ProgramData"))
         .join(product)
 }
 
@@ -799,7 +819,7 @@ pub fn read_context_regular_file_bounded(
 mod identity_tests {
     #[test]
     fn running_executable_identity_needs_no_write_access() {
-        let path = std::env::current_exe().expect("running test executable");
+        let path = crate::NormalizedPath::current_exe().expect("running test executable");
         let file = std::fs::File::open(&path).expect("read-only executable handle");
         assert_eq!(
             super::path_identity(&path).expect("identity while executable is running"),
@@ -820,7 +840,7 @@ mod whole_lock_tests {
     #[test]
     fn whole_file_lock_covers_the_body_and_releases_cleanly() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("lock");
+        let path = crate::NormalizedPath::from(dir.path()).join("lock");
         std::fs::write(&path, b"pid").unwrap();
         let holder = open_lock_file(&path).unwrap();
         try_lock_exclusive_whole(&holder).unwrap();

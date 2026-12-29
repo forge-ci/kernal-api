@@ -34,12 +34,11 @@
 //! `.is_null()` rather than `== 0`.
 
 use std::collections::HashMap;
-use std::env;
 use std::ffi::OsString;
 use std::io;
 use std::os::raw::c_void;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::ptr;
 use std::slice;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -67,6 +66,7 @@ use crate::platform::fs_watch::{
     ChangeEvent, ChangeKind, EntryKind, RecursiveMode, RenameSide, RescanRequired,
     WatchNotification,
 };
+use crate::NormalizedPath;
 
 const BUFFER_SIZE: u32 = 16384;
 
@@ -77,9 +77,9 @@ type NotificationHandler = dyn FnMut(io::Result<WatchNotification>) + Send + 'st
 struct ReadState {
     /// Directory that is actually being watched (a single-file watch opens
     /// its parent).
-    dir: PathBuf,
+    dir: NormalizedPath,
     /// If a single file is being watched, its full path.
-    file: Option<PathBuf>,
+    file: Option<NormalizedPath>,
     complete_semaphore: HANDLE,
     is_recursive: bool,
 }
@@ -92,8 +92,8 @@ struct ReadRequest {
 }
 
 enum Action {
-    Watch(PathBuf, RecursiveMode),
-    Unwatch(PathBuf),
+    Watch(NormalizedPath, RecursiveMode),
+    Unwatch(NormalizedPath),
     Stop,
 }
 
@@ -105,8 +105,8 @@ struct WatchState {
 struct Server {
     actions: Receiver<Action>,
     handler: Arc<Mutex<NotificationHandler>>,
-    acks: Sender<io::Result<PathBuf>>,
-    watches: HashMap<PathBuf, WatchState>,
+    acks: Sender<io::Result<NormalizedPath>>,
+    watches: HashMap<NormalizedPath, WatchState>,
     wakeup_semaphore: HANDLE,
 }
 
@@ -121,7 +121,7 @@ impl Server {
     fn start(
         handler: Arc<Mutex<NotificationHandler>>,
         wakeup_semaphore: HANDLE,
-    ) -> io::Result<(Sender<Action>, Receiver<io::Result<PathBuf>>)> {
+    ) -> io::Result<(Sender<Action>, Receiver<io::Result<NormalizedPath>>)> {
         let (action_tx, action_rx) = channel();
         let (ack_tx, ack_rx) = channel();
         // HANDLE is a raw pointer; it is fine to send it across the thread
@@ -183,7 +183,11 @@ impl Server {
         }
     }
 
-    fn add_watch(&mut self, path: PathBuf, is_recursive: bool) -> io::Result<PathBuf> {
+    fn add_watch(
+        &mut self,
+        path: NormalizedPath,
+        is_recursive: bool,
+    ) -> io::Result<NormalizedPath> {
         if !path.is_dir() && !path.is_file() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -198,8 +202,8 @@ impl Server {
             (false, path.clone())
         } else {
             // Emulate file watching by watching the parent directory.
-            match path.parent() {
-                Some(parent) => (true, parent.to_path_buf()),
+            match path.parent_normalized() {
+                Some(parent) => (true, parent),
                 None => {
                     return Err(io::Error::new(
                         io::ErrorKind::InvalidInput,
@@ -270,7 +274,7 @@ impl Server {
         Ok(path)
     }
 
-    fn remove_watch(&mut self, path: &Path) {
+    fn remove_watch(&mut self, path: &NormalizedPath) {
         if let Some(watch) = self.watches.remove(path) {
             stop_watch(&watch);
         }
@@ -393,10 +397,7 @@ unsafe extern "system" fn handle_event(
         // File-name length is a byte count, so divide by two for UTF-16.
         let name_len = (*entry).FileNameLength as usize / 2;
         let encoded_name: &[u16] = slice::from_raw_parts((*entry).FileName.as_ptr(), name_len);
-        let path = request
-            .state
-            .dir
-            .join(PathBuf::from(OsString::from_wide(encoded_name)));
+        let path = request.state.dir.join(OsString::from_wide(encoded_name));
 
         // If watching a single file, ignore events for any other entry in
         // the parent directory.
@@ -452,21 +453,21 @@ fn classify_action(action: u32) -> Option<ChangeKind> {
 /// with `bytes_written == 0` (a buffer overflow). The watch itself keeps
 /// running, since `start_read` has already re-issued the read by the time
 /// this is called.
-fn overflow_notification(dir: PathBuf) -> WatchNotification {
+fn overflow_notification(dir: NormalizedPath) -> WatchNotification {
     WatchNotification::RescanRequired(RescanRequired::new(false, vec![dir]))
 }
 
 /// Fix 1/2: the notification delivered when `ReadDirectoryChangesW` fails to
 /// re-issue. The watch for `dir` is dead until the caller calls
 /// [`Watcher::watch`] again.
-fn watch_lost_notification(dir: PathBuf) -> WatchNotification {
+fn watch_lost_notification(dir: NormalizedPath) -> WatchNotification {
     WatchNotification::RescanRequired(RescanRequired::new(true, vec![dir]))
 }
 
 /// Watches filesystem paths for changes via `ReadDirectoryChangesW`.
 pub struct Watcher {
     actions: Sender<Action>,
-    acks: Receiver<io::Result<PathBuf>>,
+    acks: Receiver<io::Result<NormalizedPath>>,
     wakeup_semaphore: HANDLE,
 }
 
@@ -575,11 +576,11 @@ impl Watcher {
     }
 }
 
-fn to_absolute(path: &Path) -> io::Result<PathBuf> {
+fn to_absolute(path: &Path) -> io::Result<NormalizedPath> {
     if path.is_absolute() {
-        Ok(path.to_owned())
+        Ok(NormalizedPath::from(path))
     } else {
-        Ok(env::current_dir()?.join(path))
+        Ok(NormalizedPath::current_dir()?.join(path))
     }
 }
 
@@ -645,11 +646,11 @@ mod tests {
 
     #[test]
     fn completion_with_zero_bytes_written_reports_overflow_with_the_watch_alive() {
-        let notification = overflow_notification(PathBuf::from(r"C:\watched"));
+        let notification = overflow_notification(NormalizedPath::from(r"C:\watched"));
         match notification {
             WatchNotification::RescanRequired(rescan) => {
                 assert!(!rescan.watch_lost());
-                assert_eq!(rescan.paths(), &[PathBuf::from(r"C:\watched")]);
+                assert_eq!(rescan.paths(), &[NormalizedPath::from(r"C:\watched")]);
             }
             WatchNotification::Change(_) => panic!("zero bytes written must not become a Change"),
         }
@@ -657,11 +658,11 @@ mod tests {
 
     #[test]
     fn reissue_failure_reports_overflow_with_the_watch_lost() {
-        let notification = watch_lost_notification(PathBuf::from(r"C:\watched"));
+        let notification = watch_lost_notification(NormalizedPath::from(r"C:\watched"));
         match notification {
             WatchNotification::RescanRequired(rescan) => {
                 assert!(rescan.watch_lost());
-                assert_eq!(rescan.paths(), &[PathBuf::from(r"C:\watched")]);
+                assert_eq!(rescan.paths(), &[NormalizedPath::from(r"C:\watched")]);
             }
             WatchNotification::Change(_) => panic!("a dead watch must not become a Change"),
         }
@@ -685,7 +686,7 @@ mod tests {
             .watch(directory.path(), RecursiveMode::NonRecursive)
             .expect("watch directory");
 
-        let target = directory.path().join("created.txt");
+        let target = NormalizedPath::from(directory.path()).join("created.txt");
         std::fs::write(&target, b"hello").expect("write file");
 
         let deadline = Instant::now() + Duration::from_secs(10);

@@ -8,6 +8,7 @@ use kernal_api::daemon_registration::{
     manifest_directory, service_definition_directory, CacheManifest, CacheManifestBuilder,
     CacheRootKind, DaemonRegistrationError, ServiceDefinition, ServiceDefinitionBuilder,
 };
+use kernal_api::NormalizedPath;
 
 #[cfg(windows)]
 const ABS_BINARY: &str = "C:\\tools\\zccache.exe";
@@ -35,7 +36,7 @@ const FROZEN_MANIFEST_V1: &[u8] = &[
 #[test]
 fn reads_the_frozen_v1_manifest_golden_without_protocol_types() {
     let directory = tempfile::tempdir().expect("manifest tempdir");
-    let path = directory.path().join("zccache-1.2.3.pb");
+    let path = NormalizedPath::new(directory.path()).join("zccache-1.2.3.pb");
     fs::write(&path, FROZEN_MANIFEST_V1).expect("write frozen manifest");
 
     let manifest = CacheManifest::read(&path).expect("read frozen manifest");
@@ -56,7 +57,7 @@ fn reads_the_frozen_v1_manifest_golden_without_protocol_types() {
 #[test]
 fn manifest_builder_retains_ordered_roots_metadata_and_seal() {
     let temporary_parent = tempfile::tempdir().expect("registry tempdir");
-    let registry = temporary_parent.path().join("manifests");
+    let registry = NormalizedPath::new(temporary_parent.path()).join("manifests");
     let builder = CacheManifestBuilder::new("zccache", "1.11.20")
         .broker_instance("shared")
         .root(CacheRootKind::CacheData, "/var/cache/zccache")
@@ -106,7 +107,7 @@ fn manifest_builder_retains_ordered_roots_metadata_and_seal() {
 #[test]
 fn service_definition_install_keeps_frozen_v1_filename_and_bytes() {
     let temporary_parent = tempfile::tempdir().expect("service definition tempdir");
-    let root = temporary_parent.path().join("services");
+    let root = NormalizedPath::new(temporary_parent.path()).join("services");
     let builder = ServiceDefinitionBuilder::shared_broker("zccache", ABS_BINARY)
         .per_version_binary_dir(ABS_BINARY_DIR)
         .min_version("1.10.0")
@@ -141,8 +142,8 @@ fn explicit_registration_directories_are_owner_private() {
     use std::os::unix::fs::PermissionsExt;
 
     let temporary_parent = tempfile::tempdir().expect("registration tempdir");
-    let registry = temporary_parent.path().join("manifests");
-    let services = temporary_parent.path().join("services");
+    let registry = NormalizedPath::new(temporary_parent.path()).join("manifests");
+    let services = NormalizedPath::new(temporary_parent.path()).join("services");
     CacheManifestBuilder::new("zccache", "1.11.20")
         .broker_instance("shared")
         .root(CacheRootKind::CacheData, "/var/cache/zccache")

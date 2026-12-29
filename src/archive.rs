@@ -19,11 +19,13 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path};
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc,
 };
+
+use crate::NormalizedPath;
 
 mod stream;
 mod tar_format;
@@ -69,7 +71,8 @@ mod owned_source_tests {
             },
         )
         .unwrap();
-        let mut payload = File::open(output.path().join("payload")).unwrap();
+        let mut payload =
+            File::open(crate::NormalizedPath::new(output.path()).join("payload")).unwrap();
         let mut read = [0; 64 * 1024];
         let mut total = 0;
         loop {
@@ -298,7 +301,7 @@ fn zip_error(error: zip::result::ZipError) -> io::Error {
     io::Error::new(kind, error.to_string())
 }
 
-fn relative_path(name: &str, limit: usize) -> io::Result<PathBuf> {
+fn relative_path(name: &str, limit: usize) -> io::Result<NormalizedPath> {
     if name.len() > limit || name.contains(['\\', ':', '\0']) {
         return Err(invalid("unsafe or oversized archive path"));
     }
@@ -309,17 +312,17 @@ fn relative_path(name: &str, limit: usize) -> io::Result<PathBuf> {
     {
         return Err(invalid("archive path escapes destination"));
     }
-    let path: PathBuf = path
-        .components()
-        .filter(|c| matches!(c, Component::Normal(_)))
-        .collect();
+    let path = NormalizedPath::from_components(
+        path.components()
+            .filter(|c| matches!(c, Component::Normal(_))),
+    );
     if path.as_os_str().is_empty() {
         return Err(invalid("empty archive path"));
     }
     Ok(path)
 }
 
-fn prepare_destination(dest: &Path, existing: ExistingDestination) -> io::Result<PathBuf> {
+fn prepare_destination(dest: &Path, existing: ExistingDestination) -> io::Result<NormalizedPath> {
     match fs::symlink_metadata(dest) {
         Ok(meta) if !meta.is_dir() || meta.file_type().is_symlink() => {
             return Err(invalid("destination is not a real directory"))
@@ -334,7 +337,7 @@ fn prepare_destination(dest: &Path, existing: ExistingDestination) -> io::Result
         Err(error) if error.kind() == io::ErrorKind::NotFound => fs::create_dir_all(dest)?,
         Err(error) => return Err(error),
     }
-    fs::canonicalize(dest)
+    NormalizedPath::canonicalize(dest)
 }
 
 // Create the parent of one output and open the output exclusively. Merge mode
@@ -342,7 +345,9 @@ fn prepare_destination(dest: &Path, existing: ExistingDestination) -> io::Result
 fn create_output(root: &Path, output: &Path, existing: ExistingDestination) -> io::Result<File> {
     if let Some(parent) = output.parent() {
         fs::create_dir_all(parent)?;
-        if existing == ExistingDestination::Merge && !fs::canonicalize(parent)?.starts_with(root) {
+        if existing == ExistingDestination::Merge
+            && !NormalizedPath::canonicalize(parent)?.starts_with(root)
+        {
             return Err(invalid("archive output parent escapes destination"));
         }
     }
@@ -375,22 +380,22 @@ fn require_directory(path: &Path, tolerate_missing: bool, message: &str) -> io::
 // Resolve the virtual link graph before placing any link on disk. In
 // particular, `alias/..` must expand alias before interpreting the parent.
 struct ArchiveLink {
-    target: PathBuf,
+    target: NormalizedPath,
     hard: bool,
 }
 
 fn resolve_link_path(
-    root: &Path,
+    root: &NormalizedPath,
     path: &Path,
-    links: &BTreeMap<PathBuf, ArchiveLink>,
+    links: &BTreeMap<NormalizedPath, ArchiveLink>,
     depth: usize,
     steps: &mut u64,
     tolerate_missing: bool,
-) -> io::Result<PathBuf> {
+) -> io::Result<NormalizedPath> {
     if depth > 64 {
         return Err(invalid("archive link cycle or excessive depth"));
     }
-    let mut resolved = PathBuf::new();
+    let mut parts: Vec<std::ffi::OsString> = Vec::new();
     for component in path.components() {
         *steps = steps
             .checked_sub(1)
@@ -399,8 +404,9 @@ fn resolve_link_path(
         // including the prefix discarded by `..`. Links have not been
         // installed yet; graph expansion below resolves them virtually.
         if matches!(component, Component::Normal(_) | Component::ParentDir) {
+            let prefix: NormalizedPath = parts.iter().collect();
             require_directory(
-                &root.join(&resolved),
+                &root.join(&prefix),
                 tolerate_missing,
                 "archive link traverses a non-directory",
             )?;
@@ -408,19 +414,22 @@ fn resolve_link_path(
         match component {
             Component::CurDir => (),
             Component::ParentDir => {
-                if !resolved.pop() {
+                if parts.pop().is_none() {
                     return Err(invalid("archive link escapes destination"));
                 }
             }
             Component::Normal(name) => {
-                resolved.push(name);
-                if let Some(link) = links.get(&resolved) {
+                parts.push(name.to_os_string());
+                let current: NormalizedPath = parts.iter().collect();
+                if let Some(link) = links.get(&current) {
                     let parent = if link.hard {
-                        Path::new("")
+                        NormalizedPath::empty()
                     } else {
-                        resolved.parent().unwrap_or(Path::new(""))
+                        current
+                            .parent_normalized()
+                            .unwrap_or_else(NormalizedPath::empty)
                     };
-                    resolved = resolve_link_path(
+                    let expanded = resolve_link_path(
                         root,
                         &parent.join(&link.target),
                         links,
@@ -428,11 +437,19 @@ fn resolve_link_path(
                         steps,
                         tolerate_missing,
                     )?;
+                    parts = expanded
+                        .components()
+                        .filter_map(|c| match c {
+                            Component::Normal(seg) => Some(seg.to_os_string()),
+                            _ => None,
+                        })
+                        .collect();
                 }
             }
             _ => return Err(invalid("absolute archive link target")),
         }
     }
+    let resolved: NormalizedPath = parts.iter().collect();
     // Components removes terminal separators and `/.`, but the operating
     // system requires those literal targets to name directories.
     let raw = path
@@ -452,39 +469,36 @@ fn resolve_link_path(
 }
 
 #[cfg(any(windows, test))]
-fn windows_link_target(target: &Path) -> io::Result<PathBuf> {
+fn windows_link_target(target: &Path) -> io::Result<String> {
     // CreateSymbolicLinkW stores relative targets without translating `/`.
     // NT path resolution then rejects those otherwise-valid archive targets.
     // Replace separators only: do not collapse `..`, `.`, or link chains.
-    Ok(PathBuf::from(
-        target
-            .to_str()
-            .ok_or_else(|| invalid("non-UTF-8 link target"))?
-            .replace('/', "\\"),
-    ))
+    Ok(target
+        .to_str()
+        .ok_or_else(|| invalid("non-UTF-8 link target"))?
+        .replace('/', "\\"))
 }
 
 #[cfg(test)]
 #[test]
 fn windows_link_target_preserves_relative_components_and_trailing_separator() {
     assert_eq!(
-        windows_link_target(Path::new("../alias/./tool/"))
-            .unwrap()
-            .as_os_str(),
-        std::ffi::OsStr::new("..\\alias\\.\\tool\\")
+        windows_link_target(Path::new("../alias/./tool/")).unwrap(),
+        "..\\alias\\.\\tool\\"
     );
 }
 
 fn install_links(
-    root: &Path,
-    links: BTreeMap<PathBuf, ArchiveLink>,
+    root: &NormalizedPath,
+    links: BTreeMap<NormalizedPath, ArchiveLink>,
     mut steps: u64,
     dangling_links: DanglingLinks,
     existing: ExistingDestination,
 ) -> io::Result<()> {
     // Parent creation happens before link creation, so none can redirect it.
     for path in links.keys() {
-        if let Some(parent) = root.join(path).parent() {
+        let full = root.join(path);
+        if let Some(parent) = full.parent() {
             fs::create_dir_all(parent)?;
         }
     }
@@ -499,14 +513,14 @@ fn install_links(
         }
         let tolerate_missing = !link.hard && dangling_links == DanglingLinks::PreserveUnresolved;
         let resolved = resolve_link_path(root, path, &links, 0, &mut steps, tolerate_missing)?;
-        let canonical = match fs::canonicalize(root.join(&resolved)) {
+        let canonical = match NormalizedPath::canonicalize(root.join(&resolved)) {
             Ok(path) => path,
             Err(error)
                 if error.kind() == io::ErrorKind::NotFound
                     && !link.hard
                     && dangling_links != DanglingLinks::Reject =>
             {
-                root.join(resolved)
+                root.join(&resolved)
             }
             Err(error) => return Err(error),
         };
@@ -728,7 +742,7 @@ fn extract_zip(file: File, dest: &Path, limits: ExtractionLimits) -> io::Result<
                 .insert(
                     relative,
                     ArchiveLink {
-                        target: PathBuf::from(target),
+                        target: NormalizedPath::from(target),
                         hard: false,
                     },
                 )

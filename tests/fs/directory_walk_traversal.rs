@@ -8,9 +8,10 @@ use std::fs;
 use std::path::Path;
 
 use kernal_api::platform::fs::{DirectoryWalk, DirectoryWalkIter, DirectoryWalkParallelism};
+use kernal_api::NormalizedPath;
 
 /// `root/{a/{x, y/{z}}, b, c/{w}}`
-fn tree(root: &Path) {
+fn tree(root: &NormalizedPath) {
     fs::create_dir_all(root.join("a/y")).unwrap();
     fs::create_dir_all(root.join("c")).unwrap();
     fs::write(root.join("a/x"), "x").unwrap();
@@ -41,7 +42,7 @@ const MODES: [DirectoryWalkParallelism; 3] = [
 #[test]
 fn sorted_walks_are_deterministic_pre_order_in_every_mode() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().to_path_buf();
+    let root = NormalizedPath::new(dir.path());
     tree(&root);
     for mode in MODES {
         let walk = DirectoryWalk::new(root.clone())
@@ -59,7 +60,7 @@ fn sorted_walks_are_deterministic_pre_order_in_every_mode() {
 #[test]
 fn contents_first_yields_each_directory_after_its_contents() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().to_path_buf();
+    let root = NormalizedPath::new(dir.path());
     tree(&root);
     // contents_first runs depth-first whatever the parallelism says.
     for mode in MODES {
@@ -79,7 +80,7 @@ fn contents_first_yields_each_directory_after_its_contents() {
 #[test]
 fn min_depth_omits_shallow_entries_but_still_descends() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().to_path_buf();
+    let root = NormalizedPath::new(dir.path());
     tree(&root);
     for mode in MODES {
         let walk = DirectoryWalk::new(root.clone())
@@ -122,7 +123,7 @@ fn skipping(root: &Path, walk: DirectoryWalk, skip_after: &[&str]) -> Vec<String
 #[test]
 fn skip_current_dir_after_a_directory_prunes_its_subtree() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().to_path_buf();
+    let root = NormalizedPath::new(dir.path());
     tree(&root);
     for mode in MODES {
         let walk = DirectoryWalk::new(root.clone()).parallelism(mode);
@@ -137,7 +138,7 @@ fn skip_current_dir_after_a_directory_prunes_its_subtree() {
 #[test]
 fn skip_current_dir_after_a_file_skips_the_rest_of_its_parent() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().to_path_buf();
+    let root = NormalizedPath::new(dir.path());
     tree(&root);
     for mode in MODES {
         let walk = DirectoryWalk::new(root.clone()).parallelism(mode);
@@ -152,7 +153,7 @@ fn skip_current_dir_after_a_file_skips_the_rest_of_its_parent() {
 #[test]
 fn skip_current_dir_under_contents_first_still_yields_the_directory() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().to_path_buf();
+    let root = NormalizedPath::new(dir.path());
     tree(&root);
     let walk = DirectoryWalk::new(root.clone()).contents_first(true);
     // After `a/x`, the rest of `a` (the whole `a/y` subtree) is skipped, but
@@ -166,7 +167,7 @@ fn skip_current_dir_under_contents_first_still_yields_the_directory() {
 #[test]
 fn max_open_bounds_handles_without_changing_the_walk() {
     let dir = tempfile::tempdir().unwrap();
-    let root = dir.path().to_path_buf();
+    let root = NormalizedPath::new(dir.path());
     let mut deep = root.clone();
     for level in 0..6 {
         deep = deep.join(format!("d{level}"));
@@ -196,7 +197,7 @@ fn max_open_bounds_handles_without_changing_the_walk() {
 #[test]
 fn an_unreadable_root_is_one_error_item() {
     let dir = tempfile::tempdir().unwrap();
-    let missing = dir.path().join("missing");
+    let missing = NormalizedPath::new(dir.path()).join("missing");
     for mode in MODES {
         let items: Vec<_> = DirectoryWalk::new(missing.clone())
             .parallelism(mode)

@@ -10,12 +10,12 @@
 //! instance rather than whatever process later reuses its PID.
 
 use std::io;
-use std::path::PathBuf;
 
 use crate::platform::process::{
     ProcessIdentity, ProcessIdentityAction, ProcessIdentityActionError, ProcessIdentityCapture,
     ProcessIdentityUnavailable, ProcessInspectError, ProcessInspectErrorKind, ProcessLiveness,
 };
+use crate::NormalizedPath;
 
 use super::DaemonIdentity;
 
@@ -123,9 +123,9 @@ pub enum DaemonVerifyError {
         /// Recorded process identifier.
         pid: u32,
         /// Executable path recorded with the daemon identity.
-        expected: PathBuf,
+        expected: NormalizedPath,
         /// Executable path reported by the host.
-        actual: PathBuf,
+        actual: NormalizedPath,
     },
     /// The running process's executable could not be hashed.
     #[error("failed to hash executable for pid {pid} at {path:?}: {source}")]
@@ -133,7 +133,7 @@ pub enum DaemonVerifyError {
         /// Recorded process identifier.
         pid: u32,
         /// Executable path that was hashed.
-        path: PathBuf,
+        path: NormalizedPath,
         /// Read or hashing failure.
         source: io::Error,
     },
@@ -210,7 +210,7 @@ impl DaemonIdentity {
         if !crate::platform::process::same_executable_path(&actual_path, self.executable_path()) {
             return Err(DaemonVerifyError::ExecutablePathMismatch {
                 pid,
-                expected: self.executable_path().to_path_buf(),
+                expected: NormalizedPath::new(self.executable_path()),
                 actual: actual_path,
             });
         }

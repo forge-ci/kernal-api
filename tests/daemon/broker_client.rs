@@ -84,8 +84,7 @@ fn environment_contract_names_are_the_canonical_spellings() {
 
 #[cfg(unix)]
 fn dead_endpoint(directory: &tempfile::TempDir) -> String {
-    directory
-        .path()
+    kernal_api::NormalizedPath::new(directory.path())
         .join("absent-broker.sock")
         .to_string_lossy()
         .into_owned()
@@ -171,7 +170,7 @@ mod unix_wire {
     #[test]
     fn broker_refusal_on_the_wire_is_classified() {
         let directory = tempfile::tempdir().expect("tempdir");
-        let broker = directory.path().join("broker.sock");
+        let broker = kernal_api::NormalizedPath::new(directory.path()).join("broker.sock");
         let listener = UnixListener::bind(&broker).expect("bind fake broker");
         let server = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("accept Hello");
@@ -202,7 +201,7 @@ mod unix_wire {
     #[test]
     fn cached_backend_endpoint_skips_hello_and_streams_bytes() {
         let directory = tempfile::tempdir().expect("tempdir");
-        let backend = directory.path().join("backend.sock");
+        let backend = kernal_api::NormalizedPath::new(directory.path()).join("backend.sock");
         let listener = UnixListener::bind(&backend).expect("bind backend");
         let server = std::thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("accept");
@@ -236,7 +235,7 @@ mod unix_wire {
     #[test]
     fn a_read_timeout_bounds_a_silent_backend() {
         let directory = tempfile::tempdir().expect("tempdir");
-        let backend = directory.path().join("silent.sock");
+        let backend = kernal_api::NormalizedPath::new(directory.path()).join("silent.sock");
         let listener = UnixListener::bind(&backend).expect("bind backend");
         let (release, released) = std::sync::mpsc::channel::<()>();
         let server = std::thread::spawn(move || {

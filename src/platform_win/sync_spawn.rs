@@ -810,26 +810,26 @@ impl Drop for StrictWorkerChild {
 #[cfg(test)]
 mod strict_worker_test_hook {
     use super::*;
-    use std::path::PathBuf;
+    use crate::NormalizedPath;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Mutex, OnceLock};
 
     type Hook = fn(HANDLE, HANDLE);
 
     static HOOK: OnceLock<Mutex<Option<Hook>>> = OnceLock::new();
-    static MARKER: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
+    static MARKER: OnceLock<Mutex<Option<NormalizedPath>>> = OnceLock::new();
     static OBSERVED: AtomicBool = AtomicBool::new(false);
 
     fn hook_slot() -> &'static Mutex<Option<Hook>> {
         HOOK.get_or_init(|| Mutex::new(None))
     }
-    fn marker_slot() -> &'static Mutex<Option<PathBuf>> {
+    fn marker_slot() -> &'static Mutex<Option<NormalizedPath>> {
         MARKER.get_or_init(|| Mutex::new(None))
     }
 
     pub(super) struct Guard;
 
-    pub(super) fn install(marker: PathBuf) -> Guard {
+    pub(super) fn install(marker: NormalizedPath) -> Guard {
         OBSERVED.store(false, Ordering::SeqCst);
         *marker_slot().lock().unwrap() = Some(marker);
         *hook_slot().lock().unwrap() = Some(assert_assigned_while_suspended);
@@ -1556,7 +1556,8 @@ mod daemon_flag_tests {
         if let Some(breakaway_marker) = std::env::var_os("KERNAL_API_STRICT_WORKER_BREAKAWAY") {
             use std::os::windows::process::CommandExt;
 
-            let mut breakaway = Command::new(std::env::current_exe().expect("test executable"));
+            let mut breakaway =
+                Command::new(crate::NormalizedPath::current_exe().expect("test executable"));
             breakaway
                 .args([
                     "--exact",
@@ -1576,7 +1577,8 @@ mod daemon_flag_tests {
             super::readiness_marker::publish(std::path::Path::new(&breakaway_marker), &outcome)
                 .expect("publish breakaway result");
         }
-        let mut descendant = Command::new(std::env::current_exe().expect("test executable"));
+        let mut descendant =
+            Command::new(crate::NormalizedPath::current_exe().expect("test executable"));
         descendant
             .args([
                 "--exact",
@@ -1612,7 +1614,8 @@ mod daemon_flag_tests {
         let _native_test_guard = strict_worker_native_test_guard();
         let marker = StrictWorkerTestMarker::new();
         let _hook = strict_worker_test_hook::install(marker.path.clone());
-        let mut command = Command::new(std::env::current_exe().expect("test executable"));
+        let mut command =
+            Command::new(crate::NormalizedPath::current_exe().expect("test executable"));
         command
             .args([
                 "--exact",
@@ -1673,7 +1676,8 @@ mod daemon_flag_tests {
     fn strict_worker_timeout_retains_process_for_explicit_retry() {
         let _native_test_guard = strict_worker_native_test_guard();
         let marker = StrictWorkerTestMarker::new();
-        let mut command = Command::new(std::env::current_exe().expect("test executable"));
+        let mut command =
+            Command::new(crate::NormalizedPath::current_exe().expect("test executable"));
         command
             .args([
                 "--exact",
@@ -1709,7 +1713,8 @@ mod daemon_flag_tests {
     fn injected_assign_denial_is_semantic_and_never_reaches_worker_entry() {
         let _native_test_guard = strict_worker_native_test_guard();
         let marker = StrictWorkerTestMarker::new();
-        let mut command = Command::new(std::env::current_exe().expect("test executable"));
+        let mut command =
+            Command::new(crate::NormalizedPath::current_exe().expect("test executable"));
         command
             .args([
                 "--exact",
@@ -1739,7 +1744,8 @@ mod daemon_flag_tests {
         let _native_test_guard = strict_worker_native_test_guard();
         let marker = StrictWorkerTestMarker::new();
         let breakaway = StrictWorkerTestMarker::new();
-        let mut command = Command::new(std::env::current_exe().expect("test executable"));
+        let mut command =
+            Command::new(crate::NormalizedPath::current_exe().expect("test executable"));
         command
             .args([
                 "--exact",
@@ -1770,7 +1776,8 @@ mod daemon_flag_tests {
     fn strict_active_process_limit_rejects_worker_descendant() {
         let _native_test_guard = strict_worker_native_test_guard();
         let marker = StrictWorkerTestMarker::new();
-        let mut command = Command::new(std::env::current_exe().expect("test executable"));
+        let mut command =
+            Command::new(crate::NormalizedPath::current_exe().expect("test executable"));
         command
             .args([
                 "--exact",
@@ -1805,7 +1812,8 @@ mod daemon_flag_tests {
     fn ordinary_spawn_can_enter_before_post_spawn_job_assignment() {
         let _native_test_guard = strict_worker_native_test_guard();
         let marker = StrictWorkerTestMarker::new();
-        let mut helper = Command::new(std::env::current_exe().expect("test executable"));
+        let mut helper =
+            Command::new(crate::NormalizedPath::current_exe().expect("test executable"));
         helper
             .args([
                 "--exact",
@@ -1854,7 +1862,7 @@ mod daemon_flag_tests {
     }
 
     struct StrictWorkerTestMarker {
-        path: std::path::PathBuf,
+        path: crate::NormalizedPath,
     }
 
     impl StrictWorkerTestMarker {
@@ -1868,7 +1876,7 @@ mod daemon_flag_tests {
                     .as_nanos(),
             );
             Self {
-                path: std::env::temp_dir().join(unique),
+                path: crate::NormalizedPath::temp_dir().join(unique),
             }
         }
 
@@ -2266,7 +2274,7 @@ mod tests {
 
     #[test]
     fn shell_command_round_trips_through_sanitized_spawn() {
-        let output = std::env::temp_dir().join(format!(
+        let output = crate::NormalizedPath::temp_dir().join(format!(
             "running-process shell command {}.txt",
             std::process::id()
         ));
@@ -2300,7 +2308,7 @@ mod tests {
             value: std::env::var_os(&key),
             key: key.clone(),
         };
-        let output = std::env::temp_dir().join(format!(
+        let output = crate::NormalizedPath::temp_dir().join(format!(
             "running-process-reused-command-{}-{}.txt",
             std::process::id(),
             std::time::SystemTime::now()
@@ -2309,8 +2317,8 @@ mod tests {
                 .as_nanos()
         ));
         let shell = std::env::var_os("COMSPEC")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows\System32\cmd.exe"));
+            .map(crate::NormalizedPath::from)
+            .unwrap_or_else(|| crate::NormalizedPath::from(r"C:\Windows\System32\cmd.exe"));
         let mut command = Command::new(shell);
         command
             .arg("/D")

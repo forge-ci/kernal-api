@@ -6,12 +6,13 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use kernal_api::platform::fs::{DirectoryEntry, DirectoryWalk, DirectoryWalkParallelism};
+use kernal_api::NormalizedPath;
 
 /// `root/{a.c, b.h, src/{c.c, d.txt, deep/{e.c}}}`
-fn tree(root: &Path) {
+fn tree(root: &NormalizedPath) {
     fs::create_dir_all(root.join("src/deep")).unwrap();
     fs::write(root.join("a.c"), "a").unwrap();
     fs::write(root.join("b.h"), "bb").unwrap();
@@ -45,8 +46,8 @@ const MODES: [DirectoryWalkParallelism; 3] = [
 #[test]
 fn max_depth_bounds_what_is_yielded_in_every_mode() {
     let dir = tempfile::tempdir().unwrap();
-    tree(dir.path());
-    let root = dir.path().to_path_buf();
+    let root = NormalizedPath::new(dir.path());
+    tree(&root);
     for mode in MODES {
         let at = |depth| {
             relative(
@@ -73,8 +74,8 @@ fn max_depth_bounds_what_is_yielded_in_every_mode() {
 #[test]
 fn an_entry_filter_sees_files_and_prunes_rejected_directories() {
     let dir = tempfile::tempdir().unwrap();
-    tree(dir.path());
-    let root = dir.path().to_path_buf();
+    let root = NormalizedPath::new(dir.path());
+    tree(&root);
     for mode in MODES {
         let c_sources = relative(
             &root,
@@ -104,8 +105,8 @@ fn an_entry_filter_sees_files_and_prunes_rejected_directories() {
 #[test]
 fn the_root_is_never_filtered_and_both_predicates_must_keep_an_entry() {
     let dir = tempfile::tempdir().unwrap();
-    tree(dir.path());
-    let root = dir.path().to_path_buf();
+    let root = NormalizedPath::new(dir.path());
+    tree(&root);
     let kept = relative(
         &root,
         DirectoryWalk::new(root.clone())
@@ -118,8 +119,8 @@ fn the_root_is_never_filtered_and_both_predicates_must_keep_an_entry() {
 #[test]
 fn entries_carry_name_path_depth_and_metadata() {
     let dir = tempfile::tempdir().unwrap();
-    tree(dir.path());
-    let root = dir.path().to_path_buf();
+    let root = NormalizedPath::new(dir.path());
+    tree(&root);
     let entries: Vec<DirectoryEntry> = DirectoryWalk::new(root.clone())
         .sorted(true)
         .walk()
@@ -147,6 +148,7 @@ fn entries_carry_name_path_depth_and_metadata() {
     assert_eq!(root_entry.file_name(), root.file_name().unwrap());
     assert_eq!(root_entry.clone().into_path(), root);
 
-    let all: BTreeSet<PathBuf> = entries.into_iter().map(DirectoryEntry::into_path).collect();
+    let all: BTreeSet<NormalizedPath> =
+        entries.into_iter().map(DirectoryEntry::into_path).collect();
     assert_eq!(all.len(), 8);
 }

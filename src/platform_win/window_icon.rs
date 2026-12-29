@@ -124,7 +124,7 @@ fn load_from_path(path: &std::path::Path) -> Result<HICON, IconError> {
     } as HICON;
     if icon.is_null() {
         return Err(IconError::Load {
-            path: path.to_path_buf(),
+            path: crate::NormalizedPath::from(path),
             source: std::io::Error::last_os_error(),
         });
     }

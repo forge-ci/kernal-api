@@ -1,6 +1,7 @@
 #![cfg(feature = "archive")]
 
 use kernal_api::archive::{extract, ArchiveFormat, DanglingLinks, ExtractionLimits};
+use kernal_api::NormalizedPath;
 use std::io::{Read, Write};
 
 #[test]
@@ -22,9 +23,12 @@ fn real_zstd_toolchain_extracts_into_fresh_staging() {
     let decoder = zstd::stream::read::Decoder::new(std::fs::File::open(&source).unwrap()).unwrap();
     let mut archive = tar::Archive::new(decoder);
     let mut files = 0;
+    let temp_root = NormalizedPath::new(temp.path());
     for entry in archive.entries().unwrap() {
         let mut entry = entry.unwrap();
-        let output = temp.path().join(entry.path().unwrap());
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        let entry_path = NormalizedPath::from(entry.path().unwrap());
+        let output = temp_root.join(&entry_path);
         let kind = entry.header().entry_type();
         if kind.is_file() {
             let expected = kernal_api::hash::blake3_reader(&mut entry, Default::default()).unwrap();
@@ -40,10 +44,9 @@ fn real_zstd_toolchain_extracts_into_fresh_staging() {
             }
             files += 1;
         } else if kind.is_symlink() {
-            assert_eq!(
-                std::fs::read_link(&output).unwrap(),
-                entry.link_name().unwrap().unwrap()
-            );
+            #[allow(unknown_lints, ban_std_pathbuf)]
+            let expected_link = NormalizedPath::from(entry.link_name().unwrap().unwrap());
+            assert_eq!(NormalizedPath::read_link(&output).unwrap(), expected_link);
         } else if kind.is_dir() {
             assert!(output.is_dir());
         }
@@ -83,9 +86,9 @@ fn tar_zstd_preserves_long_names_pax_and_links() {
     }
     let bytes = zstd::stream::encode_all(builder.into_inner().unwrap().as_slice(), 1).unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let archive = dir.path().join("input.tar.zst");
+    let archive = NormalizedPath::new(dir.path()).join("input.tar.zst");
     std::fs::write(&archive, bytes).unwrap();
-    let out = dir.path().join("out");
+    let out = NormalizedPath::new(dir.path()).join("out");
     extract(
         &archive,
         &out,
@@ -115,11 +118,11 @@ fn tar_rejects_oversized_extension_before_reading_its_body_and_corrupt_gzip_foot
     let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     gzip.write_all(header.as_bytes()).unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let archive = dir.path().join("input.tgz");
+    let archive = NormalizedPath::new(dir.path()).join("input.tgz");
     std::fs::write(&archive, gzip.finish().unwrap()).unwrap();
     let error = extract(
         &archive,
-        &dir.path().join("out"),
+        &NormalizedPath::new(dir.path()).join("out"),
         ArchiveFormat::TarGzip,
         ExtractionLimits::default(),
     )
@@ -132,7 +135,7 @@ fn tar_rejects_oversized_extension_before_reading_its_body_and_corrupt_gzip_foot
     assert!(kernal_api::archive::extract_member(
         &archive,
         "package/bin/tool",
-        &dir.path().join("selected"),
+        &NormalizedPath::new(dir.path()).join("selected"),
         ArchiveFormat::TarGzip,
         ExtractionLimits::default()
     )
@@ -169,11 +172,11 @@ fn tar_global_pax_resets_local_size_before_next_header() {
     bytes.extend_from_slice(long.as_bytes());
     let compressed = zstd::stream::encode_all(bytes.as_slice(), 1).unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let archive = dir.path().join("input.tar.zst");
+    let archive = NormalizedPath::new(dir.path()).join("input.tar.zst");
     std::fs::write(&archive, compressed).unwrap();
     let error = extract(
         &archive,
-        &dir.path().join("out"),
+        &NormalizedPath::new(dir.path()).join("out"),
         ArchiveFormat::TarZstd,
         ExtractionLimits::default(),
     )
@@ -190,7 +193,7 @@ fn real_tgz_member_matches_original_stream() {
     let source = std::env::var_os("KERNAL_ARCHIVE_TGZ_FIXTURE").expect("fixture path");
     let member = std::env::var("KERNAL_ARCHIVE_TGZ_MEMBER").expect("member name");
     let dir = tempfile::tempdir().unwrap();
-    let output = dir.path().join("tool");
+    let output = NormalizedPath::new(dir.path()).join("tool");
     kernal_api::archive::extract_member(
         std::path::Path::new(&source),
         &member,
@@ -204,7 +207,9 @@ fn real_tgz_member_matches_original_stream() {
     let mut expected = Vec::new();
     for entry in archive.entries().unwrap() {
         let mut entry = entry.unwrap();
-        if entry.path().unwrap() == std::path::Path::new(&member) {
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        let entry_path = NormalizedPath::from(entry.path().unwrap());
+        if entry_path.as_path() == std::path::Path::new(&member) {
             entry.read_to_end(&mut expected).unwrap();
             break;
         }
@@ -229,9 +234,9 @@ fn tgz_fixture() -> Vec<u8> {
 #[test]
 fn tgz_extracts_files_and_selected_member() {
     let dir = tempfile::tempdir().unwrap();
-    let archive = dir.path().join("input.tgz");
+    let archive = NormalizedPath::new(dir.path()).join("input.tgz");
     std::fs::write(&archive, tgz_fixture()).unwrap();
-    let out = dir.path().join("out");
+    let out = NormalizedPath::new(dir.path()).join("out");
     extract(
         &archive,
         &out,
@@ -243,7 +248,7 @@ fn tgz_extracts_files_and_selected_member() {
         std::fs::read(out.join("package/bin/tool")).unwrap(),
         b"tool"
     );
-    let member = dir.path().join("single/tool");
+    let member = NormalizedPath::new(dir.path()).join("single/tool");
     kernal_api::archive::extract_member(
         &archive,
         "package/bin/tool",
@@ -292,9 +297,9 @@ fn zip_rejects_link_targets_with_non_directory_prefixes() {
         "lib/tool/.",
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let archive = dir.path().join("input.zip");
+        let archive = NormalizedPath::new(dir.path()).join("input.zip");
         std::fs::write(&archive, zip_links(&[("bad", target)])).unwrap();
-        let out = dir.path().join("out");
+        let out = NormalizedPath::new(dir.path()).join("out");
         assert!(
             extract(
                 &archive,
@@ -314,16 +319,16 @@ fn zip_rejects_link_targets_with_non_directory_prefixes() {
 fn zip_preserves_missing_leaf_only_when_explicitly_enabled() {
     for target in [r"..\acorn\bin\acorn", "lib/missing"] {
         let dir = tempfile::tempdir().unwrap();
-        let archive = dir.path().join("input.zip");
+        let archive = NormalizedPath::new(dir.path()).join("input.zip");
         std::fs::write(&archive, zip_links(&[("alias", target)])).unwrap();
         assert!(extract(
             &archive,
-            &dir.path().join("strict"),
+            &NormalizedPath::new(dir.path()).join("strict"),
             ArchiveFormat::Zip,
             ExtractionLimits::default()
         )
         .is_err());
-        let out = dir.path().join("out");
+        let out = NormalizedPath::new(dir.path()).join("out");
         extract(
             &archive,
             &out,
@@ -335,7 +340,9 @@ fn zip_preserves_missing_leaf_only_when_explicitly_enabled() {
         )
         .unwrap();
         assert_eq!(
-            std::fs::read_link(out.join("alias")).unwrap(),
+            NormalizedPath::read_link(out.join("alias"))
+                .unwrap()
+                .as_path(),
             std::path::Path::new(target)
         );
         assert!(!out.join("alias").exists());
@@ -349,12 +356,12 @@ fn zip_preserves_missing_leaf_only_when_explicitly_enabled() {
         "lib/tool/.",
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let archive = dir.path().join("input.zip");
+        let archive = NormalizedPath::new(dir.path()).join("input.zip");
         std::fs::write(&archive, zip_links(&[("bad", target)])).unwrap();
         assert!(
             extract(
                 &archive,
-                &dir.path().join("out"),
+                &NormalizedPath::new(dir.path()).join("out"),
                 ArchiveFormat::Zip,
                 ExtractionLimits {
                     dangling_links: DanglingLinks::PreserveMissingLeaf,
@@ -370,13 +377,13 @@ fn zip_preserves_missing_leaf_only_when_explicitly_enabled() {
 #[test]
 fn zip_preserves_internal_link_chains_and_relative_parent_targets() {
     let dir = tempfile::tempdir().unwrap();
-    let archive = dir.path().join("input.zip");
+    let archive = NormalizedPath::new(dir.path()).join("input.zip");
     std::fs::write(
         &archive,
         zip_links(&[("bin/tool", "../alias/tool"), ("alias", "lib")]),
     )
     .unwrap();
-    let out = dir.path().join("out");
+    let out = NormalizedPath::new(dir.path()).join("out");
     extract(
         &archive,
         &out,
@@ -386,8 +393,8 @@ fn zip_preserves_internal_link_chains_and_relative_parent_targets() {
     .unwrap();
     assert_eq!(std::fs::read(out.join("bin/tool")).unwrap(), b"executable");
     assert_eq!(
-        std::fs::read_link(out.join("bin/tool")).unwrap(),
-        std::path::PathBuf::from("../alias/tool")
+        NormalizedPath::read_link(out.join("bin/tool")).unwrap(),
+        NormalizedPath::from("../alias/tool")
     );
 }
 
@@ -401,9 +408,9 @@ fn zip_rejects_escaping_cyclic_and_dangling_links_before_creating_them() {
         vec![("alias", "."), ("bad", "alias/../outside")],
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let archive = dir.path().join("input.zip");
+        let archive = NormalizedPath::new(dir.path()).join("input.zip");
         std::fs::write(&archive, zip_links(&links)).unwrap();
-        let out = dir.path().join("out");
+        let out = NormalizedPath::new(dir.path()).join("out");
         assert!(extract(
             &archive,
             &out,
@@ -429,13 +436,13 @@ fn zip_fixture(files: &[(&str, &[u8])]) -> Vec<u8> {
 #[test]
 fn zip_extracts_nested_files_and_creates_destination() {
     let dir = tempfile::tempdir().unwrap();
-    let archive = dir.path().join("input.zip");
+    let archive = NormalizedPath::new(dir.path()).join("input.zip");
     std::fs::write(
         &archive,
         zip_fixture(&[("hello.txt", b"hello"), ("sub/world.txt", b"world")]),
     )
     .unwrap();
-    let out = dir.path().join("nested/out");
+    let out = NormalizedPath::new(dir.path()).join("nested/out");
     extract(
         &archive,
         &out,
@@ -473,9 +480,9 @@ fn archive_entry_limit_is_independent_of_total_output() {
     ];
     for (format, bytes) in fixtures {
         let dir = tempfile::tempdir().unwrap();
-        let input = dir.path().join("archive");
+        let input = NormalizedPath::new(dir.path()).join("archive");
         std::fs::write(&input, bytes).unwrap();
-        let rejected = dir.path().join("rejected");
+        let rejected = NormalizedPath::new(dir.path()).join("rejected");
         let limits = ExtractionLimits {
             max_entry_bytes: 4,
             max_output_bytes: 10,
@@ -487,14 +494,14 @@ fn archive_entry_limit_is_independent_of_total_output() {
         if !matches!(format, ArchiveFormat::Zip) {
             // Selecting a later member must not bypass validation of an
             // oversized member that the tar backend would otherwise skip.
-            let selected = dir.path().join("selected");
+            let selected = NormalizedPath::new(dir.path()).join("selected");
             let error =
                 kernal_api::archive::extract_member(&input, "second", &selected, format, limits)
                     .unwrap_err();
             assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
             assert!(!selected.exists());
         }
-        let accepted = dir.path().join("accepted");
+        let accepted = NormalizedPath::new(dir.path()).join("accepted");
         extract(
             &input,
             &accepted,
@@ -515,19 +522,19 @@ fn archive_entry_limit_is_independent_of_total_output() {
 fn zip_rejects_traversal_and_resource_overflow() {
     for path in ["../escape", "/absolute", "C:/drive", "sub\\escape"] {
         let dir = tempfile::tempdir().unwrap();
-        let archive = dir.path().join("input.zip");
+        let archive = NormalizedPath::new(dir.path()).join("input.zip");
         std::fs::write(&archive, zip_fixture(&[(path, b"data")])).unwrap();
         assert!(extract(
             &archive,
-            &dir.path().join("out"),
+            &NormalizedPath::new(dir.path()).join("out"),
             ArchiveFormat::Zip,
             ExtractionLimits::default()
         )
         .is_err());
-        assert!(!dir.path().join("escape").exists());
+        assert!(!NormalizedPath::new(dir.path()).join("escape").exists());
     }
     let dir = tempfile::tempdir().unwrap();
-    let archive = dir.path().join("input.zip");
+    let archive = NormalizedPath::new(dir.path()).join("input.zip");
     std::fs::write(&archive, zip_fixture(&[("large", b"12345")])).unwrap();
     let limits = ExtractionLimits {
         max_output_bytes: 4,
@@ -535,7 +542,7 @@ fn zip_rejects_traversal_and_resource_overflow() {
     };
     assert!(extract(
         &archive,
-        &dir.path().join("out"),
+        &NormalizedPath::new(dir.path()).join("out"),
         ArchiveFormat::Zip,
         limits
     )
@@ -545,7 +552,7 @@ fn zip_rejects_traversal_and_resource_overflow() {
 #[test]
 fn zip_rejects_input_metadata_entry_limits_and_nonempty_destination() {
     let dir = tempfile::tempdir().unwrap();
-    let archive = dir.path().join("input.zip");
+    let archive = NormalizedPath::new(dir.path()).join("input.zip");
     std::fs::write(&archive, zip_fixture(&[("file", b"data")])).unwrap();
     for (index, limits) in [
         ExtractionLimits {
@@ -570,13 +577,13 @@ fn zip_rejects_input_metadata_entry_limits_and_nonempty_destination() {
     {
         assert!(extract(
             &archive,
-            &dir.path().join(format!("out{index}")),
+            &NormalizedPath::new(dir.path()).join(format!("out{index}")),
             ArchiveFormat::Zip,
             limits
         )
         .is_err());
     }
-    let out = dir.path().join("existing");
+    let out = NormalizedPath::new(dir.path()).join("existing");
     std::fs::create_dir(&out).unwrap();
     std::fs::write(out.join("file"), b"preserve").unwrap();
     assert!(extract(
@@ -592,14 +599,14 @@ fn zip_rejects_input_metadata_entry_limits_and_nonempty_destination() {
 #[test]
 fn zip_rejects_inconsistent_directory_entry_counts() {
     let dir = tempfile::tempdir().unwrap();
-    let archive = dir.path().join("input.zip");
+    let archive = NormalizedPath::new(dir.path()).join("input.zip");
     let mut bytes = zip_fixture(&[("file", b"data")]);
     let end = bytes.len() - 22;
     bytes[end + 10..end + 12].copy_from_slice(&0_u16.to_le_bytes());
     std::fs::write(&archive, bytes).unwrap();
     assert!(extract(
         &archive,
-        &dir.path().join("out"),
+        &NormalizedPath::new(dir.path()).join("out"),
         ArchiveFormat::Zip,
         ExtractionLimits::default()
     )
@@ -632,9 +639,9 @@ fn zip64_metadata_is_bounded_before_backend_allocation() {
         footer[8..20].fill(0xff);
         bytes.extend_from_slice(&footer);
         let dir = tempfile::tempdir().unwrap();
-        let archive = dir.path().join("input.zip");
+        let archive = NormalizedPath::new(dir.path()).join("input.zip");
         std::fs::write(&archive, bytes).unwrap();
-        let out = dir.path().join("out");
+        let out = NormalizedPath::new(dir.path()).join("out");
         let result = extract(
             &archive,
             &out,
@@ -656,7 +663,7 @@ fn zip64_metadata_is_bounded_before_backend_allocation() {
 fn zip_preserves_executable_bits_without_special_permissions() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
-    let archive = dir.path().join("input.zip");
+    let archive = NormalizedPath::new(dir.path()).join("input.zip");
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     writer
         .start_file(
@@ -666,7 +673,7 @@ fn zip_preserves_executable_bits_without_special_permissions() {
         .unwrap();
     writer.write_all(b"tool").unwrap();
     std::fs::write(&archive, writer.finish().unwrap().into_inner()).unwrap();
-    let out = dir.path().join("out");
+    let out = NormalizedPath::new(dir.path()).join("out");
     extract(
         &archive,
         &out,

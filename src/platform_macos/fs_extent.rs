@@ -138,7 +138,7 @@ mod tests {
     #[test]
     fn a_fresh_file_on_apfs_is_exclusive() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("fresh");
+        let path = crate::NormalizedPath::from(dir.path()).join("fresh");
         std::fs::write(&path, vec![5_u8; 256 * 1024]).unwrap();
         let file = std::fs::File::open(&path).unwrap();
         let apfs = file_system_name(&file)
@@ -155,9 +155,10 @@ mod tests {
     #[test]
     fn a_cloned_pair_reports_shared_where_the_volume_clones() {
         let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("source");
+        let root = crate::NormalizedPath::from(dir.path());
+        let source = root.join("source");
         std::fs::write(&source, vec![3_u8; 256 * 1024]).unwrap();
-        let clone = dir.path().join("clone");
+        let clone = root.join("clone");
         let file = std::fs::File::open(&source).unwrap();
         let apfs = file_system_name(&file)
             .unwrap()

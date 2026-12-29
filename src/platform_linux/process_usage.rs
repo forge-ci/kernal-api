@@ -42,7 +42,8 @@ pub fn tree_rss_bytes_for_pid(pid: u32) -> Option<u64> {
             continue;
         };
         for task in tasks.flatten() {
-            let Ok(children) = std::fs::read_to_string(task.path().join("children")) else {
+            let task_path = crate::NormalizedPath::from_dir_entry(&task);
+            let Ok(children) = std::fs::read_to_string(task_path.join("children")) else {
                 continue;
             };
             for child in children
@@ -77,9 +78,10 @@ mod crash_sampler_budget_tests {
     fn sampler_cpu_ns() -> u64 {
         let tasks = std::fs::read_dir("/proc/self/task").expect("task directory");
         for task in tasks.flatten() {
-            let name = std::fs::read_to_string(task.path().join("comm")).unwrap_or_default();
+            let task_path = crate::NormalizedPath::from_dir_entry(&task);
+            let name = std::fs::read_to_string(task_path.join("comm")).unwrap_or_default();
             if name.trim() == "rp-crash-sample" {
-                let stat = std::fs::read_to_string(task.path().join("schedstat"))
+                let stat = std::fs::read_to_string(task_path.join("schedstat"))
                     .expect("sampler schedstat");
                 return stat
                     .split_whitespace()
@@ -157,15 +159,19 @@ mod crash_sampler_budget_tests {
             return;
         }
         let spool = tempfile::tempdir().expect("private crash spool");
-        let status = std::process::Command::new(std::env::current_exe().expect("test binary"))
-            .arg("sampler_idle_cpu_under_two_percent")
-            .arg("--nocapture")
-            .arg("--test-threads=1")
-            .env(CHILD_ENV, "1")
-            .env(crash::spool::SPOOL_DIR_ENV, spool.path().join("spool"))
-            .env_remove(crash::NO_CRASH_HANDLER_ENV)
-            .status()
-            .expect("run isolated sampler budget test");
+        let status =
+            std::process::Command::new(crate::NormalizedPath::current_exe().expect("test binary"))
+                .arg("sampler_idle_cpu_under_two_percent")
+                .arg("--nocapture")
+                .arg("--test-threads=1")
+                .env(CHILD_ENV, "1")
+                .env(
+                    crash::spool::SPOOL_DIR_ENV,
+                    crate::NormalizedPath::from(spool.path()).join("spool"),
+                )
+                .env_remove(crash::NO_CRASH_HANDLER_ENV)
+                .status()
+                .expect("run isolated sampler budget test");
         assert!(status.success(), "isolated sampler budget failed: {status}");
     }
 
@@ -195,23 +201,28 @@ mod crash_sampler_budget_tests {
             return;
         }
         let spool = tempfile::tempdir().expect("private crash spool");
-        let status = std::process::Command::new(std::env::current_exe().expect("test binary"))
-            .arg("short_lived_capture_adds_at_most_ten_milliseconds")
-            .arg("--nocapture")
-            .arg("--test-threads=1")
-            .env(SHORT_CHILD_ENV, "1")
-            .env(crash::spool::SPOOL_DIR_ENV, spool.path().join("spool"))
-            .env_remove(crash::NO_CRASH_HANDLER_ENV)
-            .status()
-            .expect("run isolated short-lived budget test");
+        let status =
+            std::process::Command::new(crate::NormalizedPath::current_exe().expect("test binary"))
+                .arg("short_lived_capture_adds_at_most_ten_milliseconds")
+                .arg("--nocapture")
+                .arg("--test-threads=1")
+                .env(SHORT_CHILD_ENV, "1")
+                .env(
+                    crash::spool::SPOOL_DIR_ENV,
+                    crate::NormalizedPath::from(spool.path()).join("spool"),
+                )
+                .env_remove(crash::NO_CRASH_HANDLER_ENV)
+                .status()
+                .expect("run isolated short-lived budget test");
         assert!(status.success(), "short-lived budget failed: {status}");
     }
 
     #[test]
     fn newly_loaded_module_is_attributed_by_cached_session() {
         let fixture = tempfile::tempdir().expect("isolated dlopen fixture");
-        let source = fixture.path().join("new-image.c");
-        let library = fixture.path().join("libnew-image.so");
+        let fixture_root = crate::NormalizedPath::from(fixture.path());
+        let source = fixture_root.join("new-image.c");
+        let library = fixture_root.join("libnew-image.so");
         std::fs::write(
             &source,
             "void crash_sampler_new_image(const volatile int *stop) { while (!*stop) {} }\n",

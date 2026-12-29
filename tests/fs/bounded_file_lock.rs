@@ -37,7 +37,7 @@ fn assert_times_out<T>(result: io::Result<T>, started: Instant, budget: Duration
 #[test]
 fn held_exclusive_lock_makes_bounded_acquisition_time_out() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("lock");
+    let path = kernal_api::NormalizedPath::new(dir.path()).join("lock");
     let holder = open(&path);
     let held = try_lock_exclusive(&holder).unwrap();
     let budget = Duration::from_millis(100);
@@ -63,7 +63,7 @@ fn held_exclusive_lock_makes_bounded_acquisition_time_out() {
 #[test]
 fn shared_holders_coexist_and_a_released_lock_is_acquired_before_the_deadline() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("lock");
+    let path = kernal_api::NormalizedPath::new(dir.path()).join("lock");
     let first = open(&path);
     let second = open(&path);
     let shared = lock_shared_for(&first, WAIT).unwrap();

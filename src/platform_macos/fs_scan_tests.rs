@@ -4,10 +4,11 @@
 )]
 use crate::fs_scan::test_support::{paths, scratch};
 use crate::fs_scan::{scan_stream, ScanOptions};
+use crate::NormalizedPath;
 use std::fs::{self, File};
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
-fn fixture() -> io::Result<PathBuf> {
+use std::path::Path;
+fn fixture() -> io::Result<NormalizedPath> {
     let root = scratch("accounting")?;
     fs::create_dir(root.join("wide"))?;
     fs::create_dir(root.join("nested"))?;
@@ -30,6 +31,7 @@ fn fixture() -> io::Result<PathBuf> {
 
 fn platform_fixture(root: &Path) -> io::Result<()> {
     use std::os::unix::fs::{symlink, PermissionsExt};
+    let root = NormalizedPath::from(root);
     symlink("..", root.join("nested/loop"))?;
     symlink("missing", root.join("dangling"))?;
     fs::set_permissions(root.join("unreadable"), fs::Permissions::from_mode(0o0))?;
@@ -44,7 +46,7 @@ fn ground_truth(root: &Path) -> io::Result<(u64, u64, u64)> {
     use std::collections::HashSet;
     use std::os::unix::fs::MetadataExt;
     let mut seen = HashSet::new();
-    let mut todo = vec![root.to_path_buf()];
+    let mut todo = vec![NormalizedPath::from(root)];
     let mut allocated = 0;
     let mut apparent = 0;
     let mut entries = 0;
@@ -57,7 +59,7 @@ fn ground_truth(root: &Path) -> io::Result<(u64, u64, u64)> {
         }
         if m.is_dir() {
             for child in fs::read_dir(path)? {
-                todo.push(child?.path());
+                todo.push(NormalizedPath::from_dir_entry(&child?));
             }
         }
     }

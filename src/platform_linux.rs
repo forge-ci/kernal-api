@@ -267,7 +267,6 @@ pub use ipc_private_dir::{
 #[cfg(feature = "ipc")]
 pub fn ipc_broker_endpoint_name(bare_name: &str, path_scoped: bool) -> std::io::Result<String> {
     use std::fmt::Write as _;
-    use std::path::PathBuf;
 
     if path_scoped {
         let mut hash = blake3::Hasher::new();
@@ -277,16 +276,16 @@ pub fn ipc_broker_endpoint_name(bare_name: &str, path_scoped: bool) -> std::io::
         for byte in hash.finalize().as_bytes().iter().take(16) {
             let _ = write!(leaf, "{byte:02x}");
         }
-        return Ok(PathBuf::from("/tmp")
+        return Ok(crate::NormalizedPath::from("/tmp")
             .join(format!(".rp-path-{leaf}.sock"))
             .to_string_lossy()
             .into_owned());
     }
     let directory = match std::env::var_os("XDG_RUNTIME_DIR") {
-        Some(value) => PathBuf::from(value)
+        Some(value) => crate::NormalizedPath::from(value)
             .join("running-process")
             .join("broker-v2"),
-        None => PathBuf::from(format!("/tmp/running-process-{}/broker-v2", unsafe {
+        None => crate::NormalizedPath::from(format!("/tmp/running-process-{}/broker-v2", unsafe {
             libc::getuid()
         })),
     };
@@ -314,12 +313,12 @@ pub fn ipc_endpoint_name_limit() -> crate::platform::ipc::EndpointNameLimit {
 /// the hash and length-limit tests remain deterministic. Callers that bind
 /// create the parent directory themselves.
 #[cfg(feature = "ipc")]
-fn broker_v1_socket_dir() -> std::path::PathBuf {
-    use std::path::PathBuf;
-
+fn broker_v1_socket_dir() -> crate::NormalizedPath {
     match std::env::var_os("XDG_RUNTIME_DIR") {
-        Some(dir) => PathBuf::from(dir).join("running-process").join("broker"),
-        None => PathBuf::from(format!("/tmp/running-process-{}/broker", unsafe {
+        Some(dir) => crate::NormalizedPath::from(dir)
+            .join("running-process")
+            .join("broker"),
+        None => crate::NormalizedPath::from(format!("/tmp/running-process-{}/broker", unsafe {
             libc::getuid()
         })),
     }
@@ -355,9 +354,9 @@ pub fn ipc_endpoint_scope_bytes(path: &std::path::Path) -> Vec<u8> {
 }
 
 #[cfg(feature = "ipc")]
-pub fn ipc_broker_v2_runtime_dir() -> std::path::PathBuf {
+pub fn ipc_broker_v2_runtime_dir() -> crate::NormalizedPath {
     match std::env::var_os("XDG_RUNTIME_DIR") {
-        Some(dir) => std::path::PathBuf::from(dir)
+        Some(dir) => crate::NormalizedPath::from(dir)
             .join("running-process")
             .join("broker-v2"),
         None => crate::platform::ipc::per_user_runtime_fallback(),

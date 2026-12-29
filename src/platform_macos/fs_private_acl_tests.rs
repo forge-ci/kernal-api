@@ -18,7 +18,8 @@ fn grant_acl(path: &Path, mode: &str, acl: &str) {
 #[test]
 fn open_file_acl_rejects_grants_and_stays_bound_after_replacement() {
     let directory = tempfile::tempdir().expect("temporary directory");
-    let original_path = directory.path().join("artifact");
+    let root = crate::NormalizedPath::from(directory.path());
+    let original_path = root.join("artifact");
     let original = OpenOptions::new()
         .read(true)
         .write(true)
@@ -28,7 +29,7 @@ fn open_file_acl_rejects_grants_and_stays_bound_after_replacement() {
         .expect("create original");
     super::ensure_no_extended_acl(&original).expect("original without ACL");
 
-    std::fs::rename(&original_path, directory.path().join("moved")).expect("rename original");
+    std::fs::rename(&original_path, root.join("moved")).expect("rename original");
     let replacement = OpenOptions::new()
         .read(true)
         .write(true)
@@ -49,7 +50,7 @@ fn open_file_acl_rejects_grants_and_stays_bound_after_replacement() {
 #[test]
 fn open_file_acl_rejects_inherited_grants() {
     let directory = tempfile::tempdir().expect("temporary directory");
-    let child = directory.path().join("child");
+    let child = crate::NormalizedPath::from(directory.path()).join("child");
     std::fs::create_dir(&child).expect("create child");
     // Test the held-file validator, not automatic inheritance on the backing
     // filesystem (Recovery's scratch filesystem does not propagate this ACL).

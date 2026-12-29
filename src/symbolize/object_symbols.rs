@@ -3,13 +3,14 @@
 //! The parser lives in the disposable worker for the same reason as the PDB
 //! parser: malformed debug data must never enter the long-lived daemon.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use object::{Object as _, ObjectSection as _, ObjectSymbol as _};
 
 use crate::discovery::{self, ResolveOutcome};
 use crate::line_numbers::line_numbers_requested;
 use kernal_api::symbolize::wire::{DiscoveryConfig, DiscoverySource, ModuleRef};
+use kernal_api::NormalizedPath;
 
 /// A verified ELF or Mach-O symbol source.
 pub enum ModuleSymbols {
@@ -371,31 +372,32 @@ fn decompress_xz_to_temp(compressed: &[u8]) -> Option<tempfile::NamedTempFile> {
     Some(file)
 }
 
-fn native_symbol_name(image: &Path, identity: &str) -> PathBuf {
+fn native_symbol_name(image: &Path, identity: &str) -> NormalizedPath {
     let name = image
         .file_name()
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("module"));
+        .map(|part| part.to_os_string())
+        .unwrap_or_else(|| std::ffi::OsString::from("module"));
     if identity.starts_with("macho:") {
         let mut bundle = name.clone();
-        bundle.as_mut_os_string().push(".dSYM");
-        bundle
+        bundle.push(".dSYM");
+        NormalizedPath::from(bundle)
             .join("Contents")
             .join("Resources")
             .join("DWARF")
             .join(name)
     } else {
         let mut debug = name;
-        debug.as_mut_os_string().push(".debug");
-        debug
+        debug.push(".debug");
+        NormalizedPath::from(debug)
     }
 }
 
-fn configured_stores() -> Vec<PathBuf> {
+fn configured_stores() -> Vec<NormalizedPath> {
     crate::env::EnvKey::KernalApiSymbolPath
         .get_os()
         .map_or_else(Vec::new, |value| {
-            std::env::split_paths(&value)
+            NormalizedPath::split_paths(&value)
+                .into_iter()
                 .filter(|path| !path.as_os_str().is_empty())
                 .collect()
         })
@@ -411,7 +413,7 @@ mod tests {
 
     #[test]
     fn this_test_binary_has_a_typed_build_identity() {
-        let exe = std::env::current_exe().unwrap();
+        let exe = NormalizedPath::current_exe().unwrap();
         let identity = object_identity(&exe).expect("ELF/Mach-O test binary identity");
         assert!(
             identity.starts_with("elf:") || identity.starts_with("macho:"),
@@ -421,7 +423,7 @@ mod tests {
 
     #[test]
     fn embedded_symbols_from_this_exact_build_resolve() {
-        let exe = std::env::current_exe().unwrap();
+        let exe = NormalizedPath::current_exe().unwrap();
         let module = ModuleRef {
             name: exe.file_name().unwrap().to_string_lossy().into_owned(),
             path_hint: Some(exe.to_string_lossy().into_owned()),
@@ -441,7 +443,7 @@ mod tests {
 
     #[test]
     fn symbol_addresses_use_the_capture_module_base_convention() {
-        let exe = std::env::current_exe().unwrap();
+        let exe = NormalizedPath::current_exe().unwrap();
         let bytes = std::fs::read(&exe).unwrap();
         let file = object::File::parse(&*bytes).unwrap();
         let (expected_offset, expected_name) = file
@@ -487,8 +489,8 @@ mod line_table_tests {
     ///
     /// Not a committed fixture: a checked-in ELF drifts from the toolchain and
     /// could keep passing while real builds emitted nothing.
-    fn self_image() -> std::path::PathBuf {
-        std::env::current_exe().expect("current exe")
+    fn self_image() -> NormalizedPath {
+        NormalizedPath::current_exe().expect("current exe")
     }
 
     #[test]

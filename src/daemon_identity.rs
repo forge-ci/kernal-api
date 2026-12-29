@@ -5,9 +5,11 @@
 //! public vocabulary and deliberately does not choose endpoint names, product
 //! protocol identifiers, or daemon lifecycle policy.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use running_process::backend_identity as backend;
+
+use crate::NormalizedPath;
 
 #[path = "daemon_identity_control.rs"]
 mod control;
@@ -90,7 +92,7 @@ pub struct DaemonIdentityRecord {
     /// Operating-system process identifier.
     pub pid: u32,
     /// Executable path the daemon was started from.
-    pub executable_path: PathBuf,
+    pub executable_path: NormalizedPath,
     /// BLAKE3 digest of that executable.
     pub blake3_digest: [u8; 32],
     /// Historical SHA-256 probe digest; all zeroes when not computed.
@@ -111,9 +113,12 @@ impl DaemonIdentity {
     /// No field is checked against the host; use [`Self::verify_live`] or a
     /// probe for that.
     pub fn from_record(record: DaemonIdentityRecord) -> Self {
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        // Crate boundary: `running_process::backend_identity::DaemonProcess::exe_path` is `PathBuf`.
+        let exe_path = record.executable_path.into_path_buf();
         Self::from_backend(backend::DaemonProcess {
             pid: record.pid,
-            exe_path: record.executable_path,
+            exe_path,
             exe_hash: record.blake3_digest,
             legacy_exe_sha256: record.legacy_sha256_digest,
             boot_id: record.boot_id,
@@ -125,9 +130,12 @@ impl DaemonIdentity {
 
     /// Copy every field of this identity into a plain record.
     pub fn to_record(&self) -> DaemonIdentityRecord {
+        #[allow(unknown_lints, ban_std_pathbuf)]
+        // Crate boundary: `running_process::backend_identity::DaemonProcess::exe_path` is `PathBuf`.
+        let executable_path = NormalizedPath::from_os_boundary(self.inner.exe_path.clone());
         DaemonIdentityRecord {
             pid: self.inner.pid,
-            executable_path: self.inner.exe_path.clone(),
+            executable_path,
             blake3_digest: self.inner.exe_hash,
             legacy_sha256_digest: self.inner.legacy_exe_sha256,
             boot_id: self.inner.boot_id.clone(),

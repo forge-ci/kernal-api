@@ -22,8 +22,8 @@ use kernal_api::{ProcessPriority, ProcessSessionOptions, SpawnAdmission, SpawnSp
 const SPAWNS: u32 = 200;
 const TRIVIAL_ARGS: [&str; 2] = ["--list", "__session_spawn_cost_matches_nothing__"];
 
-fn trivial_child() -> std::path::PathBuf {
-    std::env::current_exe().expect("test binary path")
+fn trivial_child() -> kernal_api::NormalizedPath {
+    kernal_api::NormalizedPath::current_exe().expect("test binary path")
 }
 
 fn piped() -> SpawnSpec {

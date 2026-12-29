@@ -88,7 +88,7 @@ fn sampler_less_mode_still_spools_a_parseable_crash_record() {
             no_sampler_metadata(),
             kernal_api::crash::InstallOptions::new()
                 .without_sampler()
-                .spool_dir(std::path::PathBuf::from(dir)),
+                .spool_dir(kernal_api::NormalizedPath::from(dir)),
         )
         .expect("install sampler-less capture");
         assert!(guard.is_armed());
@@ -101,19 +101,20 @@ fn sampler_less_mode_still_spools_a_parseable_crash_record() {
     }
 
     let root = tempfile::tempdir().expect("temp root");
-    let spool = root.path().join("spool");
-    let child = std::process::Command::new(std::env::current_exe().expect("test binary"))
-        .args([
-            NO_SAMPLER_TEST,
-            "--exact",
-            "--nocapture",
-            "--test-threads=1",
-        ])
-        .env(NO_SAMPLER_CHILD_ENV, &spool)
-        .env_remove(kernal_api::crash::NO_CRASH_HANDLER_ENV)
-        .env_remove(kernal_api::crash::spool::SPOOL_DIR_ENV)
-        .output()
-        .expect("run crashing child");
+    let spool = kernal_api::NormalizedPath::new(root.path()).join("spool");
+    let child =
+        std::process::Command::new(kernal_api::NormalizedPath::current_exe().expect("test binary"))
+            .args([
+                NO_SAMPLER_TEST,
+                "--exact",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(NO_SAMPLER_CHILD_ENV, &spool)
+            .env_remove(kernal_api::crash::NO_CRASH_HANDLER_ENV)
+            .env_remove(kernal_api::crash::spool::SPOOL_DIR_ENV)
+            .output()
+            .expect("run crashing child");
     assert!(
         !child.status.success(),
         "child did not crash: {}\n{}",
@@ -124,7 +125,7 @@ fn sampler_less_mode_still_spools_a_parseable_crash_record() {
     let records: Vec<_> = std::fs::read_dir(&spool)
         .expect("explicit spool directory was created")
         .flatten()
-        .map(|entry| std::fs::read(entry.path()).expect("read record"))
+        .map(|entry| std::fs::read(spool.join(entry.file_name())).expect("read record"))
         .filter(|bytes| bytes.len() == kernal_api::crash::spool::RECORD_SIZE)
         .collect();
     assert_eq!(

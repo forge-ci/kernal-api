@@ -6,10 +6,10 @@
 //! interface since 10.10; `load -w` still works everywhere we support but is
 //! deprecated, so it is kept only as the fallback when `bootstrap` is refused.
 
-use std::path::PathBuf;
 use std::process::Command;
 
 use crate::platform::autostart::{xml_escape, AutostartError, AutostartProgram};
+use crate::NormalizedPath;
 
 /// Render the plist text without touching the filesystem.
 pub fn render_registration(program: &AutostartProgram<'_>) -> String {
@@ -38,7 +38,7 @@ pub fn render_registration(program: &AutostartProgram<'_>) -> String {
     )
 }
 
-pub fn register(program: &AutostartProgram<'_>) -> Result<PathBuf, AutostartError> {
+pub fn register(program: &AutostartProgram<'_>) -> Result<NormalizedPath, AutostartError> {
     let path = plist_path(program)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -81,10 +81,10 @@ pub fn unregister(program: &AutostartProgram<'_>) -> Result<(), AutostartError> 
 }
 
 /// `$HOME/Library/LaunchAgents/<label>.plist`.
-fn plist_path(program: &AutostartProgram<'_>) -> Result<PathBuf, AutostartError> {
+fn plist_path(program: &AutostartProgram<'_>) -> Result<NormalizedPath, AutostartError> {
     let home = std::env::var_os("HOME")
         .ok_or_else(|| AutostartError::Resolve("HOME is not set".into()))?;
-    Ok(PathBuf::from(home)
+    Ok(NormalizedPath::from(home)
         .join("Library")
         .join("LaunchAgents")
         .join(format!("{}.plist", program.label)))

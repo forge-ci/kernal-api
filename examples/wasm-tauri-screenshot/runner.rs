@@ -2,7 +2,7 @@
 use kernal_api::async_engine::{CancellationSource, RuntimeBuilder};
 use kernal_api::wasm::{SketchCompiler, SketchCompilerConfig, SketchModulePolicy};
 use kernal_api::webview::{ExternalWebviewHost, WebviewUrlGrant};
-use std::path::{Path, PathBuf};
+use kernal_api::NormalizedPath;
 use std::process::Command;
 use std::time::Duration;
 mod deadline;
@@ -75,13 +75,13 @@ fn emit_webview_trace(
     omitted
 }
 
-fn build_guest() -> Result<PathBuf, Box<dyn std::error::Error>> {
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR"));
+fn build_guest() -> Result<NormalizedPath, Box<dyn std::error::Error>> {
+    let repo = NormalizedPath::new(env!("CARGO_MANIFEST_DIR"));
     let guest = repo.join("examples/wasm-tauri-screenshot/guest");
     let target = std::env::var_os("CARGO_TARGET_DIR")
-        .map(PathBuf::from)
+        .map(NormalizedPath::from)
         .unwrap_or_else(|| repo.join("target/screenshot-proof"));
-    let target = std::path::absolute(target)?.join("kernal-api-wasm-tauri-guest");
+    let target = NormalizedPath::absolute(target)?.join("kernal-api-wasm-tauri-guest");
     let built = target.join("wasm32-wasip1-threads/release/kernal-api-wasm-tauri-guest.wasm");
     let admitted = built.with_file_name("kernal-api-wasm-tauri-guest.admitted.wasm");
     if !Command::new("soldr")
@@ -143,9 +143,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let value = arguments.next().ok_or("option requires a value")?;
         match flag.to_str() {
             Some("--url") if url.is_none() => url = Some(value),
-            Some("--output") if output.is_none() => output = Some(PathBuf::from(value)),
-            Some("--module") if module.is_none() => module = Some(PathBuf::from(value)),
-            Some("--worker") if worker.is_none() => worker = Some(PathBuf::from(value)),
+            Some("--output") if output.is_none() => output = Some(NormalizedPath::from(value)),
+            Some("--module") if module.is_none() => module = Some(NormalizedPath::from(value)),
+            Some("--worker") if worker.is_none() => worker = Some(NormalizedPath::from(value)),
             _ => return Err("usage: kernal-api-wasm-tauri --url <http(s)-url> --output <png> [--module <built-wasm>] [--worker <native-worker>]".into()),
         }
     }
@@ -154,8 +154,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let url = url.ok_or("--url is required")?;
     let grant = WebviewUrlGrant::new(url.to_str().ok_or("URL must be UTF-8")?)?;
-    let output = std::path::absolute(output.ok_or("--output is required")?)?;
-    let parent = std::fs::canonicalize(output.parent().ok_or("output needs a parent")?)?;
+    let output = NormalizedPath::absolute(output.ok_or("--output is required")?)?;
+    let parent = NormalizedPath::canonicalize(output.parent().ok_or("output needs a parent")?)?;
     let output = parent.join(output.file_name().ok_or("output needs a filename")?);
     if output.is_dir() {
         return Err("output must be a file".into());
@@ -189,8 +189,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if !diagnostic_in_process {
         use kernal_api::wasm::{SketchWorkerConfig, SketchWorkerTerminal};
         let executable = match worker {
-            Some(path) => std::path::absolute(path)?,
-            None => std::env::current_exe()?.with_file_name(format!(
+            Some(path) => NormalizedPath::absolute(path)?,
+            None => NormalizedPath::current_exe()?.with_file_name(format!(
                 "kernal-wasm-worker{}",
                 std::env::consts::EXE_SUFFIX
             )),

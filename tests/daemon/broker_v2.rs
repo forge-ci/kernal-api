@@ -62,7 +62,7 @@ fn published_daemon_round_trips_through_connect() {
     assert_eq!(&reply, b"ping");
     server.join().expect("server thread");
 
-    let path = publication.path().to_path_buf();
+    let path = kernal_api::NormalizedPath::new(publication.path());
     drop(publication);
     assert!(
         !path.exists(),

@@ -1,12 +1,13 @@
 #![cfg(feature = "sqlite")]
 
 use kernal_api::sqlite::{Connection, Error, QueryLimits, Row, Value, MAX_BUSY_TIMEOUT};
+use kernal_api::NormalizedPath;
 use std::{mem::size_of, time::Duration};
 use tempfile::tempdir;
 
-fn database() -> (tempfile::TempDir, std::path::PathBuf, Connection) {
+fn database() -> (tempfile::TempDir, NormalizedPath, Connection) {
     let directory = tempdir().unwrap();
-    let path = directory.path().join("state.sqlite");
+    let path = NormalizedPath::new(directory.path()).join("state.sqlite");
     let connection = Connection::open(&path).unwrap();
     (directory, path, connection)
 }
@@ -108,7 +109,7 @@ fn immediate_writer_exclusion_is_busy() {
 #[test]
 fn readonly_never_creates_or_mutates() {
     let directory = tempdir().unwrap();
-    let missing = directory.path().join("missing.sqlite");
+    let missing = NormalizedPath::new(directory.path()).join("missing.sqlite");
     assert!(Connection::open_read_only(&missing).is_err());
     assert!(!missing.exists());
     let (_directory, path, connection) = database();
@@ -130,7 +131,7 @@ fn backup_captures_wal_state_and_never_overwrites() {
     connection
         .execute("INSERT INTO values_table VALUES (7)", &[])
         .unwrap();
-    let backup = directory.path().join("backup.sqlite");
+    let backup = NormalizedPath::new(directory.path()).join("backup.sqlite");
     connection.backup_to(&backup).unwrap();
     assert_eq!(
         Connection::open_read_only(&backup)
@@ -162,7 +163,7 @@ fn backup_allows_more_than_ten_successful_page_batches() {
     connection
         .execute("INSERT INTO values_table VALUES (zeroblob(5000000))", &[])
         .unwrap();
-    let backup = directory.path().join("large-backup.sqlite");
+    let backup = NormalizedPath::new(directory.path()).join("large-backup.sqlite");
     connection.backup_to(&backup).unwrap();
     assert_eq!(
         Connection::open_read_only(&backup)
@@ -320,7 +321,7 @@ fn query_limits_charge_empty_multicolumn_rows_exactly() {
 #[test]
 fn busy_timeout_is_configurable_but_bounded() {
     let (directory, _path, _connection) = database();
-    let second = directory.path().join("second.sqlite");
+    let second = NormalizedPath::new(directory.path()).join("second.sqlite");
     Connection::open_with_busy_timeout(&second, MAX_BUSY_TIMEOUT).unwrap();
     assert!(matches!(
         Connection::open_with_busy_timeout(&second, MAX_BUSY_TIMEOUT + Duration::from_millis(1)),

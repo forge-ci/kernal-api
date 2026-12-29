@@ -9,7 +9,7 @@ use kernal_api::platform::process::{
     force_terminate_process_group, redirect_standard_streams_to_log, set_priority,
     ProcessIdentityAction, ProcessIdentityCapture, ProcessLiveness,
 };
-use kernal_api::ProcessPriority;
+use kernal_api::{NormalizedPath, ProcessPriority};
 use std::io::{Read as _, Write as _};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -59,7 +59,7 @@ fn say(text: &str) {
 }
 
 fn command(mode: &str) -> Command {
-    let mut command = Command::new(std::env::current_exe().expect("test binary"));
+    let mut command = Command::new(NormalizedPath::current_exe().expect("test binary"));
     command
         .args([
             "--exact",
@@ -231,7 +231,7 @@ fn image_path_is_read_through_a_live_reference() {
     let me = ProcessLiveness::open(std::process::id()).expect("self");
     assert!(kernal_api::platform::process::same_executable_path(
         &executable_path(&me).expect("own image"),
-        &std::env::current_exe().expect("current_exe"),
+        &NormalizedPath::current_exe().expect("current_exe"),
     ));
 
     let mut child = probe("sleeper", false);
@@ -263,7 +263,7 @@ fn bare_pid_liveness_probe_tracks_a_child_through_exit() {
 #[test]
 fn standard_streams_redirect_to_an_append_log() {
     let directory = tempfile::tempdir().expect("tempdir");
-    let log = directory.path().join("daemon.log");
+    let log = NormalizedPath::new(directory.path()).join("daemon.log");
     std::fs::write(&log, b"existing\n").expect("seed log");
     let output = command("redirect")
         .env(LOG, &log)
@@ -292,7 +292,9 @@ fn standard_streams_redirect_to_an_append_log() {
 #[test]
 fn unopenable_log_is_reported_without_redirecting() {
     let directory = tempfile::tempdir().expect("tempdir");
-    let missing = directory.path().join("no-such-dir").join("x.log");
+    let missing = NormalizedPath::new(directory.path())
+        .join("no-such-dir")
+        .join("x.log");
     let output = command("redirect")
         .env(LOG, &missing)
         .stdin(Stdio::piped())

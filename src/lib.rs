@@ -21,7 +21,6 @@ std::cfg_select! {
 use std::cfg_select;
 use std::ffi::{OsStr, OsString};
 use std::io;
-use std::path::PathBuf;
 use std::process::ExitStatus;
 
 mod process_adapter;
@@ -107,6 +106,10 @@ pub mod ape;
 
 /// Wall-clock epoch seconds and milliseconds.
 pub mod clock;
+
+/// Canonical platform-aware normalized path representation and helpers.
+pub mod path;
+pub use path::NormalizedPath;
 
 /// Kernel-owned BLAKE3 content hashing for bytes, readers, and files, plus
 /// an incremental hasher and key-derivation domain separation.
@@ -757,7 +760,7 @@ pub(crate) enum PriorityPolicy {
 pub struct SpawnSpec {
     program: OsString,
     args: Vec<OsString>,
-    current_dir: Option<PathBuf>,
+    current_dir: Option<NormalizedPath>,
     env: Vec<(OsString, OsString)>,
     clear_env: bool,
     stdin: StreamMode,
@@ -807,7 +810,7 @@ impl SpawnSpec {
     }
 
     /// Set the child working directory.
-    pub fn current_dir(mut self, path: impl Into<PathBuf>) -> Self {
+    pub fn current_dir(mut self, path: impl Into<NormalizedPath>) -> Self {
         self.current_dir = Some(path.into());
         self
     }
@@ -1793,8 +1796,8 @@ mod tests {
     #[test]
     fn bounded_command_forwards_owner_death_to_the_native_runner() {
         let temporary = tempfile::tempdir().expect("temporary pid directory");
-        let pid_file = temporary.path().join("bounded-owner-death.pid");
-        let mut owner = Command::new(std::env::current_exe().expect("test executable"))
+        let pid_file = crate::NormalizedPath::new(temporary.path()).join("bounded-owner-death.pid");
+        let mut owner = Command::new(crate::NormalizedPath::current_exe().expect("test executable"))
             .arg("--exact")
             .arg(helper_test_name("helper_bounded_owner_death_child"))
             .arg("--nocapture")
@@ -1855,7 +1858,7 @@ mod tests {
 
     #[test]
     fn bounded_command_refuses_a_missing_deadline_before_spawning() {
-        let marker = std::env::temp_dir().join(format!(
+        let marker = crate::NormalizedPath::temp_dir().join(format!(
             "kernal-api-no-deadline-{}-{:?}",
             std::process::id(),
             std::thread::current().id()
@@ -1913,7 +1916,7 @@ mod tests {
         // macOS exposes /var as a symlink to /private/var, and `pwd` reports
         // the resolved path. Compare the canonical form so the assertion
         // reflects directory identity rather than that implementation detail.
-        let expected_cwd = std::fs::canonicalize(temporary_directory.path())
+        let expected_cwd = crate::NormalizedPath::canonicalize(temporary_directory.path())
             .expect("canonical temporary cwd")
             .to_string_lossy()
             .into_owned();
@@ -2095,7 +2098,7 @@ mod tests {
             std::str::from_utf8(&output.stdout)
                 .expect("pwd emits a UTF-8 path")
                 .trim_end(),
-            std::fs::canonicalize(directory.path())
+            crate::NormalizedPath::canonicalize(directory.path())
                 .expect("temporary working directory remains available")
                 .to_string_lossy(),
         );

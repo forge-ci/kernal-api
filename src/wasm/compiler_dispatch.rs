@@ -134,11 +134,11 @@ pub(in crate::wasm) mod tests {
     ];
 
     pub(in crate::wasm) fn compiler_helper_spec() -> crate::SpawnSpec {
-        let spec = crate::SpawnSpec::new(std::env::current_exe().unwrap())
+        let spec = crate::SpawnSpec::new(crate::NormalizedPath::current_exe().unwrap())
             .arg("--exact")
             .arg("wasm::compiler_dispatch::tests::compiler_guest_native_helper")
             .arg("--nocapture")
-            .current_dir(std::env::current_dir().unwrap())
+            .current_dir(crate::NormalizedPath::current_dir().unwrap())
             .clear_env(true)
             .env("KERNAL_COMPILER_WIRE_HELPER", "dual");
         // The Windows process loader and Rust test harness require these
@@ -298,12 +298,12 @@ pub(in crate::wasm) mod tests {
     #[ignore = "requires freshly built KERNAL_COMPILER_GUEST_WASM revision-8 guest"]
     fn compiler_actual_guest_spawns_drains_hashes_persists_and_waits() {
         let output = tempfile::tempdir().unwrap();
-        let artifact = output.path().join("compiler-artifact");
+        let artifact = crate::NormalizedPath::new(output.path()).join("compiler-artifact");
         execute_actual_guest(artifact.clone(), compiler_helper_spec());
         assert_verified_artifact(&artifact);
     }
 
-    fn execute_actual_guest(output: std::path::PathBuf, spec: crate::SpawnSpec) {
+    fn execute_actual_guest(output: crate::NormalizedPath, spec: crate::SpawnSpec) {
         let bytes = std::fs::read(
             std::env::var_os("KERNAL_COMPILER_GUEST_WASM").expect("compiler guest artifact"),
         )

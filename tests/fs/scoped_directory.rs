@@ -1,11 +1,13 @@
 use kernal_api::fs::{ContextPathKind, ScopedDirectory, ScopedOpenOptions, TemporaryDirectory};
+use kernal_api::NormalizedPath;
 
 #[test]
 fn a_scoped_directory_rejects_parent_escape() {
     let scratch = TemporaryDirectory::new().unwrap();
-    let child = scratch.path().join("child");
+    let root = NormalizedPath::new(scratch.path());
+    let child = root.join("child");
     std::fs::create_dir(&child).unwrap();
-    std::fs::write(scratch.path().join("outside"), b"outside").unwrap();
+    std::fs::write(root.join("outside"), b"outside").unwrap();
 
     let directory = ScopedDirectory::open(child).unwrap();
     let mut options = ScopedOpenOptions::new();

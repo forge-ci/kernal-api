@@ -4,18 +4,19 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use kernal_api::fs_scan::{self, EntryKind, ScanOptions};
+use kernal_api::NormalizedPath;
 
 #[test]
 fn stream_preserves_names_parents_and_deduplicates_hardlinks(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let fixture = tempfile::tempdir()?;
-    let root = fixture.path();
+    let root = NormalizedPath::new(fixture.path());
     std::fs::create_dir(root.join("sub"))?;
     std::fs::write(root.join("sub/name.txt"), vec![42; 8192])?;
     std::fs::hard_link(root.join("sub/name.txt"), root.join("alias"))?;
     let mut serial = HashMap::new();
     let summary = fs_scan::scan_stream(
-        root,
+        &root,
         &ScanOptions {
             threads: Some(1),
             ..Default::default()
@@ -44,7 +45,7 @@ fn stream_preserves_names_parents_and_deduplicates_hardlinks(
         .get(Path::new("sub").as_os_str())
         .ok_or("missing sub")?;
     let file = serial
-        .get(Path::new("sub").join("name.txt").as_os_str())
+        .get(NormalizedPath::new("sub").join("name.txt").as_os_str())
         .ok_or("missing file")?;
     let alias = serial
         .get(Path::new("alias").as_os_str())
@@ -57,7 +58,7 @@ fn stream_preserves_names_parents_and_deduplicates_hardlinks(
     assert_eq!(summary.allocated, serial.values().map(|e| e.3).sum::<u64>());
     assert_eq!(summary.apparent, serial.values().map(|e| e.4).sum::<u64>());
     let parallel = fs_scan::scan_stream(
-        root,
+        &root,
         &ScanOptions {
             threads: Some(8),
             ..Default::default()
@@ -84,21 +85,17 @@ fn stream_preserves_names_parents_and_deduplicates_hardlinks(
 #[test]
 fn cancellation_root_errors_and_thread_validation() -> Result<(), Box<dyn std::error::Error>> {
     let fixture = tempfile::tempdir()?;
-    std::fs::write(fixture.path().join("file"), b"hello")?;
+    let root = NormalizedPath::new(fixture.path());
+    std::fs::write(root.join("file"), b"hello")?;
     let mut calls = 0;
-    let summary = fs_scan::scan_stream(fixture.path(), &ScanOptions::default(), |_| {
+    let summary = fs_scan::scan_stream(&root, &ScanOptions::default(), |_| {
         calls += 1;
         false
     })?;
     assert!(summary.cancelled);
     assert_eq!(summary.entries, 1);
     assert_eq!(calls, 1);
-    assert!(fs_scan::scan_stream(
-        &fixture.path().join("absent"),
-        &ScanOptions::default(),
-        |_| true
-    )
-    .is_err());
+    assert!(fs_scan::scan_stream(&root.join("absent"), &ScanOptions::default(), |_| true).is_err());
     for threads in [0, 257] {
         assert!(fs_scan::scan_stream(
             fixture.path(),

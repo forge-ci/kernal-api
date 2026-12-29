@@ -255,7 +255,6 @@ pub use ipc_private_dir::{
 #[cfg(feature = "ipc")]
 pub fn ipc_broker_endpoint_name(bare_name: &str, path_scoped: bool) -> std::io::Result<String> {
     use std::fmt::Write as _;
-    use std::path::PathBuf;
 
     let mut hash = blake3::Hasher::new();
     if path_scoped {
@@ -265,7 +264,7 @@ pub fn ipc_broker_endpoint_name(bare_name: &str, path_scoped: bool) -> std::io::
         for byte in hash.finalize().as_bytes().iter().take(16) {
             let _ = write!(leaf, "{byte:02x}");
         }
-        return Ok(PathBuf::from("/tmp")
+        return Ok(crate::NormalizedPath::from("/tmp")
             .join(format!(".rp-path-{leaf}.sock"))
             .to_string_lossy()
             .into_owned());
@@ -276,8 +275,8 @@ pub fn ipc_broker_endpoint_name(bare_name: &str, path_scoped: bool) -> std::io::
         let _ = write!(leaf, "{byte:02x}");
     }
     let root = std::env::var_os("TMPDIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/tmp"));
+        .map(crate::NormalizedPath::from)
+        .unwrap_or_else(|| crate::NormalizedPath::from("/tmp"));
     Ok(root
         .join(format!(".rp-{}-broker-v2", unsafe { libc::getuid() }))
         .join(format!("{leaf}.sock"))
@@ -307,12 +306,10 @@ pub fn ipc_endpoint_name_limit() -> crate::platform::ipc::EndpointNameLimit {
 /// `/tmp` fallback applies. Performs no filesystem writes: name derivation
 /// stays pure so the hash and length-limit tests remain deterministic.
 #[cfg(feature = "ipc")]
-fn broker_v1_socket_dir() -> std::path::PathBuf {
-    use std::path::PathBuf;
-
+fn broker_v1_socket_dir() -> crate::NormalizedPath {
     let root = std::env::var_os("TMPDIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/tmp"));
+        .map(crate::NormalizedPath::from)
+        .unwrap_or_else(|| crate::NormalizedPath::from("/tmp"));
     root.join(format!(".rp-{}", unsafe { libc::getuid() }))
 }
 
@@ -353,12 +350,12 @@ pub fn ipc_endpoint_scope_bytes(path: &std::path::Path) -> Vec<u8> {
 }
 
 #[cfg(feature = "ipc")]
-pub fn ipc_broker_v2_runtime_dir() -> std::path::PathBuf {
+pub fn ipc_broker_v2_runtime_dir() -> crate::NormalizedPath {
     // macOS hands each user a private `TMPDIR` (`/var/folders/...`), so it is
     // already per-user. The short leaf matters here: the broker's sockets
     // share this root and `sun_path` is only 104 bytes.
     match std::env::var_os("TMPDIR") {
-        Some(tmp) => std::path::PathBuf::from(tmp).join("rp-broker-v2"),
+        Some(tmp) => crate::NormalizedPath::from(tmp).join("rp-broker-v2"),
         None => crate::platform::ipc::per_user_runtime_fallback(),
     }
 }
