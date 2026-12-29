@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ci import ci_mode, full_coverage
 
-QUEUE_TIER_IF = "github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')"
+QUEUE_TIER_IF = "${{ fromJSON(needs.verify.outputs.plan || '{}').run_queue_tier }}"
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml"
 
 
@@ -173,7 +173,7 @@ class ModeTests(unittest.TestCase):
         self.assertIn('ci/verify_source_sha.py "${{ steps.mode.outputs.sha }}"', text)
         for job in ("build", "test"):
             body = _job_body(text, job)
-            self.assertIn("needs.linux.outputs.mode == 'full'", body)
+            self.assertIn("fromJSON(needs.verify.outputs.plan || '{}').is_full", body)
             self.assertIn("ref: ${{ needs.linux.outputs.sha }}", body)
         # Unified `lint` runs beside `linux`, so it selects its mode and SHA itself.
         lint_job = _job_body(text, "lint")
@@ -183,7 +183,10 @@ class ModeTests(unittest.TestCase):
         self.assertIn("steps.mode.outputs.mode != 'minimal'", text)
         self.assertIn("steps.mode.outputs.mode == 'full'", text)
         self.assertIn("name: Full coverage", text)
-        self.assertIn("always() && needs.linux.outputs.mode == 'full'", text)
+        self.assertIn(
+            "always() && needs.verify.result == 'success' && fromJSON(needs.verify.outputs.plan).is_full",
+            text,
+        )
         self.assertIn("ci/full_coverage.py", text)
         self.assertIn("name: Lint", text)
         self.assertNotIn("name: Dylint (${{ matrix.os }})", text)
@@ -194,7 +197,7 @@ class ModeTests(unittest.TestCase):
         # remotely. A main push runs it too and saves the Dylint cache.
         self.assertEqual(
             re.findall(r"(?m)^    if: (.*)$", lint_job),
-            ["needs.verify.outputs.skip_lint != 'true'"],
+            ["${{ fromJSON(needs.verify.outputs.plan || '{}').run_lint }}"],
         )
         self.assertNotIn("matrix:", lint_job)
         self.assertIn("run: soldr lint rust --host-only --check --locked --all-features", lint_job)

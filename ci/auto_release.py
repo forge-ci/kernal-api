@@ -12,14 +12,18 @@ import tomllib
 try:
     from ci import _env
     from ci._env import EnvKey
+    from ci.release_plan import AutoReleasePlan, build_auto_release_plan
 except ImportError:  # run as a script: ci/ is sys.path[0]
     import _env
     from _env import EnvKey
+    from release_plan import AutoReleasePlan, build_auto_release_plan
+
+__all__ = ["AutoReleasePlan", "build_auto_release_plan", "main", "release_tag", "should_release"]
 
 
 def release_tag(manifest: str) -> str:
     version = tomllib.loads(manifest)["package"]["version"]
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?", version):
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?", version):
         raise ValueError("release version must be a supported semantic version")
     if version == "0.0.0":
         raise ValueError("the namespace reservation must never be released")
@@ -69,13 +73,15 @@ def main() -> None:
             text=True,
         ).splitlines()
         proceed = tag not in existing
-    dry_run = _env.flag(EnvKey.DRY_RUN)
-    publish_crates = proceed and not dry_run and _env.flag(EnvKey.PUBLISH_CRATES_IO)
+    plan = build_auto_release_plan(
+        tag=tag,
+        proceed=proceed,
+        dry_run=_env.flag(EnvKey.DRY_RUN),
+        publish_crates_enabled=_env.flag(EnvKey.PUBLISH_CRATES_IO),
+    )
     with Path(_env.require(EnvKey.GITHUB_OUTPUT)).open("a", encoding="utf-8") as output:
-        output.write(
-            f"tag={tag}\nshould_release={str(proceed).lower()}\npublish_crates={str(publish_crates).lower()}\n"
-        )
-    print(f"{tag}: {'verify release' if proceed else 'no new release'}")
+        output.write(f"plan={plan.to_compact_json()}\n")
+    print(f"{tag}: {'verify release' if plan.should_release else 'no new release'}")
 
 
 if __name__ == "__main__":

@@ -37,12 +37,15 @@ env:
   SOURCE_DATE_EPOCH: "0"
 
 jobs:
+  # ci-plan: ci/release_plan.py::ReleasePlan
   release-guard:
     runs-on: ubuntu-24.04  # ci-lint: allow RUN-006 legacy release-guard job predating forge-quick routing
     timeout-minutes: 15
     permissions:
       contents: read
       actions: write
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -69,6 +72,12 @@ jobs:
         run: >-
           uv run --no-project --with tomli==2.2.1 python
           ci/check_release_process_substrate.py
+      - name: Compute typed release plan
+        id: plan
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          PUBLISH_PYPI: ${{ vars.PUBLISH_PYPI == 'true' }}
+        run: uv run --no-project --python 3.12 ci/release_plan.py
       # A failed release job stops the whole release run.
       - name: Cancel the run (this job failed)
         if: failure()
@@ -279,8 +288,8 @@ jobs:
         run: python3 ci/release_symbols.py check release-assets
 
   publish-pypi:
-    if: ${{ !inputs.dry_run && vars.PUBLISH_PYPI == 'true' }}
-    needs: [validate-and-package, release-assets]
+    if: ${{ fromJSON(needs.release-guard.outputs.plan || '{}').publish_pypi }}
+    needs: [release-guard, validate-and-package, release-assets]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release
@@ -316,8 +325,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
 
   release-assets:
-    if: ${{ !inputs.dry_run }}
-    needs: [validate-and-package, symbolizer-workers, symbols-check]
+    if: ${{ fromJSON(needs.release-guard.outputs.plan || '{}').create_release_assets }}
+    needs: [release-guard, validate-and-package, symbolizer-workers, symbols-check]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Creates the GitHub release.

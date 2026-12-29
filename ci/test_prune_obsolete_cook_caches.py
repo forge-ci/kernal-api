@@ -1095,12 +1095,11 @@ class CookCacheRetentionTests(unittest.TestCase):
         self.assertIn('"ci.test_prune_obsolete_cook_caches"', guards)
         self.assertIn("soldr_version: ${{ steps.setup_soldr.outputs.soldr-version }}", workflow)
         self.assertIn(
-            "needs: [linux, build, test, lint, full-coverage, linux-cache-writer, priority-pool]",
+            "needs: [verify, linux, build, test, lint, full-coverage, linux-cache-writer, priority-pool]",
             workflow,
         )
         self.assertIn("SOLDR_VERSION: ${{ needs['linux-cache-writer'].outputs.soldr_version }}", workflow)
-        self.assertIn("github.event_name == 'push'", workflow)
-        self.assertIn("github.ref == 'refs/heads/main'", workflow)
+        self.assertIn("fromJSON(needs.verify.outputs.plan || '{}').run_cache_retention", workflow)
         self.assertIn('--version "${SOLDR_VERSION}" --apply', workflow)
 
     def test_orphaned_lock_generations_retire_only_over_budget_lru_first(self):
