@@ -330,4 +330,36 @@ impl Frame<'_> {
     pub fn divider_line(&mut self, color: Color) {
         self.imp.divider_line(color);
     }
+
+    /// Paint a cached RGBA image (`size = [width_px, height_px]`, `rgba.len() == width_px * height_px * 4`)
+    /// cover-cropped into a `display_width × display_height` logical-pixel rectangle with `corner_radius`.
+    pub fn image_rgba(
+        &mut self,
+        id: &str,
+        size: [usize; 2],
+        rgba: &[u8],
+        display_width: f32,
+        display_height: f32,
+        corner_radius: f32,
+    ) {
+        self.imp
+            .image_rgba(id, size, rgba, display_width, display_height, corner_radius);
+    }
+
+    /// Like [`Frame::region`], painting a cover-cropped cached RGBA image behind `contents`
+    /// clipped to `style`'s corner radius. When `style.fill` is set, it is painted as a
+    /// soft translucent wash (`alpha = 180` if opaque) or solid base beneath the image.
+    pub fn image_region<R>(
+        &mut self,
+        id: &str,
+        size: [usize; 2],
+        rgba: &[u8],
+        style: &RegionStyle,
+        contents: impl FnOnce(&mut Frame<'_>) -> R,
+    ) -> R {
+        once(contents, |body| {
+            self.imp.image_region(id, size, rgba, style, body)
+        })
+        .0
+    }
 }

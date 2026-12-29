@@ -222,6 +222,27 @@ mod backend {
         pub(crate) fn divider_line(&mut self, _: super::Color) {
             match self.0 {}
         }
+        pub(crate) fn image_rgba(
+            &mut self,
+            _: &str,
+            _: [usize; 2],
+            _: &[u8],
+            _: f32,
+            _: f32,
+            _: f32,
+        ) {
+            match self.0 {}
+        }
+        pub(crate) fn image_region(
+            &mut self,
+            _: &str,
+            _: [usize; 2],
+            _: &[u8],
+            _: &super::RegionStyle,
+            _: &mut dyn FnMut(FrameImp<'_>),
+        ) {
+            match self.0 {}
+        }
         pub(crate) fn button_with(&mut self, _: &str, _: super::ButtonKind) -> bool {
             match self.0 {}
         }

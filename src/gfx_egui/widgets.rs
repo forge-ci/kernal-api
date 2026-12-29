@@ -91,10 +91,17 @@ impl FrameImp<'_> {
         let mut rich = egui::RichText::new(text).color(color32(color));
         if style.display {
             let sz = size.unwrap_or(self.widget_theme().text_size);
-            rich = rich.font(egui::FontId::new(
-                sz,
-                egui::FontFamily::Name("display".into()),
-            ));
+            let display_family = egui::FontFamily::Name("display".into());
+            let has_display = self
+                .ui
+                .ctx()
+                .fonts(|fonts| fonts.families().contains(&display_family));
+            let family = if has_display {
+                display_family
+            } else {
+                egui::FontFamily::Proportional
+            };
+            rich = rich.font(egui::FontId::new(sz, family));
         } else if style.monospace {
             let sz = size.unwrap_or(self.widget_theme().text_size);
             rich = rich.font(egui::FontId::new(sz, egui::FontFamily::Monospace));

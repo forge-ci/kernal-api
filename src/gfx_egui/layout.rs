@@ -48,6 +48,45 @@ fn margin_i8(v: f32) -> i8 {
     }
 }
 
+fn cached_rgba_texture(
+    ctx: &egui::Context,
+    id: &str,
+    size: [usize; 2],
+    rgba: &[u8],
+) -> Option<egui::TextureHandle> {
+    let [w, h] = size;
+    if w == 0 || h == 0 || rgba.len() != w.saturating_mul(h).saturating_mul(4) {
+        return None;
+    }
+    let key = egui::Id::new(("kernal-rgba-tex", id));
+    if let Some(existing) = ctx.data(|data| data.get_temp::<egui::TextureHandle>(key)) {
+        return Some(existing);
+    }
+    let image = egui::ColorImage::from_rgba_unmultiplied(size, rgba);
+    let handle = ctx.load_texture(
+        format!("kernal-rgba-{id}"),
+        image,
+        egui::TextureOptions::LINEAR,
+    );
+    ctx.data_mut(|data| data.insert_temp(key, handle.clone()));
+    Some(handle)
+}
+
+fn cover_uv(size: [usize; 2], target: egui::Vec2) -> egui::Rect {
+    #[allow(clippy::cast_precision_loss, reason = "image dimensions")]
+    let src_aspect = (size[0].max(1) as f32) / (size[1].max(1) as f32);
+    let dst_aspect = (target.x.max(1.0)) / (target.y.max(1.0));
+    if src_aspect > dst_aspect {
+        let keep = (dst_aspect / src_aspect).clamp(0.01, 1.0);
+        let pad = (1.0 - keep) * 0.5;
+        egui::Rect::from_min_max(egui::pos2(pad, 0.0), egui::pos2(1.0 - pad, 1.0))
+    } else {
+        let keep = (src_aspect / dst_aspect).clamp(0.01, 1.0);
+        let pad = (1.0 - keep) * 0.5;
+        egui::Rect::from_min_max(egui::pos2(0.0, pad), egui::pos2(1.0, 1.0 - pad))
+    }
+}
+
 fn region_frame(style: &RegionStyle, dark: bool) -> egui::Frame {
     let margin = match (style.padding_x, style.padding_y) {
         (Some(x), Some(y)) => egui::Margin::symmetric(margin_i8(x), margin_i8(y)),
@@ -189,6 +228,82 @@ impl FrameImp<'_> {
             apply_region_size(ui, style);
             body(FrameImp { ui, shared });
         });
+    }
+
+    pub(crate) fn image_rgba(
+        &mut self,
+        id: &str,
+        size: [usize; 2],
+        rgba: &[u8],
+        display_width: f32,
+        display_height: f32,
+        corner_radius: f32,
+    ) {
+        let w = display_width.max(1.0);
+        let h = display_height.max(1.0);
+        let (rect, _) = self
+            .ui
+            .allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
+        if !self.ui.is_rect_visible(rect) {
+            return;
+        }
+        if let Some(tex) = cached_rgba_texture(self.ui.ctx(), id, size, rgba) {
+            let uv = cover_uv(size, rect.size());
+            let shape = egui::epaint::RectShape::filled(
+                rect,
+                egui::CornerRadius::same(corner(corner_radius)),
+                egui::Color32::WHITE,
+            )
+            .with_texture(tex.id(), uv);
+            self.ui.painter().add(shape);
+        }
+    }
+
+    pub(crate) fn image_region(
+        &mut self,
+        id: &str,
+        size: [usize; 2],
+        rgba: &[u8],
+        style: &RegionStyle,
+        body: &mut dyn FnMut(FrameImp<'_>),
+    ) {
+        let dark = self.ui.visuals().dark_mode;
+        let frame = region_frame(style, dark);
+        let shared = &mut *self.shared;
+        let bg_slot = self.ui.painter().add(egui::Shape::Noop);
+        let wash_slot = self.ui.painter().add(egui::Shape::Noop);
+        let mut prepared = frame.begin(self.ui);
+        apply_region_size(&mut prepared.content_ui, style);
+        body(FrameImp {
+            ui: &mut prepared.content_ui,
+            shared,
+        });
+        let response = prepared.allocate_space(self.ui);
+        let rect = response.rect;
+        let rad = egui::CornerRadius::same(corner(style.corner_radius));
+        // Paint the base border/shadow without filling over the image slot.
+        let mut chrome = prepared.frame;
+        chrome.fill = egui::Color32::TRANSPARENT;
+        prepared.frame = chrome;
+        prepared.paint(self.ui);
+        if let Some(tex) = cached_rgba_texture(self.ui.ctx(), id, size, rgba) {
+            let uv = cover_uv(size, rect.size());
+            let shape = egui::epaint::RectShape::filled(rect, rad, egui::Color32::WHITE)
+                .with_texture(tex.id(), uv);
+            self.ui.painter().set(bg_slot, shape);
+            if let Some(tint) = style.fill {
+                let c = color32(tint);
+                let wash = egui::Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 155);
+                self.ui
+                    .painter()
+                    .set(wash_slot, egui::epaint::RectShape::filled(rect, rad, wash));
+            }
+        } else if let Some(fill) = style.fill {
+            self.ui.painter().set(
+                bg_slot,
+                egui::epaint::RectShape::filled(rect, rad, color32(fill)),
+            );
+        }
     }
 
     pub(crate) fn clickable_region(
