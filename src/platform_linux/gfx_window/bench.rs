@@ -32,7 +32,7 @@ pub(super) fn run(
 ) -> Result<(), GfxError> {
     let hd = std::env::var_os("BENCH_HIDPI").is_some();
     let ppp = if hd { 1.5 } else { 1. };
-    let mut bgra = Vec::new();
+    let mut upload = X11Upload::default();
     let mut samples = Vec::new();
     let mut timings = Vec::with_capacity(100);
     let mut phases = [0.; 3];
@@ -62,8 +62,7 @@ pub(super) fn run(
         let mut render_cpu = || -> Result<Duration, GfxError> {
             let rgba = host.render(w, h, ppp);
             let paint = start.elapsed();
-            rgba_to_bgra(rgba, &mut bgra);
-            present_x11(conn, win, gc, depth, w, h, &bgra)?;
+            upload.present(conn, win, gc, depth, [w, h], rgba)?;
             Ok(paint)
         };
         #[cfg(feature = "gfx-gl")]

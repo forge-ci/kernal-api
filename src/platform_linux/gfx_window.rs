@@ -39,7 +39,7 @@ use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::shm::slot::SlotPool;
 use smithay_client_toolkit::shm::{Shm, ShmHandler};
 use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
-use x11rb::connection::Connection as _;
+use x11rb::connection::{Connection as _, RequestConnection as _};
 use x11rb::protocol::xproto::{
     AtomEnum, ClientMessageData, ClientMessageEvent, ConfigureWindowAux, ConnectionExt as _,
     CreateGCAux, CreateWindowAux, EventMask, ImageFormat, KeyButMask, PropMode, StackMode,
@@ -68,6 +68,10 @@ fn backend_error(error: impl std::fmt::Display) -> GfxError {
 /// Convert premultiplied RGBA8 pixels into little-endian BGRA8 (`Argb8888` / X11 `ZPixmap`).
 pub(crate) fn rgba_to_bgra(rgba: &[u8], out: &mut Vec<u8>) {
     out.resize(rgba.len(), 0);
+    swizzle_into(rgba, out);
+}
+
+fn swizzle_into(rgba: &[u8], out: &mut [u8]) {
     for (src, dst) in rgba
         .as_chunks::<4>()
         .0
@@ -122,46 +126,120 @@ impl X11WakePipe {
     }
 }
 
-fn present_x11(
-    conn: &RustConnection,
-    win: u32,
-    gc: u32,
-    depth: u8,
-    width: u32,
-    height: u32,
-    bgra: &[u8],
-) -> Result<(), GfxError> {
-    let row_bytes = (width as usize).saturating_mul(4);
-    if row_bytes == 0 || height == 0 {
-        return Ok(());
+#[derive(Default)]
+struct X11Upload {
+    size: [u32; 2],
+    previous: Vec<u8>,
+    packed: Vec<u8>,
+}
+
+impl X11Upload {
+    /// Retain the source bytes for exact comparisons. A resize invalidates
+    /// them even if the new image happens to have the same pixel count.
+    fn changes(&mut self, size: [u32; 2], rgba: &[u8]) -> Option<[usize; 4]> {
+        let [width, height] = size.map(|n| n as usize);
+        if self.size != size {
+            let first = self.size == [0, 0];
+            self.size = size;
+            self.previous.clear();
+            // While dragging a border every size is different. Wait for
+            // the size to stabilize before copying a frame for comparison.
+            if !first {
+                return Some([0, 0, width, height]);
+            }
+        }
+        if self.previous.is_empty() {
+            self.previous.extend_from_slice(rgba);
+            return Some([0, 0, width, height]);
+        }
+        let mut left = width;
+        let mut right = 0;
+        let mut top = height;
+        let mut bottom = 0;
+        let stride = width * 4;
+        for (y, (old, new)) in self
+            .previous
+            .chunks_exact_mut(stride)
+            .zip(rgba.chunks_exact(stride))
+            .enumerate()
+        {
+            if old == new {
+                continue;
+            }
+            top = top.min(y);
+            bottom = y + 1;
+            // Only test the columns still outside the accumulated bounds.
+            let old_pixels = old.as_chunks::<4>().0;
+            let new_pixels = new.as_chunks::<4>().0;
+            if old[..left * 4] != new[..left * 4] {
+                left = old_pixels[..left]
+                    .iter()
+                    .zip(&new_pixels[..left])
+                    .position(|(a, b)| a != b)
+                    .unwrap_or(left);
+            }
+            if old[right * 4..] != new[right * 4..] {
+                right += old_pixels[right..]
+                    .iter()
+                    .zip(&new_pixels[right..])
+                    .rposition(|(a, b)| a != b)
+                    .map_or(0, |x| x + 1);
+            }
+            old[left * 4..right * 4].copy_from_slice(&new[left * 4..right * 4]);
+        }
+        (top < bottom).then_some([left, top, right, bottom])
     }
-    let max_rows = (65_536 / row_bytes).max(1);
-    let w16 = u16::try_from(width).map_err(backend_error)?;
-    let mut y = 0usize;
-    let total_h = height as usize;
-    while y < total_h {
-        let chunk_rows = max_rows.min(total_h - y);
-        let h16 = u16::try_from(chunk_rows).map_err(backend_error)?;
-        let y16 = i16::try_from(y).map_err(backend_error)?;
-        let start = y * row_bytes;
-        let end = start + chunk_rows * row_bytes;
-        conn.put_image(
-            ImageFormat::Z_PIXMAP,
-            win,
-            gc,
-            w16,
-            h16,
-            0,
-            y16,
-            0,
-            depth,
-            &bgra[start..end],
-        )
-        .map_err(backend_error)?;
-        y += chunk_rows;
+
+    fn present(
+        &mut self,
+        conn: &RustConnection,
+        win: u32,
+        gc: u32,
+        depth: u8,
+        size: [u32; 2],
+        rgba: &[u8],
+    ) -> Result<(), GfxError> {
+        if size.contains(&0) {
+            return Ok(());
+        }
+        let Some([left, top, right, bottom]) = self.changes(size, rgba) else {
+            // Still flush unrelated requests queued by event handlers.
+            return conn.flush().map_err(backend_error);
+        };
+        let stride = size[0] as usize * 4;
+        let row_bytes = (right - left) * 4;
+        // Allow for the PutImage header and the extended length word.
+        // Bound the scratch buffer even on servers supporting BIG-REQUESTS.
+        let limit = conn
+            .maximum_request_bytes()
+            .saturating_sub(28)
+            .min(256 * 1024);
+        let max_rows = (limit / row_bytes).max(1);
+        let width = u16::try_from(right - left).map_err(backend_error)?;
+        let x = i16::try_from(left).map_err(backend_error)?;
+        for y in (top..bottom).step_by(max_rows) {
+            let rows = max_rows.min(bottom - y);
+            self.packed.resize(rows * row_bytes, 0);
+            for (i, dst) in self.packed.chunks_exact_mut(row_bytes).enumerate() {
+                let start = (y + i) * stride + left * 4;
+                swizzle_into(&rgba[start..start + row_bytes], dst);
+            }
+            conn.put_image(
+                ImageFormat::Z_PIXMAP,
+                win,
+                gc,
+                width,
+                u16::try_from(rows).map_err(backend_error)?,
+                x,
+                i16::try_from(y).map_err(backend_error)?,
+                0,
+                depth,
+                &self.packed,
+            )
+            .map_err(backend_error)?;
+        }
+        conn.flush().map_err(backend_error)
     }
-    conn.flush().map_err(backend_error)?;
-    Ok(())
 }
 
 struct X11Atoms {
@@ -446,7 +524,7 @@ struct X11Target<'a> {
     win: u32,
     gc: u32,
     depth: u8,
-    bgra: Vec<u8>,
+    upload: X11Upload,
     #[cfg(feature = "gfx-gl")]
     gpu: Option<gl::Gl>,
 }
@@ -458,8 +536,14 @@ impl X11Target<'_> {
             gl.draw_x11(self.conn, host, w, h, scale)?;
             return gl.present();
         }
-        rgba_to_bgra(host.render(w, h, scale), &mut self.bgra);
-        present_x11(self.conn, self.win, self.gc, self.depth, w, h, &self.bgra)
+        self.upload.present(
+            self.conn,
+            self.win,
+            self.gc,
+            self.depth,
+            [w, h],
+            host.render(w, h, scale),
+        )
     }
 }
 
@@ -512,7 +596,7 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
         win,
         gc,
         depth: root_depth,
-        bgra: Vec::new(),
+        upload: X11Upload::default(),
         #[cfg(feature = "gfx-gl")]
         gpu,
     };
@@ -521,8 +605,9 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
 
     while !host.should_close() {
         while let Some(ev) = conn.poll_for_event().map_err(backend_error)? {
-            #[cfg(feature = "gfx-gl")]
             if matches!(ev, XEvent::Expose(_)) {
+                target.upload.previous.clear();
+                #[cfg(feature = "gfx-gl")]
                 if let Some(gl) = &mut target.gpu {
                     gl.invalidate();
                 }
@@ -740,7 +825,6 @@ struct WaylandApp {
     /// The evdev code of the held key and when it next repeats.
     held: Option<(u32, Instant)>,
     pointer_pos: egui::Pos2,
-    bgra: Vec<u8>,
     host: FrameHost,
 }
 
@@ -761,7 +845,6 @@ impl WaylandApp {
             return gl.present();
         }
         let rgba = self.host.render(px_w, px_h, ppp);
-        rgba_to_bgra(rgba, &mut self.bgra);
         let w = i32::try_from(px_w).map_err(backend_error)?;
         let h = i32::try_from(px_h).map_err(backend_error)?;
         let stride = w
@@ -771,8 +854,7 @@ impl WaylandApp {
             .pool
             .create_buffer(w, h, stride, self.format)
             .map_err(backend_error)?;
-        let len = canvas.len().min(self.bgra.len());
-        canvas[..len].copy_from_slice(&self.bgra[..len]);
+        swizzle_into(rgba, canvas);
         self.surface.set_buffer_scale(self.scale.max(1));
         buffer.attach_to(&self.surface).map_err(backend_error)?;
         self.surface.damage_buffer(0, 0, w, h);
@@ -840,7 +922,6 @@ fn run_wayland(spec: NativeWindowSpec, host: FrameHost) -> Result<(), GfxError> 
         repeat: REPEAT,
         held: None,
         pointer_pos: egui::Pos2::ZERO,
-        bgra: Vec::new(),
         host,
     };
     let mut event_loop: EventLoop<'_, WaylandApp> = EventLoop::try_new().map_err(backend_error)?;
@@ -1345,3 +1426,23 @@ impl ProvidesRegistryState for WaylandApp {
 
 delegate_dispatch2!(WaylandApp);
 delegate_registry!(WaylandApp);
+
+#[cfg(test)]
+mod upload_tests {
+    use super::X11Upload;
+
+    #[test]
+    fn damage_tracks_disjoint_pixels_and_restarts_after_exposure_or_reshape() {
+        let mut upload = X11Upload::default();
+        let mut rgba = [0; 4 * 5 * 4];
+        assert_eq!(upload.changes([5, 4], &rgba), Some([0, 0, 5, 4]));
+        assert_eq!(upload.changes([5, 4], &rgba), None);
+        rgba[8 * 4 + 3] = 255;
+        rgba[16 * 4] = 1;
+        assert_eq!(upload.changes([5, 4], &rgba), Some([1, 1, 4, 4]));
+        assert_eq!(upload.changes([5, 4], &rgba), None);
+        upload.previous.clear();
+        assert_eq!(upload.changes([5, 4], &rgba), Some([0, 0, 5, 4]));
+        assert_eq!(upload.changes([4, 5], &rgba), Some([0, 0, 4, 5]));
+    }
+}

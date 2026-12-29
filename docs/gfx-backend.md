@@ -39,6 +39,16 @@ If EGL setup fails, a software driver is detected or `LIBGL_ALWAYS_SOFTWARE=1`
 is set, the existing CPU path handles the window. Offscreen snapshots and
 requested captures always rasterize in software for reproducibility.
 
+The software renderer fills constant-color triangles in scanline spans.
+It keeps inclusive shared edges and the original floating-point bilinear
+sample order. Frames of at least 1 MiB use a shared pool capped at 16
+workers and the available parallelism. Each band owns complete rows,
+uses global sample positions and draws meshes in submission order. Small
+frames and hosts without a worker pool use the same code sequentially.
+X11 compares the resulting RGBA bytes and uploads the changed rectangle,
+invalidating the saved frame on resize or exposure. Wayland converts
+RGBA directly into the shared-memory slot.
+
 ### Live timing
 
 Enable `gfx-bench` alongside the desired renderer. For example, run

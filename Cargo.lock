@@ -2578,6 +2578,7 @@ dependencies = [
  "prost",
  "prost-types",
  "raw-window-handle",
+ "rayon-core",
  "reflink-copy",
  "ring",
  "running-process",
