@@ -50,7 +50,13 @@ def run(arguments: list[str], *, cwd: Path | None = None, env: dict[str, str] | 
 def stream(arguments: list[str], *, env: dict[str, str] | None = None) -> Output:
     """Run a command, echoing its combined output live, and keep the lines."""
     with subprocess.Popen(
-        arguments, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace"
+        arguments,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
     ) as process:
         assert process.stdout is not None
         lines = []

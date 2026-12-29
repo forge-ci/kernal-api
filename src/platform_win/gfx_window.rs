@@ -36,10 +36,11 @@ use windows_sys::Win32::System::DataExchange::{
 use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
 use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_F12,
-    VK_HOME, VK_INSERT, VK_LEFT, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT,
-    VK_SPACE, VK_TAB, VK_UP,
+    GetFocus, GetKeyState, SetFocus, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE,
+    VK_F1, VK_F12, VK_F4, VK_HOME, VK_INSERT, VK_LEFT, VK_MENU, VK_NEXT, VK_PRIOR, VK_RETURN,
+    VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
+use windows_sys::Win32::UI::WindowsAndMessaging::WM_SYSCHAR;
 
 use zeroize::Zeroizing;
 
@@ -57,6 +58,7 @@ struct WinHostState {
     width: u32,
     height: u32,
     ppp: f32,
+    high_surrogate: Option<u16>,
 }
 
 thread_local! {
@@ -156,15 +158,42 @@ fn read_clipboard_text() -> Option<Zeroizing<String>> {
     text
 }
 
-fn dispatch_win_message(state: &mut WinHostState, msg: u32, wparam: WPARAM, lparam: LPARAM) {
+fn decode_wm_char(high_surrogate: &mut Option<u16>, unit: u16) -> Option<char> {
+    if (0xD800..=0xDBFF).contains(&unit) {
+        *high_surrogate = Some(unit);
+        return None;
+    }
+    if (0xDC00..=0xDFFF).contains(&unit) {
+        let high = high_surrogate.take()?;
+        return char::decode_utf16([high, unit]).next()?.ok();
+    }
+    *high_surrogate = None;
+    char::from_u32(u32::from(unit))
+}
+
+fn dispatch_win_message(
+    hwnd: HWND,
+    state: &mut WinHostState,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) {
     match msg {
         WM_SIZE => {
             state.width = u32::from(low_i16(lparam.0).unsigned_abs()).max(1);
             state.height = u32::from(high_i16(lparam.0).unsigned_abs()).max(1);
             state.host.schedule_repaint(Duration::ZERO);
         }
-        WM_SETFOCUS => state.host.set_focused(true),
-        WM_KILLFOCUS => state.host.set_focused(false),
+        WM_SETFOCUS => {
+            if !state.host.is_focused() {
+                state.host.set_focused(true);
+            }
+        }
+        WM_KILLFOCUS => {
+            if state.host.is_focused() {
+                state.host.set_focused(false);
+            }
+        }
         WM_MOUSEMOVE => {
             state
                 .host
@@ -180,6 +209,9 @@ fn dispatch_win_message(state: &mut WinHostState, msg: u32, wparam: WPARAM, lpar
                 WM_MBUTTONDOWN => (egui::PointerButton::Middle, true),
                 _ => (egui::PointerButton::Middle, false),
             };
+            if pressed && unsafe { GetFocus() } != hwnd.0 {
+                let _ = unsafe { SetFocus(hwnd.0) };
+            }
             state.host.push_event(egui::Event::PointerButton {
                 pos: pointer_pos(lparam, state.ppp),
                 button,
@@ -203,12 +235,13 @@ fn dispatch_win_message(state: &mut WinHostState, msg: u32, wparam: WPARAM, lpar
         }
         WM_KEYDOWN | WM_SYSKEYDOWN | WM_KEYUP | WM_SYSKEYUP => {
             let pressed = matches!(msg, WM_KEYDOWN | WM_SYSKEYDOWN);
+            let repeat = pressed && (lparam.0 & (1 << 30)) != 0;
             if let Some(key) = map_vk((wparam.0 & 0xFFFF) as u16) {
                 state.host.push_event(egui::Event::Key {
                     key,
                     physical_key: Some(key),
                     pressed,
-                    repeat: false,
+                    repeat,
                     modifiers: current_modifiers(),
                 });
             }
@@ -219,7 +252,8 @@ fn dispatch_win_message(state: &mut WinHostState, msg: u32, wparam: WPARAM, lpar
             }
         }
         WM_CHAR => {
-            if let Some(ch) = char::from_u32((wparam.0 & 0xFFFF) as u32) {
+            if let Some(ch) = decode_wm_char(&mut state.high_surrogate, (wparam.0 & 0xFFFF) as u16)
+            {
                 if !ch.is_control() {
                     state.host.push_event(egui::Event::Text(ch.to_string()));
                 }
@@ -249,13 +283,18 @@ unsafe extern "system" fn wnd_proc(
             unsafe { PostQuitMessage(0) };
             LRESULT(0)
         }
-        WM_WAKE_REPAINT => LRESULT(0),
+        WM_WAKE_REPAINT | WM_SYSCHAR => LRESULT(0),
         _ => {
             ACTIVE_STATE.with(|cell| {
                 if let Some(state) = cell.borrow_mut().as_mut() {
-                    dispatch_win_message(state, msg, wparam, lparam);
+                    dispatch_win_message(hwnd, state, msg, wparam, lparam);
                 }
             });
+            if matches!(msg, WM_SYSKEYDOWN | WM_SYSKEYUP) && (wparam.0 & 0xFFFF) as u16 != VK_F4 {
+                // Suppress Win32's modal system-menu loop on Alt / Alt+1..4 so
+                // the next keystroke is never swallowed; leave Alt+F4 intact.
+                return LRESULT(0);
+            }
             unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
         }
     }
@@ -384,15 +423,21 @@ fn create_native_window(spec: &NativeWindowSpec) -> Result<HWND, GfxError> {
             None,
         )
         .map_err(backend_error)?;
-        let _ = ShowWindow(
-            hwnd,
-            if spec.active {
-                SW_SHOW
-            } else {
-                SW_SHOWNOACTIVATE
-            },
-        );
         Ok(hwnd)
+    }
+}
+
+fn show_native_window(hwnd: HWND, active: bool) {
+    // SAFETY: `hwnd` was just created on this UI thread and `ACTIVE_STATE` is
+    // already populated, so synchronous `WM_SIZE` / `WM_SETFOCUS` callbacks
+    // inside `ShowWindow` reach `dispatch_win_message`.
+    unsafe {
+        let _ = ShowWindow(hwnd, if active { SW_SHOW } else { SW_SHOWNOACTIVATE });
+        if active {
+            let _ = BringWindowToTop(hwnd);
+            let _ = SetForegroundWindow(hwnd);
+            let _ = SetFocus(hwnd.0);
+        }
     }
 }
 
@@ -435,7 +480,17 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
             width,
             height,
             ppp,
+            high_surrogate: None,
         });
+    });
+    show_native_window(hwnd, spec.active);
+    let focused_now = unsafe { GetFocus() } == hwnd.0;
+    ACTIVE_STATE.with(|cell| {
+        if let Some(state) = cell.borrow_mut().as_mut() {
+            if focused_now && !state.host.is_focused() {
+                state.host.set_focused(true);
+            }
+        }
     });
 
     let mut scratch = Vec::new();
@@ -503,6 +558,7 @@ fn paint_win_frame(hwnd: HWND, state: &mut WinHostState, scratch: &mut Vec<u8>) 
         unsafe {
             let _ = BringWindowToTop(hwnd);
             let _ = SetForegroundWindow(hwnd);
+            let _ = SetFocus(hwnd.0);
         }
     }
     if state.host.take_attention_request() {

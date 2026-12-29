@@ -19,7 +19,7 @@ except ImportError:  # run as a script: ci/ is sys.path[0]
     from soldr_lint_cached import PYTHON_CACHE_FILE, PYTHON_EXTENSIONS, run_cached_command
 
 ROOT = Path(__file__).resolve().parents[1]
-PYRIGHTER_WHEEL = "https://github.com/forge-ci/pyrighter/releases/download/v0.3.0/pyrighter-0.3.0-py3-none-any.whl"
+PYRIGHTER_WHEEL = "https://github.com/forge-ci/pyrighter/releases/download/v0.4.0/pyrighter-0.4.0-py3-none-any.whl"
 COMMAND: tuple[str, ...] = ("soldr", "lint", "python", "--check")
 PYRIGHTER_COMMAND: tuple[
     str, ...

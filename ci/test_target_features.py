@@ -41,7 +41,12 @@ class TargetFeatureTests(unittest.TestCase):
 
     def test_script_prints_a_comma_list(self):
         printed = subprocess.run(
-            [sys.executable, str(ROOT / "ci/target_features.py")], check=True, capture_output=True, text=True
+            [sys.executable, str(ROOT / "ci/target_features.py")],
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
         ).stdout.strip()
         self.assertEqual(printed.split(","), target_features.target_features())
 

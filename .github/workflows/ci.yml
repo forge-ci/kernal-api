@@ -99,7 +99,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4 (forge-quick allowlist)
         with:
           repository: forge-ci/ci.yml
-          ref: 788865a5f41a6394bf3923ed4e38e2444c9b5be3
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - name: Set up uv
@@ -161,7 +161,7 @@ jobs:
       - name: Run Python lint via soldr lint
         run: soldr lint python --check
       - name: Run pyrighter
-        run: uv run --no-project --with https://github.com/forge-ci/pyrighter/releases/download/v0.3.0/pyrighter-0.3.0-py3-none-any.whl pyrighter --threads 4 --baselinemode lock  # ci-lint: allow GEN-039 soldr lint python skips pyrighter extra until forge-ci/soldr#5777
+        run: uv run --no-project --with https://github.com/forge-ci/pyrighter/releases/download/v0.4.0/pyrighter-0.4.0-py3-none-any.whl pyrighter --threads 4 --baselinemode lock  # ci-lint: allow GEN-039 soldr lint python skips pyrighter extra until forge-ci/soldr#5777
 
   # Four work jobs set up once and do everything that belongs on each runner.
   # Full mode adds one small coverage sentinel after those jobs finish.
@@ -454,7 +454,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 788865a5f41a6394bf3923ed4e38e2444c9b5be3
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -724,7 +724,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 788865a5f41a6394bf3923ed4e38e2444c9b5be3
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -831,7 +831,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 788865a5f41a6394bf3923ed4e38e2444c9b5be3
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -895,7 +895,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 788865a5f41a6394bf3923ed4e38e2444c9b5be3
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -959,7 +959,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 788865a5f41a6394bf3923ed4e38e2444c9b5be3
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -1403,7 +1403,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 788865a5f41a6394bf3923ed4e38e2444c9b5be3
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -1493,7 +1493,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 788865a5f41a6394bf3923ed4e38e2444c9b5be3
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -1567,7 +1567,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 788865a5f41a6394bf3923ed4e38e2444c9b5be3
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -1715,7 +1715,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 788865a5f41a6394bf3923ed4e38e2444c9b5be3
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6

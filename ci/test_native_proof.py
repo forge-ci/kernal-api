@@ -220,13 +220,10 @@ class BuildTests(unittest.TestCase):
 
     def test_the_all_graph_follows_the_build_job_target_features(self):
         """In `build`, `all` is the target graph the archive built, not `--all-features`."""
-        import importlib
-
         with patch.dict("os.environ", {"KERNAL_TARGET_FEATURES": "fs,json"}):
-            reloaded = importlib.reload(proof)
-            self.assertEqual(reloaded.GRAPHS["all"][:2], ("--features", "fs,json"))
-            self.assertNotIn("--all-features", reloaded.GRAPHS["all"])
-        importlib.reload(proof)
+            graphs = proof.build_graphs()
+            self.assertEqual(graphs["all"][:2], ("--features", "fs,json"))
+            self.assertNotIn("--all-features", graphs["all"])
 
     def test_the_production_graph_is_the_only_one_not_shared_with_the_suite(self):
         """Every graph but `production` is the all-features one the suite builds."""
@@ -254,21 +251,27 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(fake.calls, [["soldr", "rustc", "-vV"]])
 
 
+def _run_suite_for_case(
+    case: unittest.TestCase, target: str, suite: str, host: FakeHost, *, system: str = "Darwin", detected=None
+) -> Path:
+    root = temporary_directory(case)
+    archive, guest_dir = make_bundle(root, target)
+    work = root / "work"
+    with (
+        patch.object(proof, "detect_host_triple", return_value=detected or target),
+        patch.object(proof.platform, "system", return_value=system),
+        patch.object(proof, "capture", side_effect=host.capture),
+        patch.object(proof, "stream", side_effect=host.stream),
+    ):
+        proof.run_suite(suite, target, archive, guest_dir, work)
+    return work
+
+
 class RunTests(unittest.TestCase):
     target = "x86_64-apple-darwin"
 
     def run_suite(self, suite, host, *, system="Darwin", detected=None):
-        root = temporary_directory(self)
-        archive, guest_dir = make_bundle(root, self.target)
-        work = root / "work"
-        with (
-            patch.object(proof, "detect_host_triple", return_value=detected or self.target),
-            patch.object(proof.platform, "system", return_value=system),
-            patch.object(proof, "capture", side_effect=host.capture),
-            patch.object(proof, "stream", side_effect=host.stream),
-        ):
-            proof.run_suite(suite, self.target, archive, guest_dir, work)
-        return work
+        return _run_suite_for_case(self, self.target, suite, host, system=system, detected=detected)
 
     def test_compiler_suite_executes_prebuilt_proofs_without_a_toolchain(self):
         host = FakeHost()
@@ -420,7 +423,9 @@ fi
             EFFECTS=str(effects),
             ADD_COUNT=str(add_count),
         )
-        result = subprocess.run(command, check=False, capture_output=True, text=True, env=environment)
+        result = subprocess.run(
+            command, check=False, capture_output=True, text=True, encoding="utf-8", errors="replace", env=environment
+        )
         manifest = sysroot / "lib" / "rustlib" / f"manifest-rust-std-{proof.THREADS}"
         call_lines = calls.read_text(encoding="utf-8").splitlines()
         return result, call_lines, manifest
@@ -574,7 +579,7 @@ class ProofDeadlineTests(unittest.TestCase):
 
     def test_every_display_bound_screenshot_invocation_carries_a_deadline_under_the_step_budget(self):
         host = FakeHost()
-        RunTests.run_suite(self, "screenshot", host, system="Linux")  # type: ignore[arg-type]
+        _run_suite_for_case(self, self.target, "screenshot", host, system="Linux")
         bounded = dict(host.deadlines)
         for what in ("the native screenshot proof", "the screenshot admission proof"):
             self.assertIsNotNone(bounded.get(what), what)
