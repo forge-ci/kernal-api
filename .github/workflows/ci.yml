@@ -322,6 +322,7 @@ jobs:
   pool-lint:
     name: Select lint runner
     needs: [verify, priority-pool]
+    if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_lint }}
     runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 2
     permissions:

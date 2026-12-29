@@ -142,6 +142,10 @@ class NativeProofJobsTests(unittest.TestCase):
         self.assertIn("if: ${{ !cancelled() && needs.verify.result == 'success' }}\n", self.job("linux"))
         for job in ("fast", "lint"):
             self.assertIn(f"if: ${{{{ fromJSON(needs.verify.outputs.plan || '{{}}').run_{job} }}}}", self.job(job))
+        self.assertIn(
+            "if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_lint }}",
+            self.job("pool-lint").split("steps:", 1)[0],
+        )
         self.assertNotIn("skip_lint", self.job("dylint_library_tests"))
         self.assertIn("needs: [linux, build, test, lint", self.job("full-coverage"))
         # No GEN-021 reuse decision is left to consume.
