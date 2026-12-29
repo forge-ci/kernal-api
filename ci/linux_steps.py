@@ -46,7 +46,10 @@ CI_GUARD_MODULES = (
     "ci.test_workflow_steps",
     "ci.test_host_steps",
     "ci.test_api_surface",
+    "ci.test_env_guards",
+    "ci.test_lint_stringly",
     "ci.test_push",
+    "ci.test_soldr_lint_cached",
 )
 # Every feature checked in isolation.
 ISOLATED_FEATURES = (
@@ -117,7 +120,7 @@ SMOKE_MODES_AFTER_POPUP = (
 UNDER_DISPLAY = ["dbus-run-session", "--", "xvfb-run", "-a"]
 SMOKE = ["soldr", "cargo", "run", "--locked", "--all-features", "--bin", "kernal-tauri-smoke", "--"]
 POPUP_WINDOW = "kernal-api external-content proof"
-SCREENSHOT_CLI_TEST = "default_screenshot_cli_uses_containment_and_commits_output"
+SCREENSHOT_CLI_TEST = "wasm_tauri_screenshot::default_screenshot_cli_uses_containment_and_commits_output"
 ONE_PASSED = "test result: ok. 1 passed; 0 failed;"
 
 
@@ -158,7 +161,7 @@ def boundary_scan() -> int:
     # stable rustc through PATH on stamped-lower runners (soldr#4598).
     test = ["soldr", "cargo", f"+{toolchain}", "test", "--locked", "--lib"]
     test += ["--manifest-path", manifest]  # ci-lint: allow RUST-016 the scan needs no Dylint linker
-    gha.run([*test, "--", "--skip", "ui"])
+    gha.run([*test, "--", "--quiet", "--skip", "ui"])
     return 0
 
 
@@ -170,8 +173,21 @@ def dylint_fmt() -> int:
 
 def desktop_status(full: bool) -> int:
     if full:
-        gha.run(["soldr", "cargo", "test", "--locked", "--all-features", "--lib", "system_tray"])
-        gha.run(["soldr", "cargo", "test", "--locked", "--all-features", "--test", "terminal", "system_tray"])
+        gha.run(["soldr", "cargo", "test", "--locked", "--all-features", "--lib", "system_tray", "--", "--quiet"])
+        gha.run(
+            [
+                "soldr",
+                "cargo",
+                "test",
+                "--locked",
+                "--all-features",
+                "--test",
+                "integration",
+                "system_tray",
+                "--",
+                "--quiet",
+            ]
+        )
     else:
         gha.run(
             [
@@ -184,6 +200,8 @@ def desktop_status(full: bool) -> int:
                 "system-tray",
                 "--lib",
                 "system_tray",
+                "--",
+                "--quiet",
             ]
         )
         gha.run(
@@ -196,8 +214,10 @@ def desktop_status(full: bool) -> int:
                 "--features",
                 "system-tray",
                 "--test",
-                "terminal",
+                "integration",
                 "system_tray",
+                "--",
+                "--quiet",
             ]
         )
     return 0
@@ -257,7 +277,18 @@ def python_package_check() -> int:
 
 def abi_generation() -> int:
     gha.run([sys.executable, "ci/check_wasm_abi_generation.py"])
-    gha.run(["soldr", "cargo", "test", "--locked", "--manifest-path", "tools/wasm-abi-generator/Cargo.toml"])
+    gha.run(
+        [
+            "soldr",
+            "cargo",
+            "test",
+            "--locked",
+            "--manifest-path",
+            "tools/wasm-abi-generator/Cargo.toml",
+            "--",
+            "--quiet",
+        ]
+    )
     return 0
 
 
@@ -345,7 +376,7 @@ def webview_proofs() -> int:
 
 
 def screenshot_test_executable() -> str:
-    """The one wasm_tauri_screenshot test executable an all-features build makes."""
+    """The consolidated integration test executable an all-features build makes."""
     output = gha.read(
         [
             "soldr",
@@ -354,7 +385,7 @@ def screenshot_test_executable() -> str:
             "--locked",
             "--all-features",
             "--test",
-            "wasm_tauri_screenshot",
+            "integration",
             "--no-run",
             "--message-format=json",
         ]
@@ -369,7 +400,7 @@ def screenshot_test_executable() -> str:
             continue
         if (
             message.get("reason") == "compiler-artifact"
-            and message.get("target", {}).get("name") == "wasm_tauri_screenshot"
+            and message.get("target", {}).get("name") == "integration"
             and message.get("profile", {}).get("test") is True
             and message.get("executable")
         ):

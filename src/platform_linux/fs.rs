@@ -20,7 +20,6 @@ pub fn ensure_no_extended_acl(_file: &std::fs::File) -> std::io::Result<()> {
     ))
 }
 
-
 /// Directory for `product`'s ephemeral runtime artifacts (sockets, pid files).
 ///
 /// `XDG_RUNTIME_DIR` is the session-scoped, per-user location the platform
@@ -28,7 +27,7 @@ pub fn ensure_no_extended_acl(_file: &std::fs::File) -> std::io::Result<()> {
 /// name with the caller's uid, because `/tmp` is shared and two accounts must
 /// not land on one directory.
 pub fn user_runtime_dir(product: &str) -> PathBuf {
-    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+    if let Some(dir) = crate::env::EnvKey::XdgRuntimeDir.get_os() {
         return PathBuf::from(dir).join(product);
     }
     let uid = unsafe { libc::getuid() };
@@ -37,7 +36,7 @@ pub fn user_runtime_dir(product: &str) -> PathBuf {
 
 /// Directory for `product`'s persistent state (databases that outlive a boot).
 pub fn user_state_dir(product: &str) -> PathBuf {
-    if let Some(dir) = std::env::var_os("XDG_STATE_HOME") {
+    if let Some(dir) = crate::env::EnvKey::XdgStateHome.get_os() {
         PathBuf::from(dir).join(product)
     } else if let Some(home) = dirs::home_dir() {
         home.join(".local/state").join(product)
@@ -252,7 +251,7 @@ pub fn decode_path_bytes(bytes: &[u8]) -> io::Result<PathBuf> {
 /// bookkeeping, while this is the data a user expects to follow their account.
 /// On hosts that distinguish the two, this is the one that roams.
 pub fn user_data_dir(product: &str) -> PathBuf {
-    if let Some(data_home) = std::env::var_os("XDG_DATA_HOME") {
+    if let Some(data_home) = crate::env::EnvKey::XdgDataHome.get_os() {
         return PathBuf::from(data_home).join(product);
     }
     dirs::home_dir()
@@ -268,7 +267,7 @@ pub fn user_data_dir(product: &str) -> PathBuf {
 /// configuration its own root, and a user who sets `XDG_CONFIG_HOME` expects
 /// it honoured rather than folded into the data root.
 pub fn user_config_dir(product: &str) -> PathBuf {
-    if let Some(config_home) = std::env::var_os("XDG_CONFIG_HOME") {
+    if let Some(config_home) = crate::env::EnvKey::XdgConfigHome.get_os() {
         return PathBuf::from(config_home).join(product);
     }
     dirs::home_dir()
@@ -411,7 +410,10 @@ pub fn read_private_regular_file_bounded(path: &Path, max_bytes: usize) -> io::R
     use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
 
     let parent = path.parent().ok_or_else(|| {
-        io::Error::new(io::ErrorKind::InvalidInput, "private file path has no parent")
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "private file path has no parent",
+        )
     })?;
     let parent_metadata = parent.metadata()?;
     if !parent_metadata.is_dir()
@@ -439,9 +441,7 @@ pub fn read_private_regular_file_bounded(path: &Path, max_bytes: usize) -> io::R
         ));
     }
     // SAFETY: `geteuid` has no preconditions and only reads this process's credentials.
-    if metadata.uid() != unsafe { libc::geteuid() }
-        || metadata.permissions().mode() & 0o077 != 0
-    {
+    if metadata.uid() != unsafe { libc::geteuid() } || metadata.permissions().mode() & 0o077 != 0 {
         return Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
             "private input is not current-user private",
@@ -451,14 +451,20 @@ pub fn read_private_regular_file_bounded(path: &Path, max_bytes: usize) -> io::R
         io::Error::new(io::ErrorKind::InvalidInput, "private file limit overflows")
     })?;
     if metadata.len() > max_bytes as u64 {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "private input exceeds limit"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "private input exceeds limit",
+        ));
     }
     let mut bytes = Vec::with_capacity(bound_plus_one);
     (&mut &file)
         .take(bound_plus_one as u64)
         .read_to_end(&mut bytes)?;
     if bytes.len() > max_bytes {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "private input exceeds limit"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "private input exceeds limit",
+        ));
     }
     let opened = file_identity(&file)?;
     if path_identity(path)? != opened {
@@ -500,7 +506,10 @@ pub fn read_context_regular_file_bounded(
         ));
     }
     let identity = file_identity(&file)?.ok_or_else(|| {
-        io::Error::new(io::ErrorKind::Unsupported, "context file identity is unavailable")
+        io::Error::new(
+            io::ErrorKind::Unsupported,
+            "context file identity is unavailable",
+        )
     })?;
     let before_modified = before.modified()?;
     if before.len() > max_bytes as u64 {
@@ -521,7 +530,10 @@ pub fn read_context_regular_file_bounded(
     }
     let after = file.metadata()?;
     let after_identity = file_identity(&file)?.ok_or_else(|| {
-        io::Error::new(io::ErrorKind::Unsupported, "context file identity is unavailable")
+        io::Error::new(
+            io::ErrorKind::Unsupported,
+            "context file identity is unavailable",
+        )
     })?;
     if after_identity != identity
         || after.len() != before.len()
@@ -557,7 +569,11 @@ mod private_directory_tests {
     use std::os::unix::fs::PermissionsExt as _;
 
     fn mode_of(path: &Path) -> u32 {
-        std::fs::metadata(path).expect("metadata").permissions().mode() & 0o777
+        std::fs::metadata(path)
+            .expect("metadata")
+            .permissions()
+            .mode()
+            & 0o777
     }
 
     /// A group- or other-writable directory is tightened to owner-only.
@@ -572,7 +588,10 @@ mod private_directory_tests {
         std::fs::create_dir(&path).expect("create");
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o777)).expect("expose");
 
-        assert!(ensure_dir_private(&path).expect("tighten"), "it was exposed");
+        assert!(
+            ensure_dir_private(&path).expect("tighten"),
+            "it was exposed"
+        );
         assert_eq!(mode_of(&path), 0o700);
     }
 

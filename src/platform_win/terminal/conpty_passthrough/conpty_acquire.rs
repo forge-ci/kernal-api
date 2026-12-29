@@ -121,7 +121,8 @@ fn local_app_data_dir() -> Option<PathBuf> {
     let mut raw: *mut u16 = std::ptr::null_mut();
     // SAFETY: the GUID is a live static, flags 0 and a null token select the
     // calling user's default path, and `raw` receives a CoTaskMem string.
-    let hr = unsafe { SHGetKnownFolderPath(&FOLDERID_LocalAppData, 0, std::ptr::null_mut(), &mut raw) };
+    let hr =
+        unsafe { SHGetKnownFolderPath(&FOLDERID_LocalAppData, 0, std::ptr::null_mut(), &mut raw) };
     let path = if hr == 0 && !raw.is_null() {
         // SAFETY: on success `raw` is a NUL-terminated UTF-16 string owned by
         // us until `CoTaskMemFree` below; the scan stops at its terminator.
@@ -413,8 +414,8 @@ fn read_tar_header(reader: &mut impl io::Read) -> Result<Option<[u8; 512]>, Stri
 fn extract_tar_zst(bytes: &[u8], dest: &Path) -> Result<(), String> {
     use io::Read as _;
 
-    let mut decoder =
-        ruzstd::decoding::StreamingDecoder::new(io::Cursor::new(bytes)).map_err(|e| e.to_string())?;
+    let mut decoder = ruzstd::decoding::StreamingDecoder::new(io::Cursor::new(bytes))
+        .map_err(|e| e.to_string())?;
     while let Some(header) = read_tar_header(&mut decoder)? {
         verify_tar_checksum(&header)?;
         let size = parse_tar_octal(&header[124..136])?;
@@ -436,8 +437,8 @@ fn extract_tar_zst(bytes: &[u8], dest: &Path) -> Result<(), String> {
                     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                 }
                 let mut out = fs::File::create(&out_path).map_err(|e| e.to_string())?;
-                let copied =
-                    io::copy(&mut (&mut decoder).take(size), &mut out).map_err(|e| e.to_string())?;
+                let copied = io::copy(&mut (&mut decoder).take(size), &mut out)
+                    .map_err(|e| e.to_string())?;
                 if copied != size {
                     return Err("truncated tar entry payload".to_string());
                 }
@@ -598,12 +599,24 @@ mod tests {
     fn pinned_published_asset() -> Option<super::super::conpty_sidecar_hashes::ExpectedAsset> {
         use super::super::conpty_sidecar_hashes::ExpectedAsset;
         let (sha256_hex, size_bytes) = match arch_dir() {
-            "x64" => ("606fbdd35edfa76df3221e5d2df25c6a150fcdae4fa681d8310213d7f4871594", 505_888),
-            "arm64" => ("6045eb23021848e845b7aee4f98e08e457300ae43c051cd68a7e9cc15829a8f8", 470_883),
-            "x86" => ("19c8aab5829715261fb8106792f796d10a7077e82a38da6a6bb1655e5bf24e13", 457_236),
+            "x64" => (
+                "606fbdd35edfa76df3221e5d2df25c6a150fcdae4fa681d8310213d7f4871594",
+                505_888,
+            ),
+            "arm64" => (
+                "6045eb23021848e845b7aee4f98e08e457300ae43c051cd68a7e9cc15829a8f8",
+                470_883,
+            ),
+            "x86" => (
+                "19c8aab5829715261fb8106792f796d10a7077e82a38da6a6bb1655e5bf24e13",
+                457_236,
+            ),
             _ => return None,
         };
-        Some(ExpectedAsset { sha256_hex, size_bytes })
+        Some(ExpectedAsset {
+            sha256_hex,
+            size_bytes,
+        })
     }
 
     fn pinned_published_url() -> String {
@@ -655,14 +668,20 @@ mod tests {
             return;
         }
         let expected = pinned_published_asset().unwrap_or_else(|| {
-            panic!("no published sidecar pin for arch {} in v{PINNED_PUBLISHED}", arch_dir())
+            panic!(
+                "no published sidecar pin for arch {} in v{PINNED_PUBLISHED}",
+                arch_dir()
+            )
         });
         let url = pinned_published_url();
         let tmp = tempfile::tempdir().unwrap();
         const ATTEMPTS: u32 = 3;
         let mut last = String::new();
         for attempt in 1..=ATTEMPTS {
-            let cache_dir = tmp.path().join(format!("attempt-{attempt}")).join(arch_dir());
+            let cache_dir = tmp
+                .path()
+                .join(format!("attempt-{attempt}"))
+                .join(arch_dir());
             match fetch_and_extract_from(&url, &expected, &cache_dir) {
                 Ok(()) => {
                     for name in ["conpty.dll", "OpenConsole.exe"] {
@@ -787,8 +806,14 @@ mod tests {
         ]);
         let dir = tempfile::tempdir().expect("tempdir");
         extract_tar_zst(&archive, dir.path()).expect("extract tar.zst");
-        assert_eq!(fs::read(dir.path().join("conpty.dll")).unwrap(), b"dll-bytes");
-        assert_eq!(fs::read(dir.path().join("VERSION.txt")).unwrap(), b"0.1.48\n");
+        assert_eq!(
+            fs::read(dir.path().join("conpty.dll")).unwrap(),
+            b"dll-bytes"
+        );
+        assert_eq!(
+            fs::read(dir.path().join("VERSION.txt")).unwrap(),
+            b"0.1.48\n"
+        );
     }
 
     #[test]

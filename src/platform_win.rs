@@ -1,8 +1,5 @@
 //! Windows implementation root for the process capability.
 
-#[cfg(feature = "global-hotkey")]
-#[path = "platform_win/global_hotkey.rs"]
-pub(crate) mod global_hotkey;
 #[cfg(feature = "app-catalog")]
 #[path = "platform_win/app_catalog.rs"]
 pub(crate) mod app_catalog;
@@ -12,30 +9,32 @@ pub(crate) mod audio_capture;
 #[cfg(feature = "desktop-input")]
 #[path = "platform_win/desktop_input.rs"]
 pub(crate) mod desktop_input;
+#[cfg(feature = "global-hotkey")]
+#[path = "platform_win/global_hotkey.rs"]
+pub(crate) mod global_hotkey;
 
 #[cfg(feature = "desktop-input-daemon")]
 #[path = "platform_win/input_daemon.rs"]
 pub(crate) mod input_daemon;
 
-#[path = "platform_win/dylib.rs"]
-pub(crate) mod dylib;
 #[cfg(feature = "control-signal")]
 #[path = "platform_win/control_signal.rs"]
 pub(crate) mod control_signal;
+#[path = "platform_win/dylib.rs"]
+pub(crate) mod dylib;
 #[cfg(feature = "process-signal")]
 #[path = "platform_win/process_signal.rs"]
 pub(crate) mod process_signal;
 
-#[cfg(feature = "system-tray")]
-#[path = "platform_win/system_tray.rs"]
-pub(crate) mod system_tray;
 #[cfg(feature = "gfx-egui")]
 #[path = "platform_win/gfx_dock.rs"]
 pub(crate) mod gfx_dock;
 #[cfg(feature = "gfx-egui")]
 #[path = "platform_win/gfx_window.rs"]
 pub(crate) mod gfx_window;
-
+#[cfg(feature = "system-tray")]
+#[path = "platform_win/system_tray.rs"]
+pub(crate) mod system_tray;
 
 #[cfg(feature = "wasm-sketch-worker")]
 #[path = "platform_win/scratch_directory.rs"]
@@ -122,11 +121,12 @@ pub(crate) mod spawn_helper_session;
 
 #[path = "platform_win/host.rs"]
 pub(crate) mod host;
+#[cfg(feature = "hash-sha256")]
+pub(crate) mod sha256;
 pub use host::login_environment_block as host_login_environment_block;
 pub use host::{
-    cpu_compatibility_features as host_cpu_compatibility_features,
-    boot_id as host_boot_id, current_process_privilege as host_current_process_privilege,
-    current_user as host_current_user,
+    boot_id as host_boot_id, cpu_compatibility_features as host_cpu_compatibility_features,
+    current_process_privilege as host_current_process_privilege, current_user as host_current_user,
     environment_keys_are_case_insensitive as host_environment_keys_are_case_insensitive,
     filesystem_device_id as host_filesystem_device_id, home_dir as host_home_dir,
     hostname as host_hostname, is_elevated as host_is_elevated,
@@ -194,27 +194,24 @@ pub(crate) fn native_file_identity_parts(file: &std::fs::File) -> std::io::Resul
 pub(crate) mod fs;
 #[cfg(feature = "fs")]
 pub use fs::{
-    ensure_no_extended_acl as fs_ensure_no_extended_acl,
     create_dir_all_private as fs_create_dir_all_private,
-    create_private_file as fs_create_private_file,
-    ensure_dir_private as fs_ensure_dir_private,
-    open_shared_append as fs_open_shared_append, decode_path_bytes as fs_decode_path_bytes,
-    encode_path_bytes as fs_encode_path_bytes, file_identity as fs_file_identity,
+    create_private_file as fs_create_private_file, decode_path_bytes as fs_decode_path_bytes,
+    encode_path_bytes as fs_encode_path_bytes, ensure_dir_private as fs_ensure_dir_private,
+    ensure_no_extended_acl as fs_ensure_no_extended_acl, file_identity as fs_file_identity,
     is_lock_conflict as fs_is_lock_conflict, lock_exclusive as fs_lock_exclusive,
     lock_shared as fs_lock_shared, open_lock_file as fs_open_lock_file,
-    path_identity as fs_path_identity,
+    open_shared_append as fs_open_shared_append, path_identity as fs_path_identity,
     read_context_regular_file_bounded as fs_read_context_regular_file_bounded,
     read_private_regular_file_bounded as fs_read_private_regular_file_bounded,
-    rename_noclobber as fs_rename_noclobber,
-    replace_file as fs_replace_file, set_file_mtime as fs_set_file_mtime,
-    sync_directory as fs_sync_directory, try_lock_exclusive as fs_try_lock_exclusive,
-    try_lock_exclusive_whole as fs_try_lock_exclusive_whole,
-    try_lock_shared as fs_try_lock_shared,
+    rename_noclobber as fs_rename_noclobber, replace_file as fs_replace_file,
+    set_file_mtime as fs_set_file_mtime, sync_directory as fs_sync_directory,
+    try_lock_exclusive as fs_try_lock_exclusive,
+    try_lock_exclusive_whole as fs_try_lock_exclusive_whole, try_lock_shared as fs_try_lock_shared,
     try_lock_shared_whole as fs_try_lock_shared_whole, unlock as fs_unlock,
-    unlock_whole as fs_unlock_whole,
-    user_config_dir as fs_user_config_dir, user_data_dir as fs_user_data_dir,
-    user_run_data_root as fs_user_run_data_root, user_runtime_dir as fs_user_runtime_dir,
-    user_state_dir as fs_user_state_dir, FileIdentity as FsFileIdentity,
+    unlock_whole as fs_unlock_whole, user_config_dir as fs_user_config_dir,
+    user_data_dir as fs_user_data_dir, user_run_data_root as fs_user_run_data_root,
+    user_runtime_dir as fs_user_runtime_dir, user_state_dir as fs_user_state_dir,
+    FileIdentity as FsFileIdentity,
 };
 
 // Cache-materialization mechanics; the neutral facade reaches them through
@@ -391,7 +388,7 @@ pub fn exact_trace_capability() -> crate::platform::process::ExactTraceCapabilit
         available: false,
         backend: "windows-debug-process",
         reason: "the exact DEBUG_PROCESS supervisor is not available in this build",
-        non_invasive_backend: "job-object-iocp",
+        non_invasive_backend: crate::platform::process::NonInvasiveBackend::JobObjectIocp,
         non_invasive_grade:
             crate::platform::process::NonInvasiveObservationGrade::KernelNotification,
     }

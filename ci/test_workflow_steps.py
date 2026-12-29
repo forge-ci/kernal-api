@@ -68,6 +68,7 @@ class ShellBudgetTests(unittest.TestCase):
         text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
         step = re.search(r"- name: Precheck the repository with the pinned ci-lint\n(?P<body>(?:\s{8,}.*\n)+)", text)
         self.assertIsNotNone(step)
+        assert step is not None
         body = step.group("body")
         self.assertIn("python -m ci_lint precheck --repo . --live\n", body)
         self.assertNotIn("continue-on-error", body)
@@ -210,10 +211,29 @@ class HostStepTests(unittest.TestCase):
         ):
             host_steps.prove_own_code()
 
+    def test_ci_profile_proves_own_code_from_junit_when_pass_lines_are_suppressed(self):
+        root = temporary_directory(self)
+        cwd = os.getcwd()
+        os.chdir(root)
+        self.addCleanup(os.chdir, cwd)
+        Path("nextest-output.txt").write_text("Summary [1.0s] 10 tests run: 10 passed\n", encoding="utf-8")
+        junit = host_steps.JUNIT_OUTPUT
+        junit.parent.mkdir(parents=True)
+        junit.write_text('<testcase name="platform_win::tests::x" />\n', encoding="utf-8")
+        with patch.dict(os.environ, {"RUNNER_OS": "Windows"}):
+            self.assertEqual(host_steps.prove_own_code(), 0)
+        with (
+            patch.dict(os.environ, {"RUNNER_OS": "macOS"}),
+            self.assertRaisesRegex(gha.StepError, "did not execute its own code"),
+        ):
+            host_steps.prove_own_code()
+
 
 class ReleaseStepTests(unittest.TestCase):
     def test_published_digests(self):
-        release = {"urls": [{"filename": "a.whl", "digests": {"sha256": "ff"}}, {"filename": "b"}]}
+        release: release_steps.JsonValue = {
+            "urls": [{"filename": "a.whl", "digests": {"sha256": "ff"}}, {"filename": "b"}]
+        }
         self.assertEqual(release_steps.published_digests(release), {("a.whl", "ff")})
         self.assertEqual(release_steps.published_digests(None), set())
 

@@ -526,7 +526,8 @@ mod tests {
             .spawn()
             .expect("spawn sleep");
         let pgid = child.id() as i32;
-        let child: Arc<Mutex<Option<Box<dyn UnixChild>>>> = Arc::new(Mutex::new(Some(Box::new(child))));
+        let child: Arc<Mutex<Option<Box<dyn UnixChild>>>> =
+            Arc::new(Mutex::new(Some(Box::new(child))));
         let inner = Arc::new(SpawnedInner { child, pgid });
 
         let waiter = {

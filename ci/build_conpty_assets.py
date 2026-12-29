@@ -8,12 +8,18 @@ Usage: ``python ci/build_conpty_assets.py [<output-dir>]``
 from __future__ import annotations
 
 import hashlib
-import os
 import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+try:
+    from ci import _env
+    from ci._env import EnvKey
+except ImportError:  # run as a script: ci/ is sys.path[0]
+    import _env
+    from _env import EnvKey
 
 REPO = Path(__file__).resolve().parent.parent
 ARCHES = ("x64", "arm64", "x86")
@@ -103,7 +109,7 @@ def render(assets: list[Asset]) -> str:
 
 def main(argv: list[str]) -> int:
     output_dir = Path(argv[0]) if argv else REPO / "target" / "conpty-assets"
-    epoch = os.environ.get("SOURCE_DATE_EPOCH") or "0"
+    epoch = _env.get(EnvKey.SOURCE_DATE_EPOCH) or "0"
     try:
         version = package_version(REPO)
         output_dir.mkdir(parents=True, exist_ok=True)

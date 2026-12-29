@@ -677,8 +677,10 @@ mod tests {
 
         let directory = tempfile::tempdir().expect("temp directory");
         let (tx, rx) = channel();
-        let mut watcher =
-            Watcher::new(move |result| { let _ = tx.send(result); }).expect("create watcher");
+        let mut watcher = Watcher::new(move |result| {
+            let _ = tx.send(result);
+        })
+        .expect("create watcher");
         watcher
             .watch(directory.path(), RecursiveMode::NonRecursive)
             .expect("watch directory");
@@ -699,6 +701,9 @@ mod tests {
                 }
             }
         }
-        assert!(saw_creation, "expected a change notification for the created file");
+        assert!(
+            saw_creation,
+            "expected a change notification for the created file"
+        );
     }
 }

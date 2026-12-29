@@ -156,21 +156,23 @@ pub struct RawCrashReport {
 /// otherwise a per-user runtime directory. An explicit
 /// [`super::InstallOptions::spool_dir`] takes precedence over both.
 pub fn spool_dir() -> PathBuf {
-    std::env::var_os(SPOOL_DIR_ENV)
+    crate::env::EnvKey::KernalApiCrashSpoolDir
+        .get_os()
         .map(PathBuf::from)
         .unwrap_or_else(|| default_owner_root().join("probe-spool"))
 }
 
 /// Default durable report directory.
 pub fn report_dir() -> PathBuf {
-    std::env::var_os(REPORT_DIR_ENV)
+    crate::env::EnvKey::KernalApiCrashReportDir
+        .get_os()
         .map(PathBuf::from)
         .unwrap_or_else(|| default_owner_root().join("probe-crashes"))
 }
 
 #[cfg(unix)]
 fn default_owner_root() -> PathBuf {
-    if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR") {
+    if let Some(runtime) = crate::env::EnvKey::XdgRuntimeDir.get_os() {
         let runtime = PathBuf::from(runtime);
         if runtime.is_absolute() {
             return runtime.join("kernal-api");

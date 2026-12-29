@@ -51,9 +51,7 @@ impl AlsaLib {
             let result = (|| -> Result<Self, AudioError> {
                 Ok(Self {
                     handle,
-                    pcm_open: std::mem::transmute::<*mut c_void, SndPcmOpen>(sym(
-                        c"snd_pcm_open",
-                    )?),
+                    pcm_open: std::mem::transmute::<*mut c_void, SndPcmOpen>(sym(c"snd_pcm_open")?),
                     pcm_set_params: std::mem::transmute::<*mut c_void, SndPcmSetParams>(sym(
                         c"snd_pcm_set_params",
                     )?),

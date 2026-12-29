@@ -115,7 +115,10 @@ impl Sha256Hasher {
 
     /// Add bytes without retaining the input.
     pub fn update(&mut self, bytes: impl AsRef<[u8]>) {
-        let mut slice = bytes.as_ref();
+        self.update_with(bytes.as_ref(), compress_blocks);
+    }
+
+    fn update_with(&mut self, mut slice: &[u8], compress: Compress) {
         self.0.total_bytes = self.0.total_bytes.wrapping_add(slice.len() as u64);
         if self.0.buffered > 0 {
             let needed = 64 - self.0.buffered;
@@ -124,38 +127,38 @@ impl Sha256Hasher {
             self.0.buffered += take;
             slice = &slice[take..];
             if self.0.buffered == 64 {
-                let block = self.0.buffer;
-                compress_block(&mut self.0.state, &block);
+                compress(&mut self.0.state, std::slice::from_ref(&self.0.buffer));
                 self.0.buffered = 0;
             }
         }
-        while slice.len() >= 64 {
-            let block: &[u8; 64] = slice[..64].try_into().expect("64-byte chunk");
-            compress_block(&mut self.0.state, block);
-            slice = &slice[64..];
+        let (blocks, tail) = slice.as_chunks::<64>();
+        if !blocks.is_empty() {
+            compress(&mut self.0.state, blocks);
         }
-        if !slice.is_empty() {
-            self.0.buffer[..slice.len()].copy_from_slice(slice);
-            self.0.buffered = slice.len();
+        if !tail.is_empty() {
+            self.0.buffer[..tail.len()].copy_from_slice(tail);
+            self.0.buffered = tail.len();
         }
     }
 
     /// Finish this message and consume the state.
-    pub fn finalize(mut self) -> Sha256Digest {
+    pub fn finalize(self) -> Sha256Digest {
+        self.finalize_with(compress_blocks)
+    }
+
+    fn finalize_with(mut self, compress: Compress) -> Sha256Digest {
         let bit_len = self.0.total_bytes.wrapping_mul(8);
         self.0.buffer[self.0.buffered] = 0x80;
         self.0.buffered += 1;
         if self.0.buffered > 56 {
             self.0.buffer[self.0.buffered..64].fill(0);
-            let block = self.0.buffer;
-            compress_block(&mut self.0.state, &block);
+            compress(&mut self.0.state, std::slice::from_ref(&self.0.buffer));
             self.0.buffer.fill(0);
         } else {
             self.0.buffer[self.0.buffered..56].fill(0);
         }
         self.0.buffer[56..64].copy_from_slice(&bit_len.to_be_bytes());
-        let block = self.0.buffer;
-        compress_block(&mut self.0.state, &block);
+        compress(&mut self.0.state, std::slice::from_ref(&self.0.buffer));
         let mut out = [0u8; 32];
         for (i, word) in self.0.state.iter().enumerate() {
             out[i * 4..i * 4 + 4].copy_from_slice(&word.to_be_bytes());
@@ -183,6 +186,22 @@ const SHA256_K: [u32; 64] = [
     0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
+
+/// A block compression function: the hardware path or the portable one.
+type Compress = fn(&mut [u32; 8], &[[u8; 64]]);
+
+/// Use the CPU's SHA-256 instructions, else the portable loop.
+fn compress_blocks(state: &mut [u32; 8], blocks: &[[u8; 64]]) {
+    if !crate::host_sha256_compress_accelerated(state, blocks) {
+        compress_scalar(state, blocks);
+    }
+}
+
+fn compress_scalar(state: &mut [u32; 8], blocks: &[[u8; 64]]) {
+    for block in blocks {
+        compress_block(state, block);
+    }
+}
 
 fn compress_block(state: &mut [u32; 8], block: &[u8; 64]) {
     let mut w = [0u32; 64];
@@ -291,3 +310,6 @@ pub fn sha256_reader(mut reader: impl Read, max_bytes: u64) -> io::Result<Sha256
 pub fn sha256_file(path: impl AsRef<Path>, max_bytes: u64) -> io::Result<Sha256Digest> {
     sha256_reader(std::fs::File::open(path)?, max_bytes)
 }
+
+#[cfg(test)]
+mod tests;

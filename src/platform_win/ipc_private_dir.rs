@@ -1,12 +1,12 @@
 #[cfg(feature = "ipc")]
 use std::fs;
-use std::io;
-use std::os::windows::ffi::OsStrExt as _;
-use std::path::Path;
 #[cfg(any(feature = "fs", feature = "ipc"))]
 use std::fs::File;
+use std::io;
+use std::os::windows::ffi::OsStrExt as _;
 #[cfg(any(feature = "fs", feature = "ipc"))]
 use std::os::windows::io::AsRawHandle as _;
+use std::path::Path;
 
 #[cfg(feature = "ipc")]
 use crate::platform::ipc::OwnerPrivateDirectoryOutcome;
@@ -101,13 +101,13 @@ pub(super) fn opened_file_is_current_user_private(file: &File) -> io::Result<boo
         return Err(io::Error::from_raw_os_error(status as i32));
     }
     if descriptor.is_null() {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "file security descriptor is incomplete"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "file security descriptor is incomplete",
+        ));
     }
     let actual = LocalSecurityDescriptor(descriptor);
-    let is_private = dacl_is_exact_user_system_file_policy(
-        &actual.dacl()?.bytes()?,
-        &current_sid,
-    );
+    let is_private = dacl_is_exact_user_system_file_policy(&actual.dacl()?.bytes()?, &current_sid);
     #[cfg(test)]
     if !is_private {
         eprintln!("private file DACL does not match the current-user/SYSTEM policy");
@@ -188,25 +188,50 @@ fn current_user_sid_bytes() -> io::Result<Vec<u8>> {
     impl Drop for Token {
         fn drop(&mut self) {
             // SAFETY: this is the unique successful OpenProcessToken handle.
-            unsafe { CloseHandle(self.0); }
+            unsafe {
+                CloseHandle(self.0);
+            }
         }
     }
     let _token = Token(token);
     let mut needed = 0;
     // SAFETY: documented size query with null buffer.
     unsafe { GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut needed) };
-    if needed == 0 { return Err(io::Error::last_os_error()); }
+    if needed == 0 {
+        return Err(io::Error::last_os_error());
+    }
     let mut buffer = vec![0_u8; needed as usize];
     // SAFETY: buffer has exactly the requested capacity and token remains live.
-    if unsafe { GetTokenInformation(token, TokenUser, buffer.as_mut_ptr().cast(), needed, &mut needed) } == 0 {
+    if unsafe {
+        GetTokenInformation(
+            token,
+            TokenUser,
+            buffer.as_mut_ptr().cast(),
+            needed,
+            &mut needed,
+        )
+    } == 0
+    {
         return Err(io::Error::last_os_error());
     }
     // SAFETY: TOKEN_USER may be only byte-aligned in the Vec; read_unaligned
     // copies its pointer field without creating an aligned reference.
-    let sid = unsafe { std::ptr::read_unaligned(buffer.as_ptr().cast::<TOKEN_USER>()) }.User.Sid;
-    if sid.is_null() || unsafe { IsValidSid(sid) } == 0 { return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid current-user SID")); }
+    let sid = unsafe { std::ptr::read_unaligned(buffer.as_ptr().cast::<TOKEN_USER>()) }
+        .User
+        .Sid;
+    if sid.is_null() || unsafe { IsValidSid(sid) } == 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid current-user SID",
+        ));
+    }
     let length = unsafe { GetLengthSid(sid) } as usize;
-    if length == 0 || length > 1024 { return Err(io::Error::new(io::ErrorKind::InvalidData, "implausible current-user SID length")); }
+    if length == 0 || length > 1024 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "implausible current-user SID length",
+        ));
+    }
     // SAFETY: IsValidSid and GetLengthSid above validated this live token SID.
     Ok(unsafe { std::slice::from_raw_parts(sid.cast::<u8>(), length).to_vec() })
 }
@@ -844,7 +869,12 @@ mod tests {
         assert!(
             matches!(read.as_deref(), Ok(bytes) if bytes == b"marker"),
             "direct child private-file read failed: {read:?}; child DACL bytes: {:02x?}",
-            file_security_descriptor(&child).unwrap().dacl().unwrap().bytes().unwrap(),
+            file_security_descriptor(&child)
+                .unwrap()
+                .dacl()
+                .unwrap()
+                .bytes()
+                .unwrap(),
         );
 
         apply_protected_dacl_sddl(&child, "D:P(A;;GR;;;WD)").unwrap();
@@ -937,7 +967,11 @@ mod tests {
                 return Vec::new();
             }
             let ace_size = u16::from_le_bytes([dacl[offset + 2], dacl[offset + 3]]) as usize;
-            if ace_size < 4 || offset.checked_add(ace_size).is_none_or(|end| end > dacl.len()) {
+            if ace_size < 4
+                || offset
+                    .checked_add(ace_size)
+                    .is_none_or(|end| end > dacl.len())
+            {
                 return Vec::new();
             }
             flags.push(dacl[offset + 1]);

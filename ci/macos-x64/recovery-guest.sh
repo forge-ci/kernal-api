@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Run the prebuilt x86_64-apple-darwin nextest archive inside a macOS Recovery
 # guest booted by the `zackees/docker-mac-x64` action on a Linux runner.
 #
@@ -29,7 +30,7 @@ NEXTEST_BIN=cargo-nextest
 # constant, and none of the guest's files live there. They assert on source
 # text that is identical on every host, and ci.yml's Linux `test-run` lanes
 # already run them. Mirrors the Linux `test-run` lanes in ci.yml.
-POLICY_FILTER='not binary(source_policy)'
+POLICY_FILTER='not test(/^source_policy::/)'
 
 # ---------------------------------------------------------------------------
 # Tests that cannot pass in this guest, grouped by cause.

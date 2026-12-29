@@ -41,7 +41,7 @@ EXPECTED_JOBS = {
     "pool-lint",
     "pool-dylint-library-tests",
     "pool-linux-cache-writer",
-    # GEN-004 / GATE-020: Ruff + basedpyright over the Python sources; compiles nothing.
+    # GEN-004 / GATE-020: Ruff + pyrighter over the Python sources; compiles nothing.
     "fast",
     "linux",
     "build",
@@ -88,6 +88,7 @@ class NativeProofJobsTests(unittest.TestCase):
             re.MULTILINE | re.DOTALL,
         )
         self.assertIsNotNone(match, f"missing job {name}")
+        assert match is not None
         return match.group(1)
 
     def step(self, job, name):
@@ -150,7 +151,9 @@ class NativeProofJobsTests(unittest.TestCase):
         """GEN-022: the janitor follows every job, even failed ones, one sweep at a time."""
         job = self.job("cache-janitor")
         others = EXPECTED_JOBS - {"cache-janitor"}
-        needs = set(re.search(r"needs: \[(.*)\]", job).group(1).split(", "))
+        needs_match = re.search(r"needs: \[(.*)\]", job)
+        assert needs_match is not None
+        needs = set(needs_match.group(1).split(", "))
         self.assertEqual(needs, others)
         self.assertIn("if: always() && github.event_name != 'pull_request'", job)
         self.assertIn("group: cache-janitor\n      cancel-in-progress: false", job)
@@ -390,7 +393,7 @@ class NativeProofJobsTests(unittest.TestCase):
         self.assertNotRegex(checks, r"run:\s*soldr rustup target add")
         self.assertIn('ONE_PASSED = "test result: ok. 1 passed; 0 failed;"', steps)
         source = (WORKFLOW.parents[2] / "ci/native_proof.py").read_text(encoding="utf-8")
-        self.assertIn('"--skip", GUEST_BUILDING_SCREENSHOT_TEST', source)
+        self.assertRegex(source, r'"--skip",\s*GUEST_BUILDING_SCREENSHOT_TEST')
 
     def test_linux_compiles_kernal_api_as_one_all_features_graph(self):
         """Every kernal-api build in `linux` shares the suite's graph.
@@ -433,7 +436,7 @@ class NativeProofJobsTests(unittest.TestCase):
         )
         self.assertNotIn("if:", full)
         self.assertIn("ci/queue_gates.py desktop-status", full)
-        for selector in ("--lib system_tray", "--test terminal system_tray"):
+        for selector in ("--lib system_tray", "--test integration system_tray"):
             self.assertIn(f"--features system-tray {selector}", minimal)
         self.assertIn("return linux_steps.desktop_status(full=True)", self.script("queue_gates.py"))
         self.assertIn("--no-default-features", minimal)
@@ -476,7 +479,9 @@ class NativeProofJobsTests(unittest.TestCase):
         )
         self.assertIn("dylint-toolchain: ${{ env.DYLINT_TOOLCHAIN }}", lint)
         # Each lint's rust-toolchain.toml is the pin; the job must agree.
-        pinned = re.search(r"(?m)^      DYLINT_TOOLCHAIN: (\S+)$", lint).group(1)
+        pinned_match = re.search(r"(?m)^      DYLINT_TOOLCHAIN: (\S+)$", lint)
+        assert pinned_match is not None
+        pinned = pinned_match.group(1)
         for toolchain in sorted(Path("dylints").glob("*/rust-toolchain.toml")):
             with self.subTest(toolchain=str(toolchain)):
                 self.assertIn(f'channel = "{pinned}"', toolchain.read_text())

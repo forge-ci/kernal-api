@@ -10,17 +10,21 @@
 from __future__ import annotations
 
 import argparse
-import os
 import stat
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 try:
-    from ci import gha
+    from ci import _env, gha
+    from ci._env import EnvKey
 except ImportError:  # run as a script: ci/ is sys.path[0]
+    import _env
     import gha
+    from _env import EnvKey
 
 OUTPUT = Path("nextest-output.txt")
+JUNIT_OUTPUT = Path("target/nextest/ci/junit-ci.xml")
 MARKERS = {"Linux": "platform_linux::", "macOS": "platform_macos::", "Windows": "platform_win::"}
 
 
@@ -29,22 +33,24 @@ MARKERS = {"Linux": "platform_linux::", "macOS": "platform_macos::", "Windows": 
 OFFLINE_VAR = "KERNAL_API_CONPTY_OFFLINE"
 
 
-def check_offline_guard(env: dict[str, str] | os._Environ[str]) -> None:
+def check_offline_guard(env: Mapping[str, str]) -> None:
     """Fail when CI would silently skip the live sidecar download test."""
-    if env.get("CI") and OFFLINE_VAR in env:
+    if env.get(EnvKey.CI.value) and OFFLINE_VAR in env:
         raise gha.StepError(f"{OFFLINE_VAR} must not be set in CI: it skips the live ConPTY sidecar fetch test")
 
 
 def run_tests(target: str) -> int:
-    check_offline_guard(os.environ)
-    # The filter expression is one argument: `not binary(...)` must reach
+    check_offline_guard(_env.snapshot())
+    # The filter expression is one argument: `not test(...)` must reach
     # nextest whole. Source-inspection tests read the Linux builder's tree.
-    nextest_filter = ["-E", "not binary(source_policy)"] if os.environ.get("RUNNER_OS") != "Linux" else []
+    nextest_filter = ["-E", "not test(/^source_policy::/)"] if _env.get(EnvKey.RUNNER_OS) != "Linux" else []
     result = gha.read(
         [
             "cargo-nextest",
             "nextest",
             "run",
+            "--profile",
+            "ci",
             "--archive-file",
             f"kernal-tests-{target}.tar.zst",
             "--workspace-remap",
@@ -62,8 +68,10 @@ def run_tests(target: str) -> int:
 
 
 def prove_own_code() -> int:
-    marker = MARKERS.get(os.environ.get("RUNNER_OS", ""), "")
-    if not marker or marker not in OUTPUT.read_text(encoding="utf-8", errors="replace"):
+    marker = MARKERS.get(_env.get_str(EnvKey.RUNNER_OS), "")
+    # Under `--profile ci`, passing tests are suppressed from stdout and recorded in JUnit XML.
+    sources = [path for path in (OUTPUT, JUNIT_OUTPUT) if path.is_file()]
+    if not marker or not any(marker in path.read_text(encoding="utf-8", errors="replace") for path in sources):
         raise gha.StepError(f"no {marker} test ran: this host did not execute its own code")
     return 0
 

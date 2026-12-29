@@ -22,7 +22,7 @@ pub use private_acl::ensure_no_extended_acl;
 /// environment sets one. The fallback qualifies `/tmp` with the caller's uid,
 /// because `/tmp` is shared and two accounts must not land on one directory.
 pub fn user_runtime_dir(product: &str) -> PathBuf {
-    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+    if let Some(dir) = crate::env::EnvKey::XdgRuntimeDir.get_os() {
         return PathBuf::from(dir).join(product);
     }
     let uid = unsafe { libc::getuid() };
@@ -31,7 +31,7 @@ pub fn user_runtime_dir(product: &str) -> PathBuf {
 
 /// Directory for `product`'s persistent state (databases that outlive a boot).
 pub fn user_state_dir(product: &str) -> PathBuf {
-    if let Some(dir) = std::env::var_os("XDG_STATE_HOME") {
+    if let Some(dir) = crate::env::EnvKey::XdgStateHome.get_os() {
         PathBuf::from(dir).join(product)
     } else if let Some(home) = dirs::home_dir() {
         home.join(".local/state").join(product)
@@ -391,34 +391,65 @@ pub fn create_private_file(path: &Path) -> io::Result<File> {
 pub fn read_private_regular_file_bounded(path: &Path, max_bytes: usize) -> io::Result<Vec<u8>> {
     use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
 
-    let parent = path.parent().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "private file path has no parent"))?;
+    let parent = path.parent().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "private file path has no parent",
+        )
+    })?;
     let parent_metadata = parent.metadata()?;
     // SAFETY: `geteuid` has no preconditions and only reads this process's credentials.
-    if !parent_metadata.is_dir() || parent_metadata.uid() != unsafe { libc::geteuid() } || parent_metadata.permissions().mode() & 0o077 != 0 {
-        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "private file parent is not current-user private"));
+    if !parent_metadata.is_dir()
+        || parent_metadata.uid() != unsafe { libc::geteuid() }
+        || parent_metadata.permissions().mode() & 0o077 != 0
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "private file parent is not current-user private",
+        ));
     }
-    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path)?;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
     let metadata = file.metadata()?;
     if !metadata.is_file() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "private input is not a regular file"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "private input is not a regular file",
+        ));
     }
     // SAFETY: `geteuid` has no preconditions and only reads this process's credentials.
     if metadata.uid() != unsafe { libc::geteuid() } || metadata.permissions().mode() & 0o077 != 0 {
-        return Err(io::Error::new(io::ErrorKind::PermissionDenied, "private input is not current-user private"));
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "private input is not current-user private",
+        ));
     }
-    let bound_plus_one = max_bytes.checked_add(1).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "private file limit overflows"))?;
+    let bound_plus_one = max_bytes.checked_add(1).ok_or_else(|| {
+        io::Error::new(io::ErrorKind::InvalidInput, "private file limit overflows")
+    })?;
     if metadata.len() > max_bytes as u64 {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "private input exceeds limit"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "private input exceeds limit",
+        ));
     }
     let mut bytes = Vec::with_capacity(bound_plus_one);
     (&mut &file)
         .take(bound_plus_one as u64)
         .read_to_end(&mut bytes)?;
     if bytes.len() > max_bytes {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "private input exceeds limit"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "private input exceeds limit",
+        ));
     }
     if path_identity(path)? != file_identity(&file)? {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "private input path changed while it was read"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "private input path changed while it was read",
+        ));
     }
     Ok(bytes)
 }
@@ -430,29 +461,65 @@ pub fn read_context_regular_file_bounded(
 ) -> io::Result<crate::platform::fs::ContextFileObservation> {
     use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 
-    let bound_plus_one = max_bytes.checked_add(1).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "context file limit overflows"))?;
+    let bound_plus_one = max_bytes.checked_add(1).ok_or_else(|| {
+        io::Error::new(io::ErrorKind::InvalidInput, "context file limit overflows")
+    })?;
     if std::fs::symlink_metadata(path)?.file_type().is_symlink() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "context input final component is a symbolic link"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "context input final component is a symbolic link",
+        ));
     }
-    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path)?;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
     let before = file.metadata()?;
     if !before.is_file() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "context input is not a regular file"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "context input is not a regular file",
+        ));
     }
-    let identity = file_identity(&file)?.ok_or_else(|| io::Error::new(io::ErrorKind::Unsupported, "context file identity is unavailable"))?;
+    let identity = file_identity(&file)?.ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::Unsupported,
+            "context file identity is unavailable",
+        )
+    })?;
     let before_modified = before.modified()?;
     if before.len() > max_bytes as u64 {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "context input exceeds limit"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "context input exceeds limit",
+        ));
     }
     let mut bytes = Vec::with_capacity(bound_plus_one);
-    (&mut &file).take(bound_plus_one as u64).read_to_end(&mut bytes)?;
+    (&mut &file)
+        .take(bound_plus_one as u64)
+        .read_to_end(&mut bytes)?;
     if bytes.len() > max_bytes {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "context input exceeds limit"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "context input exceeds limit",
+        ));
     }
     let after = file.metadata()?;
-    let after_identity = file_identity(&file)?.ok_or_else(|| io::Error::new(io::ErrorKind::Unsupported, "context file identity is unavailable"))?;
-    if after_identity != identity || after.len() != before.len() || after.modified()? != before_modified || bytes.len() as u64 != after.len() {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "context input changed while it was read"));
+    let after_identity = file_identity(&file)?.ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::Unsupported,
+            "context file identity is unavailable",
+        )
+    })?;
+    if after_identity != identity
+        || after.len() != before.len()
+        || after.modified()? != before_modified
+        || bytes.len() as u64 != after.len()
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "context input changed while it was read",
+        ));
     }
     let path_metadata = std::fs::symlink_metadata(path)?;
     if !path_metadata.is_file()
@@ -461,9 +528,15 @@ pub fn read_context_regular_file_bounded(
             file: path_metadata.ino(),
         }) != identity
     {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "context input path changed while it was read"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "context input path changed while it was read",
+        ));
     }
-    Ok(crate::platform::fs::ContextFileObservation { bytes, metadata: crate::platform::fs::context_regular_file_metadata(&after, identity)? })
+    Ok(crate::platform::fs::ContextFileObservation {
+        bytes,
+        metadata: crate::platform::fs::context_regular_file_metadata(&after, identity)?,
+    })
 }
 
 #[cfg(test)]
@@ -472,7 +545,11 @@ mod private_directory_tests {
     use std::os::unix::fs::PermissionsExt as _;
 
     fn mode_of(path: &Path) -> u32 {
-        std::fs::metadata(path).expect("metadata").permissions().mode() & 0o777
+        std::fs::metadata(path)
+            .expect("metadata")
+            .permissions()
+            .mode()
+            & 0o777
     }
 
     /// A group- or other-writable directory is tightened to owner-only.
@@ -487,7 +564,10 @@ mod private_directory_tests {
         std::fs::create_dir(&path).expect("create");
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o777)).expect("expose");
 
-        assert!(ensure_dir_private(&path).expect("tighten"), "it was exposed");
+        assert!(
+            ensure_dir_private(&path).expect("tighten"),
+            "it was exposed"
+        );
         assert_eq!(mode_of(&path), 0o700);
     }
 

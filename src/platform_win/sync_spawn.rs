@@ -15,20 +15,16 @@ use winapi::shared::minwindef::{BOOL, DWORD, FALSE, TRUE};
 use winapi::um::fileapi::{CreateFileW, OPEN_EXISTING};
 use winapi::um::handleapi::{CloseHandle, DuplicateHandle, INVALID_HANDLE_VALUE};
 use winapi::um::jobapi2::{AssignProcessToJobObject, CreateJobObjectW, SetInformationJobObject};
-#[cfg(test)]
-use windows_sys::Win32::Foundation::HANDLE as WindowsHandle;
-#[cfg(test)]
-use windows_sys::Win32::System::JobObjects::IsProcessInJob;
 use winapi::um::minwinbase::SECURITY_ATTRIBUTES;
 use winapi::um::namedpipeapi::CreateNamedPipeW;
 use winapi::um::processenv::GetStdHandle;
+#[cfg(test)]
+use winapi::um::processthreadsapi::OpenProcess;
 use winapi::um::processthreadsapi::{
     CreateProcessW, DeleteProcThreadAttributeList, GetCurrentProcess, GetCurrentProcessId,
     GetExitCodeProcess, InitializeProcThreadAttributeList, ResumeThread, TerminateProcess,
     UpdateProcThreadAttribute, LPPROC_THREAD_ATTRIBUTE_LIST, PROCESS_INFORMATION,
 };
-#[cfg(test)]
-use winapi::um::processthreadsapi::OpenProcess;
 use winapi::um::synchapi::WaitForSingleObject;
 use winapi::um::winbase::{
     CREATE_BREAKAWAY_FROM_JOB, CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, CREATE_SUSPENDED,
@@ -38,15 +34,18 @@ use winapi::um::winbase::{
     PIPE_WAIT, STARTF_USESTDHANDLES, STARTUPINFOEXW, STD_ERROR_HANDLE, STD_INPUT_HANDLE,
     STD_OUTPUT_HANDLE, WAIT_OBJECT_0,
 };
+#[cfg(test)]
+use winapi::um::winnt::SYNCHRONIZE;
 use winapi::um::winnt::{
     JobObjectExtendedLimitInformation, DUPLICATE_SAME_ACCESS, FILE_SHARE_READ, FILE_SHARE_WRITE,
     GENERIC_READ, GENERIC_WRITE, HANDLE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-    JOB_OBJECT_LIMIT_ACTIVE_PROCESS, JOB_OBJECT_LIMIT_BREAKAWAY_OK,
-    JOB_OBJECT_LIMIT_JOB_MEMORY, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    JOB_OBJECT_LIMIT_PROCESS_MEMORY,
+    JOB_OBJECT_LIMIT_ACTIVE_PROCESS, JOB_OBJECT_LIMIT_BREAKAWAY_OK, JOB_OBJECT_LIMIT_JOB_MEMORY,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_PROCESS_MEMORY,
 };
 #[cfg(test)]
-use winapi::um::winnt::SYNCHRONIZE;
+use windows_sys::Win32::Foundation::HANDLE as WindowsHandle;
+#[cfg(test)]
+use windows_sys::Win32::System::JobObjects::IsProcessInJob;
 
 // PROC_THREAD_ATTRIBUTE_HANDLE_LIST = ProcThreadAttributeValue(2, FALSE,
 // TRUE, FALSE) = 0x00020002.
@@ -480,7 +479,9 @@ fn sync_spawn_checkpoint(stage: &str, process: HANDLE) -> io::Result<()> {
         }
         slot.0 = "";
         slot.1 = Some(dup_inheritable(process)?);
-        Err(io::Error::other(format!("injected sync spawn {stage} failure")))
+        Err(io::Error::other(format!(
+            "injected sync spawn {stage} failure"
+        )))
     })
 }
 
@@ -672,7 +673,8 @@ impl StrictWorkerLimits {
         let process_memory_bytes = match self.process_memory_bytes {
             Some(0) => return Err(StrictWorkerLimitError::ZeroProcessMemory),
             Some(value) => Some(
-                usize::try_from(value).map_err(|_| StrictWorkerLimitError::ProcessMemoryTooLarge)?,
+                usize::try_from(value)
+                    .map_err(|_| StrictWorkerLimitError::ProcessMemoryTooLarge)?,
             ),
             None => None,
         };
@@ -720,14 +722,24 @@ pub(crate) struct StrictWorkerCleanupError {
 }
 #[allow(dead_code)]
 impl StrictWorkerSpawnError {
-    pub(crate) fn stage(&self) -> StrictWorkerSpawnStage { self.stage }
-    pub(crate) fn cleanup(&self) -> Option<&StrictWorkerCleanupError> { self.cleanup.as_ref() }
+    pub(crate) fn stage(&self) -> StrictWorkerSpawnStage {
+        self.stage
+    }
+    pub(crate) fn cleanup(&self) -> Option<&StrictWorkerCleanupError> {
+        self.cleanup.as_ref()
+    }
 }
 #[allow(dead_code)]
 impl StrictWorkerCleanupError {
-    pub(crate) fn stage(&self) -> StrictWorkerSpawnStage { self.stage }
-    pub(crate) fn message(&self) -> String { self.cause.to_string() }
-    pub(crate) fn raw_os_error(&self) -> Option<i32> { self.cause.raw_os_error() }
+    pub(crate) fn stage(&self) -> StrictWorkerSpawnStage {
+        self.stage
+    }
+    pub(crate) fn message(&self) -> String {
+        self.cause.to_string()
+    }
+    pub(crate) fn raw_os_error(&self) -> Option<i32> {
+        self.cause.raw_os_error()
+    }
 }
 /// Opaque crate-private worker child. Unlike generic `SpawnedChild`, Drop is
 /// a containment operation: it closes the strict Job and waits/reaps the
@@ -742,12 +754,25 @@ pub(crate) struct StrictWorkerChild {
     inner: StrictWorkerInner,
 }
 #[allow(dead_code)]
-struct StrictWorkerInner { process: Option<OwnedHandle>, job: Option<OwnedHandle> }
+struct StrictWorkerInner {
+    process: Option<OwnedHandle>,
+    job: Option<OwnedHandle>,
+}
 #[allow(dead_code)]
 impl StrictWorkerChild {
-    pub(crate) fn pid(&self) -> u32 { self.pid }
-    pub(crate) fn try_wait(&self) -> io::Result<Option<i32>> { self.inner.process.as_ref().map_or(Ok(None), try_wait_inner) }
-    pub(crate) fn wait(&self) -> io::Result<i32> { self.inner.process.as_ref().ok_or_else(|| io::Error::other("worker handle absent")).and_then(wait_inner) }
+    pub(crate) fn pid(&self) -> u32 {
+        self.pid
+    }
+    pub(crate) fn try_wait(&self) -> io::Result<Option<i32>> {
+        self.inner.process.as_ref().map_or(Ok(None), try_wait_inner)
+    }
+    pub(crate) fn wait(&self) -> io::Result<i32> {
+        self.inner
+            .process
+            .as_ref()
+            .ok_or_else(|| io::Error::other("worker handle absent"))
+            .and_then(wait_inner)
+    }
     /// Idempotent strict shutdown. Closing the Job is the tree termination
     /// action; `OwnedHandle::Drop` cannot report CloseHandle failure. Reaping
     /// is bounded, so Drop remains best-effort rather than wedging the host.
@@ -776,7 +801,11 @@ impl StrictWorkerChild {
         cleanup
     }
 }
-impl Drop for StrictWorkerChild { fn drop(&mut self) { let _ = self.shutdown(false); } }
+impl Drop for StrictWorkerChild {
+    fn drop(&mut self) {
+        let _ = self.shutdown(false);
+    }
+}
 
 #[cfg(test)]
 mod strict_worker_test_hook {
@@ -791,8 +820,12 @@ mod strict_worker_test_hook {
     static MARKER: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
     static OBSERVED: AtomicBool = AtomicBool::new(false);
 
-    fn hook_slot() -> &'static Mutex<Option<Hook>> { HOOK.get_or_init(|| Mutex::new(None)) }
-    fn marker_slot() -> &'static Mutex<Option<PathBuf>> { MARKER.get_or_init(|| Mutex::new(None)) }
+    fn hook_slot() -> &'static Mutex<Option<Hook>> {
+        HOOK.get_or_init(|| Mutex::new(None))
+    }
+    fn marker_slot() -> &'static Mutex<Option<PathBuf>> {
+        MARKER.get_or_init(|| Mutex::new(None))
+    }
 
     pub(super) struct Guard;
 
@@ -803,7 +836,9 @@ mod strict_worker_test_hook {
         Guard
     }
 
-    pub(super) fn was_observed() -> bool { OBSERVED.load(Ordering::SeqCst) }
+    pub(super) fn was_observed() -> bool {
+        OBSERVED.load(Ordering::SeqCst)
+    }
 
     impl Drop for Guard {
         fn drop(&mut self) {
@@ -819,7 +854,11 @@ mod strict_worker_test_hook {
     }
 
     fn assert_assigned_while_suspended(process: HANDLE, job: HANDLE) {
-        let marker = marker_slot().lock().unwrap().clone().expect("test marker installed");
+        let marker = marker_slot()
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("test marker installed");
         assert!(
             !marker.exists(),
             "worker reached its entry marker before strict spawn resumed it"
@@ -827,13 +866,20 @@ mod strict_worker_test_hook {
         let mut contained = FALSE;
         assert_ne!(
             unsafe {
-                IsProcessInJob(process as WindowsHandle, job as WindowsHandle, &mut contained)
+                IsProcessInJob(
+                    process as WindowsHandle,
+                    job as WindowsHandle,
+                    &mut contained,
+                )
             },
             FALSE,
             "IsProcessInJob failed: {}",
             io::Error::last_os_error()
         );
-        assert_ne!(contained, FALSE, "suspended worker was not assigned to strict Job");
+        assert_ne!(
+            contained, FALSE,
+            "suspended worker was not assigned to strict Job"
+        );
         OBSERVED.store(true, Ordering::SeqCst);
     }
 }
@@ -849,31 +895,75 @@ pub(crate) fn spawn_strict_contained_worker(
     environment: crate::platform::process::SyncEnvironment,
     limits: StrictWorkerLimits,
 ) -> Result<StrictWorkerChild, StrictWorkerSpawnError> {
-    let stdin = resolve_slot(&stdio.stdin, SlotDir::Stdin).map_err(|source| StrictWorkerSpawnError { stage: StrictWorkerSpawnStage::Pipe, cause: source, cleanup: None })?;
-    let stdout = resolve_slot(&stdio.stdout, SlotDir::Stdout).map_err(|source| StrictWorkerSpawnError { stage: StrictWorkerSpawnStage::Pipe, cause: source, cleanup: None })?;
-    let stderr = resolve_slot(&stdio.stderr, SlotDir::Stderr).map_err(|source| StrictWorkerSpawnError { stage: StrictWorkerSpawnStage::Pipe, cause: source, cleanup: None })?;
+    let stdin =
+        resolve_slot(&stdio.stdin, SlotDir::Stdin).map_err(|source| StrictWorkerSpawnError {
+            stage: StrictWorkerSpawnStage::Pipe,
+            cause: source,
+            cleanup: None,
+        })?;
+    let stdout =
+        resolve_slot(&stdio.stdout, SlotDir::Stdout).map_err(|source| StrictWorkerSpawnError {
+            stage: StrictWorkerSpawnStage::Pipe,
+            cause: source,
+            cleanup: None,
+        })?;
+    let stderr =
+        resolve_slot(&stdio.stderr, SlotDir::Stderr).map_err(|source| StrictWorkerSpawnError {
+            stage: StrictWorkerSpawnStage::Pipe,
+            cause: source,
+            cleanup: None,
+        })?;
     // Job setup is intentionally before CreateProcessW: failure here leaves
     // no suspended hostile child to clean up.
-    let job = create_strict_worker_job(limits)
-        .map_err(|(stage, source)| StrictWorkerSpawnError { stage, cause: source, cleanup: None })?;
-    let (process, thread, pid) = create_process_inner(command, &stdin.child_handle, &stdout.child_handle, &stderr.child_handle, CreateMode::Contained { show_console: false }, environment)
-        .map_err(|source| StrictWorkerSpawnError { stage: StrictWorkerSpawnStage::CreateSuspended, cause: source, cleanup: None })?;
+    let job =
+        create_strict_worker_job(limits).map_err(|(stage, source)| StrictWorkerSpawnError {
+            stage,
+            cause: source,
+            cleanup: None,
+        })?;
+    let (process, thread, pid) = create_process_inner(
+        command,
+        &stdin.child_handle,
+        &stdout.child_handle,
+        &stderr.child_handle,
+        CreateMode::Contained {
+            show_console: false,
+        },
+        environment,
+    )
+    .map_err(|source| StrictWorkerSpawnError {
+        stage: StrictWorkerSpawnStage::CreateSuspended,
+        cause: source,
+        cleanup: None,
+    })?;
     let process = OwnedHandle(process);
     let thread = OwnedHandle(thread);
     if let Err(source) = assign_strict_worker_to_job(job.as_raw(), process.as_raw()) {
         let cleanup = terminate_and_reap(&process);
-        return Err(StrictWorkerSpawnError { stage: StrictWorkerSpawnStage::AssignJob, cause: source, cleanup });
+        return Err(StrictWorkerSpawnError {
+            stage: StrictWorkerSpawnStage::AssignJob,
+            cause: source,
+            cleanup,
+        });
     }
     #[cfg(test)]
     strict_worker_test_hook::run(process.as_raw(), job.as_raw());
     let resumed = unsafe { ResumeThread(thread.as_raw()) };
     if !strict_resume_count_is_valid(resumed) {
-        let source = if resumed == u32::MAX { io::Error::last_os_error() } else { io::Error::other("strict worker suspend count was not one") };
+        let source = if resumed == u32::MAX {
+            io::Error::last_os_error()
+        } else {
+            io::Error::other("strict worker suspend count was not one")
+        };
         // Assignment succeeded, so Job close kills the complete contained
         // tree before direct-worker reaping.
         drop(job);
         let cleanup = reap_only(&process);
-        return Err(StrictWorkerSpawnError { stage: StrictWorkerSpawnStage::Resume, cause: source, cleanup });
+        return Err(StrictWorkerSpawnError {
+            stage: StrictWorkerSpawnStage::Resume,
+            cause: source,
+            cleanup,
+        });
     }
     drop(thread);
     Ok(StrictWorkerChild {
@@ -881,7 +971,10 @@ pub(crate) fn spawn_strict_contained_worker(
         stdout: stdout.parent_end.map(OverlappedHandle::into_child_stdout),
         stderr: stderr.parent_end.map(OverlappedHandle::into_child_stderr),
         pid,
-        inner: StrictWorkerInner { process: Some(process), job: Some(job) },
+        inner: StrictWorkerInner {
+            process: Some(process),
+            job: Some(job),
+        },
     })
 }
 
@@ -915,35 +1008,56 @@ pub(crate) fn spawn_contained_worker(
         stdin,
         stdout,
         pid,
-        Box::new(StrictWorkerControl { child: Some(strict) }),
+        Box::new(StrictWorkerControl {
+            child: Some(strict),
+        }),
     ))
 }
 
 #[allow(dead_code)] // Phase-A foundation; the phase-B supervisor owns it.
-struct StrictWorkerControl { child: Option<StrictWorkerChild> }
+struct StrictWorkerControl {
+    child: Option<StrictWorkerChild>,
+}
 
 impl crate::platform::process::WorkerChildControl for StrictWorkerControl {
     fn try_wait(&mut self) -> io::Result<Option<i32>> {
-        self.child.as_ref().map_or(Ok(None), StrictWorkerChild::try_wait)
+        self.child
+            .as_ref()
+            .map_or(Ok(None), StrictWorkerChild::try_wait)
     }
 
-    fn force_and_reap(&mut self, _timeout: std::time::Duration) -> Result<(), crate::platform::process::WorkerError> {
-        let Some(child) = self.child.as_mut() else { return Ok(()); };
+    fn force_and_reap(
+        &mut self,
+        _timeout: std::time::Duration,
+    ) -> Result<(), crate::platform::process::WorkerError> {
+        let Some(child) = self.child.as_mut() else {
+            return Ok(());
+        };
         if let Some(error) = child.terminate_and_reap() {
-            return Err(crate::platform::process::WorkerError::new(map_strict_stage(error.stage()), io::Error::other(error.to_string())));
+            return Err(crate::platform::process::WorkerError::new(
+                map_strict_stage(error.stage()),
+                io::Error::other(error.to_string()),
+            ));
         }
         self.child = None;
         Ok(())
     }
 
     fn shutdown(&mut self) {
-        if let Some(mut child) = self.child.take() { let _ = child.terminate_and_reap(); }
+        if let Some(mut child) = self.child.take() {
+            let _ = child.terminate_and_reap();
+        }
     }
 }
 
 #[allow(dead_code)] // Phase-A foundation; the phase-B supervisor owns it.
-fn map_strict_worker_spawn_error(error: StrictWorkerSpawnError) -> crate::platform::process::WorkerError {
-    crate::platform::process::WorkerError::new(map_strict_stage(error.stage()), io::Error::other(error.to_string()))
+fn map_strict_worker_spawn_error(
+    error: StrictWorkerSpawnError,
+) -> crate::platform::process::WorkerError {
+    crate::platform::process::WorkerError::new(
+        map_strict_stage(error.stage()),
+        io::Error::other(error.to_string()),
+    )
 }
 
 #[allow(dead_code)] // Phase-A foundation; the phase-B supervisor owns it.
@@ -952,7 +1066,9 @@ fn map_strict_stage(stage: StrictWorkerSpawnStage) -> crate::platform::process::
     match stage {
         StrictWorkerSpawnStage::Pipe => WorkerStage::Pipe,
         StrictWorkerSpawnStage::CreateSuspended => WorkerStage::Create,
-        StrictWorkerSpawnStage::CreateJob | StrictWorkerSpawnStage::ConfigureJob => WorkerStage::ConfigureContainment,
+        StrictWorkerSpawnStage::CreateJob | StrictWorkerSpawnStage::ConfigureJob => {
+            WorkerStage::ConfigureContainment
+        }
         StrictWorkerSpawnStage::AssignJob => WorkerStage::AssignContainment,
         StrictWorkerSpawnStage::Resume => WorkerStage::Resume,
         StrictWorkerSpawnStage::Terminate => WorkerStage::Terminate,
@@ -961,7 +1077,9 @@ fn map_strict_stage(stage: StrictWorkerSpawnStage) -> crate::platform::process::
 }
 
 #[allow(dead_code)]
-fn strict_resume_count_is_valid(previous: u32) -> bool { previous == 1 }
+fn strict_resume_count_is_valid(previous: u32) -> bool {
+    previous == 1
+}
 
 fn assign_strict_worker_to_job(job: HANDLE, process: HANDLE) -> io::Result<()> {
     #[cfg(test)]
@@ -980,8 +1098,13 @@ fn assign_strict_worker_to_job(job: HANDLE, process: HANDLE) -> io::Result<()> {
 #[allow(dead_code)]
 fn terminate_and_reap(process: &OwnedHandle) -> Option<StrictWorkerCleanupError> {
     let terminate = if unsafe { TerminateProcess(process.as_raw(), 1) } == FALSE {
-        Some(StrictWorkerCleanupError { stage: StrictWorkerSpawnStage::Terminate, cause: io::Error::last_os_error() })
-    } else { None };
+        Some(StrictWorkerCleanupError {
+            stage: StrictWorkerSpawnStage::Terminate,
+            cause: io::Error::last_os_error(),
+        })
+    } else {
+        None
+    };
     let reap = reap_only(process);
     // A process that already exited between Job close and this retry can
     // reject TerminateProcess; successful reaping is still success.
@@ -995,14 +1118,20 @@ fn reap_only(process: &OwnedHandle) -> Option<StrictWorkerCleanupError> {
     if STRICT_WORKER_FORCE_REAP_TIMEOUT.swap(false, std::sync::atomic::Ordering::SeqCst) {
         return Some(StrictWorkerCleanupError {
             stage: StrictWorkerSpawnStage::Reap,
-            cause: io::Error::new(io::ErrorKind::TimedOut, "injected strict worker reap timeout"),
+            cause: io::Error::new(
+                io::ErrorKind::TimedOut,
+                "injected strict worker reap timeout",
+            ),
         });
     }
     match unsafe { WaitForSingleObject(process.as_raw(), STRICT_WORKER_REAP_TIMEOUT_MS) } {
         WAIT_OBJECT_0 => None,
         WAIT_TIMEOUT_RESULT => Some(StrictWorkerCleanupError {
             stage: StrictWorkerSpawnStage::Reap,
-            cause: io::Error::new(io::ErrorKind::TimedOut, "strict worker did not exit after containment cleanup"),
+            cause: io::Error::new(
+                io::ErrorKind::TimedOut,
+                "strict worker did not exit after containment cleanup",
+            ),
         }),
         _ => Some(StrictWorkerCleanupError {
             stage: StrictWorkerSpawnStage::Reap,
@@ -1072,7 +1201,10 @@ enum CreateMode {
 /// closed; child is running). For [`CreateMode::Contained`]: child is
 /// still suspended; the caller must assign it to a Job Object then call
 /// `ResumeThread(thread_handle)` and `CloseHandle(thread_handle)`.
-#[expect(clippy::too_many_lines, reason = "Existing Windows process creation is 121 lines")]
+#[expect(
+    clippy::too_many_lines,
+    reason = "Existing Windows process creation is 121 lines"
+)]
 fn create_process_inner(
     command: &mut Command,
     stdin: &OwnedHandle,
@@ -1354,8 +1486,14 @@ mod daemon_flag_tests {
         assert_eq!(configuration.active_processes, Some(3));
         assert_eq!(configuration.process_memory_bytes, Some(4096));
         assert_eq!(configuration.job_memory_bytes, Some(8192));
-        assert_ne!(configuration.limit_flags & JOB_OBJECT_LIMIT_ACTIVE_PROCESS, 0);
-        assert_ne!(configuration.limit_flags & JOB_OBJECT_LIMIT_PROCESS_MEMORY, 0);
+        assert_ne!(
+            configuration.limit_flags & JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
+            0
+        );
+        assert_ne!(
+            configuration.limit_flags & JOB_OBJECT_LIMIT_PROCESS_MEMORY,
+            0
+        );
         assert_ne!(configuration.limit_flags & JOB_OBJECT_LIMIT_JOB_MEMORY, 0);
         assert_eq!(configuration.limit_flags & JOB_OBJECT_LIMIT_BREAKAWAY_OK, 0);
     }
@@ -1363,18 +1501,27 @@ mod daemon_flag_tests {
     #[test]
     fn strict_worker_limits_reject_zero_values_before_process_creation() {
         assert_eq!(
-            StrictWorkerLimits { active_processes: Some(0), ..StrictWorkerLimits::default() }
-                .job_configuration(),
+            StrictWorkerLimits {
+                active_processes: Some(0),
+                ..StrictWorkerLimits::default()
+            }
+            .job_configuration(),
             Err(StrictWorkerLimitError::ZeroActiveProcesses)
         );
         assert_eq!(
-            StrictWorkerLimits { process_memory_bytes: Some(0), ..StrictWorkerLimits::default() }
-                .job_configuration(),
+            StrictWorkerLimits {
+                process_memory_bytes: Some(0),
+                ..StrictWorkerLimits::default()
+            }
+            .job_configuration(),
             Err(StrictWorkerLimitError::ZeroProcessMemory)
         );
         assert_eq!(
-            StrictWorkerLimits { job_memory_bytes: Some(0), ..StrictWorkerLimits::default() }
-                .job_configuration(),
+            StrictWorkerLimits {
+                job_memory_bytes: Some(0),
+                ..StrictWorkerLimits::default()
+            }
+            .job_configuration(),
             Err(StrictWorkerLimitError::ZeroJobMemory)
         );
     }
@@ -1502,7 +1649,10 @@ mod daemon_flag_tests {
         );
         let descendant = OwnedHandle(descendant);
 
-        assert!(worker.terminate_and_reap().is_none(), "strict shutdown failed");
+        assert!(
+            worker.terminate_and_reap().is_none(),
+            "strict shutdown failed"
+        );
         assert_eq!(
             unsafe { WaitForSingleObject(direct.as_raw(), TEST_WAIT_MS) },
             WAIT_OBJECT_0,
@@ -1513,7 +1663,10 @@ mod daemon_flag_tests {
             WAIT_OBJECT_0,
             "ordinary CreateProcess descendant escaped Job close"
         );
-        assert!(worker.terminate_and_reap().is_none(), "second shutdown was not harmless");
+        assert!(
+            worker.terminate_and_reap().is_none(),
+            "second shutdown was not harmless"
+        );
     }
 
     #[test]
@@ -1538,9 +1691,18 @@ mod daemon_flag_tests {
         STRICT_WORKER_FORCE_REAP_TIMEOUT.store(true, std::sync::atomic::Ordering::SeqCst);
         let timeout = worker.terminate_and_reap().expect("injected timeout");
         assert_eq!(timeout.stage(), StrictWorkerSpawnStage::Reap);
-        assert!(worker.inner.process.is_some(), "timeout must retain retryable process handle");
-        assert!(worker.terminate_and_reap().is_none(), "explicit retry must reap worker");
-        assert!(worker.inner.process.is_none(), "successful reap consumes process handle");
+        assert!(
+            worker.inner.process.is_some(),
+            "timeout must retain retryable process handle"
+        );
+        assert!(
+            worker.terminate_and_reap().is_none(),
+            "explicit retry must reap worker"
+        );
+        assert!(
+            worker.inner.process.is_none(),
+            "successful reap consumes process handle"
+        );
     }
 
     #[test]
@@ -1598,7 +1760,10 @@ mod daemon_flag_tests {
             "strict Job unexpectedly permitted breakaway creation"
         );
         let _ = marker.wait_for_pid();
-        assert!(worker.terminate_and_reap().is_none(), "strict shutdown failed");
+        assert!(
+            worker.terminate_and_reap().is_none(),
+            "strict shutdown failed"
+        );
     }
 
     #[test]
@@ -1627,7 +1792,10 @@ mod daemon_flag_tests {
             marker.wait_for_text().starts_with("denied:"),
             "active-process Job limit admitted a worker descendant"
         );
-        assert!(worker.terminate_and_reap().is_none(), "strict shutdown failed");
+        assert!(
+            worker.terminate_and_reap().is_none(),
+            "strict shutdown failed"
+        );
     }
 
     /// RED contrast for the strict launch sequence: a normal CreateProcess
@@ -1648,7 +1816,11 @@ mod daemon_flag_tests {
         let mut helper = TestChildGuard::new(helper.spawn().expect("ordinary helper spawn"));
         assert_eq!(marker.wait_for_text(), "ready");
         assert!(
-            helper.child_mut().try_wait().expect("observe helper").is_none(),
+            helper
+                .child_mut()
+                .try_wait()
+                .expect("observe helper")
+                .is_none(),
             "ordinary helper exited before publishing its entry marker"
         );
         helper.terminate_and_reap();
@@ -1659,7 +1831,9 @@ mod daemon_flag_tests {
     struct TestChildGuard(Option<std::process::Child>);
 
     impl TestChildGuard {
-        fn new(child: std::process::Child) -> Self { Self(Some(child)) }
+        fn new(child: std::process::Child) -> Self {
+            Self(Some(child))
+        }
 
         fn child_mut(&mut self) -> &mut std::process::Child {
             self.0.as_mut().expect("live test helper")
@@ -1674,7 +1848,9 @@ mod daemon_flag_tests {
     }
 
     impl Drop for TestChildGuard {
-        fn drop(&mut self) { self.terminate_and_reap(); }
+        fn drop(&mut self) {
+            self.terminate_and_reap();
+        }
     }
 
     struct StrictWorkerTestMarker {
@@ -1691,12 +1867,16 @@ mod daemon_flag_tests {
                     .expect("system clock")
                     .as_nanos(),
             );
-            Self { path: std::env::temp_dir().join(unique) }
+            Self {
+                path: std::env::temp_dir().join(unique),
+            }
         }
 
         fn wait_for_pid(&self) -> u32 {
             let text = self.wait_for_text();
-            let pid = text.strip_prefix("ready:").expect("ready descendant marker");
+            let pid = text
+                .strip_prefix("ready:")
+                .expect("ready descendant marker");
             pid.parse().expect("descendant pid marker")
         }
 
@@ -1757,12 +1937,18 @@ fn create_strict_worker_job(
     let configuration = limits.job_configuration().map_err(|error| {
         (
             StrictWorkerSpawnStage::ConfigureJob,
-            io::Error::new(io::ErrorKind::InvalidInput, format!("invalid strict worker limit: {error:?}")),
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("invalid strict worker limit: {error:?}"),
+            ),
         )
     })?;
     let job = unsafe { CreateJobObjectW(std::ptr::null_mut(), std::ptr::null()) };
     if job.is_null() || job == INVALID_HANDLE_VALUE {
-        return Err((StrictWorkerSpawnStage::CreateJob, io::Error::last_os_error()));
+        return Err((
+            StrictWorkerSpawnStage::CreateJob,
+            io::Error::last_os_error(),
+        ));
     }
     let job = OwnedHandle(job);
     let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
@@ -1785,8 +1971,12 @@ fn create_strict_worker_job(
             (&mut info as *mut JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
             std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
         )
-    } == FALSE {
-        return Err((StrictWorkerSpawnStage::ConfigureJob, io::Error::last_os_error()));
+    } == FALSE
+    {
+        return Err((
+            StrictWorkerSpawnStage::ConfigureJob,
+            io::Error::last_os_error(),
+        ));
     }
     Ok(job)
 }
@@ -2033,7 +2223,8 @@ mod tests {
                 Err(error) => error,
             };
             assert!(error.to_string().contains(stage), "{error}");
-            let observed = SYNC_SPAWN_FAILURE.with(|slot| slot.borrow_mut().1.take())
+            let observed = SYNC_SPAWN_FAILURE
+                .with(|slot| slot.borrow_mut().1.take())
                 .expect("fault checkpoint must observe a created child");
             assert_eq!(
                 unsafe { WaitForSingleObject(observed.as_raw(), 5_000) },
@@ -2088,9 +2279,12 @@ mod tests {
             crate::platform::process::SyncEnvironment::Inherit,
         )
         .expect("sanitized shell spawn");
-        assert_eq!(child
+        assert_eq!(
+            child
                 .wait_within(std::time::Duration::from_secs(5))
-                .expect("wait for sanitized shell spawn"), 0);
+                .expect("wait for sanitized shell spawn"),
+            0
+        );
         assert_eq!(
             std::fs::read_to_string(&output).expect("read shell output"),
             "alpha beta & gamma\r\n"
@@ -2133,9 +2327,12 @@ mod tests {
             )]),
         )
         .expect("explicit spawn");
-        assert_eq!(first
+        assert_eq!(
+            first
                 .wait_within(std::time::Duration::from_secs(5))
-                .expect("wait for explicit spawn"), 0);
+                .expect("wait for explicit spawn"),
+            0
+        );
         assert!(std::fs::read_to_string(&output)
             .expect("read explicit environment output")
             .contains("stale-value"));
@@ -2147,9 +2344,12 @@ mod tests {
             crate::platform::process::SyncEnvironment::Inherit,
         )
         .expect("inherited spawn");
-        assert_eq!(second
+        assert_eq!(
+            second
                 .wait_within(std::time::Duration::from_secs(5))
-                .expect("wait for inherited spawn"), 0);
+                .expect("wait for inherited spawn"),
+            0
+        );
         assert!(std::fs::read_to_string(&output)
             .expect("read inherited environment output")
             .contains("fresh-value"));

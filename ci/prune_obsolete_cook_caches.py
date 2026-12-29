@@ -22,15 +22,22 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import re
 import sys
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Protocol
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+
+try:
+    from ci import _env
+    from ci._env import EnvKey
+except ImportError:  # run as a script: ci/ is sys.path[0]
+    import _env
+    from _env import EnvKey
 
 GIB = 1024**3
 BUDGET_BYTES = 19 * GIB // 2  # 9.5 GiB leaves room for ordinary cache growth.
@@ -399,6 +406,15 @@ def require_disabled_cross_cooks_retired(caches: list[Cache], current_version: s
         raise ValueError(f"disabled cross-target cook bases remain in inventory: {details}")
 
 
+class CacheUsageApi(Protocol):
+    def caches(self) -> list[Cache]: ...
+    def usage_bytes(self) -> int: ...
+
+
+class CacheApi(CacheUsageApi, Protocol):
+    def delete_cache(self, cache_id: int) -> bool | None: ...
+
+
 class GitHub:
     def __init__(self, repository: str, token: str):
         if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
@@ -465,7 +481,7 @@ class GitHub:
 
 
 def settled_usage(
-    api: GitHub,
+    api: CacheUsageApi,
     current_version: str,
     current_lock_hash: str,
     *,
@@ -498,7 +514,7 @@ def settled_usage(
 
 
 def prune(
-    api: GitHub,
+    api: CacheApi,
     current_version: str,
     *,
     apply: bool,
@@ -580,8 +596,8 @@ def main() -> int:
     parser.add_argument("--version", required=True, help="Soldr version from the producer action output")
     parser.add_argument("--apply", action="store_true", help="delete superseded main cache entries")
     args = parser.parse_args()
-    token = os.environ.get("GITHUB_TOKEN", "")
-    repository = os.environ.get("GITHUB_REPOSITORY", "")
+    token = _env.get_str(EnvKey.GITHUB_TOKEN)
+    repository = _env.get_str(EnvKey.GITHUB_REPOSITORY)
     if not token or not repository:
         parser.error("GITHUB_TOKEN and GITHUB_REPOSITORY must be set")
     try:

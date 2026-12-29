@@ -8,14 +8,19 @@ Measured locally: 25 binaries, 103 files, ~112 MB archive, ~85 s.
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from ci import _env  # pylint: disable=wrong-import-position
+from ci._env import EnvKey  # pylint: disable=wrong-import-position
+
 
 def main() -> int:
-    out = Path(os.environ.get("OUT") or Path.cwd() / "kernal-x64.tar.zst")
+    out = Path(_env.get(EnvKey.OUT) or Path.cwd() / "kernal-x64.tar.zst")
     returncode = subprocess.run(
         [
             "soldr",

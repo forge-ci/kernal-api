@@ -229,13 +229,13 @@ impl Watcher {
     pub fn watch(&mut self, path: &Path, mode: RecursiveMode) -> io::Result<()> {
         let canonical = std::fs::canonicalize(path)?;
         self.0
-            .0
+             .0
             .state
             .roots
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(canonical, mode);
-        self.0.0.rebuild_stream()
+        self.0 .0.rebuild_stream()
     }
 
     /// Stop watching `path`.
@@ -247,7 +247,7 @@ impl Watcher {
         let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         let removed = self
             .0
-            .0
+             .0
             .state
             .roots
             .lock()
@@ -259,12 +259,11 @@ impl Watcher {
                 format!("path is not being watched: {}", path.display()),
             ));
         }
-        self.0.0.rebuild_stream()
+        self.0 .0.rebuild_stream()
     }
 }
 
 impl WatcherInner {
-
     fn stop_stream(&mut self) {
         if !self.stream.is_null() {
             // SAFETY: `self.stream` was created by `FSEventStreamCreate`.
@@ -375,7 +374,10 @@ mod tests {
 
     #[test]
     fn create_event_classifies_as_created_file() {
-        let notif = classify_fsevent(FLAG_ITEM_CREATED | FLAG_ITEM_IS_FILE, PathBuf::from("a.txt"));
+        let notif = classify_fsevent(
+            FLAG_ITEM_CREATED | FLAG_ITEM_IS_FILE,
+            PathBuf::from("a.txt"),
+        );
         let WatchNotification::Change(changed) = notif else {
             panic!("expected Change");
         };
@@ -415,8 +417,10 @@ mod tests {
         let directory = tempfile::tempdir().expect("temp directory");
         let root = std::fs::canonicalize(directory.path()).expect("canonicalize temp directory");
         let (tx, rx) = std::sync::mpsc::channel();
-        let mut watcher =
-            Watcher::new(move |result| { let _ = tx.send(result); }).expect("create watcher");
+        let mut watcher = Watcher::new(move |result| {
+            let _ = tx.send(result);
+        })
+        .expect("create watcher");
         watcher
             .watch(&root, RecursiveMode::NonRecursive)
             .expect("watch directory");
@@ -431,16 +435,15 @@ mod tests {
                 continue;
             };
             if let Ok(WatchNotification::Change(change)) = notification {
-                if change
-                    .paths()
-                    .iter()
-                    .any(|path| path == Path::new(&target))
-                {
+                if change.paths().iter().any(|path| path == Path::new(&target)) {
                     saw_creation = true;
                     break;
                 }
             }
         }
-        assert!(saw_creation, "expected a change notification for the created file");
+        assert!(
+            saw_creation,
+            "expected a change notification for the created file"
+        );
     }
 }

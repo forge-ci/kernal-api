@@ -6,9 +6,9 @@ Full-mode checks retain their existing remote selection and are not attested.
 
 from pathlib import Path
 
-from ci_lint.cargo_messages import JsonValue
-from ci_lint.workflow_replay import ReplayExpectation, ReplayJob, prove_replay
-from ci_lint.workflow_replay_identity import identity_part
+from ci_lint.cargo_messages import JsonValue  # pyright: ignore[reportMissingImports]
+from ci_lint.workflow_replay import ReplayExpectation, ReplayJob, prove_replay  # pyright: ignore[reportMissingImports]
+from ci_lint.workflow_replay_identity import identity_part  # pyright: ignore[reportMissingImports]
 
 VERIFY = ReplayJob(
     "CI/verify",

@@ -28,8 +28,15 @@ running-process, never ``subprocess``.
 
 from __future__ import annotations
 
+import argparse
 import sys
+from collections.abc import Sequence
 from pathlib import Path
+
+try:
+    from ci.soldr_lint_cached import ALL_EXTENSIONS, DEFAULT_CACHE_FILE, build_fp_check_command
+except ImportError:  # run as a script: ci/ is sys.path[0]
+    from soldr_lint_cached import ALL_EXTENSIONS, DEFAULT_CACHE_FILE, build_fp_check_command
 
 ROOT = Path(__file__).resolve().parent.parent
 HOST_LINT = ("soldr", "lint", "rust", "--host-only", "--check", "--all-features")
@@ -74,14 +81,62 @@ def commands(features: str) -> list[list[str]]:
     return plan
 
 
-def main() -> None:
+LANE_CACHE_FILE = Path(".cache/soldr-lint-lane-fp.json")
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--no-cache",
+        action="store_true",
+        help="bypass client-side zccache fp fingerprint caching and run the lint lane directly",
+    )
+    parser.add_argument(
+        "--cache-file",
+        type=Path,
+        default=LANE_CACHE_FILE,
+        help="override the zccache fp cache file path",
+    )
+    args = parser.parse_args(argv)
+
     # Imported here so the CI guard suite can import this module without it; the
     # lane installs it (uv --with running-process), the Pylint job does not.
-    from running_process import RunningProcess  # pylint: disable=import-outside-toplevel,import-error
+    from running_process import (  # pyright: ignore[reportMissingImports]
+        RunningProcess,  # pylint: disable=import-outside-toplevel,import-error
+    )
 
-    for argv in commands(target_features()):
-        print(f"lint lane: {' '.join(argv)}", flush=True)
-        RunningProcess.run(argv, cwd=ROOT, check=True)
+    cache_file = args.cache_file if args.cache_file.is_absolute() else ROOT / args.cache_file
+    use_fp = not args.no_cache
+    if use_fp:
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            probe = RunningProcess.run(
+                build_fp_check_command(cache_file, ROOT, ALL_EXTENSIONS),
+                cwd=ROOT,
+                check=False,
+            )
+        except OSError:
+            print("lint lane: zccache unavailable; running uncached", flush=True)
+            use_fp = False
+        else:
+            if probe.returncode == 1:
+                print(f"lint lane: zccache fp hit ({cache_file.name}); skipping", flush=True)
+                return
+            if probe.returncode != 0:
+                use_fp = False
+
+    try:
+        for cmd in commands(target_features()):
+            print(f"lint lane: {' '.join(cmd)}", flush=True)
+            RunningProcess.run(cmd, cwd=ROOT, check=True)
+    except Exception:
+        if use_fp:
+            RunningProcess.run(
+                ["zccache", "fp", "--cache-file", str(cache_file), "mark-failure"], cwd=ROOT, check=False
+            )
+        raise
+    if use_fp:
+        RunningProcess.run(["zccache", "fp", "--cache-file", str(cache_file), "mark-success"], cwd=ROOT, check=False)
 
 
 if __name__ == "__main__":

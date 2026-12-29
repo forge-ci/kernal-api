@@ -37,7 +37,10 @@ pub(crate) fn run(
     app: Box<dyn App>,
 ) -> Result<(), GfxError> {
     let main_thread = MainThreadMarker::new().ok_or_else(|| {
-        GfxError::new(GfxErrorKind::Backend, "Placement::Dock must run on the main thread on macOS")
+        GfxError::new(
+            GfxErrorKind::Backend,
+            "Placement::Dock must run on the main thread on macOS",
+        )
     })?;
     let host = StatusWindow {
         main_thread,
@@ -70,7 +73,12 @@ fn primary_height(main_thread: MainThreadMarker) -> f64 {
 /// AppKit's y-up rectangle as a y-down one (and back: the flip is its own
 /// inverse) against a primary screen `primary_height` points tall.
 fn flip(rect: Rect, primary_height: f64) -> Rect {
-    Rect::new(rect.x, primary_height - (rect.y + rect.height), rect.width, rect.height)
+    Rect::new(
+        rect.x,
+        primary_height - (rect.y + rect.height),
+        rect.width,
+        rect.height,
+    )
 }
 
 impl DockHost for StatusWindow {
@@ -83,13 +91,21 @@ impl DockHost for StatusWindow {
                 Screen {
                     name: screen.localizedName().to_string(),
                     visible: flip(
-                        Rect::new(frame.origin.x, frame.origin.y, frame.size.width, frame.size.height),
+                        Rect::new(
+                            frame.origin.x,
+                            frame.origin.y,
+                            frame.size.width,
+                            frame.size.height,
+                        ),
                         height,
                     ),
                 }
             })
             .collect();
-        self.screens.iter().map(|screen| screen.name.clone()).collect()
+        self.screens
+            .iter()
+            .map(|screen| screen.name.clone())
+            .collect()
     }
 
     fn primary(&self) -> usize {
@@ -100,19 +116,27 @@ impl DockHost for StatusWindow {
     fn initial(&self, monitor: usize, shape: &DockShape) -> Rect {
         self.screens
             .get(monitor)
-            .map_or(Rect::new(0.0, 0.0, 800.0, shape.thickness), |screen| shape.rect(screen.visible))
+            .map_or(Rect::new(0.0, 0.0, 800.0, shape.thickness), |screen| {
+                shape.rect(screen.visible)
+            })
     }
 
     fn attach(&mut self, window: RawWindowHandle) -> Result<(), GfxError> {
         let RawWindowHandle::AppKit(handle) = window else {
-            return Err(GfxError::new(GfxErrorKind::Backend, "Placement::Dock: not an AppKit window"));
+            return Err(GfxError::new(
+                GfxErrorKind::Backend,
+                "Placement::Dock: not an AppKit window",
+            ));
         };
         // SAFETY: the AppKit handle's `ns_view` is the live view of the window
         // eframe just created, and this runs on the main thread that owns it.
         let view = unsafe { handle.ns_view.cast::<NSView>().as_ref() };
-        let window = view
-            .window()
-            .ok_or_else(|| GfxError::new(GfxErrorKind::Backend, "Placement::Dock: the view has no window"))?;
+        let window = view.window().ok_or_else(|| {
+            GfxError::new(
+                GfxErrorKind::Backend,
+                "Placement::Dock: the view has no window",
+            )
+        })?;
         window.setLevel(NSStatusWindowLevel);
         window.setCollectionBehavior(
             NSWindowCollectionBehavior::CanJoinAllSpaces
@@ -127,11 +151,17 @@ impl DockHost for StatusWindow {
 
     fn place(&mut self, monitor: usize, shape: &DockShape) -> Result<(), GfxError> {
         let (Some(window), Some(screen)) = (&self.window, self.screens.get(monitor)) else {
-            return Err(GfxError::new(GfxErrorKind::Backend, "Placement::Dock: no window or screen"));
+            return Err(GfxError::new(
+                GfxErrorKind::Backend,
+                "Placement::Dock: no window or screen",
+            ));
         };
         let rect = flip(shape.rect(screen.visible), primary_height(self.main_thread));
         window.setFrame_display(
-            NSRect::new(NSPoint::new(rect.x, rect.y), NSSize::new(rect.width, rect.height)),
+            NSRect::new(
+                NSPoint::new(rect.x, rect.y),
+                NSSize::new(rect.width, rect.height),
+            ),
             true,
         );
         Ok(())
@@ -155,6 +185,9 @@ mod tests {
         assert_eq!(visible, Rect::new(0.0, 25.0, 1440.0, 875.0));
         assert_eq!(flip(visible, 900.0), Rect::new(0.0, 0.0, 1440.0, 875.0));
         // A screen above the primary has a negative y-down origin.
-        assert_eq!(flip(Rect::new(0.0, 900.0, 1920.0, 1080.0), 900.0).y, -1080.0);
+        assert_eq!(
+            flip(Rect::new(0.0, 900.0, 1920.0, 1080.0), 900.0).y,
+            -1080.0
+        );
     }
 }

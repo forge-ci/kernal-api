@@ -3,15 +3,24 @@
 import subprocess
 import sys
 import unittest
-from dataclasses import asdict, replace
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
 from ci.local_gate import (
     LINT_COMMAND,
+    CleanupState,
     CommandFailed,
+    GateJob,
+    GateMode,
+    JsonValue,
     NativeHost,
+    RunConclusion,
+    RunEngine,
+    RunEvent,
     RunProof,
+    RunState,
+    RunTrigger,
     main,
     output,
     verify_native_host,
@@ -98,21 +107,21 @@ class RunProofTests(unittest.TestCase):
             self.workspace,
             self.sha,
             None,
-            "act",
+            RunEngine.ACT,
             "0.2.89-act2.1",
             ".github/workflows/ci.yml",
-            "linux",
-            "minimal",
-            "done",
-            "success",
+            GateJob.LINUX,
+            GateMode.MINIMAL,
+            RunState.DONE,
+            RunConclusion.SUCCESS,
             0,
             1,
             1,
             0,
             self.git_tree,
-            "pr",
-            "pull_request",
-            "removed",
+            RunTrigger.PR,
+            RunEvent.PULL_REQUEST,
+            CleanupState.REMOVED,
             "c" * 64,
         )
 
@@ -120,7 +129,7 @@ class RunProofTests(unittest.TestCase):
         verify_run(self.proof, self.workspace, self.sha, self.git_tree)
 
     def test_dylint_run_cannot_prove_linux(self):
-        proof = replace(self.proof, job="dylints")
+        proof = replace(self.proof, job=GateJob.OTHER)
         with self.assertRaises(ValueError):
             verify_run(proof, self.workspace, self.sha, self.git_tree)
 
@@ -129,22 +138,22 @@ class RunProofTests(unittest.TestCase):
             {"workspace": Path("/another")},
             {"sha": "b" * 40},
             {"dirty": True},
-            {"state": "running"},
-            {"conclusion": "failure"},
+            {"state": RunState.RUNNING},
+            {"conclusion": RunConclusion.FAILURE},
             {"act_version": "0.2.89"},
-            {"engine": "host"},
+            {"engine": RunEngine.OTHER},
             {"workflow": "other.yml"},
-            {"job": "test"},
-            {"mode": "full"},
+            {"job": GateJob.OTHER},
+            {"mode": GateMode.FULL},
             {"exit_code": 1},
             {"total": 0},
             {"completed": 0},
             {"failed": 1},
             {"git_tree": "d" * 40},
-            {"trigger": "workflow_dispatch"},
-            {"event": "push"},
-            {"cleanup": "failed"},
-            {"cleanup": "pending"},
+            {"trigger": RunTrigger.WORKFLOW_DISPATCH},
+            {"event": RunEvent.PUSH},
+            {"cleanup": CleanupState.FAILED},
+            {"cleanup": CleanupState.PENDING},
             {"payload_sha256": ""},
         ):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
@@ -155,16 +164,30 @@ class RunProofTests(unittest.TestCase):
             RunProof.from_json({})
 
     def test_original_boundary_preserves_source_and_cleanup(self):
-        raw = asdict(self.proof)
-        raw.update(
-            workspace=str(self.workspace),
-            jobs={"total": 1, "completed": 1, "failed": 0},
-            schema_version=1,
-            provider="github",
-            repository="zackees/kernal-api",
-            act_exit_code=0,
-            tree_digest="d" * 64,
-        )
+        raw: dict[str, JsonValue] = {
+            "workspace": str(self.workspace),
+            "sha": self.sha,
+            "dirty": None,
+            "engine": "act",
+            "act_version": "0.2.89-act2.1",
+            "workflow": ".github/workflows/ci.yml",
+            "job": "linux",
+            "mode": "minimal",
+            "state": "done",
+            "conclusion": "success",
+            "exit_code": 0,
+            "git_tree": self.git_tree,
+            "trigger": "pr",
+            "event": "pull_request",
+            "cleanup": "removed",
+            "payload_sha256": "c" * 64,
+            "jobs": {"total": 1, "completed": 1, "failed": 0},
+            "schema_version": 1,
+            "provider": "github",
+            "repository": "zackees/kernal-api",
+            "act_exit_code": 0,
+            "tree_digest": "d" * 64,
+        }
         self.assertEqual(RunProof.from_json(raw), self.proof)
         # A checkout cloned from the moved repository is the same repository (#436).
         self.assertEqual(RunProof.from_json({**raw, "repository": "forge-ci/kernal-api"}), self.proof)

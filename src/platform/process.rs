@@ -24,13 +24,38 @@ pub struct ProcessCommandConfig {
     pub address_space_limit_bytes: Option<u64>,
 }
 
+/// Non-invasive descendant-observation backend available on this host.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum NonInvasiveBackend {
+    ProcDescendantSnapshot,
+    KqueueProcSnapshot,
+    JobObjectIocp,
+}
+
+impl NonInvasiveBackend {
+    /// Stable wire identifier for this backend.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ProcDescendantSnapshot => "proc-descendant-snapshot",
+            Self::KqueueProcSnapshot => "kqueue-proc-snapshot",
+            Self::JobObjectIocp => "job-object-iocp",
+        }
+    }
+}
+
+impl std::fmt::Display for NonInvasiveBackend {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// Availability of an invasive, lossless launched-tree trace backend.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ExactTraceCapability {
     pub available: bool,
     pub backend: &'static str,
     pub reason: &'static str,
-    pub non_invasive_backend: &'static str,
+    pub non_invasive_backend: NonInvasiveBackend,
     pub non_invasive_grade: NonInvasiveObservationGrade,
 }
 
@@ -41,13 +66,47 @@ pub enum NonInvasiveObservationGrade {
     SnapshotInferred,
 }
 
+/// Binary register-layout format captured in [`TraceOriginArtifact`].
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub enum TraceRegisterFormat {
+    /// No register layout captured.
+    #[default]
+    Unspecified,
+    /// Linux `NT_PRSTATUS` register set for the given target architecture.
+    LinuxNtPrstatus(crate::platform::host::TargetArch),
+}
+
+impl TraceRegisterFormat {
+    /// Stable wire identifier for this register format.
+    pub fn as_str(self) -> std::borrow::Cow<'static, str> {
+        match self {
+            Self::Unspecified => std::borrow::Cow::Borrowed(""),
+            Self::LinuxNtPrstatus(crate::platform::host::TargetArch::X86_64) => {
+                std::borrow::Cow::Borrowed("linux-nt-prstatus-x86_64")
+            }
+            Self::LinuxNtPrstatus(crate::platform::host::TargetArch::Aarch64) => {
+                std::borrow::Cow::Borrowed("linux-nt-prstatus-aarch64")
+            }
+            Self::LinuxNtPrstatus(crate::platform::host::TargetArch::Other(arch)) => {
+                std::borrow::Cow::Owned(format!("linux-nt-prstatus-{arch}"))
+            }
+        }
+    }
+}
+
+impl std::fmt::Display for TraceRegisterFormat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.as_str())
+    }
+}
+
 /// A raw, bounded spawning-thread capture collected while a tracee is stopped.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct TraceOriginArtifact {
     pub origin_pid: u32,
     pub thread_id: u32,
     pub architecture: String,
-    pub register_format: String,
+    pub register_format: TraceRegisterFormat,
     pub executable: Option<std::path::PathBuf>,
     pub registers: Vec<u8>,
     pub stack_pointer: Option<u64>,

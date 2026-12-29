@@ -11,7 +11,8 @@ from pathlib import Path
 
 import tomllib
 
-from ci import build_steps, gha, linux_steps, native_proof
+from ci import _env, build_steps, gha, linux_steps, native_proof
+from ci._env import EnvKey
 from ci.lint_lane import CROSS_TARGETS, DEFAULT_FACADE_LINT, DYLINT_FMT, HOST_LINT, cross_commands, target_features
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,13 +52,10 @@ def target_env(target: str) -> dict[str, str]:
     output = subprocess.run(
         ["soldr", "env", "--target", target, "--json"], cwd=ROOT, check=True, text=True, stdout=subprocess.PIPE
     ).stdout
-    env = gha.drop_global_target_rustflags({**os.environ, **json.loads(output)["env"]})
-    # setup-soldr exports the stable pin as RUSTUP_TOOLCHAIN. Nested soldr
-    # invocations inside a lint library rank it above the library's own
-    # rust-toolchain.toml and derive an undriveable nightly from it
-    # (nightly-2026-05-28 for 1.98.1; soldr#4611). Let every directory's
-    # rust-toolchain.toml choose instead; the root still pins the stable.
-    env.pop("RUSTUP_TOOLCHAIN", None)
+    env = _env.child_env(
+        remove=(EnvKey.CARGO_ENCODED_RUSTFLAGS, EnvKey.RUSTUP_TOOLCHAIN),
+        extra=json.loads(output)["env"],
+    )
     return env
 
 
@@ -161,7 +159,10 @@ def static() -> None:
     run(["uv", "run", "--no-project", "ci/check_wasm_abi_generation.py"])
     toolchain = ROOT / "dylints/kernal_api_platform_boundary/rust-toolchain.toml"
     channel = tomllib.loads(toolchain.read_text(encoding="utf-8"))["toolchain"]["channel"]
-    run(["uv", "run", "--no-project", "ci/dylint_freshness.py"], env=dict(os.environ, DYLINT_TOOLCHAIN=channel))
+    run(
+        ["uv", "run", "--no-project", "ci/dylint_freshness.py"],
+        env=_env.child_env({EnvKey.DYLINT_TOOLCHAIN: channel}),
+    )
 
 
 def guests() -> None:
@@ -174,7 +175,7 @@ def guests() -> None:
 def lint_libraries() -> None:
     for manifest in sorted(ROOT.glob("dylints/*/rust-toolchain.toml")):
         channel = tomllib.loads(manifest.read_text(encoding="utf-8"))["toolchain"]["channel"]
-        run([*CARGO, "test", "--no-run"], manifest.parent, {**os.environ, "RUSTUP_TOOLCHAIN": channel})
+        run([*CARGO, "test", "--no-run"], manifest.parent, _env.child_env({EnvKey.RUSTUP_TOOLCHAIN: channel}))
 
 
 def main() -> None:

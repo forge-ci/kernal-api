@@ -1,11 +1,21 @@
 """Verify that a full CI run completed every required matrix leg on one SHA."""
 
+from __future__ import annotations
+
 import json
-import os
 import re
 import subprocess
 import sys
+from collections.abc import Mapping, Sequence
+from typing import Any
 from urllib.request import Request, urlopen
+
+try:
+    from ci import _env
+    from ci._env import EnvKey
+except ImportError:  # run as a script: ci/ is sys.path[0]
+    import _env
+    from _env import EnvKey
 
 TARGETS = (
     "aarch64-unknown-linux-gnu",
@@ -29,8 +39,13 @@ REQUIRED_TEST_STEPS = (
 )
 
 
-def failures(expected_sha, checked_out, needs, jobs):  # noqa: C901 -- Existing full-coverage aggregation; ratchet complexity 13.
-    errors = []
+def failures(  # noqa: C901 -- Existing full-coverage aggregation; ratchet complexity 13.
+    expected_sha: str,
+    checked_out: str,
+    needs: Mapping[str, Any],
+    jobs: Sequence[Mapping[str, Any]],
+) -> list[str]:
+    errors: list[str] = []
     if not re.fullmatch(r"[0-9a-fA-F]{40}", expected_sha):
         errors.append("source SHA is missing or invalid")
     if checked_out.lower() != expected_sha.lower():
@@ -40,7 +55,7 @@ def failures(expected_sha, checked_out, needs, jobs):  # noqa: C901 -- Existing 
         result = dependency.get("result", "missing") if isinstance(dependency, dict) else "missing"
         if result != "success":
             errors.append(f"{name}: {result}")
-    by_name = {}
+    by_name: dict[Any, list[Mapping[str, Any]]] = {}
     for job in jobs:
         by_name.setdefault(job.get("name"), []).append(job)
     for name in REQUIRED_JOBS:
@@ -59,12 +74,12 @@ def failures(expected_sha, checked_out, needs, jobs):  # noqa: C901 -- Existing 
     return errors
 
 
-def run_jobs():
-    api = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
-    repo = os.environ["GITHUB_REPOSITORY"]
-    run_id = os.environ["GITHUB_RUN_ID"]
-    token = os.environ["GITHUB_TOKEN"]
-    jobs = []
+def run_jobs() -> list[dict[str, Any]]:
+    api = _env.get_str(EnvKey.GITHUB_API_URL, "https://api.github.com").rstrip("/")
+    repo = _env.require(EnvKey.GITHUB_REPOSITORY)
+    run_id = _env.require(EnvKey.GITHUB_RUN_ID)
+    token = _env.require(EnvKey.GITHUB_TOKEN)
+    jobs: list[dict[str, Any]] = []
     page = 1
     while True:
         url = f"{api}/repos/{repo}/actions/runs/{run_id}/jobs?per_page=100&page={page}"
@@ -93,18 +108,19 @@ def checked_out_sha() -> str:
     return sha
 
 
-def main():
+def main() -> int:
+    expected_sha = _env.require(EnvKey.EXPECTED_SHA)
     errors = failures(
-        os.environ["EXPECTED_SHA"],
-        os.environ.get("CHECKED_OUT_SHA") or checked_out_sha(),
-        json.loads(os.environ["CI_NEEDS_JSON"]),
+        expected_sha,
+        _env.get(EnvKey.CHECKED_OUT_SHA) or checked_out_sha(),
+        json.loads(_env.require(EnvKey.CI_NEEDS_JSON)),
         run_jobs(),
     )
     for error in errors:
         print(f"::error::full CI coverage incomplete: {error}")
     if errors:
         return 1
-    print(f"Full CI coverage complete at {os.environ['EXPECTED_SHA']}: {len(REQUIRED_JOBS)} jobs")
+    print(f"Full CI coverage complete at {expected_sha}: {len(REQUIRED_JOBS)} jobs")
     return 0
 
 

@@ -136,13 +136,13 @@ class GuestWorkflowShapeTests(unittest.TestCase):
 class GuestScriptTests(unittest.TestCase):
     def test_excludes_the_source_inspection_policy_binaries(self):
         text = GUEST_SCRIPT.read_text(encoding="utf-8")
-        self.assertIn("not binary(source_policy)", text)
+        self.assertIn("not test(/^source_policy::/)", text)
         for binary in POLICY_BINARIES:
             with self.subTest(binary=binary):
                 self.assertIn(binary, text)
-        # The per-file names are gone; a filter naming one would silently match
-        # nothing and run the tests it means to skip.
-        for retired in ("daemon_frame_v1", "daemon_identity", "version_policy", "facade_policy"):
+        # The per-file and old category binary names are gone; a filter naming
+        # one would silently match nothing and run the tests it means to skip.
+        for retired in ("source_policy", "daemon_frame_v1", "daemon_identity", "version_policy", "facade_policy"):
             with self.subTest(retired=retired):
                 self.assertNotIn(f"binary({retired})", text)
 

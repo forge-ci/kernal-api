@@ -38,8 +38,7 @@ pub fn start_descendant_monitor(
 }
 
 fn process_identity(pid: u32) -> Option<Identity> {
-    super::process_snapshot_for_pid(pid)
-        .map(|snapshot| snapshot.identity)
+    super::process_snapshot_for_pid(pid).map(|snapshot| snapshot.identity)
 }
 
 fn descendants(root_pid: u32) -> HashMap<Identity, u32> {
@@ -254,7 +253,10 @@ mod tests {
 
     fn process(pid: u32, parent_pid: u32, start_time_b: u64) -> ProcessSnapshot {
         ProcessSnapshot {
-            identity: crate::platform::process::ProcessIdentity::from_native(pid, [100, start_time_b]),
+            identity: crate::platform::process::ProcessIdentity::from_native(
+                pid,
+                [100, start_time_b],
+            ),
             parent_pid,
         }
     }
@@ -268,8 +270,7 @@ mod tests {
             .iter()
             .find(|snapshot| snapshot.identity.pid() == root_pid)
             .and_then(|snapshot| {
-                (snapshot.identity == expected)
-                    .then(|| descendants_of(root_pid, snapshots))
+                (snapshot.identity == expected).then(|| descendants_of(root_pid, snapshots))
             })
     }
 
@@ -324,9 +325,12 @@ mod tests {
             verified_snapshot(
                 expected,
                 Some(expected),
-                [(crate::platform::process::ProcessIdentity::from_native(42, [100, 7]), 7)]
-                    .into_iter()
-                    .collect(),
+                [(
+                    crate::platform::process::ProcessIdentity::from_native(42, [100, 7]),
+                    7
+                )]
+                .into_iter()
+                .collect(),
                 Some(recycled),
             ),
             None

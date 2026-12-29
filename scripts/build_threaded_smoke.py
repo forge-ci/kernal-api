@@ -12,7 +12,6 @@ target bookkeeping before Cargo sees it.
 
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 import sys
@@ -21,9 +20,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
+from ci import _env  # pylint: disable=wrong-import-position
+from ci._env import EnvKey  # pylint: disable=wrong-import-position
+
 GUEST = REPO / "guests" / "threaded-smoke"
 TARGET = "wasm32-wasip1-threads"
-PARENT_DEATH_TEST = "failure_proof::d4_parent_death_kills_exact_worker"
+PARENT_DEATH_TEST = "wasm_worker_containment::failure_proof::d4_parent_death_kills_exact_worker"
 ONE_PASSED = "test result: ok. 1 passed; 0 failed; 0 ignored;"
 
 
@@ -73,7 +77,7 @@ def build(target_directory: Path) -> Path:
             str(target_directory),
         ],
         cwd=GUEST,
-        env=dict(os.environ, SOLDR_LINKER="default"),
+        env=_env.child_env({EnvKey.SOLDR_LINKER: "default"}),
     )
     release = target_directory / TARGET / "release"
     artifact = release / "kernal-api-threaded-smoke.admitted.wasm"
@@ -97,7 +101,7 @@ def build(target_directory: Path) -> Path:
 
 
 def prove(artifact: Path) -> None:
-    env = dict(os.environ, KERNAL_API_THREADED_ARTIFACT_WASM=str(artifact))
+    env = _env.child_env({EnvKey.KERNAL_API_THREADED_ARTIFACT_WASM: str(artifact)})
     test = ["soldr", "cargo", "test", "--locked"]
     run(
         [
@@ -115,16 +119,24 @@ def prove(artifact: Path) -> None:
             "--features",
             "wasm-sketch-worker",
             "--test",
-            "wasm_worker_containment",
-            "cargo_built_threaded_guest_",
+            "integration",
+            "wasm_worker_containment::cargo_built_threaded_guest_",
             "--",
             "--ignored",
             "--test-threads=1",
         ],
         env=env,
     )
-    support = [*test, "--features", "wasm-sketch-worker-test-support", "--test", "wasm_worker_containment"]
-    run([*support, "cargo_built_threaded_guest_forced_output_cleanup", "--", "--ignored"], env=env)
+    support = [*test, "--features", "wasm-sketch-worker-test-support", "--test", "integration"]
+    run(
+        [
+            *support,
+            "wasm_worker_containment::cargo_built_threaded_guest_forced_output_cleanup",
+            "--",
+            "--ignored",
+        ],
+        env=env,
+    )
     # An external process-lifecycle proof, not an in-process cancellation
     # assertion: it records real parent-death evidence on every host. Cargo
     # treats an empty test filter as success, so first verify this exact
@@ -149,7 +161,7 @@ def main(argv: list[str]) -> int:
         if argv:
             prove(Path(argv[0]))
             return 0
-        root = os.environ.get("CARGO_TARGET_DIR")
+        root = _env.get(EnvKey.CARGO_TARGET_DIR)
         if root:
             prove(build(Path(root) / "kernal-api-threaded-smoke"))
             return 0

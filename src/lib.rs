@@ -25,6 +25,7 @@ use std::path::PathBuf;
 use std::process::ExitStatus;
 
 mod process_adapter;
+pub(crate) mod env;
 pub mod spawn_helper;
 use platform_imp::spawn_helper as native_spawn_helper;
 use platform_imp::spawn_helper_session as native_spawn_helper_session;
@@ -448,6 +449,9 @@ pub use platform_imp::{
 };
 
 pub use platform_imp::host_login_environment_block;
+
+#[cfg(feature = "hash-sha256")]
+pub(crate) use platform_imp::sha256::compress_accelerated as host_sha256_compress_accelerated;
 
 pub use platform_imp::terminal_input;
 

@@ -199,9 +199,9 @@ fn resolve_production(force_system: bool) -> (ConPtyApi, ConPtySource) {
                 ),
             }
         }
-        Err(e) => eprintln!(
-            "kernal-api: ConPTY sidecar auto-acquire unavailable ({e}); using kernel32"
-        ),
+        Err(e) => {
+            eprintln!("kernal-api: ConPTY sidecar auto-acquire unavailable ({e}); using kernel32")
+        }
     }
     #[cfg(not(feature = "conpty-sidecar"))]
     eprintln!("kernal-api: ConPTY sidecar auto-acquire disabled; using kernel32");

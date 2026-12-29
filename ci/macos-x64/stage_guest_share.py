@@ -16,7 +16,6 @@ archive and verified against nextest's published sha256 (the `sha256sum
 from __future__ import annotations
 
 import hashlib
-import os
 import shutil
 import subprocess
 import sys
@@ -25,6 +24,12 @@ import tempfile
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from ci import _env  # pylint: disable=wrong-import-position
+from ci._env import EnvKey  # pylint: disable=wrong-import-position
 
 RELEASE_BASE = "https://github.com/nextest-rs/nextest/releases/download"
 # Fat (universal) and thin Mach-O magics, in either byte order.
@@ -134,8 +139,8 @@ def stage(archive: Path, share: Path, release: Release, nextest_filter: str) -> 
 
 
 def main() -> int:
-    archive = Path(os.environ.get("ARCHIVE") or Path.cwd() / "kernal-x64.tar.zst")
-    share = Path(os.environ.get("SHARE") or Path.cwd() / "share")
+    archive = Path(_env.get(EnvKey.ARCHIVE) or Path.cwd() / "kernal-x64.tar.zst")
+    share = Path(_env.get(EnvKey.SHARE) or Path.cwd() / "share")
     if not archive.is_file():
         print(f"missing nextest archive {archive} -- run ci/macos-x64/build_archive.py first", file=sys.stderr)
         return 1
@@ -144,7 +149,7 @@ def main() -> int:
         print("could not determine the cargo-nextest version that built the archive", file=sys.stderr)
         return 1
     try:
-        stage(archive, share, Release(version), os.environ.get("NEXTEST_FILTER", ""))
+        stage(archive, share, Release(version), _env.get_str(EnvKey.NEXTEST_FILTER))
     except StageError as error:
         print(error, file=sys.stderr)
         return 1

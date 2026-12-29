@@ -32,6 +32,7 @@ use std::time::{Duration, Instant};
 
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState};
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
+use smithay_client_toolkit::reexports::calloop::ping::{make_ping, Ping};
 use smithay_client_toolkit::reexports::calloop::EventLoop;
 use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
 use smithay_client_toolkit::reexports::client::globals::{
@@ -42,7 +43,6 @@ use smithay_client_toolkit::reexports::client::protocol::{
 };
 use smithay_client_toolkit::reexports::client::{Connection, Dispatch, QueueHandle};
 use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
-use smithay_client_toolkit::reexports::calloop::ping::{make_ping, Ping};
 use smithay_client_toolkit::seat::pointer::{PointerEvent, PointerEventKind, PointerHandler};
 use smithay_client_toolkit::seat::{Capability, SeatHandler, SeatState};
 use smithay_client_toolkit::shell::wlr_layer::{
@@ -56,12 +56,12 @@ use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_han
 
 use smithay_client_toolkit::reexports::client::EventQueue;
 
+use super::gfx_keymap::Keymap;
+use super::gfx_window::rgba_to_bgra;
 use crate::gfx::{
     App, DockAlign, DockLength, Edge, Event, GfxError, GfxErrorKind, Monitor, MonitorInfo,
     PanelOptions, Support, Theme, WindowOptions,
 };
-use super::gfx_keymap::Keymap;
-use super::gfx_window::rgba_to_bgra;
 use crate::gfx_egui::rasterizer::SoftwareRenderer;
 use crate::gfx_egui::{apply_theme, clear_color, draw, input, screenshot_event, Shared};
 
@@ -181,10 +181,9 @@ fn probe() -> Option<String> {
 }
 
 fn has_layer_shell(globals: &GlobalList) -> bool {
-    globals.contents().with_list(|list| {
-        list.iter()
-            .any(|global| global.interface == LAYER_SHELL)
-    })
+    globals
+        .contents()
+        .with_list(|list| list.iter().any(|global| global.interface == LAYER_SHELL))
 }
 
 fn backend_error(error: impl std::fmt::Display) -> GfxError {
@@ -270,7 +269,7 @@ pub(crate) fn run(
         closed: false,
         pointer: None,
         keyboard: None,
-        keymap: None,
+        keymap: Keymap::fallback(),
         app,
         title: options.title.clone(),
         theme: options.theme,
@@ -383,8 +382,7 @@ impl OutputHandler for Outputs {
     }
     fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
     fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
-    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {
-    }
+    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
 }
 
 impl ProvidesRegistryState for Outputs {
@@ -400,7 +398,11 @@ delegate_registry!(Outputs);
 /// Logical pixels to a whole, non-zero protocol size.
 fn logical_px(value: f32) -> u32 {
     // Validated finite and positive by `WindowOptions::validate`.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped")]
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "clamped"
+    )]
     let px = value.round().clamp(1.0, 16384.0) as u32;
     px
 }
@@ -460,9 +462,9 @@ impl Shape {
             return full;
         };
         // Never longer than the edge: a compositor may not clamp it itself.
-        let length = self
-            .edge_len
-            .map_or(logical_px(length), |edge_len| logical_px(length).min(edge_len));
+        let length = self.edge_len.map_or(logical_px(length), |edge_len| {
+            logical_px(length).min(edge_len)
+        });
         let shrink = |edge_len: u32| i32::try_from(edge_len.saturating_sub(length)).unwrap_or(0);
         // The margin on the far side shortens a surface stretched across the
         // edge: (top, right, bottom, left).
@@ -490,7 +492,10 @@ impl Shape {
         let Some(edge_len) = self.edge_len else {
             return 0.0;
         };
-        #[allow(clippy::cast_precision_loss, reason = "output sizes are far below 2^24")]
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "output sizes are far below 2^24"
+        )]
         let free = edge_len.saturating_sub(logical_px(length)) as f32;
         match self.align {
             DockAlign::Start => 0.0,
@@ -568,7 +573,9 @@ impl Target {
         rgba_to_bgra(rgba, &mut self.bgra);
         let w = i32::try_from(px_w.max(1)).map_err(backend_error)?;
         let h = i32::try_from(px_h.max(1)).map_err(backend_error)?;
-        let stride = w.checked_mul(4).ok_or_else(|| backend_error("stride overflow"))?;
+        let stride = w
+            .checked_mul(4)
+            .ok_or_else(|| backend_error("stride overflow"))?;
         let (buffer, canvas) = self
             .pool
             .create_buffer(w, h, stride, self.format)
@@ -617,7 +624,13 @@ struct View {
 }
 
 impl View {
-    fn new(target: Target, layer: LayerSurface, surface: wl_surface::WlSurface, theme: Theme, wake: Ping) -> Self {
+    fn new(
+        target: Target,
+        layer: LayerSurface,
+        surface: wl_surface::WlSurface,
+        theme: Theme,
+        wake: Ping,
+    ) -> Self {
         let ctx = egui::Context::default();
         apply_theme(&ctx, theme);
         let woken = Arc::new(AtomicBool::new(false));
@@ -672,7 +685,10 @@ impl View {
 
     /// Run one frame of `body` and present it. `shared` carries the app's
     /// requests back; `None` when the surface was not ready to draw.
-    #[allow(clippy::cast_precision_loss, reason = "surface sizes are far below 2^24")]
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "surface sizes are far below 2^24"
+    )]
     fn draw(
         &mut self,
         qh: &QueueHandle<Dock>,
@@ -790,8 +806,8 @@ struct Dock {
     closed: bool,
     pointer: Option<wl_pointer::WlPointer>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
-    /// The compositor's keymap, for panels' text input.
-    keymap: Option<Keymap>,
+    /// The compositor's keymap (or pure-Rust fallback), for panels' text input.
+    keymap: Keymap,
     app: Box<dyn App>,
     title: String,
     theme: Theme,
@@ -913,7 +929,13 @@ impl Dock {
         layer.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
         layer.commit();
         let target = Target::new(&self.shm, self.transparent)?;
-        let mut view = View::new(target, layer, surface, self.theme.for_panel(), self.wake.clone());
+        let mut view = View::new(
+            target,
+            layer,
+            surface,
+            self.theme.for_panel(),
+            self.wake.clone(),
+        );
         view.scale = self.main.scale;
         self.panel = Some(Panel {
             view,
@@ -1018,7 +1040,9 @@ impl Dock {
         .into_iter()
         .flatten()
         .min();
-        next.map_or(IDLE, |at| at.saturating_duration_since(Instant::now()).min(IDLE))
+        next.map_or(IDLE, |at| {
+            at.saturating_duration_since(Instant::now()).min(IDLE)
+        })
     }
 
     /// Turn wakes from other threads into frames.
@@ -1044,7 +1068,7 @@ impl Dock {
             self.held = None;
             return;
         };
-        push_key(&mut panel.view, self.keymap.as_ref(), code, true, true);
+        push_key(&mut panel.view, &self.keymap, code, true, true);
         self.held = Some((code, next_repeat(at, interval, now)));
     }
 
@@ -1225,8 +1249,7 @@ impl OutputHandler for Dock {
 
     fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
 
-    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {
-    }
+    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_output::WlOutput) {}
 }
 
 impl SeatHandler for Dock {
@@ -1282,7 +1305,10 @@ const BTN_RIGHT: u32 = 0x111;
 const BTN_MIDDLE: u32 = 0x112;
 
 impl PointerHandler for Dock {
-    #[allow(clippy::cast_possible_truncation, reason = "surface coordinates fit f32")]
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "surface coordinates fit f32"
+    )]
     fn pointer_frame(
         &mut self,
         _: &Connection,
@@ -1357,8 +1383,8 @@ fn named_key(code: u32) -> Option<egui::Key> {
 
 /// Queue one key press, release or repeat (and the text it types) for
 /// `view`. Text is typed on press, after the key event, as winit orders them.
-fn push_key(view: &mut View, keymap: Option<&Keymap>, code: u32, pressed: bool, repeat: bool) {
-    let mods = keymap.map(Keymap::mods).unwrap_or_default();
+fn push_key(view: &mut View, keymap: &Keymap, code: u32, pressed: bool, repeat: bool) {
+    let mods = keymap.mods();
     let modifiers = egui::Modifiers {
         alt: mods.alt,
         ctrl: mods.ctrl,
@@ -1375,8 +1401,10 @@ fn push_key(view: &mut View, keymap: Option<&Keymap>, code: u32, pressed: bool, 
             modifiers,
         });
     }
-    if let Some(text) = keymap.filter(|_| pressed).and_then(|keymap| keymap.text(code)) {
-        view.egui_events.push(egui::Event::Text(text));
+    if pressed {
+        if let Some(text) = keymap.text(code) {
+            view.egui_events.push(egui::Event::Text(text));
+        }
     }
     view.request_frame(Duration::ZERO);
 }
@@ -1409,13 +1437,13 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Dock {
                 }
             }
             wl_keyboard::Event::Keymap { format, fd, size } => {
-                // Anything but an XKB text keymap leaves named keys only.
-                dock.keymap = matches!(
-                    format,
-                    smithay_client_toolkit::reexports::client::WEnum::Value(wl_keyboard::KeymapFormat::XkbV1)
-                )
-                .then(|| Keymap::from_fd(fd, size))
-                .flatten();
+                let next = match format {
+                    smithay_client_toolkit::reexports::client::WEnum::Value(
+                        wl_keyboard::KeymapFormat::XkbV1,
+                    ) => Keymap::from_fd(fd, size),
+                    _ => Keymap::fallback(),
+                };
+                dock.keymap.replace(next);
             }
             wl_keyboard::Event::Modifiers {
                 mods_depressed,
@@ -1424,22 +1452,25 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Dock {
                 group,
                 ..
             } => {
-                if let Some(keymap) = &mut dock.keymap {
-                    keymap.set_modifiers(mods_depressed, mods_latched, mods_locked, group);
-                }
+                dock.keymap
+                    .set_modifiers(mods_depressed, mods_latched, mods_locked, group);
             }
-            wl_keyboard::Event::Key { key: code, state, .. } => {
+            wl_keyboard::Event::Key {
+                key: code, state, ..
+            } => {
                 let Some(panel) = dock.panel.as_mut().filter(|panel| panel.view.focused) else {
                     dock.held = None;
                     return;
                 };
                 let pressed = matches!(
                     state,
-                    smithay_client_toolkit::reexports::client::WEnum::Value(wl_keyboard::KeyState::Pressed)
+                    smithay_client_toolkit::reexports::client::WEnum::Value(
+                        wl_keyboard::KeyState::Pressed
+                    )
                 );
-                push_key(&mut panel.view, dock.keymap.as_ref(), code, pressed, false);
+                push_key(&mut panel.view, &dock.keymap, code, pressed, false);
                 if pressed {
-                    let types_text = dock.keymap.as_ref().and_then(|keymap| keymap.text(code)).is_some();
+                    let types_text = dock.keymap.text(code).is_some();
                     // A new press takes over the repeat, as on every desktop.
                     dock.held = (dock.repeat.interval.is_some() && repeats(code, types_text))
                         .then(|| (code, Instant::now() + dock.repeat.delay));
@@ -1475,16 +1506,29 @@ mod tests {
         choose, logical_px, named_key, panel_anchor, repeats, Anchor, Choice, DockAlign,
         DockLength, Repeat, Shape,
     };
-    use std::time::Duration;
     use crate::gfx::{Edge, Monitor};
+    use std::time::Duration;
 
     #[test]
     fn a_named_output_is_found_or_falls_back_to_primary() {
-        let names = [Some("Virtual-1".to_owned()), None, Some("Virtual-2".to_owned())];
+        let names = [
+            Some("Virtual-1".to_owned()),
+            None,
+            Some("Virtual-2".to_owned()),
+        ];
         assert_eq!(choose(&names, &Monitor::Primary), Choice::Primary);
-        assert_eq!(choose(&names, &Monitor::Named("Virtual-2".into())), Choice::Output(2));
-        assert_eq!(choose(&names, &Monitor::Named("HDMI-A-1".into())), Choice::Fallback);
-        assert_eq!(choose(&[], &Monitor::Named("Virtual-1".into())), Choice::Fallback);
+        assert_eq!(
+            choose(&names, &Monitor::Named("Virtual-2".into())),
+            Choice::Output(2)
+        );
+        assert_eq!(
+            choose(&names, &Monitor::Named("HDMI-A-1".into())),
+            Choice::Fallback
+        );
+        assert_eq!(
+            choose(&[], &Monitor::Named("Virtual-1".into())),
+            Choice::Fallback
+        );
     }
 
     #[test]
@@ -1497,29 +1541,73 @@ mod tests {
             edge_len,
         };
         let full = shape(Edge::Top, DockLength::Full, DockAlign::Center, None).geometry();
-        assert_eq!(full, (Anchor::TOP | Anchor::LEFT | Anchor::RIGHT, (0, 36), (0, 0, 0, 0)));
+        assert_eq!(
+            full,
+            (
+                Anchor::TOP | Anchor::LEFT | Anchor::RIGHT,
+                (0, 36),
+                (0, 0, 0, 0)
+            )
+        );
         let fit = DockLength::Fixed(900.4);
         let centred = shape(Edge::Top, fit, DockAlign::Center, Some(1920)).geometry();
         assert_eq!(centred, (Anchor::TOP, (900, 36), (0, 0, 0, 0)));
         let start = shape(Edge::Top, fit, DockAlign::Start, Some(1920)).geometry();
-        assert_eq!(start, (Anchor::TOP | Anchor::LEFT | Anchor::RIGHT, (0, 36), (0, 1020, 0, 0)));
+        assert_eq!(
+            start,
+            (
+                Anchor::TOP | Anchor::LEFT | Anchor::RIGHT,
+                (0, 36),
+                (0, 1020, 0, 0)
+            )
+        );
         let end = shape(Edge::Bottom, fit, DockAlign::End, Some(1920)).geometry();
-        assert_eq!(end, (Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT, (0, 36), (0, 0, 0, 1020)));
+        assert_eq!(
+            end,
+            (
+                Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT,
+                (0, 36),
+                (0, 0, 0, 1020)
+            )
+        );
         let side = shape(Edge::Left, fit, DockAlign::Start, Some(1080)).geometry();
-        assert_eq!(side, (Anchor::LEFT | Anchor::TOP | Anchor::BOTTOM, (36, 0), (0, 0, 180, 0)));
+        assert_eq!(
+            side,
+            (
+                Anchor::LEFT | Anchor::TOP | Anchor::BOTTOM,
+                (36, 0),
+                (0, 0, 180, 0)
+            )
+        );
         let start = |align, edge_len| shape(Edge::Top, fit, align, edge_len).start();
         assert!((start(DockAlign::Center, Some(1920)) - 510.0).abs() < f32::EPSILON);
         assert!((start(DockAlign::End, Some(1920)) - 1020.0).abs() < f32::EPSILON);
         assert!(start(DockAlign::Start, Some(1920)).abs() < f32::EPSILON);
         assert!(start(DockAlign::Center, None).abs() < f32::EPSILON);
         let unknown = shape(Edge::Top, fit, DockAlign::End, None).geometry();
-        assert_eq!(unknown, full, "the whole edge until the output's size is known");
-        let wider = shape(Edge::Top, DockLength::Fixed(4000.0), DockAlign::Start, Some(1920));
+        assert_eq!(
+            unknown, full,
+            "the whole edge until the output's size is known"
+        );
+        let wider = shape(
+            Edge::Top,
+            DockLength::Fixed(4000.0),
+            DockAlign::Start,
+            Some(1920),
+        );
         assert_eq!(wider.geometry().2, (0, 0, 0, 0), "never a negative margin");
-        let wider = shape(Edge::Top, DockLength::Fixed(1286.0), DockAlign::Center, Some(1280));
+        let wider = shape(
+            Edge::Top,
+            DockLength::Fixed(1286.0),
+            DockAlign::Center,
+            Some(1280),
+        );
         assert_eq!(wider.geometry().1, (1280, 36), "clamped to the edge");
         assert!(wider.start().abs() < f32::EPSILON);
-        assert_eq!(super::edge_length(Edge::Right, Some((1920, 1080))), Some(1080));
+        assert_eq!(
+            super::edge_length(Edge::Right, Some((1920, 1080))),
+            Some(1080)
+        );
         assert_eq!(super::edge_length(Edge::Top, Some((0, 1080))), None);
     }
 
@@ -1551,7 +1639,11 @@ mod tests {
         let repeat = Repeat::from_info(25, 600);
         assert_eq!(repeat.delay, Duration::from_millis(600));
         assert_eq!(repeat.interval, Some(Duration::from_millis(40)));
-        assert_eq!(Repeat::from_info(0, 600).interval, None, "rate 0 turns repeat off");
+        assert_eq!(
+            Repeat::from_info(0, 600).interval,
+            None,
+            "rate 0 turns repeat off"
+        );
         assert_eq!(Repeat::from_info(-3, -1).delay, Duration::ZERO);
     }
 
@@ -1584,7 +1676,10 @@ mod tests {
         let start = std::time::Instant::now();
         let interval = Duration::from_millis(40);
         let on_time = start + Duration::from_millis(1);
-        assert_eq!(super::next_repeat(start, interval, on_time), start + interval);
+        assert_eq!(
+            super::next_repeat(start, interval, on_time),
+            start + interval
+        );
         // The loop stalled for a second: one repeat, then the usual rhythm.
         let late = start + Duration::from_secs(1);
         assert_eq!(super::next_repeat(start, interval, late), late + interval);
@@ -1610,8 +1705,7 @@ mod tests {
         use crate::gfx::{App, WindowOptions};
         use std::time::{Duration, Instant};
 
-        if std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_none()
-        {
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_none() {
             eprintln!("skipped: needs DISPLAY on a bare X server and no WAYLAND_DISPLAY");
             return;
         }
@@ -1646,6 +1740,10 @@ mod tests {
         assert!(result.is_ok(), "{result:?}");
         // At least two timer wakes in ~2.5 s; bounded, not exact.
         assert!(count >= 2, "only {count} frames after startup");
-        assert!(watchdog.elapsed() < Duration::from_secs(10), "{:?}", watchdog.elapsed());
+        assert!(
+            watchdog.elapsed() < Duration::from_secs(10),
+            "{:?}",
+            watchdog.elapsed()
+        );
     }
 }

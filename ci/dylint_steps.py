@@ -22,19 +22,60 @@
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import subprocess
 import sys
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 
 try:
-    from ci import gha
+    from ci import _env, gha
+    from ci._env import EnvKey
 except ImportError:  # run as a script: ci/ is sys.path[0]
+    import _env
     import gha
+    from _env import EnvKey
 
 LINT_SURFACES = re.compile(r"^(dylints/|ci/dylint-shim/|\.github/workflows/ci\.yml$)")
+
+
+class DylintCommand(Enum):
+    SELECT_COMPILER = "select-compiler"
+    LINT_LIBS_DECISION = "lint-libs-decision"
+    LANES = "lanes"
+
+
+class CiModeKind(Enum):
+    MINIMAL = "minimal"
+    TEST = "test"
+    FULL = "full"
+    OTHER = "other"
+
+
+class GithubEventKind(Enum):
+    PULL_REQUEST = "pull_request"
+    OTHER = "other"
+
+
+# stringly: edge
+def parse_mode(raw: str) -> CiModeKind:
+    for member in (CiModeKind.MINIMAL, CiModeKind.TEST, CiModeKind.FULL):
+        if raw == member.value:
+            return member
+    return CiModeKind.OTHER
+
+
+# stringly: edge
+def parse_event(raw: str | None) -> GithubEventKind:
+    if raw == GithubEventKind.PULL_REQUEST.value:
+        return GithubEventKind.PULL_REQUEST
+    return GithubEventKind.OTHER
+
+
+# stringly: edge
+def parse_command(raw: str) -> DylintCommand:
+    return DylintCommand(raw)
 
 
 @dataclass(frozen=True)
@@ -47,11 +88,13 @@ class Lane:
 
 
 def select_compiler() -> int:
-    toolchain = os.environ["DYLINT_TOOLCHAIN"]
+    toolchain = _env.require(EnvKey.DYLINT_TOOLCHAIN)
     rustc = gha.stdout_of(["soldr", "rustup", "which", "--toolchain", toolchain, "rustc"])
-    gha.set_env("RUSTC", rustc)
-    gha.set_env("RUSTUP_TOOLCHAIN", toolchain)
-    gha.add_path(str(Path(os.environ.get("GITHUB_WORKSPACE", gha.REPO)) / "ci" / "dylint-shim"))
+    gha.set_env(EnvKey.RUSTC.value, rustc)
+    gha.set_env(EnvKey.RUSTUP_TOOLCHAIN.value, toolchain)
+    workspace = _env.get(EnvKey.GITHUB_WORKSPACE)
+    base = Path(workspace) if workspace is not None else gha.REPO
+    gha.add_path(str(base / "ci" / "dylint-shim"))
     return 0
 
 
@@ -69,8 +112,10 @@ def lint_libraries_unchanged(base_sha: str) -> bool:
 
 def lint_libs_decision(mode: str) -> int:
     run = True
-    if os.environ.get("GITHUB_EVENT_NAME") == "pull_request" and mode != "full":
-        run = not lint_libraries_unchanged(os.environ.get("BASE_SHA", ""))
+    event = parse_event(_env.get(EnvKey.GITHUB_EVENT_NAME))
+    parsed_mode = parse_mode(mode)
+    if event is GithubEventKind.PULL_REQUEST and parsed_mode is not CiModeKind.FULL:
+        run = not lint_libraries_unchanged(_env.get_str(EnvKey.BASE_SHA))
     value = "true" if run else "false"
     gha.set_output("run", value)
     print(f"lint-library tests: {value}")
@@ -78,9 +123,9 @@ def lint_libs_decision(mode: str) -> int:
 
 
 def lanes_to_run() -> list[Lane]:
-    toolchain = os.environ["DYLINT_TOOLCHAIN"]
-    selected = []
-    if os.environ.get("RUN_LINT_LIBRARY_TESTS") == "true":
+    toolchain = _env.require(EnvKey.DYLINT_TOOLCHAIN)
+    selected: list[Lane] = []
+    if _env.flag(EnvKey.RUN_LINT_LIBRARY_TESTS):
         # Run from each crate so its .cargo/config.toml applies (RUST-016).
         # `soldr cargo +<nightly>`, not `soldr rustup run`: the latter can
         # inherit a stable rustc through PATH (soldr#4601), so rustc-dev
@@ -97,7 +142,7 @@ def lanes_to_run() -> list[Lane]:
                 "dylints/kernal_api_platform_boundary",
             ),
         ]
-    if os.environ.get("SKIP_WORKSPACE_DYLINT") != "true":
+    if not _env.flag(EnvKey.SKIP_WORKSPACE_DYLINT):
         selected.append(
             Lane(
                 "workspace-dylint",
@@ -110,8 +155,8 @@ def lanes_to_run() -> list[Lane]:
 def lanes() -> int:
     logs = gha.runner_temp() / "dylint-lanes"
     logs.mkdir(parents=True, exist_ok=True)
-    running = []
-    if os.environ.get("RUN_LINT_LIBRARY_TESTS") == "true":
+    running: list[tuple[Lane, object, subprocess.Popen[bytes]]] = []
+    if _env.flag(EnvKey.RUN_LINT_LIBRARY_TESTS):
         # `+<nightly>` skips the crates' rust-toolchain.toml component
         # install, and a persistent RUSTUP_HOME may hold a minimal nightly
         # without rustc-dev (E0463 rustc_driver), so install them here.
@@ -121,24 +166,26 @@ def lanes() -> int:
                 "rustup",
                 "toolchain",
                 "install",
-                os.environ["DYLINT_TOOLCHAIN"],
+                _env.require(EnvKey.DYLINT_TOOLCHAIN),
                 "--profile",
                 "minimal",
                 "--component",
                 "rustc-dev,llvm-tools-preview,rust-src",
             ]
         )
+    opened: list[tuple[Lane, object, subprocess.Popen[bytes]]] = []
     for lane in lanes_to_run():
-        log = (logs / f"{lane.name}.log").open("w")
+        log = (logs / f"{lane.name}.log").open("w", encoding="utf-8")
         gha.show(list(lane.command))
-        running.append(
+        opened.append(
             (lane, log, subprocess.Popen(lane.command, cwd=lane.cwd, stdout=log, stderr=subprocess.STDOUT))  # pylint: disable=consider-using-with
         )
-    failed = []
+    running = opened
+    failed: list[str] = []
     for lane, log, process in running:
         if process.wait() != 0:
             failed.append(lane.name)
-        log.close()
+        getattr(log, "close")()
         gha.group(lane.name)
         print((logs / f"{lane.name}.log").read_text(encoding="utf-8", errors="replace"), flush=True)
         gha.endgroup()
@@ -147,7 +194,7 @@ def lanes() -> int:
     if failed:
         raise gha.StepError(f"Dylint lanes failed: {' '.join(failed)}")
     workspace_log = logs / "workspace-dylint.log"
-    if os.environ.get("SKIP_WORKSPACE_DYLINT") != "true" and (
+    if not _env.flag(EnvKey.SKIP_WORKSPACE_DYLINT) and (
         not workspace_log.is_file() or workspace_log.stat().st_size == 0
     ):
         raise gha.StepError("the workspace Dylint pass logged nothing")
@@ -157,13 +204,14 @@ def lanes() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="ci.yml dylints job steps")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("select-compiler")
-    sub.add_parser("lint-libs-decision").add_argument("--mode", required=True)
-    sub.add_parser("lanes")
+    sub.add_parser(DylintCommand.SELECT_COMPILER.value)
+    sub.add_parser(DylintCommand.LINT_LIBS_DECISION.value).add_argument("--mode", required=True)
+    sub.add_parser(DylintCommand.LANES.value)
     args = parser.parse_args(sys.argv[1:])
-    if args.command == "select-compiler":
+    command = parse_command(args.command)
+    if command is DylintCommand.SELECT_COMPILER:
         return select_compiler()
-    if args.command == "lint-libs-decision":
+    if command is DylintCommand.LINT_LIBS_DECISION:
         return lint_libs_decision(args.mode)
     return lanes()
 

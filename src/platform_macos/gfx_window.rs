@@ -121,9 +121,8 @@ fn write_pasteboard_text(text: &str) {
     pasteboard.clearContents();
     // SAFETY: `NSPasteboardTypeString` is an AppKit constant valid for the
     // whole process.
-    let _ = pasteboard.setString_forType(&NSString::from_str(text), unsafe {
-        NSPasteboardTypeString
-    });
+    let _ =
+        pasteboard.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
 }
 
 #[allow(clippy::cast_possible_truncation, reason = "scroll deltas fit in f32")]
@@ -217,9 +216,8 @@ fn present_rgba(view: &NSView, width: u32, height: u32, rgba: &[u8]) -> Result<(
         .ok_or_else(|| backend_error("CGDataProvider::with_cf_data failed"))?;
     let color_space = CGColorSpace::new_device_rgb()
         .ok_or_else(|| backend_error("CGColorSpace::new_device_rgb failed"))?;
-    let bitmap_info = CGBitmapInfo(
-        CGImageByteOrderInfo::Order32Big.0 | CGImageAlphaInfo::PremultipliedLast.0,
-    );
+    let bitmap_info =
+        CGBitmapInfo(CGImageByteOrderInfo::Order32Big.0 | CGImageAlphaInfo::PremultipliedLast.0);
     // SAFETY: `provider` owns a copy of `rgba` with `w * 4 * h` bytes.
     let image = unsafe {
         CGImage::new(
@@ -241,8 +239,9 @@ fn present_rgba(view: &NSView, width: u32, height: u32, rgba: &[u8]) -> Result<(
     unsafe {
         let layer: *mut AnyObject = msg_send![view, layer];
         if !layer.is_null() {
-            let cg_ref: *const AnyObject =
-                objc2_core_foundation::CFRetained::as_ptr(&image).as_ptr().cast();
+            let cg_ref: *const AnyObject = objc2_core_foundation::CFRetained::as_ptr(&image)
+                .as_ptr()
+                .cast();
             let _: () = msg_send![layer, setContents: cg_ref];
         }
     }
@@ -263,7 +262,10 @@ fn create_ns_window(mtm: MainThreadMarker, spec: &NativeWindowSpec) -> Retained<
             f64::from(spec.position.map_or(100.0, |(x, _)| x)),
             f64::from(spec.position.map_or(100.0, |(_, y)| y)),
         ),
-        NSSize::new(f64::from(spec.size.0.max(1.0)), f64::from(spec.size.1.max(1.0))),
+        NSSize::new(
+            f64::from(spec.size.0.max(1.0)),
+            f64::from(spec.size.1.max(1.0)),
+        ),
     );
     // SAFETY: `mtm` proves we are on the AppKit main thread.
     let window = unsafe {
@@ -364,7 +366,10 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
             let rgba = host.render(width, height, scale as f32);
             present_rgba(&view, width, height, rgba)?;
             if host.take_focus_request() {
-                #[allow(deprecated, reason = "cross-version macOS activation for background prompts")]
+                #[allow(
+                    deprecated,
+                    reason = "cross-version macOS activation for background prompts"
+                )]
                 app.activateIgnoringOtherApps(true);
                 window.makeKeyAndOrderFront(None);
             }
@@ -387,9 +392,8 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
             .next_repaint_delay()
             .map_or(0.5_f64, |d| d.as_secs_f64().min(0.5));
         // SAFETY: `NSDate::dateWithTimeIntervalSinceNow:` returns an autoreleased `NSDate`.
-        let until_date: *mut AnyObject = unsafe {
-            msg_send![class!(NSDate), dateWithTimeIntervalSinceNow: wait_secs]
-        };
+        let until_date: *mut AnyObject =
+            unsafe { msg_send![class!(NSDate), dateWithTimeIntervalSinceNow: wait_secs] };
         let mask = NSEventMask::Any.0;
         // SAFETY: polls AppKit's event queue on the main thread until `until_date`.
         let next: Option<Retained<NSEvent>> = unsafe {

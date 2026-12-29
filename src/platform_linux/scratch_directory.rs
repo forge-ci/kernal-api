@@ -89,8 +89,14 @@ fn fstat_identity(fd: libc::c_int) -> io::Result<(libc::dev_t, libc::ino_t)> {
 fn fstatat_identity(dir_fd: libc::c_int, name: &CStr) -> io::Result<(libc::dev_t, libc::ino_t)> {
     let mut stat = MaybeUninit::<libc::stat>::uninit();
     // SAFETY: dir_fd is live, name is NUL-terminated, and stat is writable.
-    if unsafe { libc::fstatat(dir_fd, name.as_ptr(), stat.as_mut_ptr(), libc::AT_SYMLINK_NOFOLLOW) }
-        != 0
+    if unsafe {
+        libc::fstatat(
+            dir_fd,
+            name.as_ptr(),
+            stat.as_mut_ptr(),
+            libc::AT_SYMLINK_NOFOLLOW,
+        )
+    } != 0
     {
         return Err(io::Error::last_os_error());
     }

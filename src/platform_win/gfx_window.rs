@@ -27,14 +27,14 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_CHAR, WM_CLOSE, WM_DESTROY, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL,
     WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP, WNDCLASSW,
-    WS_EX_LAYERED, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_OVERLAPPEDWINDOW,
-    WS_POPUP, WS_THICKFRAME,
+    WS_EX_LAYERED, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_OVERLAPPEDWINDOW, WS_POPUP,
+    WS_THICKFRAME,
 };
+use windows_sys::Win32::Foundation::GlobalFree;
 use windows_sys::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable, OpenClipboard,
     SetClipboardData,
 };
-use windows_sys::Win32::Foundation::GlobalFree;
 use windows_sys::Win32::System::Memory::{
     GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
 };
@@ -114,9 +114,7 @@ fn map_vk(vk: u16) -> Option<egui::Key> {
         x if x == VK_DOWN => Some(egui::Key::ArrowDown),
         0x30..=0x39 => egui::Key::from_name(&char::from(vk as u8).to_string()),
         0x41..=0x5A => egui::Key::from_name(&char::from(vk as u8).to_string()),
-        x if (VK_F1..=VK_F12).contains(&x) => {
-            egui::Key::from_name(&format!("F{}", x - VK_F1 + 1))
-        }
+        x if (VK_F1..=VK_F12).contains(&x) => egui::Key::from_name(&format!("F{}", x - VK_F1 + 1)),
         _ => None,
     }
 }
@@ -137,7 +135,11 @@ fn read_clipboard_text() -> Option<Zeroizing<String>> {
     // `CloseClipboard`; the lock is released before closing.
     let text = unsafe {
         let handle = GetClipboardData(format);
-        let units = if handle.is_null() { 0 } else { GlobalSize(handle) / 2 };
+        let units = if handle.is_null() {
+            0
+        } else {
+            GlobalSize(handle) / 2
+        };
         let data = if units == 0 || units > CLIPBOARD_TEXT_LIMIT {
             std::ptr::null_mut()
         } else {
@@ -345,7 +347,10 @@ fn blit_rgba(hwnd: HWND, width: u32, height: u32, rgba: &[u8], scratch: &mut Vec
     }
 }
 
-#[allow(clippy::cast_possible_truncation, reason = "window coordinates fit in i32")]
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "window coordinates fit in i32"
+)]
 fn create_native_window(spec: &NativeWindowSpec) -> Result<HWND, GfxError> {
     let class_name = w!("KernalGfxWindow");
     // SAFETY: standard Win32 class registration + window creation on the UI thread.
@@ -436,7 +441,12 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
         if wake_alive.load(Ordering::Acquire) {
             // SAFETY: `hwnd_raw` is valid while `alive` is true.
             unsafe {
-                let _ = PostMessageW(Some(HWND(hwnd_raw as *mut _)), WM_WAKE_REPAINT, WPARAM(0), LPARAM(0));
+                let _ = PostMessageW(
+                    Some(HWND(hwnd_raw as *mut _)),
+                    WM_WAKE_REPAINT,
+                    WPARAM(0),
+                    LPARAM(0),
+                );
             }
         }
     });

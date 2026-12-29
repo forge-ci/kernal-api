@@ -5,7 +5,7 @@
 # yet meet this contract are tracked in zackees/ci.yml, not silenced here.
 schema  = 3
 profile = "rust-library"                          # a Rust facade crate + a hatchling Python package; not a native-CLI PyPI app
-linter  = "forge-ci/ci.yml@8041281e77d5f57083e5051ce1359240732df99b"
+linter  = "forge-ci/ci.yml@9b4a79f6e37f49f4ac8e4df126127e19fcaeb848"
 
 # -- Platforms: the six hosts `linux` + `test` (x5) run on --------------------
 [platforms]
@@ -27,22 +27,12 @@ ship    = [["default"]]                           # the default facade (`default
 [rust.tests]
 max-binary = "250MB"                              # AGENTS.md: ~180 MB per linked test binary
 max-total  = "700MB"                              # AGENTS.md: 619 MB for the category layout
-# One harness per tests/<category>/main.rs plus the three top-level binaries
-# AGENTS.md justifies (process-global state / shipped by name to native hosts).
+# Consolidated integration test binary (`tests/integration/main.rs`) plus
+# `tests/allocator_heap_profile.rs` (RUST-037: <= 2 integration binaries).
 binaries = [
   "kernal-api:lib",
-  "kernal-api:test:daemon",
-  "kernal-api:test:data",
-  "kernal-api:test:diagnostics",
-  "kernal-api:test:fs",
-  "kernal-api:test:net",
-  "kernal-api:test:process",
-  "kernal-api:test:source_policy",
-  "kernal-api:test:terminal",
-  "kernal-api:test:wasm",
+  "kernal-api:test:integration",
   "kernal-api:test:allocator_heap_profile",
-  "kernal-api:test:wasm_tauri_screenshot",
-  "kernal-api:test:wasm_worker_containment",
   "kernal-api:bin:kernal-symbolize",
   "kernal-api:bin:kernal-wasm-worker",
   "kernal-api:bin:kernal-tauri-smoke",
@@ -189,6 +179,16 @@ path    = ".github/workflows/ci.yml"
 reason  = "RUN-007 pool-select lease selectors (pool-*) need id-token: write to reserve a leased Dell runner"
 issue   = "https://github.com/forge-ci/ci.yml/issues/634"
 expires = "2027-03-31"
+
+# -- RUST-002: `fast` runs `soldr lint python --check` (Python-only, never Dylint) --
+# ci-lint@699b509 treats any `soldr lint ...` argv as a Dylint invocation in
+# RUST-002, even when the suite is `python`. `lint` remains the sole Dylint job.
+[[exceptions]]
+rule    = "RUST-002"
+path    = ".github/workflows/ci.yml"
+reason  = "jobs.fast runs `soldr lint python --check` (Python-only, no Dylint); jobs.lint remains the sole Dylint job"
+issue   = "https://github.com/forge-ci/ci.yml/issues/775"
+expires = "2027-06-30"
 
 # -- GEN-021: validation skips main pushes under a live merge queue -----------
 # GEN-022 step 6 (forge-ci/ci.yml#432). `fast`, `linux` and `dylints` carry
@@ -704,7 +704,7 @@ expires = "2027-01-31"
 
 [[exceptions]]
 rule    = "LAYOUT-001"
-path    = "tests/wasm_worker_containment.rs"
+path    = "tests/wasm/wasm_worker_containment.rs"
 reason  = "platform-boundary migration debt still listed in the shrink-only Dylint baseline, which rejects new occurrences"
 issue   = "https://github.com/forge-ci/kernal-api/issues/152"
 expires = "2027-01-31"

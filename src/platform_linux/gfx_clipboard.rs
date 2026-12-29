@@ -19,13 +19,13 @@
 use std::io::{Read, Write};
 use std::os::fd::{AsFd, AsRawFd};
 
+use x11rb::connection::{Connection as _, RequestConnection as _};
 use x11rb::protocol::xproto::{
     AtomEnum, ConnectionExt as _, EventMask, PropMode, SelectionClearEvent, SelectionNotifyEvent,
     SelectionRequestEvent, SELECTION_NOTIFY_EVENT,
 };
-use x11rb::wrapper::ConnectionExt as _;
 use x11rb::rust_connection::RustConnection;
-use x11rb::connection::{Connection as _, RequestConnection as _};
+use x11rb::wrapper::ConnectionExt as _;
 use zeroize::Zeroizing;
 
 use crate::gfx_egui::runner::CLIPBOARD_TEXT_LIMIT;
@@ -325,13 +325,16 @@ mod tests {
         accepts_property_type, paste_mime_type, read_pipe_chunk, should_fallback_to_string,
         utf8_text, PipeRead,
     };
-    use x11rb::protocol::xproto::AtomEnum;
     use crate::gfx_egui::runner::CLIPBOARD_TEXT_LIMIT;
+    use x11rb::protocol::xproto::AtomEnum;
 
     #[test]
     fn utf8_text_accepts_text_and_drops_invalid_or_oversized_clipboards() {
         let text = utf8_text(Zeroizing::new("p\u{e4}ss word\n".as_bytes().to_vec()));
-        assert_eq!(text.as_deref().map(String::as_str), Some("p\u{e4}ss word\n"));
+        assert_eq!(
+            text.as_deref().map(String::as_str),
+            Some("p\u{e4}ss word\n")
+        );
         assert!(utf8_text(Zeroizing::new(vec![0xff, 0xfe])).is_none());
         assert!(utf8_text(Zeroizing::new(vec![b'a'; CLIPBOARD_TEXT_LIMIT + 1])).is_none());
     }
@@ -362,13 +365,22 @@ mod tests {
     fn pipe_reads_accumulate_until_eof_and_abort_when_oversized() {
         let mut buffer = Zeroizing::new(Vec::new());
         let mut source: &[u8] = b"secret";
-        assert!(matches!(read_pipe_chunk(&mut source, &mut buffer), PipeRead::More));
-        assert!(matches!(read_pipe_chunk(&mut source, &mut buffer), PipeRead::Done));
+        assert!(matches!(
+            read_pipe_chunk(&mut source, &mut buffer),
+            PipeRead::More
+        ));
+        assert!(matches!(
+            read_pipe_chunk(&mut source, &mut buffer),
+            PipeRead::Done
+        ));
         assert_eq!(buffer.as_slice(), b"secret");
 
         let mut full = Zeroizing::new(vec![b'a'; CLIPBOARD_TEXT_LIMIT]);
         let mut more: &[u8] = b"x";
-        assert!(matches!(read_pipe_chunk(&mut more, &mut full), PipeRead::Abort));
+        assert!(matches!(
+            read_pipe_chunk(&mut more, &mut full),
+            PipeRead::Abort
+        ));
         assert!(full.is_empty(), "an oversized read is discarded");
     }
 
@@ -391,7 +403,11 @@ mod tests {
             clipboard.reply_kind(u32::from(AtomEnum::STRING)),
             CopyReply::Text
         );
-        assert_eq!(clipboard.reply_kind(999), CopyReply::Refuse, "an image target");
+        assert_eq!(
+            clipboard.reply_kind(999),
+            CopyReply::Refuse,
+            "an image target"
+        );
     }
 
     #[test]
@@ -403,7 +419,9 @@ mod tests {
         let sent = text.clone();
         let worker = std::thread::spawn(move || super::write_selection(writer, sent.as_bytes()));
         let mut received = String::new();
-        reader.read_to_string(&mut received).expect("read selection");
+        reader
+            .read_to_string(&mut received)
+            .expect("read selection");
         worker.join().expect("writer finished");
         assert_eq!(received, text);
     }

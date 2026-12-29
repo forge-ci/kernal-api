@@ -45,6 +45,7 @@ SETUP_SOLDR = re.compile(r"^(?P<indent> *)(?P<marker>- )?uses: \./\.github/actio
 # cook base is weighed against the others before it lands. `matrix` targets
 # carry `${{ matrix.target }}` in their suffix, one distinct target per entry.
 COOK_SHAPES = {
+    ("ci.yml", "fast"): ("x86_64-unknown-linux-gnu", "none"),
     ("ci.yml", "linux"): ("x86_64-unknown-linux-gnu", "dev"),
     ("ci.yml", "host_checks"): ("x86_64-unknown-linux-gnu", "dev"),
     # Queue-tier gate jobs (ci/queue_gates.py): restore-only readers of the
@@ -88,6 +89,7 @@ PUSH_ONLY_SAVE_POLICIES = {
 RESTORE_ONLY_JOBS = {
     ("ci.yml", "cross_checks"),
     ("ci.yml", "dylint_library_tests"),
+    ("ci.yml", "fast"),
     ("ci.yml", "host_checks"),
     ("ci.yml", "linux"),
     ("ci.yml", "lockfiles"),
@@ -216,7 +218,7 @@ def saves_on_pull_request(step):
 class CachePolicyTests(unittest.TestCase):
     def test_remote_plan_does_not_globally_disable_local_ci_saves(self):
         steps = [step for step in self.steps() if step["workflow"] == "ci.yml"]
-        self.assertEqual(len(steps), 10)
+        self.assertEqual(len(steps), 11)
         for step in steps:
             with self.subTest(job=step["job"]):
                 if (step["workflow"], step["job"]) in RESTORE_ONLY_JOBS:
@@ -355,7 +357,7 @@ class CachePolicyTests(unittest.TestCase):
     def test_ci_writers_save_only_on_main_push(self):
         """PR and arbitrary-SHA dispatch runs must not write main-scoped keys."""
         steps = [step for step in self.steps() if step["workflow"] == "ci.yml"]
-        self.assertEqual(len(steps), 10)
+        self.assertEqual(len(steps), 11)
         for step in steps:
             with self.subTest(job=step["job"]):
                 if (step["workflow"], step["job"]) in RESTORE_ONLY_JOBS:
@@ -375,14 +377,18 @@ class CachePolicyTests(unittest.TestCase):
         [cache.family].
         """
         text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
-        linux = re.search(r"(?ms)^  linux:\n(.*?)(?=^  [\w-]+:\n|\Z)", text).group(1)
+        linux_match = re.search(r"(?ms)^  linux:\n(.*?)(?=^  [\w-]+:\n|\Z)", text)
+        assert linux_match is not None
+        linux = linux_match.group(1)
         self.assertIn("      cache_save: 'false'\n", linux.split("steps:", 1)[0])
         for step in self.steps():
             if step["inputs"].get("save-cache") not in PUSH_ONLY_SAVE_POLICIES:
                 continue
             with self.subTest(workflow=step["workflow"], job=step["job"]):
                 self.assertEqual(step["workflow"], "ci.yml")
-                body = re.search(rf"(?ms)^  {step['job']}:\n(.*?)(?=^  [\w-]+:\n|\Z)", text).group(1)
+                body_match = re.search(rf"(?ms)^  {step['job']}:\n(.*?)(?=^  [\w-]+:\n|\Z)", text)
+                assert body_match is not None
+                body = body_match.group(1)
                 if step["job"] in {"linux", "lint", "linux-cache-writer"}:
                     self.assertRegex(body, r"(?m)^    runs-on: .*ubuntu-24\.04")
                 else:
