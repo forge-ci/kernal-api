@@ -32,7 +32,7 @@ use std::time::{Duration, Instant};
 
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState};
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
-use smithay_client_toolkit::reexports::calloop::ping::{make_ping, Ping};
+use smithay_client_toolkit::reexports::calloop::ping::{make_ping, Ping, PingSource};
 use smithay_client_toolkit::reexports::calloop::EventLoop;
 use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
 use smithay_client_toolkit::reexports::client::globals::{
@@ -262,7 +262,7 @@ pub(crate) fn run(
         main_fallback_note(&options.monitor, &names);
     }
 
-    let mut dock = Dock {
+    let dock = Dock {
         main,
         shape,
         panel: None,
@@ -292,6 +292,15 @@ pub(crate) fn run(
         _conn: conn.clone(),
     };
 
+    dispatch_dock(dock, conn, queue, wake_source)
+}
+
+fn dispatch_dock(
+    mut dock: Dock,
+    conn: Connection,
+    queue: EventQueue<Dock>,
+    wake_source: PingSource,
+) -> Result<(), GfxError> {
     let mut event_loop: EventLoop<'_, Dock> = EventLoop::try_new().map_err(backend_error)?;
     WaylandSource::new(conn, queue)
         .insert(event_loop.handle())

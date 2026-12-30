@@ -68,7 +68,6 @@ fn backend_error(error: impl std::fmt::Display) -> GfxError {
 }
 
 /// Convert premultiplied RGBA8 pixels into little-endian BGRA8 (`Argb8888` / X11 `ZPixmap`).
-
 pub(super) fn swizzle_into(rgba: &[u8], out: &mut [u8]) {
     for (src, dst) in rgba
         .as_chunks::<4>()
@@ -829,6 +828,15 @@ fn x11_modifiers(state: KeyButMask) -> X11Mods {
     }
 }
 
+fn x11_wheel_delta(button: u8) -> egui::Vec2 {
+    let step = if matches!(button, 4 | 6) { 24.0 } else { -24.0 };
+    if button < 6 {
+        egui::vec2(0.0, step)
+    } else {
+        egui::vec2(step, 0.0)
+    }
+}
+
 #[allow(clippy::too_many_arguments, reason = "internal X11 event dispatch")]
 fn handle_x11_event(
     conn: &RustConnection,
@@ -864,8 +872,9 @@ fn handle_x11_event(
             let pos = dpi::point(ev.event_x, ev.event_y, ppp);
             host.push_event(egui::Event::PointerMoved(pos));
         }
-        XEvent::ButtonPress(ev) => {
-            if !host.is_focused() {
+        XEvent::ButtonPress(ev) | XEvent::ButtonRelease(ev) => {
+            let pressed = matches!(event, XEvent::ButtonPress(_));
+            if pressed && !host.is_focused() {
                 let _ = conn.set_input_focus(InputFocus::PARENT, win, ev.time);
                 let _ = conn.flush();
             }
@@ -881,49 +890,23 @@ fn handle_x11_event(
                     host.push_event(egui::Event::PointerButton {
                         pos,
                         button,
-                        pressed: true,
+                        pressed,
                         modifiers: x11_modifiers(ev.state).egui,
                     });
+                    if !pressed && pointer.is_none() {
+                        host.push_event(egui::Event::PointerGone);
+                    }
                 }
-                4..=7 => {
+                4..=7 if pressed => {
                     host.push_event(egui::Event::PointerMoved(pos));
-                    let step = if matches!(ev.detail, 4 | 6) {
-                        24.0
-                    } else {
-                        -24.0
-                    };
                     host.push_event(egui::Event::MouseWheel {
                         unit: egui::MouseWheelUnit::Point,
-                        delta: if ev.detail < 6 {
-                            egui::vec2(0.0, step)
-                        } else {
-                            egui::vec2(step, 0.0)
-                        },
+                        delta: x11_wheel_delta(ev.detail),
                         phase: egui::TouchPhase::Move,
                         modifiers: x11_modifiers(ev.state).egui,
                     });
                 }
                 _ => {}
-            }
-        }
-        XEvent::ButtonRelease(ev) => {
-            *pointer = dpi::inside(ev.event_x, ev.event_y, *width, *height);
-            let pos = dpi::point(ev.event_x, ev.event_y, ppp);
-            if let 1..=3 = ev.detail {
-                let button = match ev.detail {
-                    1 => egui::PointerButton::Primary,
-                    2 => egui::PointerButton::Middle,
-                    _ => egui::PointerButton::Secondary,
-                };
-                host.push_event(egui::Event::PointerButton {
-                    pos,
-                    button,
-                    pressed: false,
-                    modifiers: x11_modifiers(ev.state).egui,
-                });
-                if pointer.is_none() {
-                    host.push_event(egui::Event::PointerGone);
-                }
             }
         }
         XEvent::KeyPress(ev) | XEvent::KeyRelease(ev) => {
