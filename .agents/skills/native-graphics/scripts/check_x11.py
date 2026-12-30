@@ -43,8 +43,18 @@ def check_window(display, env, app, home, dpi):
     def state():
         return json.loads(dump.read_text(encoding="utf-8"))
 
-    args = ["timeout", "--kill-after=5", "25", str(app / "target/release/hermes-desktop"),
-            "--size", "1024x700", "--fixture", str(app / "fixtures/landing.json"), "--dump-state", str(dump)]
+    args = [
+        "timeout",
+        "--kill-after=5",
+        "25",
+        str(app / "target/release/hermes-desktop"),
+        "--size",
+        "1024x700",
+        "--fixture",
+        str(app / "fixtures/landing.json"),
+        "--dump-state",
+        str(dump),
+    ]
     process = subprocess.Popen(args, cwd=home, env=dict(env, HERMES_HOME=str(home)))
     try:
         window = display.find_window(timeout=8)
@@ -56,8 +66,9 @@ def check_window(display, env, app, home, dpi):
 
         def click(widget, factor):
             x, y, width, height = schedule(4, lambda: state()["hit"].get(widget))
-            display.click(window.x + round((x + width / 2) * factor),
-                          window.y + round((y + height / 2) * factor), hold=0.08)
+            display.click(
+                window.x + round((x + width / 2) * factor), window.y + round((y + height / 2) * factor), hold=0.08
+            )
             schedule(4, lambda: widget in (state().get("press") or {}).get("widgets", []))
 
         click("nav.capabilities", scale)
