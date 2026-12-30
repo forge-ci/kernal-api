@@ -175,8 +175,6 @@ def main() -> None:
                 "wasm32-wasip1-threads",
                 "--target-dir",
                 str(target),
-                "-j",
-                "1",
             ],
             guest,
             output / f"{label}-build.log",

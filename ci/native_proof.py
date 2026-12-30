@@ -640,7 +640,6 @@ def guests(out: Path, work: Path) -> None:
             "--target",
             THREADS,
             "--release",
-            "-j1",
             "--target-dir",
             work / "compiler-guest",
             "--message-format=json",
@@ -663,7 +662,6 @@ def guests(out: Path, work: Path) -> None:
             "--target",
             UNKNOWN,
             "--release",
-            "-j1",
             "--target-dir",
             work / "component-guest",
             "--message-format=json",
@@ -825,7 +823,6 @@ def run_screenshot(root: Path, manifest: ProofManifest, guest_dir: Path, work: P
                     "wasm_tauri_screenshot::",
                     "--ignored",
                     "--nocapture",
-                    "--test-threads=1",
                     "--skip",
                     GUEST_BUILDING_SCREENSHOT_TEST,
                 ],
@@ -853,7 +850,6 @@ def run_screenshot(root: Path, manifest: ProofManifest, guest_dir: Path, work: P
                     "wasm_tauri_screenshot::",
                     "--ignored",
                     "--nocapture",
-                    "--test-threads=1",
                 ],
                 admission_env,
             ),
@@ -872,7 +868,6 @@ def run_screenshot(root: Path, manifest: ProofManifest, guest_dir: Path, work: P
             role_test(root, manifest, "worker-containment"),
             "wasm_worker_containment::cargo_built_threaded_guest_",
             "--ignored",
-            "--test-threads=1",
         ],
         env=role_env(root, manifest, "worker-containment", base),
     )
@@ -886,7 +881,7 @@ def run_screenshot(root: Path, manifest: ProofManifest, guest_dir: Path, work: P
     require_passed(output, "forced output cleanup")
     # An external process-lifecycle proof: the worker must die with its parent.
     require_listed(support, PARENT_DEATH_TEST, ignored=False, env=support_env)
-    output = stream([support, PARENT_DEATH_TEST, "--exact", "--test-threads=1"], env=support_env)
+    output = stream([support, PARENT_DEATH_TEST, "--exact"], env=support_env)
     require_passed(output, "parent-death containment", exactly=1)
 
 

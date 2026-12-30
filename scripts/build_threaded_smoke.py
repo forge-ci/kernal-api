@@ -129,7 +129,6 @@ def prove(artifact: Path) -> None:
             "wasm_worker_containment::cargo_built_threaded_guest_",
             "--",
             "--ignored",
-            "--test-threads=1",
         ],
         env=env,
     )
@@ -152,7 +151,7 @@ def prove(artifact: Path) -> None:
         raise SmokeError(f"listing the containment tests exited {listed.returncode}")
     if listed.lines.count(f"{PARENT_DEATH_TEST}: test") != 1:
         raise SmokeError("expected exactly one registered parent-death containment test")
-    result = stream([*support, PARENT_DEATH_TEST, "--", "--exact", "--test-threads=1"], env=env)
+    result = stream([*support, PARENT_DEATH_TEST, "--", "--exact"], env=env)
     if result.returncode != 0:
         raise SmokeError(f"parent-death containment exited {result.returncode}")
     if sum(ONE_PASSED in line for line in result.lines) != 1:

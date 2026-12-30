@@ -1,4 +1,4 @@
-# Adopted from soldr's .config/nextest.toml, which hit the same two problems
+# Adopted from soldr's .config/nextest.toml, which hit the same timeout problem
 # after the same move to nextest archives and one-binary-per-category tests.
 #
 # 1. A per-test budget. Without one, a hung test holds its runner until the
@@ -13,7 +13,7 @@
 slow-timeout = { period = "60s", terminate-after = 2, grace-period = "30s" }
 
 # =====================================================================
-# 2. READ THIS BEFORE EDITING ANY `filter = ` LINE BELOW (soldr#2934).
+# 2. READ THIS BEFORE ADDING A `filter = ` LINE (soldr#2934).
 #
 # Integration tests are modules of a category binary (AGENTS.md), so libtest
 # names them `<module>::<test>` and the binary is the category, not the old
@@ -25,19 +25,11 @@ slow-timeout = { period = "60s", terminate-after = 2, grace-period = "30s" }
 # test binary or test function that no longer exists.
 # =====================================================================
 
-# nextest runs one test per process, as many at once as there are CPUs. That
-# is what makes the replay lanes fast, and it is also a load the old
-# `cargo test` lane never applied: there, tests were threads inside one
-# process and the harness ran a single binary at a time.
-#
-# This test spins four workers and samples them. Reserve the test-thread budget
-# so other tests do not compete for the same cores during the capture.
-[[profile.default.overrides]]
-filter = 'test(=profile::tests::a_handful_of_threads_fills_a_small_ring)'
-threads-required = "num-test-threads"
+# The four-worker ring sampler re-execs its own exact test (#408), isolating
+# sampled threads without reserving every nextest slot.
 
 # Compact CI profile (CMP-05, soldr#5688): inherits [profile.default] timeout
-# budgets and overrides while suppressing per-test PASS lines and emitting
+# budgets while suppressing per-test PASS lines and emitting
 # JUnit XML for CI inspection and host-execution verification.
 [profile.ci]
 fail-fast = false

@@ -130,8 +130,6 @@ def main() -> None:
                 "wasm32-unknown-unknown",
                 "--target-dir",
                 str(target),
-                "-j",
-                "1",
             ],
             guest,
             output / f"{label}-build.log",

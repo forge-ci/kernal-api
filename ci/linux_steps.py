@@ -382,7 +382,6 @@ def webview_proofs() -> int:
             "live_webkit_viewport_png_completes_capture_operation",
             "--",
             "--ignored",
-            "--test-threads=1",
         ]
     )
     return 0
@@ -432,7 +431,7 @@ def screenshot_cli() -> int:
     executable = screenshot_test_executable()
     log = gha.runner_temp() / "screenshot-cli.log"
     result = gha.read(
-        [*UNDER_DISPLAY, executable, SCREENSHOT_CLI_TEST, "--exact", "--ignored", "--nocapture", "--test-threads=1"],
+        [*UNDER_DISPLAY, executable, SCREENSHOT_CLI_TEST, "--exact", "--ignored", "--nocapture"],
         echo=True,
         merge_stderr=True,
     )
