@@ -128,6 +128,8 @@ impl X11WakePipe {
     }
 }
 
+#[path = "gfx_window/dpi.rs"]
+mod dpi;
 #[path = "gfx_window/shm.rs"]
 mod shm;
 
@@ -456,13 +458,14 @@ fn create_x11_window(
     conn: &RustConnection,
     screen_num: usize,
     spec: &NativeWindowSpec,
+    ppp: f32,
 ) -> Result<X11Window, GfxError> {
     let screen = &conn.setup().roots[screen_num];
     let win = conn.generate_id().map_err(backend_error)?;
-    let width = (spec.size.0.round().clamp(1.0, 16384.0) as u16).max(1);
-    let height = (spec.size.1.round().clamp(1.0, 16384.0) as u16).max(1);
+    let width = ((spec.size.0 * ppp).round().clamp(1.0, 16384.0) as u16).max(1);
+    let height = ((spec.size.1 * ppp).round().clamp(1.0, 16384.0) as u16).max(1);
     let (x, y) = if let Some((px, py)) = spec.position {
-        (px.round() as i16, py.round() as i16)
+        ((px * ppp).round() as i16, (py * ppp).round() as i16)
     } else if spec.centered {
         (
             ((i32::from(screen.width_in_pixels) - i32::from(width)).max(0) / 2) as i16,
@@ -632,8 +635,54 @@ fn install_x11_wake(host: &mut FrameHost) -> Result<X11WakePipe, GfxError> {
     Ok(wake)
 }
 
+fn init_x11_focus(
+    conn: &RustConnection,
+    root: u32,
+    win: u32,
+    atoms: &X11Atoms,
+    active: bool,
+    host: &mut FrameHost,
+) {
+    if active {
+        x11_request_focus(conn, root, win, atoms.net_active_window);
+    }
+    if conn
+        .get_input_focus()
+        .ok()
+        .and_then(|cookie| cookie.reply().ok())
+        .is_some_and(|reply| reply.focus == win)
+    {
+        host.set_focused(true);
+    }
+}
+
+fn apply_x11_requests(
+    conn: &RustConnection,
+    root: u32,
+    win: u32,
+    atoms: &X11Atoms,
+    clipboard: &mut Option<X11Clipboard>,
+    host: &mut FrameHost,
+) {
+    if host.take_focus_request() {
+        x11_request_focus(conn, root, win, atoms.net_active_window);
+    }
+    if host.take_attention_request() {
+        x11_request_attention(conn, win, atoms.wm_hints);
+    }
+    if host.take_paste_request() {
+        if let Some(clipboard) = &*clipboard {
+            clipboard.request(conn);
+        }
+    }
+    if let (Some(text), Some(clipboard)) = (host.take_copy_request(), clipboard) {
+        clipboard.set_text(conn, text);
+    }
+}
+
 fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> {
     let (conn, screen_num) = RustConnection::connect(None).map_err(backend_error)?;
+    let (resources, mut ppp) = dpi::subscribe(&conn);
     let X11Window {
         root,
         win,
@@ -642,7 +691,7 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
         root_depth,
         mut width,
         mut height,
-    } = create_x11_window(&conn, screen_num, &spec)?;
+    } = create_x11_window(&conn, screen_num, &spec, ppp)?;
     #[cfg(feature = "gfx-gl")]
     let gpu = gl::Gl::x11(&conn, screen_num, win, width, height)?;
     #[cfg(feature = "gfx-bench")]
@@ -660,18 +709,7 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
     }
     let keymap = X11Keymap::fetch(&conn);
     let mut clipboard = X11Clipboard::new(&conn, win);
-    if spec.active {
-        x11_request_focus(&conn, root, win, atoms.net_active_window);
-    }
-    if conn
-        .get_input_focus()
-        .ok()
-        .and_then(|cookie| cookie.reply().ok())
-        .is_some_and(|reply| reply.focus == win)
-    {
-        host.set_focused(true);
-    }
-
+    init_x11_focus(&conn, root, win, &atoms, spec.active, &mut host);
     let wake = install_x11_wake(&mut host)?;
     let x11_fd = conn.stream().as_raw_fd();
     let mut target = X11Target {
@@ -683,11 +721,19 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
         #[cfg(feature = "gfx-gl")]
         gpu,
     };
-    let mut pointer = egui::Pos2::ZERO;
+    let mut pointer = None;
     host.schedule_repaint(Duration::ZERO);
 
     while !host.should_close() {
         while let Some(ev) = conn.poll_for_event().map_err(backend_error)? {
+            if let Some(next) = dpi::changed(&conn, resources, &ev, ppp) {
+                ppp = next;
+                if let Some((x, y)) = pointer {
+                    host.push_event(egui::Event::PointerMoved(dpi::point(x, y, ppp)));
+                }
+                host.schedule_repaint(Duration::ZERO);
+                continue;
+            }
             if matches!(ev, XEvent::Expose(_)) {
                 target.upload.size = [0, 0];
                 #[cfg(feature = "gfx-gl")]
@@ -707,6 +753,7 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
                 &mut width,
                 &mut height,
                 &mut pointer,
+                ppp,
                 &mut host,
             );
             if host.take_paste_request() {
@@ -719,21 +766,8 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
             break;
         }
         if host.repaint_due() {
-            target.render(&mut host, width.into(), height.into(), 1.0)?;
-            if host.take_focus_request() {
-                x11_request_focus(&conn, root, win, atoms.net_active_window);
-            }
-            if host.take_attention_request() {
-                x11_request_attention(&conn, win, atoms.wm_hints);
-            }
-            if host.take_paste_request() {
-                if let Some(clipboard) = &clipboard {
-                    clipboard.request(&conn);
-                }
-            }
-            if let (Some(text), Some(clipboard)) = (host.take_copy_request(), &mut clipboard) {
-                clipboard.set_text(&conn, text);
-            }
+            target.render(&mut host, width.into(), height.into(), ppp)?;
+            apply_x11_requests(&conn, root, win, &atoms, &mut clipboard, &mut host);
             if host.should_close() {
                 break;
             }
@@ -806,7 +840,8 @@ fn handle_x11_event(
     keymap: Option<&X11Keymap>,
     width: &mut u16,
     height: &mut u16,
-    pointer: &mut egui::Pos2,
+    pointer: &mut Option<(i16, i16)>,
+    ppp: f32,
     host: &mut FrameHost,
 ) {
     match event {
@@ -817,15 +852,17 @@ fn handle_x11_event(
             host.schedule_repaint(Duration::ZERO);
         }
         XEvent::MotionNotify(ev) => {
-            *pointer = egui::pos2(f32::from(ev.event_x), f32::from(ev.event_y));
-            host.push_event(egui::Event::PointerMoved(*pointer));
+            *pointer = Some((ev.event_x, ev.event_y));
+            let pos = dpi::point(ev.event_x, ev.event_y, ppp);
+            host.push_event(egui::Event::PointerMoved(pos));
         }
         XEvent::ButtonPress(ev) => {
             if !host.is_focused() {
                 let _ = conn.set_input_focus(InputFocus::PARENT, win, ev.time);
                 let _ = conn.flush();
             }
-            *pointer = egui::pos2(f32::from(ev.event_x), f32::from(ev.event_y));
+            *pointer = Some((ev.event_x, ev.event_y));
+            let pos = dpi::point(ev.event_x, ev.event_y, ppp);
             match ev.detail {
                 1..=3 => {
                     let button = match ev.detail {
@@ -834,7 +871,7 @@ fn handle_x11_event(
                         _ => egui::PointerButton::Secondary,
                     };
                     host.push_event(egui::Event::PointerButton {
-                        pos: *pointer,
+                        pos,
                         button,
                         pressed: true,
                         modifiers: egui::Modifiers::NONE,
@@ -853,7 +890,8 @@ fn handle_x11_event(
             }
         }
         XEvent::ButtonRelease(ev) => {
-            *pointer = egui::pos2(f32::from(ev.event_x), f32::from(ev.event_y));
+            *pointer = Some((ev.event_x, ev.event_y));
+            let pos = dpi::point(ev.event_x, ev.event_y, ppp);
             if let 1..=3 = ev.detail {
                 let button = match ev.detail {
                     1 => egui::PointerButton::Primary,
@@ -861,7 +899,7 @@ fn handle_x11_event(
                     _ => egui::PointerButton::Secondary,
                 };
                 host.push_event(egui::Event::PointerButton {
-                    pos: *pointer,
+                    pos,
                     button,
                     pressed: false,
                     modifiers: egui::Modifiers::NONE,
@@ -904,6 +942,27 @@ fn handle_x11_event(
     }
 }
 
+fn wayland_configure_size(
+    current: [u32; 2],
+    suggested: (Option<std::num::NonZeroU32>, Option<std::num::NonZeroU32>),
+) -> [u32; 2] {
+    // A zero xdg_toplevel dimension leaves just that axis to the client.
+    [
+        suggested.0.map_or(current[0], std::num::NonZeroU32::get),
+        suggested.1.map_or(current[1], std::num::NonZeroU32::get),
+    ]
+}
+
+fn wayland_buffer_size([width, height]: [u32; 2], scale: u32) -> Option<[u32; 2]> {
+    let w = width.checked_mul(scale)?;
+    let h = height.checked_mul(scale)?;
+    // wl_shm_pool sizes are signed bytes. Validate before allocating or
+    // rendering so a large scale cannot wrap the stride or the backing size.
+    let bytes = w.checked_mul(h)?.checked_mul(4)?;
+    i32::try_from(bytes).ok()?;
+    Some([w, h])
+}
+
 struct WaylandApp {
     #[cfg(feature = "gfx-gl")]
     gpu: Option<gl::Gl>,
@@ -916,8 +975,7 @@ struct WaylandApp {
     window: Window,
     surface: wl_surface::WlSurface,
     format: wl_shm::Format,
-    width: u32,
-    height: u32,
+    logical_size: [u32; 2],
     scale: i32,
     configured: bool,
     pointer: Option<wl_pointer::WlPointer>,
@@ -947,14 +1005,24 @@ impl WaylandApp {
         if !self.configured || !self.host.repaint_due() {
             return Ok(());
         }
-        let scale = u32::try_from(self.scale.max(1)).unwrap_or(1);
-        let px_w = self.width.max(1).saturating_mul(scale);
-        let px_h = self.height.max(1).saturating_mul(scale);
+        self.draw_buffer()?;
+        let focus = self.host.take_focus_request();
+        let attention = self.host.take_attention_request();
+        if focus || attention {
+            self.request_wayland_activation();
+        }
+        Ok(())
+    }
+
+    fn draw_buffer(&mut self) -> Result<(), GfxError> {
+        let scale = u32::try_from(self.scale).map_err(backend_error)?;
+        let [px_w, px_h] = wayland_buffer_size(self.logical_size, scale)
+            .ok_or_else(|| backend_error("Wayland buffer size overflow"))?;
         #[allow(clippy::cast_precision_loss, reason = "small integer scale factor")]
         let ppp = scale as f32;
         #[cfg(feature = "gfx-gl")]
         if let Some(gl) = &mut self.gpu {
-            self.surface.set_buffer_scale(self.scale.max(1));
+            self.surface.set_buffer_scale(self.scale);
             gl.draw(&mut self.host, px_w, px_h, ppp);
             return gl.present();
         }
@@ -969,14 +1037,10 @@ impl WaylandApp {
             .create_buffer(w, h, stride, self.format)
             .map_err(backend_error)?;
         swizzle_into(rgba, canvas);
-        self.surface.set_buffer_scale(self.scale.max(1));
+        self.surface.set_buffer_scale(self.scale);
         buffer.attach_to(&self.surface).map_err(backend_error)?;
         self.surface.damage_buffer(0, 0, w, h);
         self.surface.commit();
-        let wants_activation = self.host.take_focus_request() || self.host.take_attention_request();
-        if wants_activation {
-            self.request_wayland_activation();
-        }
         Ok(())
     }
 
@@ -1050,8 +1114,7 @@ fn run_wayland(spec: NativeWindowSpec, host: FrameHost) -> Result<(), GfxError> 
         window,
         surface,
         format,
-        width: init_w,
-        height: init_h,
+        logical_size: [init_w, init_h],
         scale: 1,
         configured: false,
         pointer: None,
@@ -1397,10 +1460,7 @@ impl WindowHandler for WaylandApp {
         configure: WindowConfigure,
         _: u32,
     ) {
-        if let (Some(w), Some(h)) = configure.new_size {
-            self.width = w.get();
-            self.height = h.get();
-        }
+        self.logical_size = wayland_configure_size(self.logical_size, configure.new_size);
         if !configure.is_activated() && self.keyboard.is_none() && self.host.is_focused() {
             self.host.set_focused(false);
         }
@@ -1584,6 +1644,31 @@ impl ProvidesRegistryState for WaylandApp {
 
 delegate_dispatch2!(WaylandApp);
 delegate_registry!(WaylandApp);
+
+#[cfg(test)]
+mod wayland_tests {
+    use super::{wayland_buffer_size, wayland_configure_size};
+    use std::num::NonZeroU32;
+
+    #[test]
+    fn native_dpi_wayland_configures_each_axis_in_logical_units() {
+        let size = wayland_configure_size([1280, 800], (NonZeroU32::new(960), None));
+        assert_eq!(wayland_buffer_size(size, 1), Some([960, 800]));
+        assert_eq!(wayland_buffer_size(size, 2), Some([1920, 1600]));
+        let size = wayland_configure_size(size, (None, NonZeroU32::new(701)));
+        assert_eq!(wayland_buffer_size(size, 2), Some([1920, 1402]));
+        let size = wayland_configure_size(size, (None, None));
+        assert_eq!(wayland_buffer_size(size, 1), Some([960, 701]));
+    }
+
+    #[test]
+    fn native_dpi_wayland_rejects_unrepresentable_buffers_before_drawing() {
+        assert_eq!(wayland_buffer_size([u32::MAX, 1], 2), None);
+        assert_eq!(wayland_buffer_size([1, 1 << 30], 2), None);
+        assert_eq!(wayland_buffer_size([1 << 28, 1], 2), None);
+        assert_eq!(wayland_buffer_size([16384, 16384], 2), None);
+    }
+}
 
 #[cfg(test)]
 mod upload_tests {

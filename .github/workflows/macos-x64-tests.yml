@@ -33,6 +33,12 @@ name: macOS x86_64 tests
 # release gate -- the cadence the suppressed Apple lanes were built for.
 
 on:
+  workflow_call:
+    inputs:
+      dpi_sha:
+        description: Exact release source revision for native DPI tests
+        required: true
+        type: string
   schedule:
     # Nightly. Boot plus a two-core guest makes this a correctness gate, not a
     # per-PR loop.
@@ -48,11 +54,36 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: native-desktop-${{ inputs.dpi_sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Execute the platform code on its native host. This workflow has no PR
+  # trigger. Release callers only need these tests, not the Intel guest.
+  native-dpi:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.dpi_sha || github.sha }}
+          persist-credentials: false
+          lfs: true
+      - uses: ./.github/actions/soldr
+        with:
+          save-cache: "false"
+          cache: false
+      - name: Exercise native display scaling
+        run: soldr cargo test --locked --lib --features gfx-egui native_dpi -- --include-ignored --test-threads=1
+
   intel-macos-tests:
+    if: ${{ !inputs.dpi_sha }}
     # KVM guest execution needs a hosted VM and can occupy a runner for 150 minutes.
     runs-on: ubuntu-24.04
     timeout-minutes: 150

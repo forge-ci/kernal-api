@@ -901,7 +901,12 @@ mod tests {
         assert_eq!(host.render(480, 180, 1.5), after);
         let mut native = vec![0; after.len()];
         assert_eq!(host.render_bgra(480, 180, 1.5, &mut native, true), None);
-        for (bgr, rgb) in native.chunks_exact(4).zip(after.chunks_exact(4)) {
+        for (&bgr, rgb) in native
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(after.as_chunks::<4>().0)
+        {
             assert_eq!(bgr, [rgb[2], rgb[1], rgb[0], rgb[3]]);
         }
         assert_eq!(

@@ -17,18 +17,22 @@ use windows::Win32::Graphics::Gdi::{
     GetDC, ReleaseDC, StretchDIBits, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, SRCCOPY,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::Win32::UI::HiDpi::{
+    AdjustWindowRectExForDpi, GetDpiForSystem, GetDpiForWindow, SetThreadDpiAwarenessContext,
+    DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE,
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AdjustWindowRectEx, BringWindowToTop, CreateWindowExW, DefWindowProcW, DestroyWindow,
-    DispatchMessageW, FlashWindowEx, GetClientRect, GetSystemMetrics, MsgWaitForMultipleObjects,
-    PeekMessageW, PostMessageW, PostQuitMessage, RegisterClassW, SetForegroundWindow, ShowWindow,
+    BringWindowToTop, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
+    FlashWindowEx, GetClientRect, GetSystemMetrics, MsgWaitForMultipleObjects, PeekMessageW,
+    PostMessageW, PostQuitMessage, RegisterClassW, SetForegroundWindow, SetWindowPos, ShowWindow,
     TranslateMessage, CW_USEDEFAULT, FLASHWINFO, FLASHW_ALL, FLASHW_TIMERNOFG, MSG, PM_REMOVE,
-    QS_ALLINPUT, SM_CXSCREEN, SM_CYSCREEN, SW_SHOW, SW_SHOWNOACTIVATE, WINDOW_EX_STYLE, WM_APP,
-    WM_CHAR, WM_CLOSE, WM_DESTROY, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_LBUTTONDOWN,
-    WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL,
-    WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP, WNDCLASSW,
-    WS_EX_LAYERED, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_OVERLAPPEDWINDOW, WS_POPUP,
-    WS_THICKFRAME,
+    QS_ALLINPUT, SM_CXSCREEN, SM_CYSCREEN, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SW_SHOW,
+    SW_SHOWNOACTIVATE, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CHAR, WM_CLOSE, WM_DESTROY,
+    WM_DPICHANGED, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN,
+    WM_RBUTTONUP, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP, WNDCLASSW, WS_EX_LAYERED,
+    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_THICKFRAME,
 };
 use windows_sys::Win32::Foundation::GlobalFree;
 use windows_sys::Win32::System::DataExchange::{
@@ -203,17 +207,16 @@ fn decode_wm_char(high_surrogate: &mut Option<u16>, unit: u16) -> Option<char> {
     char::from_u32(u32::from(unit))
 }
 
-fn dispatch_win_message(
-    hwnd: HWND,
-    state: &mut WinHostState,
-    msg: u32,
-    wparam: WPARAM,
-    lparam: LPARAM,
-) {
+fn dispatch_win_message(state: &mut WinHostState, msg: u32, wparam: WPARAM, lparam: LPARAM) {
     match msg {
+        WM_DPICHANGED => {
+            state.ppp = dpi_scale((wparam.0 & 0xffff) as u32);
+            state.host.schedule_repaint(Duration::ZERO);
+        }
         WM_SIZE => {
-            state.width = u32::from(low_i16(lparam.0).unsigned_abs()).max(1);
-            state.height = u32::from(high_i16(lparam.0).unsigned_abs()).max(1);
+            // Client dimensions are unsigned, unlike mouse coordinates.
+            state.width = (lparam.0 as u32 & 0xffff).max(1);
+            state.height = ((lparam.0 as u32 >> 16) & 0xffff).max(1);
             state.host.schedule_repaint(Duration::ZERO);
         }
         WM_SETFOCUS => {
@@ -241,9 +244,6 @@ fn dispatch_win_message(
                 WM_MBUTTONDOWN => (egui::PointerButton::Middle, true),
                 _ => (egui::PointerButton::Middle, false),
             };
-            if pressed && unsafe { GetFocus() } != hwnd.0 {
-                let _ = unsafe { SetFocus(hwnd.0) };
-            }
             state.host.push_event(egui::Event::PointerButton {
                 pos: pointer_pos(lparam, state.ppp),
                 button,
@@ -317,11 +317,36 @@ unsafe extern "system" fn wnd_proc(
         }
         WM_WAKE_REPAINT | WM_SYSCHAR => LRESULT(0),
         _ => {
+            // SetFocus and SetWindowPos can synchronously re-enter wnd_proc.
+            // Keep both outside the mutable thread-local state borrow.
+            if matches!(msg, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN)
+                && unsafe { GetFocus() } != hwnd.0
+            {
+                let _ = unsafe { SetFocus(hwnd.0) };
+            }
             ACTIVE_STATE.with(|cell| {
                 if let Some(state) = cell.borrow_mut().as_mut() {
-                    dispatch_win_message(hwnd, state, msg, wparam, lparam);
+                    dispatch_win_message(state, msg, wparam, lparam);
                 }
             });
+            if msg == WM_DPICHANGED {
+                // SAFETY: Win32 supplies a suggested outer RECT valid for the
+                // duration of this message. Copy before sending nested events.
+                if let Some(rect) = unsafe { (lparam.0 as *const RECT).as_ref() }.copied() {
+                    let _ = unsafe {
+                        SetWindowPos(
+                            hwnd,
+                            None,
+                            rect.left,
+                            rect.top,
+                            rect.right - rect.left,
+                            rect.bottom - rect.top,
+                            SWP_NOACTIVATE | SWP_NOZORDER,
+                        )
+                    };
+                }
+                return LRESULT(0);
+            }
             if matches!(msg, WM_SYSKEYDOWN | WM_SYSKEYUP) && (wparam.0 & 0xFFFF) as u16 != VK_F4 {
                 // Suppress Win32's modal system-menu loop on Alt / Alt+1..4 so
                 // the next keystroke is never swallowed; leave Alt+F4 intact.
@@ -386,6 +411,60 @@ fn blit_rgba(hwnd: HWND, width: u32, height: u32, rgba: &[u8], scratch: &mut Vec
     }
 }
 
+/// Keep the embedding process and the caller's next window unaffected.
+struct ThreadDpi(DPI_AWARENESS_CONTEXT);
+
+impl ThreadDpi {
+    fn enter() -> Result<Self, GfxError> {
+        // SAFETY: these constants are valid Win32 DPI contexts. Windows 10
+        // 1607 supports the original per-monitor mode but predates v2.
+        for context in [
+            DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+            DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE,
+        ] {
+            let previous = unsafe { SetThreadDpiAwarenessContext(context) };
+            if !previous.0.is_null() {
+                return Ok(Self(previous));
+            }
+        }
+        Err(backend_error("could not enable per-monitor DPI awareness"))
+    }
+}
+
+impl Drop for ThreadDpi {
+    fn drop(&mut self) {
+        // SAFETY: restore the value captured on this same UI thread.
+        let _ = unsafe { SetThreadDpiAwarenessContext(self.0) };
+    }
+}
+
+#[allow(clippy::cast_precision_loss, reason = "DPI fits in f32")]
+fn dpi_scale(dpi: u32) -> f32 {
+    if dpi == 0 {
+        1.0
+    } else {
+        dpi as f32 / 96.0
+    }
+}
+
+fn outer_size(
+    size: (f32, f32),
+    style: WINDOW_STYLE,
+    ex_style: WINDOW_EX_STYLE,
+    dpi: u32,
+) -> Result<(i32, i32), GfxError> {
+    let scale = dpi_scale(dpi);
+    let mut rect = RECT {
+        right: (size.0 * scale).round().max(1.0) as i32,
+        bottom: (size.1 * scale).round().max(1.0) as i32,
+        ..RECT::default()
+    };
+    // SAFETY: the client rectangle is writable and there is no menu.
+    unsafe { AdjustWindowRectExForDpi(&mut rect, style, false, ex_style, dpi) }
+        .map_err(backend_error)?;
+    Ok((rect.right - rect.left, rect.bottom - rect.top))
+}
+
 #[allow(
     clippy::cast_possible_truncation,
     reason = "window coordinates fit in i32"
@@ -421,15 +500,8 @@ fn create_native_window(spec: &NativeWindowSpec) -> Result<HWND, GfxError> {
         if spec.click_through {
             ex_style |= WS_EX_TRANSPARENT;
         }
-        let mut rect = RECT {
-            left: 0,
-            top: 0,
-            right: spec.size.0.max(1.0) as i32,
-            bottom: spec.size.1.max(1.0) as i32,
-        };
-        let _ = AdjustWindowRectEx(&mut rect, style, false, ex_style);
-        let win_w = (rect.right - rect.left).max(1);
-        let win_h = (rect.bottom - rect.top).max(1);
+        let system_dpi = GetDpiForSystem();
+        let (win_w, win_h) = outer_size(spec.size, style, ex_style, system_dpi)?;
         let (x, y) = if let Some((px, py)) = spec.position {
             (px as i32, py as i32)
         } else if spec.centered {
@@ -455,7 +527,37 @@ fn create_native_window(spec: &NativeWindowSpec) -> Result<HWND, GfxError> {
             None,
         )
         .map_err(backend_error)?;
+        // The OS or an explicit position can select a secondary monitor.
+        // Correct the initial estimate while the window is still hidden.
+        let dpi = GetDpiForWindow(hwnd);
+        if dpi != 0 && dpi != system_dpi {
+            let resized = outer_size(spec.size, style, ex_style, dpi).and_then(|(w, h)| {
+                SetWindowPos(
+                    hwnd,
+                    None,
+                    0,
+                    0,
+                    w,
+                    h,
+                    SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOMOVE,
+                )
+                .map_err(backend_error)
+            });
+            if let Err(error) = resized {
+                let _ = DestroyWindow(hwnd);
+                return Err(error);
+            }
+        }
         Ok(hwnd)
+    }
+}
+
+fn focus_native_window(hwnd: HWND) {
+    // SAFETY: hwnd belongs to this thread and remains live during activation.
+    unsafe {
+        let _ = BringWindowToTop(hwnd);
+        let _ = SetForegroundWindow(hwnd);
+        let _ = SetFocus(hwnd.0);
     }
 }
 
@@ -466,15 +568,29 @@ fn show_native_window(hwnd: HWND, active: bool) {
     unsafe {
         let _ = ShowWindow(hwnd, if active { SW_SHOW } else { SW_SHOWNOACTIVATE });
         if active {
-            let _ = BringWindowToTop(hwnd);
-            let _ = SetForegroundWindow(hwnd);
-            let _ = SetFocus(hwnd.0);
+            focus_native_window(hwnd);
         }
     }
 }
 
-#[allow(clippy::cast_precision_loss, reason = "DPI fits in f32")]
+fn initial_state(hwnd: HWND, host: FrameHost) -> WinHostState {
+    let mut rect = RECT::default();
+    // SAFETY: hwnd is the newly created window on the current thread.
+    let dpi = unsafe {
+        let _ = GetClientRect(hwnd, &mut rect);
+        GetDpiForWindow(hwnd)
+    };
+    WinHostState {
+        host,
+        width: (rect.right - rect.left).max(1) as u32,
+        height: (rect.bottom - rect.top).max(1) as u32,
+        ppp: dpi_scale(dpi),
+        high_surrogate: None,
+    }
+}
+
 pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> {
+    let _dpi = ThreadDpi::enter()?;
     let hwnd = create_native_window(&spec)?;
     let hwnd_raw = hwnd.0 as isize;
     if let Some(nz) = NonZeroIsize::new(hwnd_raw) {
@@ -495,25 +611,8 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
             }
         }
     });
-    let (width, height, ppp) = unsafe {
-        let mut rect = RECT::default();
-        let _ = GetClientRect(hwnd, &mut rect);
-        let dpi = GetDpiForWindow(hwnd);
-        let scale = if dpi > 0 { dpi as f32 / 96.0 } else { 1.0 };
-        (
-            (rect.right - rect.left).max(1) as u32,
-            (rect.bottom - rect.top).max(1) as u32,
-            scale,
-        )
-    };
     ACTIVE_STATE.with(|cell| {
-        *cell.borrow_mut() = Some(WinHostState {
-            host,
-            width,
-            height,
-            ppp,
-            high_surrogate: None,
-        });
+        *cell.borrow_mut() = Some(initial_state(hwnd, host));
     });
     show_native_window(hwnd, spec.active);
     let focused_now = unsafe { GetFocus() } == hwnd.0;
@@ -542,18 +641,26 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
                 DispatchMessageW(&msg);
             }
         }
-        let (closed, delay) = ACTIVE_STATE.with(|cell| {
+        let (closed, delay, focus) = ACTIVE_STATE.with(|cell| {
             let mut guard = cell.borrow_mut();
             let Some(state) = guard.as_mut() else {
-                return (true, None);
+                return (true, None, false);
             };
             if state.host.repaint_due() {
                 paint_win_frame(hwnd, state, &mut scratch);
             }
-            (state.host.should_close(), state.host.next_repaint_delay())
+            (
+                state.host.should_close(),
+                state.host.next_repaint_delay(),
+                state.host.take_focus_request(),
+            )
         });
         if closed {
             break;
+        }
+        if focus {
+            focus_native_window(hwnd);
+            continue;
         }
         let timeout_ms = delay
             .map(|d| u32::try_from(d.as_millis()).unwrap_or(u32::MAX - 1))
@@ -588,14 +695,6 @@ fn paint_win_frame(hwnd: HWND, state: &mut WinHostState, scratch: &mut Vec<u8>) 
             state.host.paste(text);
         }
     }
-    if state.host.take_focus_request() {
-        // SAFETY: `hwnd` is this thread's live window.
-        unsafe {
-            let _ = BringWindowToTop(hwnd);
-            let _ = SetForegroundWindow(hwnd);
-            let _ = SetFocus(hwnd.0);
-        }
-    }
     if state.host.take_attention_request() {
         let info = FLASHWINFO {
             cbSize: u32::try_from(std::mem::size_of::<FLASHWINFO>()).unwrap_or(0),
@@ -607,6 +706,73 @@ fn paint_win_frame(hwnd: HWND, state: &mut WinHostState, scratch: &mut Vec<u8>) 
         // SAFETY: `info` points to a valid `FLASHWINFO` for this live window.
         unsafe {
             let _ = FlashWindowEx(&info);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gfx::{App, Frame, WindowOptions};
+
+    struct Empty;
+
+    impl App for Empty {
+        fn frame(&mut self, _: &mut Frame<'_>) {}
+    }
+
+    #[test]
+    #[ignore = "native desktop nightly, release or explicit DPI run"]
+    fn native_dpi_context_is_scoped_to_the_window_thread() {
+        use windows::Win32::UI::HiDpi::{
+            AreDpiAwarenessContextsEqual, GetAwarenessFromDpiAwarenessContext,
+            GetThreadDpiAwarenessContext, DPI_AWARENESS_PER_MONITOR_AWARE,
+        };
+
+        // SAFETY: these queries inspect only the current thread's DPI mode.
+        let previous = unsafe { GetThreadDpiAwarenessContext() };
+        {
+            let _dpi = ThreadDpi::enter().unwrap();
+            let awareness =
+                unsafe { GetAwarenessFromDpiAwarenessContext(GetThreadDpiAwarenessContext()) };
+            assert_eq!(awareness, DPI_AWARENESS_PER_MONITOR_AWARE);
+        }
+        assert!(
+            unsafe { AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), previous) }
+                .as_bool()
+        );
+    }
+
+    #[test]
+    #[ignore = "native desktop nightly, release or explicit DPI run"]
+    fn native_dpi_client_size_is_logical_and_rounded_once() {
+        let size = outer_size((801.0, 603.0), WS_POPUP, WINDOW_EX_STYLE(0), 144).unwrap();
+        assert_eq!(size, (1202, 905));
+    }
+
+    #[test]
+    #[ignore = "native desktop nightly, release or explicit DPI run"]
+    fn native_dpi_transition_updates_pointer_before_next_paint() {
+        let mut state = WinHostState {
+            host: FrameHost::new(&WindowOptions::new("dpi"), Box::new(Empty), None),
+            width: 800,
+            height: 600,
+            ppp: 1.0,
+            high_surrogate: None,
+        };
+        dispatch_win_message(&mut state, WM_SIZE, WPARAM(0), LPARAM(40_000 | (600 << 16)));
+        assert_eq!((state.width, state.height), (40_000, 600));
+        for (dpi, x, y) in [(144, 150, 75), (192, 200, 100), (96, 100, 50)] {
+            dispatch_win_message(
+                &mut state,
+                WM_DPICHANGED,
+                WPARAM(dpi | (dpi << 16)),
+                LPARAM(0),
+            );
+            assert_eq!(
+                pointer_pos(LPARAM(x | (y << 16)), state.ppp),
+                egui::pos2(100.0, 50.0)
+            );
         }
     }
 }

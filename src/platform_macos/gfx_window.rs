@@ -359,6 +359,15 @@ fn paint_ns_frame(
     clippy::cast_sign_loss,
     reason = "backing dimensions are positive and fit in u32"
 )]
+fn backing_geometry(width: f64, height: f64, scale: f64) -> (u32, u32, f32) {
+    let scale = scale.max(1.0);
+    let width = ((width * scale).round() as u32).max(1);
+    let height = ((height * scale).round() as u32).max(1);
+    // An AppKit display move and resize may preserve backing pixels while
+    // changing egui's logical viewport. Include scale in the repaint key.
+    (width, height, scale as f32)
+}
+
 pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> {
     let mtm = MainThreadMarker::new()
         .ok_or_else(|| backend_error("gfx-egui window must run on the main thread on macOS"))?;
@@ -395,7 +404,7 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
         }
     });
 
-    let mut last_size = (0_u32, 0_u32);
+    let mut last_geometry = None;
     let mut last_focused = window.isKeyWindow();
     if last_focused {
         host.set_focused(true);
@@ -403,12 +412,9 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
     let mode = ns_string!("kCFRunLoopDefaultMode");
 
     loop {
-        let scale = window.backingScaleFactor().max(1.0);
-        let bounds = view.bounds();
-        let width = ((bounds.size.width * scale).round() as u32).max(1);
-        let height = ((bounds.size.height * scale).round() as u32).max(1);
-        if (width, height) != last_size {
-            last_size = (width, height);
+        let size = view.bounds().size;
+        let geometry = backing_geometry(size.width, size.height, window.backingScaleFactor());
+        if last_geometry.replace(geometry) != Some(geometry) {
             host.schedule_repaint(Duration::ZERO);
         }
         let focused = window.isKeyWindow();
@@ -417,7 +423,8 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
             host.set_focused(focused);
         }
         if host.repaint_due() {
-            paint_ns_frame(&app, &window, &view, &mut host, width, height, scale as f32)?;
+            let (width, height, scale) = geometry;
+            paint_ns_frame(&app, &window, &view, &mut host, width, height, scale)?;
         }
         if host.should_close() || !window.isVisible() {
             break;
@@ -452,4 +459,16 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
     host.detach_dock();
     window.close();
     Ok(())
+}
+
+#[test]
+#[ignore = "native desktop nightly, release or explicit DPI run"]
+fn native_dpi_retina_transition_invalidates_equal_pixel_extents() {
+    let standard = backing_geometry(1200.0, 800.0, 1.0);
+    let retina = backing_geometry(600.0, 400.0, 2.0);
+    assert_eq!((standard.0, standard.1), (1200, 800));
+    assert_eq!((retina.0, retina.1), (1200, 800));
+    assert_ne!(standard, retina);
+    assert_eq!(retina, backing_geometry(600.0, 400.0, 2.0));
+    assert_ne!(retina, backing_geometry(601.0, 400.0, 2.0));
 }
