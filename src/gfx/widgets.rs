@@ -30,6 +30,60 @@ pub enum Icon {
     Key,
     /// A warning triangle badge.
     Warning,
+    /// Royal-blue rounded-square brand mark with stylized wings.
+    BrandMark,
+    /// Circular gradient avatar badge for an agent.
+    AgentAvatar,
+    /// Speech bubble icon for chats.
+    Chat,
+    /// Robot / agent icon.
+    Bot,
+    /// Linked nodes / connections icon.
+    Link,
+    /// Plug / marketplace / capabilities icon.
+    Store,
+    /// Document / library icon.
+    Folder,
+    /// Clock / routines icon.
+    Clock,
+    /// Notification bell icon.
+    Bell,
+    /// Settings gear icon.
+    Gear,
+    /// Magnifying glass search icon.
+    Search,
+    /// Funnel filter icon.
+    Filter,
+    /// Plus / add icon.
+    Plus,
+    /// Microphone / voice input icon.
+    Mic,
+    /// Audio waveform icon (voice/CTA).
+    Waveform,
+    /// Up-arrow send icon.
+    Send,
+    /// Right disclosure chevron.
+    ChevronRight,
+    /// Down disclosure chevron.
+    ChevronDown,
+    /// Split-pane / right-sidebar toggle icon.
+    PanelRight,
+    /// Home / workspace icon.
+    Home,
+    /// Heart / status icon.
+    Heart,
+    /// Checked square / workflow icon.
+    CheckSquare,
+    /// Hash / version icon.
+    Hash,
+    /// Collapse status bar icon.
+    CollapseBar,
+    /// Users / account icon.
+    Users,
+    /// Lightning / providers icon.
+    Bolt,
+    /// Archive / history icon.
+    Archive,
 }
 
 /// Meaning of text or a status indicator; resolved through the active theme.
@@ -62,6 +116,10 @@ pub struct TextStyle {
     pub strong: bool,
     /// Three quarters of the theme body size.
     pub small: bool,
+    /// Use the registered display font family when installed.
+    pub display: bool,
+    /// Use the monospace font family.
+    pub monospace: bool,
 }
 
 /// Horizontal alignment within a grid column.
@@ -235,6 +293,21 @@ impl Frame<'_> {
     /// `size` logical pixels.
     pub fn icon(&mut self, icon: Icon, size: f32, role: TextRole) {
         self.imp.icon(icon, size, role);
+    }
+
+    /// A crisp vector [`Icon`] tinted with an explicit sRGB `color`.
+    pub fn icon_color(&mut self, icon: Icon, size: f32, color: Color) {
+        self.imp.icon_color(icon, size, color);
+    }
+
+    /// Register custom static TTF fonts for body (proportional) and display
+    /// (`TextStyle::display`) text. Idempotent per window/context.
+    pub fn install_fonts(
+        &mut self,
+        body_ttf: Option<&'static [u8]>,
+        display_ttf: Option<&'static [u8]>,
+    ) {
+        self.imp.install_fonts(body_ttf, display_ttf);
     }
 }
 

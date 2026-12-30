@@ -66,6 +66,7 @@ COOK_SHAPES = {
     ("release.yml", "validate-and-package"): ("x86_64-unknown-linux-gnu", "dev"),
     ("release.yml", "symbolizer-workers"): ("matrix", "none"),
     ("auto-release.yml", "publish-crates"): ("x86_64-unknown-linux-gnu", "none"),
+    ("macos-x64-tests.yml", "native-dpi"): ("matrix", "none"),
     ("macos-x64-tests.yml", "intel-macos-tests"): ("x86_64-apple-darwin", "none"),
 }
 

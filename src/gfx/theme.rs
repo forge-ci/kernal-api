@@ -66,6 +66,13 @@ pub struct Theme {
     pub spacing: f32,
     /// Widget corner radius in logical pixels.
     pub corner_radius: f32,
+    /// Fill of a selected row and of selected text; `None` uses `accent`,
+    /// so a quiet selection and a vivid primary button can differ.
+    pub selection: Option<Color>,
+    /// Space between the window's edge and its content, in logical pixels;
+    /// `None` keeps the backend's default. `Some(0.0)` lets
+    /// [`Frame::pane`](super::Frame::pane) fills reach the window's edge.
+    pub window_margin: Option<f32>,
 }
 
 impl Default for Theme {
@@ -79,6 +86,8 @@ impl Default for Theme {
             text_size: 14.0,
             spacing: 8.0,
             corner_radius: 4.0,
+            selection: None,
+            window_margin: None,
         }
     }
 }
@@ -111,6 +120,20 @@ impl Theme {
     #[must_use]
     pub const fn with_foreground(mut self, foreground: Color) -> Self {
         self.foreground = Some(foreground);
+        self
+    }
+
+    /// These tokens with a selection fill that differs from the accent.
+    #[must_use]
+    pub const fn with_selection(mut self, selection: Color) -> Self {
+        self.selection = Some(selection);
+        self
+    }
+
+    /// These tokens with `margin` logical pixels around the window's content.
+    #[must_use]
+    pub const fn with_window_margin(mut self, margin: f32) -> Self {
+        self.window_margin = Some(margin);
         self
     }
 

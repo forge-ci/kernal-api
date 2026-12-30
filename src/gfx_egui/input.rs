@@ -54,6 +54,87 @@ fn translate_one(event: &egui::Event) -> Option<Event> {
     })
 }
 
+/// A facade input event as the egui event a native host would deliver, for
+/// the headless harness. Events that never come from input have none.
+pub(crate) fn to_egui(event: &Event) -> Option<egui::Event> {
+    Some(match event {
+        Event::Key {
+            key,
+            pressed,
+            repeat,
+            modifiers,
+        } => egui::Event::Key {
+            key: egui_key(*key)?,
+            physical_key: None,
+            pressed: *pressed,
+            repeat: *repeat,
+            modifiers: egui_modifiers(*modifiers),
+        },
+        Event::Text(text) => egui::Event::Text(text.clone()),
+        Event::PointerMoved { x, y } => egui::Event::PointerMoved(egui::pos2(*x, *y)),
+        Event::PointerButton {
+            button,
+            pressed,
+            x,
+            y,
+            modifiers,
+        } => egui::Event::PointerButton {
+            pos: egui::pos2(*x, *y),
+            button: match button {
+                PointerButton::Primary => egui::PointerButton::Primary,
+                PointerButton::Secondary => egui::PointerButton::Secondary,
+                PointerButton::Middle => egui::PointerButton::Middle,
+                PointerButton::Other => egui::PointerButton::Extra1,
+            },
+            pressed: *pressed,
+            modifiers: egui_modifiers(*modifiers),
+        },
+        Event::PointerLeft => egui::Event::PointerGone,
+        Event::Scroll { dx, dy } => egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(*dx, *dy),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+        },
+        Event::Focused(focused) => egui::Event::WindowFocused(*focused),
+        _ => return None,
+    })
+}
+
+fn egui_modifiers(modifiers: Modifiers) -> egui::Modifiers {
+    egui::Modifiers {
+        alt: modifiers.alt,
+        ctrl: modifiers.ctrl,
+        shift: modifiers.shift,
+        mac_cmd: false,
+        command: modifiers.command,
+    }
+}
+
+/// The inverse of [`key_of`]; `None` for a key egui has no name for.
+fn egui_key(key: Key) -> Option<egui::Key> {
+    use egui::Key as K;
+    Some(match key {
+        Key::Enter => K::Enter,
+        Key::Escape => K::Escape,
+        Key::Tab => K::Tab,
+        Key::Backspace => K::Backspace,
+        Key::Delete => K::Delete,
+        Key::Space => K::Space,
+        Key::ArrowUp => K::ArrowUp,
+        Key::ArrowDown => K::ArrowDown,
+        Key::ArrowLeft => K::ArrowLeft,
+        Key::ArrowRight => K::ArrowRight,
+        Key::Home => K::Home,
+        Key::End => K::End,
+        Key::PageUp => K::PageUp,
+        Key::PageDown => K::PageDown,
+        Key::F(number) => K::from_name(&format!("F{number}"))?,
+        Key::Char(c) => K::from_name(c.to_ascii_uppercase().encode_utf8(&mut [0; 4]))?,
+        _ => return None,
+    })
+}
+
 fn modifiers_of(modifiers: egui::Modifiers) -> Modifiers {
     Modifiers {
         shift: modifiers.shift,
@@ -115,6 +196,60 @@ mod tests {
         assert_eq!(key_of(egui::Key::A), Key::Char('a'));
         assert_eq!(key_of(egui::Key::Num1), Key::Char('1'));
         assert_eq!(key_of(egui::Key::F7), Key::F(7));
+    }
+
+    #[test]
+    fn facade_events_round_trip_through_egui() {
+        let ctrl = Modifiers {
+            ctrl: true,
+            command: true,
+            ..Modifiers::default()
+        };
+        let events = [
+            Event::Key {
+                key: Key::Char('c'),
+                pressed: true,
+                repeat: false,
+                modifiers: ctrl,
+            },
+            Event::Key {
+                key: Key::F(5),
+                pressed: false,
+                repeat: false,
+                modifiers: Modifiers::default(),
+            },
+            Event::Key {
+                key: Key::Backspace,
+                pressed: true,
+                repeat: true,
+                modifiers: Modifiers::default(),
+            },
+            Event::Text("hé".to_owned()),
+            Event::PointerMoved { x: 3.0, y: 4.5 },
+            Event::PointerButton {
+                button: PointerButton::Secondary,
+                pressed: true,
+                x: 1.0,
+                y: 2.0,
+                modifiers: Modifiers::default(),
+            },
+            Event::PointerLeft,
+            Event::Scroll { dx: 0.0, dy: -30.0 },
+            Event::Focused(false),
+        ];
+        let native: Vec<egui::Event> = events.iter().filter_map(to_egui).collect();
+        assert_eq!(native.len(), events.len());
+        let mut back = Vec::new();
+        translate(&native, &mut back);
+        assert_eq!(back, events);
+        assert!(to_egui(&Event::PanelDismissed).is_none());
+        assert!(to_egui(&Event::Key {
+            key: Key::Other,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::default(),
+        })
+        .is_none());
     }
 
     #[test]

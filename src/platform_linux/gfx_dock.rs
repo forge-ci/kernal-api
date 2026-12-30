@@ -26,11 +26,13 @@
 //! start- or end-aligned one stays anchored across the edge and is shortened
 //! with a margin computed from the output's logical size.
 
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState};
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
+use smithay_client_toolkit::reexports::calloop::ping::{make_ping, Ping};
 use smithay_client_toolkit::reexports::calloop::EventLoop;
 use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
 use smithay_client_toolkit::reexports::client::globals::{
@@ -72,24 +74,24 @@ const IDLE: Duration = Duration::from_secs(1);
 
 /// Key repeat until the compositor sends `wl_keyboard.repeat_info`: the
 /// delay and rate (25 per second) most desktops ship with.
-const REPEAT: Repeat = Repeat {
+pub(super) const REPEAT: Repeat = Repeat {
     delay: Duration::from_millis(600),
     interval: Some(Duration::from_millis(40)),
 };
 
 /// The desktop's keyboard repeat setting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Repeat {
+pub(super) struct Repeat {
     /// How long a key is held before it starts repeating.
-    delay: Duration,
+    pub(super) delay: Duration,
     /// Time between repeats; `None` when repeat is off.
-    interval: Option<Duration>,
+    pub(super) interval: Option<Duration>,
 }
 
 impl Repeat {
     /// From `wl_keyboard.repeat_info`: `rate` keys per second (0 turns
     /// repeat off) after `delay` milliseconds.
-    fn from_info(rate: i32, delay: i32) -> Self {
+    pub(super) fn from_info(rate: i32, delay: i32) -> Self {
         let interval = u64::try_from(rate)
             .ok()
             .filter(|rate| *rate > 0)
@@ -105,10 +107,26 @@ impl Repeat {
 /// than edit (Escape, Enter, Tab) and modifiers do not; text keys and
 /// editing or cursor keys do.
 fn repeats(code: u32, types_text: bool) -> bool {
-    match named_key(code) {
+    key_repeats(named_key(code), types_text)
+}
+
+/// [`repeats`] for a key already mapped from its evdev code.
+pub(super) fn key_repeats(key: Option<egui::Key>, types_text: bool) -> bool {
+    match key {
         Some(egui::Key::Escape | egui::Key::Enter | egui::Key::Tab) => false,
         Some(_) => true,
         None => types_text,
+    }
+}
+
+/// When a key held since `at` repeats next: one interval on, or one interval
+/// from `now` after a stalled loop, so missed repeats do not burst.
+pub(super) fn next_repeat(at: Instant, interval: Duration, now: Instant) -> Instant {
+    let next = at + interval;
+    if next > now {
+        next
+    } else {
+        now + interval
     }
 }
 
@@ -226,7 +244,9 @@ pub(crate) fn run(
     layer.commit();
 
     let target = Target::new(&shm, options.transparent)?;
-    let main = View::new(target, layer, surface, options.theme);
+    // Interrupts `dispatch` when another thread asks for a frame.
+    let (wake, wake_source) = make_ping().map_err(backend_error)?;
+    let main = View::new(target, layer, surface, options.theme, wake.clone());
     if fallback {
         // Said once even if the compositor never reports an output.
         main_fallback_note(&options.monitor, &names);
@@ -258,6 +278,7 @@ pub(crate) fn run(
         held: None,
         start: Instant::now(),
         qh: qh.clone(),
+        wake,
         _conn: conn.clone(),
     };
 
@@ -265,21 +286,16 @@ pub(crate) fn run(
     WaylandSource::new(conn, queue)
         .insert(event_loop.handle())
         .map_err(|error| backend_error(error.error))?;
+    event_loop
+        .handle()
+        .insert_source(wake_source, |(), &mut (), _| {})
+        .map_err(|error| backend_error(error.error))?;
     while !dock.closed {
-        let next = [
-            dock.main.next_frame,
-            dock.panel.as_ref().and_then(|panel| panel.view.next_frame),
-            dock.held.map(|(_, at)| at),
-        ]
-        .into_iter()
-        .flatten()
-        .min();
-        let timeout = next.map_or(IDLE, |at| {
-            at.saturating_duration_since(Instant::now()).min(IDLE)
-        });
+        let timeout = dock.idle_timeout();
         event_loop
             .dispatch(Some(timeout), &mut dock)
             .map_err(backend_error)?;
+        dock.take_wakes();
         dock.repeat_held();
         dock.maybe_draw()?;
     }
@@ -603,6 +619,8 @@ struct View {
     events: Vec<Event>,
     /// When the next frame is due; `None` until input or the app asks.
     next_frame: Option<Instant>,
+    /// Set from any thread by an immediate repaint request (a `gfx::Waker`).
+    woken: Arc<AtomicBool>,
 }
 
 impl View {
@@ -611,9 +629,20 @@ impl View {
         layer: LayerSurface,
         surface: wl_surface::WlSurface,
         theme: Theme,
+        wake: Ping,
     ) -> Self {
         let ctx = egui::Context::default();
         apply_theme(&ctx, theme);
+        let woken = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&woken);
+        // Delayed requests are scheduled from each frame's own output; only
+        // an immediate one, which may come from another thread, wakes here.
+        ctx.set_request_repaint_callback(move |info| {
+            if info.delay.is_zero() {
+                flag.store(true, Ordering::Release);
+                wake.ping();
+            }
+        });
         Self {
             target,
             layer,
@@ -629,6 +658,14 @@ impl View {
             egui_events: Vec::new(),
             events: Vec::new(),
             next_frame: Some(Instant::now()),
+            woken,
+        }
+    }
+
+    /// Turn a wake from another thread into a frame.
+    fn take_wake(&mut self) {
+        if self.woken.swap(false, Ordering::AcqRel) {
+            self.request_frame(Duration::ZERO);
         }
     }
 
@@ -781,6 +818,8 @@ struct Dock {
     held: Option<(u32, Instant)>,
     start: Instant,
     qh: QueueHandle<Self>,
+    /// Handed to each view so a `gfx::Waker` can interrupt the loop.
+    wake: Ping,
     _conn: Connection,
 }
 
@@ -890,7 +929,13 @@ impl Dock {
         layer.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
         layer.commit();
         let target = Target::new(&self.shm, self.transparent)?;
-        let mut view = View::new(target, layer, surface, self.theme.for_panel());
+        let mut view = View::new(
+            target,
+            layer,
+            surface,
+            self.theme.for_panel(),
+            self.wake.clone(),
+        );
         view.scale = self.main.scale;
         self.panel = Some(Panel {
             view,
@@ -985,6 +1030,29 @@ impl Dock {
     }
 
     /// Repeat the key held in the panel, at the desktop's delay and rate.
+    /// How long the loop may sleep: until the next frame or key repeat.
+    fn idle_timeout(&self) -> Duration {
+        let next = [
+            self.main.next_frame,
+            self.panel.as_ref().and_then(|panel| panel.view.next_frame),
+            self.held.map(|(_, at)| at),
+        ]
+        .into_iter()
+        .flatten()
+        .min();
+        next.map_or(IDLE, |at| {
+            at.saturating_duration_since(Instant::now()).min(IDLE)
+        })
+    }
+
+    /// Turn wakes from other threads into frames.
+    fn take_wakes(&mut self) {
+        self.main.take_wake();
+        if let Some(panel) = self.panel.as_mut() {
+            panel.view.take_wake();
+        }
+    }
+
     fn repeat_held(&mut self) {
         let Some((code, at)) = self.held else {
             return;
@@ -1001,9 +1069,7 @@ impl Dock {
             return;
         };
         push_key(&mut panel.view, &self.keymap, code, true, true);
-        // A stalled loop does not burst the missed repeats.
-        let next = at + interval;
-        self.held = Some((code, if next > now { next } else { now + interval }));
+        self.held = Some((code, next_repeat(at, interval, now)));
     }
 
     /// Ask the compositor for a new main-surface shape, if it changed. The
@@ -1589,6 +1655,34 @@ mod tests {
         assert!(!repeats(28, false), "Enter submits once");
         assert!(!repeats(1, false), "Escape");
         assert!(!repeats(42, false), "Shift types nothing");
+    }
+
+    #[test]
+    fn window_keys_repeat_by_the_same_rule() {
+        use crate::platform_linux::gfx_keymap::evdev_to_egui_key;
+        let repeats = |code, types_text| super::key_repeats(evdev_to_egui_key(code), types_text);
+        assert!(repeats(14, false), "Backspace");
+        assert!(repeats(111, false), "Delete");
+        assert!(repeats(105, false), "ArrowLeft");
+        assert!(repeats(30, true), "a letter");
+        assert!(repeats(30, false), "Ctrl+A types nothing but still repeats");
+        assert!(!repeats(28, false), "Enter submits once");
+        assert!(!repeats(1, false), "Escape");
+        assert!(!repeats(42, false), "Shift types nothing");
+    }
+
+    #[test]
+    fn a_held_key_repeats_on_schedule_and_does_not_burst_after_a_stall() {
+        let start = std::time::Instant::now();
+        let interval = Duration::from_millis(40);
+        let on_time = start + Duration::from_millis(1);
+        assert_eq!(
+            super::next_repeat(start, interval, on_time),
+            start + interval
+        );
+        // The loop stalled for a second: one repeat, then the usual rhythm.
+        let late = start + Duration::from_secs(1);
+        assert_eq!(super::next_repeat(start, interval, late), late + interval);
     }
 
     #[test]

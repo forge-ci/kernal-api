@@ -13,13 +13,26 @@
 //! the egui implementation.
 
 mod frame;
+mod harness;
 mod input;
+pub(crate) mod layout;
+mod markdown;
+mod scroll;
+mod style;
+mod text_area;
 mod theme;
 mod widgets;
 mod window;
 
-pub use frame::Frame;
+pub use frame::{Frame, Waker};
+pub use harness::{Harness, Rect};
 pub use input::{Event, Key, Modifiers, PointerButton};
+pub use layout::{PaneOptions, RegionStyle, Tracked};
+pub use markdown::{MarkdownOptions, MarkdownOutput};
+pub(crate) use scroll::ScrollMetrics;
+pub use scroll::{ScrollOptions, Scrolled};
+pub use style::ButtonKind;
+pub use text_area::{TextAreaOptions, TextAreaOutput};
 pub use theme::{Color, Theme, ThemeMode};
 pub use widgets::{Column, ColumnAlign, Grid, Icon, SecretInput, TextRole, TextStyle};
 pub use window::{
@@ -42,6 +55,46 @@ mod backend {
 
     /// Uninhabited: no frame is ever produced without a backend.
     pub(crate) struct FrameImp<'a>(Infallible, PhantomData<&'a mut ()>);
+
+    /// Uninhabited: no harness is ever built without a backend.
+    pub(crate) struct HarnessImp(Infallible);
+
+    #[allow(
+        clippy::unused_self,
+        reason = "uninhabited; mirrors the backend signatures"
+    )]
+    impl HarnessImp {
+        pub(crate) fn new(_: &WindowOptions, _: &super::SnapshotOptions) -> Result<Self, GfxError> {
+            Err(GfxError::new(GfxErrorKind::NoBackend, NO_BACKEND))
+        }
+        pub(crate) fn push(&mut self, _: &Event) {
+            match self.0 {}
+        }
+        pub(crate) fn advance(&mut self, _: core::time::Duration) {
+            match self.0 {}
+        }
+        pub(crate) fn time(&self) -> f64 {
+            match self.0 {}
+        }
+        pub(crate) fn clipboard(&self) -> Option<&str> {
+            match self.0 {}
+        }
+        pub(crate) fn set_clipboard(&mut self, _: Option<String>) {
+            match self.0 {}
+        }
+        pub(crate) fn closed(&self) -> bool {
+            match self.0 {}
+        }
+        pub(crate) fn step_at(&mut self, _: &mut dyn App, _: f64) {
+            match self.0 {}
+        }
+        pub(crate) fn snapshot(&mut self) -> super::Snapshot {
+            match self.0 {}
+        }
+        pub(crate) fn find_text(&self, _: &str) -> Vec<super::Rect> {
+            match self.0 {}
+        }
+    }
 
     #[allow(
         clippy::unused_self,
@@ -93,6 +146,12 @@ mod backend {
         pub(crate) fn icon(&mut self, _: super::Icon, _: f32, _: super::TextRole) {
             match self.0 {}
         }
+        pub(crate) fn icon_color(&mut self, _: super::Icon, _: f32, _: super::Color) {
+            match self.0 {}
+        }
+        pub(crate) fn install_fonts(&mut self, _: Option<&'static [u8]>, _: Option<&'static [u8]>) {
+            match self.0 {}
+        }
 
         pub(crate) fn events(&self) -> &[Event] {
             match self.0 {}
@@ -138,6 +197,82 @@ mod backend {
         pub(crate) fn text_area(&mut self, _: &mut String, _: usize) -> bool {
             match self.0 {}
         }
+        pub(crate) fn retained(
+            &mut self,
+            _: &str,
+            _: bool,
+            _: &mut dyn FnMut(FrameImp<'_>),
+        ) -> bool {
+            match self.0 {}
+        }
+        pub(crate) fn skip_clipped_row(&mut self, _: f32) -> bool {
+            match self.0 {}
+        }
+        pub(crate) fn tracked(&mut self, _: &mut dyn FnMut(FrameImp<'_>)) -> super::Rect {
+            match self.0 {}
+        }
+        pub(crate) fn pane(&mut self, _: &super::PaneOptions<'_>, _: &mut dyn FnMut(FrameImp<'_>)) {
+            match self.0 {}
+        }
+        pub(crate) fn region(&mut self, _: &super::RegionStyle, _: &mut dyn FnMut(FrameImp<'_>)) {
+            match self.0 {}
+        }
+        pub(crate) fn clickable_region(
+            &mut self,
+            _: &super::RegionStyle,
+            _: &mut dyn FnMut(FrameImp<'_>),
+        ) -> bool {
+            match self.0 {}
+        }
+        pub(crate) fn centered_column(&mut self, _: f32, _: f32, _: &mut dyn FnMut(FrameImp<'_>)) {
+            match self.0 {}
+        }
+        pub(crate) fn gradient_bar(&mut self, _: &[super::Color], _: f32) {
+            match self.0 {}
+        }
+        pub(crate) fn divider_line(&mut self, _: super::Color) {
+            match self.0 {}
+        }
+        pub(crate) fn image_rgba(
+            &mut self,
+            _: &str,
+            _: [usize; 2],
+            _: &[u8],
+            _: f32,
+            _: f32,
+            _: f32,
+        ) {
+            match self.0 {}
+        }
+        pub(crate) fn image_region(
+            &mut self,
+            _: &str,
+            _: [usize; 2],
+            _: &[u8],
+            _: &super::RegionStyle,
+            _: &mut dyn FnMut(FrameImp<'_>),
+        ) {
+            match self.0 {}
+        }
+        pub(crate) fn button_with(&mut self, _: &str, _: super::ButtonKind) -> bool {
+            match self.0 {}
+        }
+        pub(crate) fn sized_label(&mut self, _: &str, _: f32, _: super::TextStyle) {
+            match self.0 {}
+        }
+        pub(crate) fn set_auto_focus(&mut self, _: bool) {
+            match self.0 {}
+        }
+        pub(crate) fn focus_next_field(&mut self) {
+            match self.0 {}
+        }
+        pub(crate) fn text_area_with(
+            &mut self,
+            _: &mut String,
+            _: &super::TextAreaOptions<'_>,
+        ) -> (bool, bool) {
+            match self.0 {}
+        }
         pub(crate) fn slider(&mut self, _: &mut f64, _: RangeInclusive<f64>, _: &str) -> bool {
             match self.0 {}
         }
@@ -150,6 +285,9 @@ mod backend {
         pub(crate) fn horizontal(&mut self, _: &mut dyn FnMut(FrameImp<'_>)) {
             match self.0 {}
         }
+        pub(crate) fn horizontal_centered(&mut self, _: f32, _: &mut dyn FnMut(FrameImp<'_>)) {
+            match self.0 {}
+        }
         pub(crate) fn vertical(&mut self, _: &mut dyn FnMut(FrameImp<'_>)) {
             match self.0 {}
         }
@@ -157,6 +295,22 @@ mod backend {
             match self.0 {}
         }
         pub(crate) fn scroll(&mut self, _: f32, _: &mut dyn FnMut(FrameImp<'_>)) {
+            match self.0 {}
+        }
+        pub(crate) fn scroll_with(
+            &mut self,
+            _: super::ScrollOptions<'_>,
+            _: &mut dyn FnMut(FrameImp<'_>),
+        ) -> super::ScrollMetrics {
+            match self.0 {}
+        }
+        pub(crate) fn scroll_rows(
+            &mut self,
+            _: super::ScrollOptions<'_>,
+            _: f32,
+            _: usize,
+            _: &mut dyn FnMut(FrameImp<'_>, usize),
+        ) -> super::ScrollMetrics {
             match self.0 {}
         }
         pub(crate) fn list(&mut self, _: &mut dyn FnMut(FrameImp<'_>)) {
@@ -174,6 +328,15 @@ mod backend {
         pub(crate) fn request_repaint(&mut self) {
             match self.0 {}
         }
+        pub(crate) fn waker(&self) -> super::Waker {
+            match self.0 {}
+        }
+        pub(crate) fn copy_text(&mut self, _: &str) {
+            match self.0 {}
+        }
+        pub(crate) fn markdown(&mut self, _: &str, _: super::MarkdownOptions) -> Option<String> {
+            match self.0 {}
+        }
         pub(crate) fn request_screenshot(&mut self) {
             match self.0 {}
         }
@@ -185,6 +348,11 @@ mod backend {
         }
         pub(crate) fn line_height(&self, _: f32) -> f32 {
             match self.0 {}
+
+            /// Pixel density used to shape text in this frame.
+            pub(crate) fn pixels_per_point(&self) -> f32 {
+                1.0
+            }
         }
         pub(crate) fn available_width(&self) -> f32 {
             match self.0 {}
@@ -536,6 +704,15 @@ pub fn snapshot_with(
     snapshot_options: &SnapshotOptions,
     app: &mut impl App,
 ) -> Result<Snapshot, GfxError> {
+    validate_headless(options, snapshot_options)?;
+    backend::snapshot(options, snapshot_options, app)
+}
+
+/// The option checks shared by [`snapshot_with`] and [`Harness`].
+fn validate_headless(
+    options: &WindowOptions,
+    snapshot_options: &SnapshotOptions,
+) -> Result<(), GfxError> {
     // No surface is created, so where a window would be placed is moot: a
     // dock renders on a host that cannot show one.
     let caps = Capabilities {
@@ -544,8 +721,7 @@ pub fn snapshot_with(
         ..capabilities()
     };
     options.validate(&caps)?;
-    snapshot_options.validate()?;
-    backend::snapshot(options, snapshot_options, app)
+    snapshot_options.validate()
 }
 
 /// Last system appearance reported by a live window backend. `None` before a

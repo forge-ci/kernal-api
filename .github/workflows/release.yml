@@ -86,8 +86,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
 
-  validate-and-package:
+  native-dpi:
     needs: release-guard
+    uses: ./.github/workflows/macos-x64-tests.yml
+    with:
+      dpi_sha: ${{ inputs.source_sha }}
+
+  validate-and-package:
+    needs: [release-guard, native-dpi]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     environment: release

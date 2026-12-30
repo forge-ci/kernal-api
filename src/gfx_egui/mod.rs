@@ -1,7 +1,14 @@
 //! Private egui backend for [`crate::gfx`]. Every egui and winit name stays
 //! inside this module tree.
 
+pub(crate) mod damage;
+pub(crate) mod harness;
 pub(crate) mod input;
+mod layout;
+mod retained;
+pub(crate) use retained::invalidate_retained;
+mod markdown;
+mod markdown_view;
 pub(crate) mod offscreen;
 pub(crate) mod rasterizer;
 pub(crate) mod runner;
@@ -9,6 +16,7 @@ mod secret;
 mod widgets;
 pub(crate) mod window_dock;
 
+pub(crate) use harness::HarnessImp;
 pub(crate) use offscreen::snapshot;
 pub(crate) use widgets::system_theme;
 
@@ -95,6 +103,7 @@ pub(crate) fn color32(color: Color) -> egui::Color32 {
 }
 
 pub(crate) fn apply_theme(ctx: &egui::Context, theme: Theme) {
+    invalidate_retained(ctx);
     let mode = match theme.mode {
         ThemeMode::FollowSystem => match ctx.system_theme() {
             Some(egui::Theme::Light) => ThemeMode::Light,
@@ -115,7 +124,7 @@ pub(crate) fn apply_theme(ctx: &egui::Context, theme: Theme) {
         ThemeMode::Dark | ThemeMode::FollowSystem => egui::Visuals::dark(),
     };
     let accent = color32(theme.accent);
-    visuals.selection.bg_fill = accent;
+    visuals.selection.bg_fill = theme.selection.map_or(accent, color32);
     visuals.widgets.active.bg_fill = accent;
     visuals.hyperlink_color = accent;
     if let Some(background) = theme.background {
@@ -146,6 +155,35 @@ pub(crate) fn apply_theme(ctx: &egui::Context, theme: Theme) {
             };
         }
     });
+}
+
+/// The scroll area behind `scroll_with` and `scroll_rows`.
+fn steered_scroll_area(ui: &egui::Ui, options: crate::gfx::ScrollOptions<'_>) -> egui::ScrollArea {
+    // `ScrollOptions::fill`: whatever height this layout has left.
+    let height = if options.height.is_finite() {
+        options.height.max(0.0)
+    } else {
+        ui.available_height().max(0.0)
+    };
+    egui::ScrollArea::vertical()
+        .id_salt(options.id)
+        .max_height(height)
+        .min_scrolled_height(height)
+        .auto_shrink([false, false])
+        .stick_to_bottom(options.stick_to_bottom)
+        // Dragging selects text; it must not also scroll the content.
+        .scroll_source(egui::scroll_area::ScrollSource {
+            drag: false,
+            ..egui::scroll_area::ScrollSource::ALL
+        })
+}
+
+fn scroll_metrics<R>(output: &egui::scroll_area::ScrollAreaOutput<R>) -> crate::gfx::ScrollMetrics {
+    crate::gfx::ScrollMetrics {
+        offset: output.state.offset.y,
+        content_height: output.content_size.y,
+        viewport_height: output.inner_rect.height(),
+    }
 }
 
 /// Vertical gap between list rows: half the theme spacing.
@@ -198,11 +236,18 @@ pub(crate) fn draw(
     body: &mut dyn FnMut(&mut crate::gfx::Frame<'_>),
 ) {
     widgets::refresh_system_theme(ui);
+    shared.current_theme = ui
+        .ctx()
+        .data(|data| data.get_temp::<Theme>(egui::Id::new("kernal-theme")));
+    let margin = shared.current_theme.and_then(|theme| theme.window_margin);
     let panel = egui::CentralPanel::default();
-    let panel = if transparent {
-        panel.frame(egui::Frame::NONE)
-    } else {
-        panel
+    let panel = match (transparent, margin) {
+        (true, None) => panel.frame(egui::Frame::NONE),
+        (true, Some(margin)) => panel.frame(egui::Frame::NONE.inner_margin(margin.max(0.0))),
+        (false, None) => panel,
+        (false, Some(margin)) => {
+            panel.frame(egui::Frame::central_panel(ui.style()).inner_margin(margin.max(0.0)))
+        }
     };
     panel.show_inside(ui, |ui| {
         let mut frame = crate::gfx::Frame {
@@ -215,6 +260,8 @@ pub(crate) fn draw(
 /// What one frame of app code asked of the backend.
 pub(crate) struct Shared {
     pub(crate) events: Vec<Event>,
+    current_theme: Option<Theme>,
+    recording: Option<Vec<retained::Target>>,
     pub(crate) theme: Option<Theme>,
     pub(crate) close: bool,
     pub(crate) screenshot: bool,
@@ -238,6 +285,8 @@ impl Shared {
     pub(crate) fn new(events: Vec<Event>) -> Self {
         Self {
             events,
+            current_theme: None,
+            recording: None,
             theme: None,
             close: false,
             screenshot: false,
@@ -309,7 +358,7 @@ impl FrameImp<'_> {
 
     pub(crate) fn text_field(&mut self, value: &mut String) -> bool {
         let response = self.ui.text_edit_singleline(value);
-        if self.ui.is_enabled() && self.ui.ctx().memory(|memory| memory.focused().is_none()) {
+        if layout::wants_focus(self.ui) {
             response.request_focus();
         }
         if self.ui.is_enabled() {
@@ -367,10 +416,67 @@ impl FrameImp<'_> {
             .desired_rows(rows.max(1))
             .desired_width(f32::INFINITY);
         let response = self.ui.add(edit);
-        if self.ui.is_enabled() && self.ui.ctx().memory(|memory| memory.focused().is_none()) {
+        if layout::wants_focus(self.ui) {
             response.request_focus();
         }
         response.changed()
+    }
+
+    /// Returns `(changed, submitted)`.
+    pub(crate) fn text_area_with(
+        &mut self,
+        value: &mut String,
+        options: &crate::gfx::TextAreaOptions<'_>,
+    ) -> (bool, bool) {
+        let style = if options.monospace {
+            egui::TextStyle::Monospace
+        } else {
+            egui::TextStyle::Body
+        };
+        let mut edit = egui::TextEdit::multiline(value)
+            .font(style.clone())
+            .lock_focus(options.monospace)
+            .hint_text(options.placeholder.to_owned())
+            .desired_rows(options.min_rows)
+            .desired_width(options.desired_width.unwrap_or(f32::INFINITY));
+        if options.frameless {
+            edit = edit.frame(egui::Frame::NONE);
+        }
+        if options.submit_on_enter {
+            let newline = egui::KeyboardShortcut::new(egui::Modifiers::SHIFT, egui::Key::Enter);
+            edit = edit.return_key(Some(newline));
+        }
+        let response = match options.max_rows {
+            // The field grows with its text; past the cap it scrolls inside
+            // a region of that height, which follows the caret.
+            Some(max_rows) => {
+                #[allow(clippy::cast_precision_loss, reason = "a row count")]
+                let height = self.ui.text_style_height(&style) * max_rows as f32
+                    + 2.0 * self.ui.spacing().button_padding.y;
+                egui::ScrollArea::vertical()
+                    .id_salt("kernal-text-area")
+                    .max_height(height)
+                    .show(self.ui, |ui| ui.add(edit))
+                    .inner
+            }
+            None => self.ui.add(edit),
+        };
+        if layout::wants_focus(self.ui) {
+            response.request_focus();
+        }
+        // Read from the key event: the hosts report modifiers per event and
+        // leave egui's frame-wide modifier state unset.
+        let plain_enter = |event: &egui::Event| {
+            matches!(
+                event,
+                egui::Event::Key { key: egui::Key::Enter, pressed: true, modifiers, .. }
+                    if !modifiers.shift
+            )
+        };
+        let submitted = options.submit_on_enter
+            && response.has_focus()
+            && self.ui.input(|input| input.events.iter().any(plain_enter));
+        (response.changed(), submitted)
     }
 
     pub(crate) fn slider(
@@ -397,6 +503,24 @@ impl FrameImp<'_> {
         self.ui.horizontal(|ui| body(FrameImp { ui, shared }));
     }
 
+    pub(crate) fn horizontal_centered(
+        &mut self,
+        min_height: f32,
+        body: &mut dyn FnMut(FrameImp<'_>),
+    ) {
+        let shared = &mut *self.shared;
+        let width = self.ui.available_width();
+        let h = min_height.max(0.0);
+        self.ui.allocate_ui_with_layout(
+            egui::vec2(width, h),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_min_height(h);
+                body(FrameImp { ui, shared });
+            },
+        );
+    }
+
     pub(crate) fn vertical(&mut self, body: &mut dyn FnMut(FrameImp<'_>)) {
         let shared = &mut *self.shared;
         self.ui.vertical(|ui| body(FrameImp { ui, shared }));
@@ -418,6 +542,24 @@ impl FrameImp<'_> {
             .min_scrolled_height(height.max(0.0))
             .auto_shrink([false, false])
             .show(self.ui, |ui| body(FrameImp { ui, shared }));
+    }
+
+    pub(crate) fn scroll_with(
+        &mut self,
+        options: crate::gfx::ScrollOptions<'_>,
+        body: &mut dyn FnMut(FrameImp<'_>),
+    ) -> crate::gfx::ScrollMetrics {
+        let shared = &mut *self.shared;
+        let output = steered_scroll_area(self.ui, options).show(self.ui, |ui| {
+            body(FrameImp { ui, shared });
+            if options.scroll_to_bottom {
+                ui.scroll_to_cursor_animation(
+                    Some(egui::Align::BOTTOM),
+                    egui::style::ScrollAnimation::none(),
+                );
+            }
+        });
+        scroll_metrics(&output)
     }
 
     pub(crate) fn list(&mut self, body: &mut dyn FnMut(FrameImp<'_>)) {
@@ -460,6 +602,25 @@ impl FrameImp<'_> {
         self.ui.ctx().request_repaint();
     }
 
+    pub(crate) fn markdown(
+        &mut self,
+        text: &str,
+        options: crate::gfx::MarkdownOptions,
+    ) -> Option<String> {
+        markdown_view::show(self.ui, text, options.streaming)
+    }
+
+    pub(crate) fn copy_text(&mut self, text: &str) {
+        self.ui.ctx().copy_text(text.to_owned());
+    }
+
+    pub(crate) fn waker(&self) -> crate::gfx::Waker {
+        // `Context` is a shared handle: `request_repaint` runs the host's
+        // wake callback on the calling thread, which interrupts its loop.
+        let ctx = self.ui.ctx().clone();
+        crate::gfx::Waker::new(move || ctx.request_repaint())
+    }
+
     pub(crate) fn request_screenshot(&mut self) {
         self.shared.screenshot = true;
     }
@@ -493,6 +654,11 @@ impl FrameImp<'_> {
     pub(crate) fn line_height(&self, size: f32) -> f32 {
         let font = self.font(size);
         self.ui.fonts_mut(|fonts| fonts.row_height(&font))
+    }
+
+    /// Pixel density used to shape text in this frame.
+    pub(crate) fn pixels_per_point(&self) -> f32 {
+        self.ui.ctx().pixels_per_point()
     }
 
     pub(crate) fn available_width(&self) -> f32 {
@@ -790,6 +956,97 @@ mod tests {
             (100.0..120.0).contains(&used),
             "region takes ~100 px, took {used}"
         );
+    }
+
+    /// Draw `rows` rows in a 100 px sticky region and report the frame.
+    fn sticky_frame(
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+        rows: usize,
+        jump: bool,
+    ) -> crate::gfx::Scrolled<()> {
+        let mut scrolled = None;
+        frame(ctx, events, |f| {
+            let options = crate::gfx::ScrollOptions::new("log", 100.0)
+                .stick_to_bottom(true)
+                .scroll_to_bottom(jump);
+            scrolled = Some(f.scroll_with(&options, |f| {
+                for i in 0..rows {
+                    f.label(&format!("line {i}"));
+                }
+            }));
+        });
+        scrolled.expect("the frame ran")
+    }
+
+    #[test]
+    fn sticky_scroll_follows_new_content_until_the_user_scrolls_up() {
+        let ctx = egui::Context::default();
+        for _ in 0..3 {
+            sticky_frame(&ctx, Vec::new(), 40, false);
+        }
+        let settled = sticky_frame(&ctx, Vec::new(), 40, false);
+        assert!(settled.at_bottom, "starts at the end: {settled:?}");
+        assert!(settled.offset > 100.0, "{settled:?}");
+
+        // Content grows: still at the (new) end.
+        sticky_frame(&ctx, Vec::new(), 60, false);
+        let grown = sticky_frame(&ctx, Vec::new(), 60, false);
+        assert!(grown.at_bottom, "{grown:?}");
+        assert!(grown.offset > settled.offset, "{grown:?} vs {settled:?}");
+        assert!(grown.content_height > settled.content_height);
+
+        // The user scrolls up; new content no longer drags the view down.
+        let over = egui::pos2(50.0, 50.0);
+        sticky_frame(&ctx, vec![egui::Event::PointerMoved(over)], 60, false);
+        let wheel = egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, 300.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: egui::Modifiers::NONE,
+        };
+        sticky_frame(&ctx, vec![wheel], 60, false);
+        let mut up = sticky_frame(&ctx, Vec::new(), 60, false);
+        for _ in 0..30 {
+            up = sticky_frame(&ctx, Vec::new(), 60, false);
+        }
+        assert!(!up.at_bottom, "scrolled away: {up:?}");
+        let mut more = sticky_frame(&ctx, Vec::new(), 90, false);
+        for _ in 0..3 {
+            more = sticky_frame(&ctx, Vec::new(), 90, false);
+        }
+        assert!(!more.at_bottom, "{more:?}");
+        assert!((more.offset - up.offset).abs() < 1.0, "{more:?} vs {up:?}");
+
+        // An explicit jump returns to the end and resumes following.
+        sticky_frame(&ctx, Vec::new(), 90, true);
+        let jumped = sticky_frame(&ctx, Vec::new(), 90, false);
+        assert!(jumped.at_bottom, "{jumped:?}");
+        sticky_frame(&ctx, Vec::new(), 120, false);
+        let following = sticky_frame(&ctx, Vec::new(), 120, false);
+        assert!(following.at_bottom, "{following:?}");
+    }
+
+    #[test]
+    fn scroll_position_follows_the_region_id_not_its_place_in_the_layout() {
+        let ctx = egui::Context::default();
+        let mut offsets = Vec::new();
+        for banner in [false, false, false, true, true] {
+            frame(&ctx, Vec::new(), |f| {
+                if banner {
+                    f.label("a banner appeared above the transcript");
+                }
+                let options = crate::gfx::ScrollOptions::new("log", 100.0).stick_to_bottom(true);
+                let scrolled = f.scroll_with(&options, |f| {
+                    for i in 0..40 {
+                        f.label(&format!("line {i}"));
+                    }
+                });
+                offsets.push(scrolled.offset);
+            });
+        }
+        let last = offsets[offsets.len() - 1];
+        assert!(last > 100.0, "kept its position: {offsets:?}");
     }
 
     #[test]
