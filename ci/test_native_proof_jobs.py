@@ -286,7 +286,7 @@ class NativeProofJobsTests(unittest.TestCase):
                 # Only cold Wasm measurements intentionally bypass compilation reuse.
                 # Match both shell commands and multiline Python argv lists. Lint
                 # wrappers' own --no-cache switches bypass only the fingerprint.
-                if path.parent != root / "benchmarks/wasm-sketch":
+                if not path.match("benchmarks/wasm-sketch/measure_*.py"):
                     self.assertNotRegex("\n".join(code), r"soldr[\s'\",]+--no-cache\b")
 
     # -- where things compile ------------------------------------------------
