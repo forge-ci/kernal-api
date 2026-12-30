@@ -54,13 +54,17 @@ impl<'a> Slot<'a> {
         if (version.major_version, version.minor_version) < (1, 2) {
             return None;
         }
+        // The glibc wrapper requires 2.27. On kernels without the syscall,
+        // return None so presentation falls back to ordinary X11 uploads.
         // SAFETY: the literal is NUL terminated. The returned FD belongs to us.
         let raw = unsafe {
-            libc::memfd_create(
+            libc::syscall(
+                libc::SYS_memfd_create,
                 c"kernal-frame".as_ptr(),
                 libc::MFD_CLOEXEC | libc::MFD_ALLOW_SEALING,
             )
         };
+        let raw = libc::c_int::try_from(raw).ok()?;
         if raw < 0 {
             return None;
         }
