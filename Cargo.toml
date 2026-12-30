@@ -235,7 +235,7 @@ system-tray = []
 gfx = []
 # egui immediate-mode backend for `gfx`: native platform windows + egui +
 # pure-Rust software rasterizer, all private (see docs/gfx-backend.md).
-gfx-egui = ["dep:rayon-core", "gfx", "dep:zeroize", "dep:egui", "dep:smithay-client-toolkit", "dep:raw-window-handle", "dep:x11rb", "dep:windows", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:objc2-core-foundation", "dep:objc2-core-graphics"]
+gfx-egui = ["x11rb?/shm", "dep:rayon-core", "gfx", "dep:zeroize", "dep:egui", "dep:smithay-client-toolkit", "dep:raw-window-handle", "dep:x11rb", "dep:windows", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:objc2-core-foundation", "dep:objc2-core-graphics"]
 # Optional Linux EGL presentation and live X11 benchmark driver.
 gfx-gl = ["gfx-egui", "dep:glutin", "dep:egui_glow", "dep:wayland-backend"]
 gfx-bench = ["gfx-egui"]

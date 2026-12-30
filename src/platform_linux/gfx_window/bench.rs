@@ -60,10 +60,8 @@ pub(super) fn run(
         scroll(&mut host, case);
         let mut detail = Detail::default();
         let mut render_cpu = || -> Result<Duration, GfxError> {
-            let rgba = host.render(w, h, ppp);
-            let paint = start.elapsed();
-            upload.present(conn, win, gc, depth, [w, h], rgba)?;
-            Ok(paint)
+            let painted = upload.render(conn, (win, gc, depth), &mut host, [w, h], ppp)?;
+            Ok(painted.duration_since(start))
         };
         #[cfg(feature = "gfx-gl")]
         let paint = if let Some(gl) = &mut gpu {

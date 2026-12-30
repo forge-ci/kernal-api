@@ -7,15 +7,21 @@ type Point = (f32, f32);
 /// For fixed y, each half-plane removes either a prefix or a suffix. Guess
 /// the crossing analytically, then use the original f32 edge test to resolve
 /// rounding at the boundary. An exact zero is inside for either orientation.
-#[inline]
+#[inline(always)]
 #[allow(
     clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "pixel centers match the original f32 rasterizer, estimates are clipped"
 )]
-fn clip((ax, ay): Point, (bx, by): Point, y: f32, left: &mut usize, right: &mut usize) -> bool {
-    let outside = |x: usize| edge(ax, ay, bx, by, x as f32 + 0.5, y) < 0.0;
+pub(super) fn clip(
+    (ax, ay): Point,
+    (bx, by): Point,
+    y: f32,
+    left: &mut usize,
+    right: &mut usize,
+) -> bool {
+    let outside = |x: usize| edge(ax, ay, bx, by, x as u32 as f32 + 0.5, y) < 0.0;
     let lower = ay > by;
     let near = if lower { *left } else { *right - 1 };
     if !outside(near) {
@@ -28,9 +34,9 @@ fn clip((ax, ay): Point, (bx, by): Point, y: f32, left: &mut usize, right: &mut 
 
     let crossing = ax + (bx - ax) * (y - ay) / (by - ay) - 0.5;
     let mut split = if lower {
-        crossing.ceil() as usize
+        (crossing as usize) + usize::from(crossing > (crossing as usize) as f32)
     } else {
-        (crossing.floor() as usize).saturating_add(1)
+        (crossing as usize).saturating_add(1)
     }
     .clamp(*left + 1, *right - 1);
     while split > *left + 1 && outside(split - 1) != lower {

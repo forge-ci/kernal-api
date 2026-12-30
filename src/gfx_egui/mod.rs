@@ -1,6 +1,7 @@
 //! Private egui backend for [`crate::gfx`]. Every egui and winit name stays
 //! inside this module tree.
 
+pub(crate) mod damage;
 pub(crate) mod harness;
 pub(crate) mod input;
 mod layout;

@@ -216,64 +216,71 @@ impl Gl {
         }
         // egui subtracts the predicted frame time from timers. At the default
         // 16 ms, an uncapped host spins for 16 ms before every caret transition.
-        host.render_with(w, h, scale, 0.001, |ctx, ppp, shapes, delta, clear| {
-            // A partial Managed(0) patch appends glyphs in epaint's atlas.
-            // Existing UVs keep their texels. Atlas growth, replacement and
-            // non-font texture changes still invalidate the complete scene.
-            let append = glyph_append(delta);
-            let dirty = self
-                .history
-                .update(shapes, ppp, clear, !delta.is_empty() && !append);
-            self.dirty = damage_rect(dirty, ppp, self.size);
-            if let Some(rect) = self.dirty {
-                let area = self.begin_frame(rect);
-                if let Some(area) = area {
-                    let clip = self.clear_area(area, ppp, clear);
-                    #[cfg(feature = "gfx-bench")]
-                    let before = Instant::now();
-                    let jobs = ctx.tessellate(self.history.visible(clip, ppp), ppp);
-                    #[cfg(feature = "gfx-bench")]
-                    self.metrics.start(self.painter.gl(), before.elapsed());
-                    self.painter
-                        .paint_and_update_textures(self.size, ppp, &jobs, delta);
-                    #[cfg(feature = "gfx-bench")]
-                    if std::env::var_os("KERNAL_VERIFY_DAMAGE").is_some() {
-                        let partial = self.read_back();
+        host.render_with(
+            w,
+            h,
+            scale,
+            0.001,
+            None,
+            |ctx, ppp, shapes, delta, clear| {
+                // A partial Managed(0) patch appends glyphs in epaint's atlas.
+                // Existing UVs keep their texels. Atlas growth, replacement and
+                // non-font texture changes still invalidate the complete scene.
+                let append = glyph_append(delta);
+                let dirty = self
+                    .history
+                    .update(shapes, ppp, clear, !delta.is_empty() && !append);
+                self.dirty = damage_rect(dirty, ppp, self.size);
+                if let Some(rect) = self.dirty {
+                    let area = self.begin_frame(rect);
+                    if let Some(area) = area {
+                        let clip = self.clear_area(area, ppp, clear);
+                        #[cfg(feature = "gfx-bench")]
+                        let before = Instant::now();
+                        let jobs = ctx.tessellate(self.history.visible(clip, ppp), ppp);
+                        #[cfg(feature = "gfx-bench")]
+                        self.metrics.start(self.painter.gl(), before.elapsed());
+                        self.painter
+                            .paint_and_update_textures(self.size, ppp, &jobs, delta);
+                        #[cfg(feature = "gfx-bench")]
+                        if std::env::var_os("KERNAL_VERIFY_DAMAGE").is_some() {
+                            let partial = self.read_back();
+                            self.painter.clear(self.size, clear);
+                            let all = ctx.tessellate(self.history.all(), ppp);
+                            self.painter.paint_primitives(self.size, ppp, &all);
+                            let full = self.read_back();
+                            assert!(
+                                partial == full,
+                                "partial redraw differed at byte {:?}",
+                                partial.iter().zip(full).position(|(a, b)| *a != b)
+                            );
+                            eprintln!("verified partial redraw");
+                        }
+                    } else {
+                        #[cfg(feature = "gfx-bench")]
+                        let before = Instant::now();
+                        let jobs = ctx.tessellate(self.history.all(), ppp);
+                        #[cfg(feature = "gfx-bench")]
+                        self.metrics.start(self.painter.gl(), before.elapsed());
                         self.painter.clear(self.size, clear);
-                        let all = ctx.tessellate(self.history.all(), ppp);
-                        self.painter.paint_primitives(self.size, ppp, &all);
-                        let full = self.read_back();
-                        assert!(
-                            partial == full,
-                            "partial redraw differed at byte {:?}",
-                            partial.iter().zip(full).position(|(a, b)| *a != b)
-                        );
-                        eprintln!("verified partial redraw");
+                        self.painter
+                            .paint_and_update_textures(self.size, ppp, &jobs, delta);
                     }
-                } else {
+                    if let Some(buffer) = &self.retained {
+                        buffer.present(self.painter.gl());
+                    }
                     #[cfg(feature = "gfx-bench")]
-                    let before = Instant::now();
-                    let jobs = ctx.tessellate(self.history.all(), ppp);
-                    #[cfg(feature = "gfx-bench")]
-                    self.metrics.start(self.painter.gl(), before.elapsed());
-                    self.painter.clear(self.size, clear);
-                    self.painter
-                        .paint_and_update_textures(self.size, ppp, &jobs, delta);
+                    self.metrics.end(self.painter.gl());
+                } else if append {
+                    // A clipped row may have introduced glyphs used on a later frame.
+                    for (id, image) in &delta.set {
+                        self.painter.set_texture(*id, image);
+                    }
                 }
-                if let Some(buffer) = &self.retained {
-                    buffer.present(self.painter.gl());
-                }
-                #[cfg(feature = "gfx-bench")]
-                self.metrics.end(self.painter.gl());
-            } else if append {
-                // A clipped row may have introduced glyphs used on a later frame.
-                for (id, image) in &delta.set {
-                    self.painter.set_texture(*id, image);
-                }
-            }
 
-            None
-        });
+                None
+            },
+        );
     }
 
     #[cfg(feature = "gfx-bench")]

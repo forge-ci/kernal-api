@@ -40,6 +40,15 @@ pub(super) fn bilinear(texture: &Texture, u: f32, v: f32) -> [u8; 4] {
     let (top, bottom, ty) = axis(v, texture.height);
     let first = top * texture.width;
     let second = bottom * texture.width;
+    // At 1:1 scale, glyph samples land at texel centers up to f32 error.
+    // The other three weights sum to dx + dy - dx*dy. At this cutoff
+    // even a black/white edge moves a channel by at most 255/512, leaving
+    // more than 0.0019 for f32 rounding before the nearest byte changes.
+    if tx.min(1.0 - tx) + ty.min(1.0 - ty) <= 1.0 / 512.0 {
+        let row = if ty < 0.5 { first } else { second };
+        let col = if tx < 0.5 { left } else { right };
+        return texture.pixels[row + col].to_array();
+    }
     let a = texture.pixels[first + left].to_array();
     let b = texture.pixels[first + right].to_array();
     let c = texture.pixels[second + left].to_array();
@@ -59,7 +68,7 @@ pub(super) fn bilinear(texture: &Texture, u: f32, v: f32) -> [u8; 4] {
             + f32::from(b[i]) * wb
             + f32::from(c[i]) * wc
             + f32::from(d[i]) * wd;
-        value.round() as u8
+        super::round_channel(value)
     };
     // Antialiased fonts can use a different transfer function for alpha.
     if rgb_difference(a) | rgb_difference(b) | rgb_difference(c) | rgb_difference(d) == 0 {
@@ -96,6 +105,33 @@ mod tests {
                 + f32::from(tex.texel(b, d)[i]) * (tx * ty);
             value.round().clamp(0.0, 255.0) as u8
         })
+    }
+
+    #[test]
+    fn texel_center_cutoff_preserves_maximum_contrast_and_rounding_ties() {
+        let mut texture = Texture {
+            width: 4,
+            height: 4,
+            pixels: vec![Color32::TRANSPARENT; 16],
+            options: TextureOptions::LINEAR,
+        };
+        let offsets = [0., 1. / 1024., 1. / 512., 1. / 510., 1. / 508.];
+        for (i, center) in [(0, 0.125), (5, 0.375), (15, 0.875)] {
+            let samples = offsets.map(|delta| [center + delta / 4., center - delta / 4.]);
+            for (inside, outside) in [
+                (Color32::WHITE, Color32::TRANSPARENT),
+                (Color32::TRANSPARENT, Color32::WHITE),
+                (Color32::GREEN, Color32::RED),
+            ] {
+                texture.pixels.fill(outside);
+                texture.pixels[i] = inside;
+                for &u in samples.as_flattened() {
+                    for &v in samples.as_flattened() {
+                        assert_eq!(bilinear(&texture, u, v), reference(&texture, u, v));
+                    }
+                }
+            }
+        }
     }
 
     #[test]

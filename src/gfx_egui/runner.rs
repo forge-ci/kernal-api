@@ -44,6 +44,12 @@ pub(crate) struct FrameHost {
     transparent: bool,
     ctx: egui::Context,
     renderer: SoftwareRenderer,
+    history: super::damage::History,
+    size: [u32; 2],
+    damage: Option<[usize; 4]>,
+    external: bool,
+    cached_shapes: usize,
+    background: Vec<u8>,
     start: Instant,
     raw_events: Vec<egui::Event>,
     events: Vec<Event>,
@@ -176,6 +182,12 @@ impl FrameHost {
             transparent: options.transparent,
             ctx,
             renderer: SoftwareRenderer::new(),
+            history: super::damage::History::default(),
+            size: [0; 2],
+            damage: None,
+            external: false,
+            cached_shapes: 0,
+            background: Vec::new(),
             #[cfg(feature = "gfx-bench")]
             bench_layout: Duration::ZERO,
             start: Instant::now(),
@@ -316,9 +328,48 @@ impl FrameHost {
     /// Run one `egui` layout/paint pass and rasterize it into an internal
     /// premultiplied RGBA8 framebuffer of size `width x height`.
     pub(crate) fn render(&mut self, width: u32, height: u32, ppp: f32) -> &[u8] {
-        self.render_with(width, height, ppp, 1.0 / 60.0, |ctx, ppp, shapes, _, _| {
-            Some(ctx.tessellate(shapes, ppp))
-        })
+        self.render_damaged(width, height, ppp).0
+    }
+
+    /// Render into a retained, native-order pixel buffer supplied by the host.
+    #[allow(dead_code, reason = "used by hosts with writable presentation buffers")]
+    pub(crate) fn render_bgra(
+        &mut self,
+        width: u32,
+        height: u32,
+        ppp: f32,
+        output: &mut [u8],
+        fresh: bool,
+    ) -> Option<[usize; 4]> {
+        if fresh {
+            self.history.invalidate();
+        }
+        self.render_with(
+            width,
+            height,
+            ppp,
+            1.0 / 60.,
+            Some(output),
+            |_, _, shapes, _, _| Some(shapes),
+        );
+        self.damage
+    }
+
+    pub(crate) fn render_damaged(
+        &mut self,
+        width: u32,
+        height: u32,
+        ppp: f32,
+    ) -> (&[u8], Option<[usize; 4]>) {
+        self.render_with(
+            width,
+            height,
+            ppp,
+            1.0 / 60.0,
+            None,
+            |_, _, shapes, _, _| Some(shapes),
+        );
+        (self.renderer.rgba(), self.damage)
     }
 
     #[allow(
@@ -331,13 +382,14 @@ impl FrameHost {
         height: u32,
         ppp: f32,
         predicted_dt: f32,
+        target: Option<&mut [u8]>,
         paint: impl FnOnce(
             &egui::Context,
             f32,
             Vec<egui::epaint::ClippedShape>,
             &egui::TexturesDelta,
             [f32; 4],
-        ) -> Option<Vec<egui::ClippedPrimitive>>,
+        ) -> Option<Vec<egui::epaint::ClippedShape>>,
     ) -> &[u8] {
         #[cfg(feature = "gfx-bench")]
         let started = Instant::now();
@@ -438,7 +490,7 @@ impl FrameHost {
         {
             self.bench_layout = started.elapsed();
         }
-        self.rasterize(w, h, full, requested_screenshot, paint)
+        self.rasterize(w, h, full, requested_screenshot, target, paint)
     }
 
     fn rasterize(
@@ -447,13 +499,14 @@ impl FrameHost {
         h: u32,
         full: egui::FullOutput,
         requested_screenshot: bool,
+        target: Option<&mut [u8]>,
         paint: impl FnOnce(
             &egui::Context,
             f32,
             Vec<egui::epaint::ClippedShape>,
             &egui::TexturesDelta,
             [f32; 4],
-        ) -> Option<Vec<egui::ClippedPrimitive>>,
+        ) -> Option<Vec<egui::epaint::ClippedShape>>,
     ) -> &[u8] {
         // A replacement atlas can move the glyphs used by a retained label.
         if full
@@ -481,23 +534,163 @@ impl FrameHost {
             self.screenshots.push(screenshot_event(&image));
             self.schedule_repaint(Duration::ZERO);
         }
-        if let Some(jobs) = paint(
+        self.damage = None;
+        if self.external != target.is_some() {
+            self.history.invalidate();
+            self.external = target.is_some();
+        }
+        let shapes = paint(
             &self.ctx,
             full.pixels_per_point,
             full.shapes,
             &full.textures_delta,
             clear,
-        ) {
-            if !requested_screenshot {
-                let _ = self
+        );
+        if requested_screenshot {
+            self.history.invalidate();
+            if let Some(output) = target {
+                for (src, dst) in self
                     .renderer
-                    .paint(w, h, full.pixels_per_point, &jobs, clear);
+                    .rgba()
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .zip(output.as_chunks_mut::<4>().0)
+                {
+                    *dst = [src[2], src[1], src[0], src[3]];
+                }
             }
+        } else if let Some(shapes) = shapes {
+            self.paint_software(
+                [w, h],
+                full.pixels_per_point,
+                shapes,
+                &full.textures_delta,
+                clear,
+                target,
+            );
+        } else {
+            // A capture or GL draw can replace the software framebuffer or skip updates.
+            self.history.invalidate();
+        }
+        if !full.textures_delta.free.is_empty() {
+            self.history.invalidate();
         }
         for id in &full.textures_delta.free {
             self.renderer.free_texture(id);
         }
         self.renderer.rgba()
+    }
+    fn paint_software(
+        &mut self,
+        [w, h]: [u32; 2],
+        ppp: f32,
+        shapes: Vec<egui::epaint::ClippedShape>,
+        delta: &egui::TexturesDelta,
+        clear: [f32; 4],
+        mut target: Option<&mut [u8]>,
+    ) {
+        let full_rect = [0, 0, w as usize, h as usize];
+        if self.size != [w, h] {
+            // Avoid cloning a whole scene on each step of a resize.
+            self.size = [w, h];
+            self.history.invalidate();
+            let jobs = self.ctx.tessellate(shapes, ppp);
+            self.renderer.paint_region(
+                w,
+                h,
+                ppp,
+                &jobs,
+                clear,
+                full_rect,
+                None,
+                target.as_deref_mut(),
+            );
+            return;
+        }
+        // A partial Managed(0) patch only appends to the font atlas.
+        let invalidate = !delta.free.is_empty()
+            || delta
+                .set
+                .iter()
+                .any(|(id, patch)| *id != egui::TextureId::Managed(0) || patch.pos.is_none());
+        let dirty = self.history.update(shapes, ppp, clear, invalidate);
+        self.damage = super::damage::physical(dirty, ppp, [w, h]);
+        if self.history.common < self.cached_shapes {
+            self.cached_shapes = 0;
+        }
+        match self.damage {
+            None => {
+                let jobs = self.ctx.tessellate(self.history.all(), ppp);
+                self.renderer.paint_region(
+                    w,
+                    h,
+                    ppp,
+                    &jobs,
+                    clear,
+                    full_rect,
+                    None,
+                    target.as_deref_mut(),
+                );
+            }
+            Some([0, 0, 0, 0]) => {}
+            Some(rect) => {
+                // A scrolling viewport often overlays a large static scene. Save
+                // that prefix once and restore only the rows being repaired.
+                let [x, y, r, b] = rect;
+                if self.cached_shapes == 0
+                    && self.history.common > 0
+                    && (r - x) * (b - y) >= 64 * 1024
+                    && u64::from(w) * u64::from(h) <= 8 * 1024 * 1024
+                {
+                    let bg = self.ctx.tessellate(self.history.prefix(), ppp);
+                    self.renderer.save_background(
+                        [w, h],
+                        ppp,
+                        &bg,
+                        clear,
+                        &mut self.background,
+                        self.external,
+                    );
+                    self.cached_shapes = self.history.common;
+                }
+                let jobs = self
+                    .ctx
+                    .tessellate(self.history.repair(self.cached_shapes, rect, ppp), ppp);
+                let under = (self.cached_shapes != 0).then_some(self.background.as_slice());
+                self.renderer.paint_region(
+                    w,
+                    h,
+                    ppp,
+                    &jobs,
+                    clear,
+                    rect,
+                    under,
+                    target.as_deref_mut(),
+                );
+            }
+        }
+        #[cfg(feature = "gfx-bench")]
+        if self.damage.is_some() && std::env::var_os("KERNAL_VERIFY_DAMAGE").is_some() {
+            let partial = if let Some(target) = target {
+                let mut bytes = target[..w as usize * h as usize * 4].to_vec();
+                for pixel in bytes.as_chunks_mut::<4>().0 {
+                    pixel.swap(0, 2);
+                }
+                bytes
+            } else {
+                self.renderer.rgba().to_vec()
+            };
+            let jobs = self.ctx.tessellate(self.history.all(), ppp);
+            let full = self.renderer.paint(w, h, ppp, &jobs, clear);
+            assert!(
+                partial == full,
+                "software damage {:?} differed at byte {:?}",
+                self.damage,
+                partial.iter().zip(full).position(|(x, y)| x != y)
+            );
+            eprintln!("verified software redraw {:?}", self.damage);
+        }
     }
 }
 
@@ -659,6 +852,53 @@ mod tests {
         let mut host = FrameHost::new(&options, Box::new(app), None);
         host.render(260, 80, 1.0);
         assert_eq!(host.take_copy_request().as_deref(), Some("from a button"));
+    }
+
+    #[test]
+    fn retained_label_updates_match_full_pixels_and_resize_invalidates() {
+        struct Label(Rc<RefCell<String>>);
+        impl App for Label {
+            fn frame(&mut self, frame: &mut Frame<'_>) {
+                frame.label(&self.0.borrow());
+            }
+        }
+        let text = Rc::new(RefCell::new(String::from("Wide text")));
+        let options = WindowOptions::new("damage").size(320., 120.);
+        let mut host = FrameHost::new(&options, Box::new(Label(Rc::clone(&text))), None);
+        for _ in 0..4 {
+            host.render(480, 180, 1.5);
+        }
+        let (before, dirty) = host.render_damaged(480, 180, 1.5);
+        assert_eq!(dirty, Some([0; 4]));
+        let before = before.to_vec();
+        *text.borrow_mut() = String::from("i");
+        let (after, dirty) = host.render_damaged(480, 180, 1.5);
+        let [x, y, r, b] = dirty.expect("only the changed text should need repaint");
+        assert!(x < r && y < b);
+        assert_ne!(after, before);
+        let after = after.to_vec();
+        host.history.invalidate();
+        assert_eq!(host.render(480, 180, 1.5), after);
+        let mut native = vec![0; after.len()];
+        assert_eq!(host.render_bgra(480, 180, 1.5, &mut native, true), None);
+        for (bgr, rgb) in native.chunks_exact(4).zip(after.chunks_exact(4)) {
+            assert_eq!(bgr, [rgb[2], rgb[1], rgb[0], rgb[3]]);
+        }
+        assert_eq!(
+            host.render_bgra(480, 180, 1.5, &mut native, false),
+            Some([0; 4])
+        );
+        // Simulate an exposure with a new mapping and then loss of SHM.
+        let mut replacement = vec![0; native.len()];
+        assert_eq!(
+            host.render_bgra(480, 180, 1.5, &mut replacement, true),
+            None
+        );
+        assert_eq!(native, replacement);
+        let (fallback, damage) = host.render_damaged(480, 180, 1.5);
+        assert_eq!(damage, None);
+        assert_eq!(fallback, after);
+        assert_eq!(host.render_damaged(481, 180, 1.5).1, None);
     }
 
     struct WakerApp(std::sync::mpsc::Sender<crate::gfx::Waker>);

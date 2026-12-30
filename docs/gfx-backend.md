@@ -41,13 +41,21 @@ requested captures always rasterize in software for reproducibility.
 
 The software renderer fills constant-color triangles in scanline spans.
 It keeps inclusive shared edges and the original floating-point bilinear
-sample order. Frames of at least 1 MiB use a shared pool capped at 16
-workers and the available parallelism. Each band owns complete rows,
-uses global sample positions and draws meshes in submission order. Small
-frames and hosts without a worker pool use the same code sequentially.
-X11 compares the resulting RGBA bytes and uploads the changed rectangle,
-invalidating the saved frame on resize or exposure. Wayland converts
-RGBA directly into the shared-memory slot.
+sample order. Pixel-aligned atlas quads sample glyphs directly when their
+coordinates guarantee identical rounded values. Regions of at least 32,768
+pixels can use a shared pool capped at 24 workers and the available
+parallelism. Each band owns complete rows, uses global sample positions
+and draws meshes in submission order. Small regions use the same code
+sequentially.
+
+The frame host compares clipped shapes before tessellation. It retains
+an unchanged prefix as a single background layer for large repairs, with
+a 32 MiB limit. Resizing, exposure or switching targets requires a full
+presentation. Local X11 servers with MIT-SHM 1.2 can read a sealed shared
+buffer painted in native BGRA order. Other X11 connections receive cropped
+PutImage uploads. Wayland converts RGBA into the compositor's memory slot.
+With `gfx-bench`, set `KERNAL_VERIFY_DAMAGE=1` to compare repaired pixels
+to a full software render. Disable verification for timed runs.
 
 ### Live timing
 

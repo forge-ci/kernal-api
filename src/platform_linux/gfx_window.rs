@@ -78,10 +78,10 @@ fn swizzle_into(rgba: &[u8], out: &mut [u8]) {
         .iter()
         .zip(out.as_chunks_mut::<4>().0)
     {
-        dst[0] = src[2];
-        dst[1] = src[1];
-        dst[2] = src[0];
-        dst[3] = src[3];
+        // Express the exchange as word operations so LLVM can process
+        // several pixels per vector, even without a byte-shuffle instruction.
+        let pixel = u32::from_le_bytes(*src);
+        *dst = ((pixel & 0xff00_ff00) | (pixel & 0x00ff_00ff).rotate_left(16)).to_le_bytes();
     }
 }
 
@@ -126,88 +126,89 @@ impl X11WakePipe {
     }
 }
 
+#[path = "gfx_window/shm.rs"]
+mod shm;
+
+struct Region<'a> {
+    rgba: &'a [u8],
+    stride: usize,
+    left: usize,
+    top: usize,
+    row_bytes: usize,
+}
+
+impl Region<'_> {
+    fn pack(&self, skip: usize, out: &mut [u8]) {
+        for (i, dst) in out.chunks_exact_mut(self.row_bytes).enumerate() {
+            let start = (self.top + skip + i) * self.stride + self.left * 4;
+            swizzle_into(&self.rgba[start..start + self.row_bytes], dst);
+        }
+    }
+}
+
 #[derive(Default)]
-struct X11Upload {
+struct X11Upload<'a> {
     size: [u32; 2],
-    previous: Vec<u8>,
+    shared: shm::Transfer<'a>,
     packed: Vec<u8>,
 }
 
-impl X11Upload {
-    /// Retain the source bytes for exact comparisons. A resize invalidates
-    /// them even if the new image happens to have the same pixel count.
-    fn changes(&mut self, size: [u32; 2], rgba: &[u8]) -> Option<[usize; 4]> {
+impl<'a> X11Upload<'a> {
+    fn changes(&mut self, size: [u32; 2], damage: Option<[usize; 4]>) -> Option<[usize; 4]> {
         let [width, height] = size.map(|n| n as usize);
+        let full = [0, 0, width, height];
         if self.size != size {
-            let first = self.size == [0, 0];
             self.size = size;
-            self.previous.clear();
-            // While dragging a border every size is different. Wait for
-            // the size to stabilize before copying a frame for comparison.
-            if !first {
-                return Some([0, 0, width, height]);
-            }
+            return Some(full);
         }
-        if self.previous.is_empty() {
-            self.previous.extend_from_slice(rgba);
-            return Some([0, 0, width, height]);
-        }
-        let mut left = width;
-        let mut right = 0;
-        let mut top = height;
-        let mut bottom = 0;
-        let stride = width * 4;
-        for (y, (old, new)) in self
-            .previous
-            .chunks_exact_mut(stride)
-            .zip(rgba.chunks_exact(stride))
-            .enumerate()
-        {
-            if old == new {
-                continue;
-            }
-            top = top.min(y);
-            bottom = y + 1;
-            // Only test the columns still outside the accumulated bounds.
-            let old_pixels = old.as_chunks::<4>().0;
-            let new_pixels = new.as_chunks::<4>().0;
-            if old[..left * 4] != new[..left * 4] {
-                left = old_pixels[..left]
-                    .iter()
-                    .zip(&new_pixels[..left])
-                    .position(|(a, b)| a != b)
-                    .unwrap_or(left);
-            }
-            if old[right * 4..] != new[right * 4..] {
-                right += old_pixels[right..]
-                    .iter()
-                    .zip(&new_pixels[right..])
-                    .rposition(|(a, b)| a != b)
-                    .map_or(0, |x| x + 1);
-            }
-            old[left * 4..right * 4].copy_from_slice(&new[left * 4..right * 4]);
-        }
-        (top < bottom).then_some([left, top, right, bottom])
+        let [left, top, right, bottom] = damage.unwrap_or(full);
+        let right = right.min(width);
+        let bottom = bottom.min(height);
+        (left < right && top < bottom).then_some([left, top, right, bottom])
     }
 
-    fn present(
+    /// The live host and benchmark share this path. Return the time at
+    /// which painting finished, immediately before issuing any uploads.
+    fn render(
         &mut self,
-        conn: &RustConnection,
-        win: u32,
-        gc: u32,
-        depth: u8,
+        conn: &'a RustConnection,
+        (win, gc, depth): (u32, u32, u8),
+        host: &mut FrameHost,
         size: [u32; 2],
-        rgba: &[u8],
-    ) -> Result<(), GfxError> {
+        scale: f32,
+    ) -> Result<Instant, GfxError> {
         if size.contains(&0) {
-            return Ok(());
+            return Ok(Instant::now());
         }
-        let Some([left, top, right, bottom]) = self.changes(size, rgba) else {
-            // Still flush unrelated requests queued by event handlers.
-            return conn.flush().map_err(backend_error);
+        let [w, h] = size;
+        if !self.shared.ready() {
+            self.size = [0, 0];
+        }
+        if let Some((output, allocated)) = self.shared.frame(conn, size) {
+            let fresh = allocated || self.size != size;
+            let damage = host.render_bgra(w, h, scale, output, fresh);
+            let painted = Instant::now();
+            if let Some(bounds) = self.changes(size, if fresh { None } else { damage }) {
+                self.shared.send(win, gc, depth, size, bounds)?;
+            }
+            conn.flush().map_err(backend_error)?;
+            return Ok(painted);
+        }
+
+        let (rgba, damage) = host.render_damaged(w, h, scale);
+        let painted = Instant::now();
+        let Some([left, top, right, bottom]) = self.changes(size, damage) else {
+            conn.flush().map_err(backend_error)?;
+            return Ok(painted);
         };
-        let stride = size[0] as usize * 4;
         let row_bytes = (right - left) * 4;
+        let region = Region {
+            rgba,
+            stride: size[0] as usize * 4,
+            left,
+            top,
+            row_bytes,
+        };
         // Allow for the PutImage header and the extended length word.
         // Bound the scratch buffer even on servers supporting BIG-REQUESTS.
         let limit = conn
@@ -220,10 +221,7 @@ impl X11Upload {
         for y in (top..bottom).step_by(max_rows) {
             let rows = max_rows.min(bottom - y);
             self.packed.resize(rows * row_bytes, 0);
-            for (i, dst) in self.packed.chunks_exact_mut(row_bytes).enumerate() {
-                let start = (y + i) * stride + left * 4;
-                swizzle_into(&rgba[start..start + row_bytes], dst);
-            }
+            region.pack(y - top, &mut self.packed);
             conn.put_image(
                 ImageFormat::Z_PIXMAP,
                 win,
@@ -238,7 +236,8 @@ impl X11Upload {
             )
             .map_err(backend_error)?;
         }
-        conn.flush().map_err(backend_error)
+        conn.flush().map_err(backend_error)?;
+        Ok(painted)
     }
 }
 
@@ -524,7 +523,7 @@ struct X11Target<'a> {
     win: u32,
     gc: u32,
     depth: u8,
-    upload: X11Upload,
+    upload: X11Upload<'a>,
     #[cfg(feature = "gfx-gl")]
     gpu: Option<gl::Gl>,
 }
@@ -536,14 +535,14 @@ impl X11Target<'_> {
             gl.draw_x11(self.conn, host, w, h, scale)?;
             return gl.present();
         }
-        self.upload.present(
+        self.upload.render(
             self.conn,
-            self.win,
-            self.gc,
-            self.depth,
+            (self.win, self.gc, self.depth),
+            host,
             [w, h],
-            host.render(w, h, scale),
-        )
+            scale,
+        )?;
+        Ok(())
     }
 }
 
@@ -606,7 +605,7 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
     while !host.should_close() {
         while let Some(ev) = conn.poll_for_event().map_err(backend_error)? {
             if matches!(ev, XEvent::Expose(_)) {
-                target.upload.previous.clear();
+                target.upload.size = [0, 0];
                 #[cfg(feature = "gfx-gl")]
                 if let Some(gl) = &mut target.gpu {
                     gl.invalidate();
@@ -1429,20 +1428,40 @@ delegate_registry!(WaylandApp);
 
 #[cfg(test)]
 mod upload_tests {
-    use super::X11Upload;
+    use super::{Region, X11Upload};
 
     #[test]
-    fn damage_tracks_disjoint_pixels_and_restarts_after_exposure_or_reshape() {
+    fn damage_restarts_after_exposure_or_reshape() {
         let mut upload = X11Upload::default();
-        let mut rgba = [0; 4 * 5 * 4];
-        assert_eq!(upload.changes([5, 4], &rgba), Some([0, 0, 5, 4]));
-        assert_eq!(upload.changes([5, 4], &rgba), None);
-        rgba[8 * 4 + 3] = 255;
-        rgba[16 * 4] = 1;
-        assert_eq!(upload.changes([5, 4], &rgba), Some([1, 1, 4, 4]));
-        assert_eq!(upload.changes([5, 4], &rgba), None);
-        upload.previous.clear();
-        assert_eq!(upload.changes([5, 4], &rgba), Some([0, 0, 5, 4]));
-        assert_eq!(upload.changes([4, 5], &rgba), Some([0, 0, 4, 5]));
+        let empty = Some([0; 4]);
+        assert_eq!(upload.changes([5, 4], empty), Some([0, 0, 5, 4]));
+        assert_eq!(upload.changes([5, 4], empty), None);
+        let rect = Some([1, 1, 4, 3]);
+        assert_eq!(upload.changes([5, 4], rect), rect);
+        assert_eq!(upload.changes([5, 4], None), Some([0, 0, 5, 4]));
+        upload.size = [0, 0];
+        assert_eq!(upload.changes([5, 4], empty), Some([0, 0, 5, 4]));
+        assert_eq!(upload.changes([4, 5], rect), Some([0, 0, 4, 5]));
+    }
+
+    #[test]
+    fn cropped_bgra_rows_match_chunked_upload() {
+        let rgba: Vec<u8> = (0..48).collect();
+        let region = Region {
+            rgba: &rgba,
+            stride: 16,
+            left: 1,
+            top: 1,
+            row_bytes: 8,
+        };
+        let mut full = [0; 16];
+        region.pack(0, &mut full);
+        assert_eq!(
+            full,
+            [22, 21, 20, 23, 26, 25, 24, 27, 38, 37, 36, 39, 42, 41, 40, 43]
+        );
+        let mut chunk = [0; 8];
+        region.pack(1, &mut chunk);
+        assert_eq!(chunk, full[8..]);
     }
 }
