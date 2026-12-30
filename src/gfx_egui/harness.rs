@@ -39,7 +39,6 @@ impl HarnessImp {
         snapshot_options: &SnapshotOptions,
     ) -> Result<Self, crate::gfx::GfxError> {
         let ctx = egui::Context::default();
-        ctx.set_pixels_per_point(snapshot_options.scale_factor);
         apply_theme(&ctx, options.theme);
         Ok(Self {
             ctx,
@@ -246,6 +245,27 @@ mod tests {
         App, Frame, Harness, Key, Modifiers, ScrollOptions, SnapshotOptions, TextAreaOptions,
         WindowOptions,
     };
+
+    #[test]
+    fn native_dpi_snapshots_have_one_scale_from_the_first_pass() {
+        #[derive(Default)]
+        struct Probe(Vec<(f32, f32)>);
+        impl App for Probe {
+            fn frame(&mut self, frame: &mut Frame<'_>) {
+                self.0
+                    .push((frame.pixels_per_point(), frame.available_width()));
+            }
+        }
+        let options = WindowOptions::new("scale probe").size(320.0, 200.0);
+        for scale in [0.75, 1.0, 1.25, 1.5, 2.0] {
+            let mut app = Probe::default();
+            let mut h =
+                Harness::with_options(&options, &SnapshotOptions::new().scale_factor(scale))
+                    .unwrap();
+            h.run(&mut app, 3);
+            assert_eq!(app.0, vec![(scale, 304.0); 3]);
+        }
+    }
 
     #[derive(Default)]
     struct Form {

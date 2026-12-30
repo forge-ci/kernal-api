@@ -32,7 +32,7 @@ use std::time::{Duration, Instant};
 
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState};
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
-use smithay_client_toolkit::reexports::calloop::ping::{make_ping, Ping};
+use smithay_client_toolkit::reexports::calloop::ping::{make_ping, Ping, PingSource};
 use smithay_client_toolkit::reexports::calloop::EventLoop;
 use smithay_client_toolkit::reexports::calloop_wayland_source::WaylandSource;
 use smithay_client_toolkit::reexports::client::globals::{
@@ -57,7 +57,7 @@ use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_han
 use smithay_client_toolkit::reexports::client::EventQueue;
 
 use super::gfx_keymap::Keymap;
-use super::gfx_window::rgba_to_bgra;
+use super::gfx_window::{swizzle_into, wayland_buffer_size, wayland_configure_size};
 use crate::gfx::{
     App, DockAlign, DockLength, Edge, Event, GfxError, GfxErrorKind, Monitor, MonitorInfo,
     PanelOptions, Support, Theme, WindowOptions,
@@ -227,14 +227,16 @@ pub(crate) fn run(
         Some(options.title.clone()),
         output.as_ref(),
     );
+    let info = output
+        .as_ref()
+        .and_then(|output| chooser.state.outputs.info(output));
     let shape = Shape {
         edge,
         depth: logical_px(thickness),
         length: options.dock_length,
         align: options.dock_align,
-        edge_len: output
+        edge_len: info
             .as_ref()
-            .and_then(|output| chooser.state.outputs.info(output))
             .and_then(|info| edge_length(edge, info.logical_size)),
     };
     shape.apply(&layer);
@@ -246,13 +248,21 @@ pub(crate) fn run(
     let target = Target::new(&shm, options.transparent)?;
     // Interrupts `dispatch` when another thread asks for a frame.
     let (wake, wake_source) = make_ping().map_err(backend_error)?;
-    let main = View::new(target, layer, surface, options.theme, wake.clone());
+    let main = View::new(
+        target,
+        layer,
+        surface,
+        options.theme,
+        wake.clone(),
+        shape.fallback_size((logical_px(options.size.0), logical_px(options.size.1))),
+        info.map_or(1, |info| info.scale_factor),
+    );
     if fallback {
         // Said once even if the compositor never reports an output.
         main_fallback_note(&options.monitor, &names);
     }
 
-    let mut dock = Dock {
+    let dock = Dock {
         main,
         shape,
         panel: None,
@@ -282,6 +292,15 @@ pub(crate) fn run(
         _conn: conn.clone(),
     };
 
+    dispatch_dock(dock, conn, queue, wake_source)
+}
+
+fn dispatch_dock(
+    mut dock: Dock,
+    conn: Connection,
+    queue: EventQueue<Dock>,
+    wake_source: PingSource,
+) -> Result<(), GfxError> {
     let mut event_loop: EventLoop<'_, Dock> = EventLoop::try_new().map_err(backend_error)?;
     WaylandSource::new(conn, queue)
         .insert(event_loop.handle())
@@ -483,6 +502,24 @@ impl Shape {
         }
     }
 
+    /// A zero layer configure axis leaves that dimension to us, even on
+    /// first map when no previous compositor size is available.
+    fn fallback_size(self, previous: (u32, u32)) -> (u32, u32) {
+        let horizontal = matches!(self.edge, Edge::Top | Edge::Bottom);
+        let along = match self.length {
+            DockLength::Full => {
+                self.edge_len
+                    .unwrap_or(if horizontal { previous.0 } else { previous.1 })
+            }
+            DockLength::Fixed(length) => logical_px(length).min(self.edge_len.unwrap_or(u32::MAX)),
+        };
+        if horizontal {
+            (along, self.depth)
+        } else {
+            (self.depth, along)
+        }
+    }
+
     /// Where the dock begins along its edge, in logical pixels: what a
     /// panel's offset (measured from the dock's start) is added to.
     fn start(&self) -> f32 {
@@ -531,7 +568,6 @@ struct Target {
     pool: SlotPool,
     format: wl_shm::Format,
     renderer: SoftwareRenderer,
-    bgra: Vec<u8>,
 }
 
 impl Target {
@@ -546,7 +582,6 @@ impl Target {
             pool,
             format,
             renderer: SoftwareRenderer::new(),
-            bgra: Vec::new(),
         })
     }
 
@@ -570,7 +605,6 @@ impl Target {
         let rgba = self
             .renderer
             .paint(px_w, px_h, pixels_per_point, jobs, clear);
-        rgba_to_bgra(rgba, &mut self.bgra);
         let w = i32::try_from(px_w.max(1)).map_err(backend_error)?;
         let h = i32::try_from(px_h.max(1)).map_err(backend_error)?;
         let stride = w
@@ -580,8 +614,7 @@ impl Target {
             .pool
             .create_buffer(w, h, stride, self.format)
             .map_err(backend_error)?;
-        let len = canvas.len().min(self.bgra.len());
-        canvas[..len].copy_from_slice(&self.bgra[..len]);
+        swizzle_into(rgba, canvas);
         buffer.attach_to(surface).map_err(backend_error)?;
         surface.damage_buffer(0, 0, w, h);
         surface.commit();
@@ -593,6 +626,37 @@ impl Target {
         textures.clear();
         Ok(captured)
     }
+}
+
+fn layer_size(current: (u32, u32), (width, height): (u32, u32)) -> (u32, u32) {
+    use std::num::NonZeroU32;
+    wayland_configure_size(
+        current.into(),
+        (NonZeroU32::new(width), NonZeroU32::new(height)),
+    )
+    .into()
+}
+
+#[allow(clippy::cast_precision_loss, reason = "bounded layer surface size")]
+fn layer_input(
+    (width, height): (u32, u32),
+    scale: u32,
+) -> Result<(egui::RawInput, [u32; 2]), GfxError> {
+    let pixels = wayland_buffer_size([width, height], scale)
+        .ok_or_else(|| backend_error("Wayland layer buffer size overflow"))?;
+    let mut input = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(width as f32, height as f32),
+        )),
+        ..egui::RawInput::default()
+    };
+    input
+        .viewports
+        .entry(egui::ViewportId::ROOT)
+        .or_default()
+        .native_pixels_per_point = Some(scale as f32);
+    Ok((input, pixels))
 }
 
 /// One layer surface: its swapchain, egui context and frame clock. Field
@@ -630,6 +694,8 @@ impl View {
         surface: wl_surface::WlSurface,
         theme: Theme,
         wake: Ping,
+        size: (u32, u32),
+        scale: i32,
     ) -> Self {
         let ctx = egui::Context::default();
         apply_theme(&ctx, theme);
@@ -649,11 +715,11 @@ impl View {
             surface,
             ctx,
             theme,
-            size: (0, 0),
-            scale: 1,
+            size,
+            scale: scale.max(1),
             configured: false,
             frame_pending: false,
-            resized: false,
+            resized: true,
             focused: false,
             egui_events: Vec::new(),
             events: Vec::new(),
@@ -684,11 +750,7 @@ impl View {
     }
 
     /// Run one frame of `body` and present it. `shared` carries the app's
-    /// requests back; `None` when the surface was not ready to draw.
-    #[allow(
-        clippy::cast_precision_loss,
-        reason = "surface sizes are far below 2^24"
-    )]
+    /// requests back.
     fn draw(
         &mut self,
         qh: &QueueHandle<Dock>,
@@ -696,29 +758,16 @@ impl View {
         transparent: bool,
         mut shared: Shared,
         body: &mut dyn FnMut(&mut crate::gfx::Frame<'_>),
-    ) -> Result<Option<Shared>, GfxError> {
-        let (width, height) = self.size;
-        let scale = u32::try_from(self.scale.max(1)).unwrap_or(1);
-        let (px_w, px_h) = (width * scale, height * scale);
+    ) -> Result<Shared, GfxError> {
+        let scale = u32::try_from(self.scale).map_err(backend_error)?;
+        let (mut input, [px_w, px_h]) = layer_input(self.size, scale)?;
         if self.resized {
-            self.surface.set_buffer_scale(self.scale.max(1));
+            self.surface.set_buffer_scale(self.scale);
             self.resized = false;
         }
-        if px_w == 0 || px_h == 0 {
-            return Ok(None);
-        }
-
-        let input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(width as f32, height as f32),
-            )),
-            time: Some(start.elapsed().as_secs_f64()),
-            focused: self.focused,
-            events: std::mem::take(&mut self.egui_events),
-            ..egui::RawInput::default()
-        };
-        self.ctx.set_pixels_per_point(self.scale.max(1) as f32);
+        input.time = Some(start.elapsed().as_secs_f64());
+        input.focused = self.focused;
+        input.events = std::mem::take(&mut self.egui_events);
         shared.events.append(&mut self.events);
         let full = self.ctx.run_ui(input, |ui| {
             let mut translated = Vec::new();
@@ -763,7 +812,7 @@ impl View {
             self.events.push(screenshot_event(&image));
             self.request_frame(Duration::ZERO);
         }
-        Ok(Some(shared))
+        Ok(shared)
     }
 }
 
@@ -841,34 +890,32 @@ impl Dock {
             shared.dock = true;
             shared.monitors = self.monitor_list();
             let app = &mut *self.app;
-            let drawn = self.main.draw(
+            let shared = self.main.draw(
                 &self.qh,
                 self.start,
                 self.transparent,
                 shared,
                 &mut |frame| app.frame(frame),
             )?;
-            if let Some(shared) = drawn {
-                if let Some(theme) = shared.theme {
-                    self.set_theme(theme);
-                }
-                if shared.close {
-                    self.closed = true;
-                }
-                if let Some(length) = shared.dock_length {
-                    self.reshape(Shape {
-                        length,
-                        ..self.shape
-                    });
-                }
-                if let Some(monitor) = shared.monitor {
-                    if self.relocate(&monitor)? {
-                        // The panel belonged to the old output.
-                        return Ok(());
-                    }
-                }
-                self.sync_panel(shared.panel)?;
+            if let Some(theme) = shared.theme {
+                self.set_theme(theme);
             }
+            if shared.close {
+                self.closed = true;
+            }
+            if let Some(length) = shared.dock_length {
+                self.reshape(Shape {
+                    length,
+                    ..self.shape
+                });
+            }
+            if let Some(monitor) = shared.monitor {
+                if self.relocate(&monitor)? {
+                    // The panel belonged to the old output.
+                    return Ok(());
+                }
+            }
+            self.sync_panel(shared.panel)?;
         }
         let ready = self.panel.as_ref().is_some_and(|panel| panel.view.due());
         if ready {
@@ -877,24 +924,22 @@ impl Dock {
             };
             let had_input = !panel.view.egui_events.is_empty();
             let app = &mut *self.app;
-            let drawn = panel.view.draw(
+            let shared = panel.view.draw(
                 &self.qh,
                 self.start,
                 self.transparent,
                 Shared::new(Vec::new()),
                 &mut |frame| app.panel(frame),
             )?;
-            if let Some(shared) = drawn {
-                if let Some(theme) = shared.theme {
-                    self.set_theme(theme);
-                }
-                if shared.close {
-                    self.dismiss_panel();
-                } else if had_input {
-                    // The app may have decided to close the panel (Esc, a
-                    // row click): give its dock frame a chance to say so.
-                    self.main.request_frame(Duration::ZERO);
-                }
+            if let Some(theme) = shared.theme {
+                self.set_theme(theme);
+            }
+            if shared.close {
+                self.dismiss_panel();
+            } else if had_input {
+                // The app may have decided to close the panel (Esc, a
+                // row click): give its dock frame a chance to say so.
+                self.main.request_frame(Duration::ZERO);
             }
         }
         Ok(())
@@ -911,6 +956,9 @@ impl Dock {
             if panel.options != options || panel.start != start {
                 configure_panel(&panel.view.layer, &options, start);
                 panel.view.layer.commit();
+                if panel.options.size != options.size {
+                    panel.view.size = (logical_px(options.size.0), logical_px(options.size.1));
+                }
                 panel.options = options;
                 panel.start = start;
             }
@@ -929,14 +977,15 @@ impl Dock {
         layer.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
         layer.commit();
         let target = Target::new(&self.shm, self.transparent)?;
-        let mut view = View::new(
+        let view = View::new(
             target,
             layer,
             surface,
             self.theme.for_panel(),
             self.wake.clone(),
+            (logical_px(options.size.0), logical_px(options.size.1)),
+            self.main.scale,
         );
-        view.scale = self.main.scale;
         self.panel = Some(Panel {
             view,
             options,
@@ -1004,7 +1053,9 @@ impl Dock {
             Some(self.title.clone()),
             output.as_ref(),
         );
-        self.shape.edge_len = info.and_then(|info| edge_length(self.shape.edge, info.logical_size));
+        self.shape.edge_len = info
+            .as_ref()
+            .and_then(|info| edge_length(self.shape.edge, info.logical_size));
         self.shape.apply(&layer);
         layer.set_keyboard_interactivity(KeyboardInteractivity::None);
         layer.commit();
@@ -1017,7 +1068,9 @@ impl Dock {
         self.main.target = target;
         self.main.layer = layer;
         self.main.surface = surface;
-        self.main.size = (0, 0);
+        self.main.size = self.shape.fallback_size(self.main.size);
+        // A new surface on a 1x output may never receive a scale change.
+        self.main.scale = info.map_or(1, |info| info.scale_factor.max(1));
         self.main.configured = false;
         self.main.frame_pending = false;
         self.main.resized = true;
@@ -1079,6 +1132,7 @@ impl Dock {
             let before = self.shape.geometry();
             self.shape = shape;
             if shape.geometry() != before {
+                self.main.size = shape.fallback_size(self.main.size);
                 shape.apply(&self.main.layer);
                 self.main.layer.commit();
             }
@@ -1131,6 +1185,7 @@ impl CompositorHandler for Dock {
         factor: i32,
     ) {
         if let Some((_, view)) = self.view(surface) {
+            let factor = factor.max(1);
             if factor != view.scale {
                 view.scale = factor;
                 view.resized = true;
@@ -1227,8 +1282,7 @@ impl LayerShellHandler for Dock {
         let Some((_, view)) = self.view(layer.wl_surface()) else {
             return;
         };
-        let (width, height) = configure.new_size;
-        let size = (width.max(1), height.max(1));
+        let size = layer_size(view.size, configure.new_size);
         if size != view.size {
             view.size = size;
             view.resized = true;
@@ -1510,6 +1564,42 @@ mod tests {
     use std::time::Duration;
 
     #[test]
+    fn native_dpi_layer_keeps_unspecified_axes_logical() {
+        let shape = Shape {
+            edge: Edge::Left,
+            depth: 32,
+            length: DockLength::Full,
+            align: DockAlign::Start,
+            edge_len: Some(1080),
+        };
+        assert_eq!(shape.fallback_size((640, 480)), (32, 1080));
+        let panel = super::layer_size((320, 240), (0, 241));
+        assert_eq!(panel, (320, 241));
+        assert_eq!(super::layer_size(panel, (0, 0)), panel);
+        let dock = super::layer_size((960, 28), (1024, 0));
+        assert_eq!(super::layer_input(dock, 2).unwrap().1, [2048, 56]);
+    }
+
+    #[test]
+    fn native_dpi_layer_rejects_stride_and_pool_overflow() {
+        assert!(super::layer_input((1 << 28, 1), 2).is_err());
+        assert!(super::layer_input((16384, 16384), 2).is_err());
+        assert!(super::layer_input((u32::MAX, 1), 2).is_err());
+    }
+
+    #[test]
+    fn native_dpi_layer_first_pass_and_monitor_moves_preserve_logical_size() {
+        let ctx = egui::Context::default();
+        for (scale, expected) in [(2, 2.0), (1, 1.0), (3, 3.0)] {
+            let (input, _) = super::layer_input((960, 32), scale).unwrap();
+            let _ = ctx.run_ui(input, |ui| {
+                assert_eq!(ui.ctx().native_pixels_per_point(), Some(expected));
+                assert_eq!(ui.ctx().content_rect().size(), egui::vec2(960.0, 32.0));
+            });
+        }
+    }
+
+    #[test]
     fn a_named_output_is_found_or_falls_back_to_primary() {
         let names = [
             Some("Virtual-1".to_owned()),
@@ -1687,9 +1777,9 @@ mod tests {
 
     #[test]
     fn bgra_conversion_swaps_red_and_blue_channels() {
-        let mut out = Vec::new();
-        super::rgba_to_bgra(&[10, 20, 30, 255], &mut out);
-        assert_eq!(out, vec![30, 20, 10, 255]);
+        let mut out = [0; 4];
+        super::swizzle_into(&[10, 20, 30, 255], &mut out);
+        assert_eq!(out, [30, 20, 10, 255]);
     }
 
     /// A real eframe window (not a dock) on X11, kept with the Linux host

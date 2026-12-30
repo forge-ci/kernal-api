@@ -68,12 +68,7 @@ fn backend_error(error: impl std::fmt::Display) -> GfxError {
 }
 
 /// Convert premultiplied RGBA8 pixels into little-endian BGRA8 (`Argb8888` / X11 `ZPixmap`).
-pub(crate) fn rgba_to_bgra(rgba: &[u8], out: &mut Vec<u8>) {
-    out.resize(rgba.len(), 0);
-    swizzle_into(rgba, out);
-}
-
-fn swizzle_into(rgba: &[u8], out: &mut [u8]) {
+pub(super) fn swizzle_into(rgba: &[u8], out: &mut [u8]) {
     for (src, dst) in rgba
         .as_chunks::<4>()
         .0
@@ -478,6 +473,8 @@ fn create_x11_window(
         | EventMask::STRUCTURE_NOTIFY
         | EventMask::BUTTON_PRESS
         | EventMask::BUTTON_RELEASE
+        | EventMask::ENTER_WINDOW
+        | EventMask::LEAVE_WINDOW
         | EventMask::POINTER_MOTION
         | EventMask::KEY_PRESS
         | EventMask::KEY_RELEASE
@@ -831,6 +828,15 @@ fn x11_modifiers(state: KeyButMask) -> X11Mods {
     }
 }
 
+fn x11_wheel_delta(button: u8) -> egui::Vec2 {
+    let step = if matches!(button, 4 | 6) { 24.0 } else { -24.0 };
+    if button < 6 {
+        egui::vec2(0.0, step)
+    } else {
+        egui::vec2(step, 0.0)
+    }
+}
+
 #[allow(clippy::too_many_arguments, reason = "internal X11 event dispatch")]
 fn handle_x11_event(
     conn: &RustConnection,
@@ -851,17 +857,28 @@ fn handle_x11_event(
             *height = ev.height.max(1);
             host.schedule_repaint(Duration::ZERO);
         }
+        XEvent::EnterNotify(ev) => {
+            *pointer = dpi::inside(ev.event_x, ev.event_y, *width, *height);
+            host.push_event(egui::Event::PointerMoved(dpi::point(
+                ev.event_x, ev.event_y, ppp,
+            )));
+        }
+        XEvent::LeaveNotify(_) => {
+            *pointer = None;
+            host.push_event(egui::Event::PointerGone);
+        }
         XEvent::MotionNotify(ev) => {
-            *pointer = Some((ev.event_x, ev.event_y));
+            *pointer = dpi::inside(ev.event_x, ev.event_y, *width, *height);
             let pos = dpi::point(ev.event_x, ev.event_y, ppp);
             host.push_event(egui::Event::PointerMoved(pos));
         }
-        XEvent::ButtonPress(ev) => {
-            if !host.is_focused() {
+        XEvent::ButtonPress(ev) | XEvent::ButtonRelease(ev) => {
+            let pressed = matches!(event, XEvent::ButtonPress(_));
+            if pressed && !host.is_focused() {
                 let _ = conn.set_input_focus(InputFocus::PARENT, win, ev.time);
                 let _ = conn.flush();
             }
-            *pointer = Some((ev.event_x, ev.event_y));
+            *pointer = dpi::inside(ev.event_x, ev.event_y, *width, *height);
             let pos = dpi::point(ev.event_x, ev.event_y, ppp);
             match ev.detail {
                 1..=3 => {
@@ -873,37 +890,23 @@ fn handle_x11_event(
                     host.push_event(egui::Event::PointerButton {
                         pos,
                         button,
-                        pressed: true,
-                        modifiers: egui::Modifiers::NONE,
+                        pressed,
+                        modifiers: x11_modifiers(ev.state).egui,
                     });
+                    if !pressed && pointer.is_none() {
+                        host.push_event(egui::Event::PointerGone);
+                    }
                 }
-                4 | 5 => {
-                    let dy = if ev.detail == 4 { 24.0 } else { -24.0 };
+                4..=7 if pressed => {
+                    host.push_event(egui::Event::PointerMoved(pos));
                     host.push_event(egui::Event::MouseWheel {
                         unit: egui::MouseWheelUnit::Point,
-                        delta: egui::vec2(0.0, dy),
+                        delta: x11_wheel_delta(ev.detail),
                         phase: egui::TouchPhase::Move,
-                        modifiers: egui::Modifiers::NONE,
+                        modifiers: x11_modifiers(ev.state).egui,
                     });
                 }
                 _ => {}
-            }
-        }
-        XEvent::ButtonRelease(ev) => {
-            *pointer = Some((ev.event_x, ev.event_y));
-            let pos = dpi::point(ev.event_x, ev.event_y, ppp);
-            if let 1..=3 = ev.detail {
-                let button = match ev.detail {
-                    1 => egui::PointerButton::Primary,
-                    2 => egui::PointerButton::Middle,
-                    _ => egui::PointerButton::Secondary,
-                };
-                host.push_event(egui::Event::PointerButton {
-                    pos,
-                    button,
-                    pressed: false,
-                    modifiers: egui::Modifiers::NONE,
-                });
             }
         }
         XEvent::KeyPress(ev) | XEvent::KeyRelease(ev) => {
@@ -942,7 +945,7 @@ fn handle_x11_event(
     }
 }
 
-fn wayland_configure_size(
+pub(super) fn wayland_configure_size(
     current: [u32; 2],
     suggested: (Option<std::num::NonZeroU32>, Option<std::num::NonZeroU32>),
 ) -> [u32; 2] {
@@ -953,7 +956,7 @@ fn wayland_configure_size(
     ]
 }
 
-fn wayland_buffer_size([width, height]: [u32; 2], scale: u32) -> Option<[u32; 2]> {
+pub(super) fn wayland_buffer_size([width, height]: [u32; 2], scale: u32) -> Option<[u32; 2]> {
     let w = width.checked_mul(scale)?;
     let h = height.checked_mul(scale)?;
     // wl_shm_pool sizes are signed bytes. Validate before allocating or

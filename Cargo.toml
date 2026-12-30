@@ -235,7 +235,7 @@ system-tray = []
 gfx = []
 # egui immediate-mode backend for `gfx`: native platform windows + egui +
 # pure-Rust software rasterizer, all private (see docs/gfx-backend.md).
-gfx-egui = ["x11rb?/shm", "dep:rayon-core", "gfx", "dep:zeroize", "dep:egui", "dep:smithay-client-toolkit", "dep:raw-window-handle", "dep:x11rb", "dep:windows", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:objc2-core-foundation", "dep:objc2-core-graphics"]
+gfx-egui = ["x11rb?/shm", "x11rb?/resource_manager", "dep:rayon-core", "gfx", "dep:zeroize", "dep:egui", "dep:smithay-client-toolkit", "dep:raw-window-handle", "dep:x11rb", "dep:windows", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:objc2-core-foundation", "dep:objc2-core-graphics"]
 # Optional Linux EGL presentation and live X11 benchmark driver.
 gfx-gl = ["gfx-egui", "dep:glutin", "dep:egui_glow", "dep:wayland-backend"]
 gfx-bench = ["gfx-egui"]
@@ -539,7 +539,7 @@ wayland-backend = { version = "=0.3.17", optional = true, features = ["client_sy
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = { version = "=0.6.2", optional = true }
 objc2 = { version = "=0.6.4", optional = true }
-objc2-app-kit = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "NSApplication", "NSColor", "NSEvent", "NSGraphics", "NSImage", "NSImageRep", "NSGraphicsContext", "NSPasteboard", "NSResponder", "NSRunningApplication", "NSScreen", "NSView", "NSWindow", "objc2-core-foundation", "objc2-core-graphics"] }
+objc2-app-kit = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "NSApplication", "NSColor", "NSEvent", "NSGraphics", "NSImage", "NSImageRep", "NSGraphicsContext", "NSPasteboard", "NSResponder", "NSRunningApplication", "NSScreen", "NSTrackingArea", "NSView", "NSWindow", "objc2-core-foundation", "objc2-core-graphics"] }
 objc2-foundation = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSError", "NSGeometry", "NSNotification", "NSString", "NSURL", "NSURLRequest", "NSValue"] }
 objc2-core-foundation = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "CFData", "CFString"] }
 objc2-core-graphics = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "CGColorSpace", "CGDataConsumer", "CGDataProvider", "CGImage"] }
