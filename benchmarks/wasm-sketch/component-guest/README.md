@@ -33,13 +33,13 @@ contract are not yet proven.
 From the repository root, on the pinned Rust 1.95.0 toolchain:
 
 ```sh
-soldr --no-cache cargo build --locked \
+soldr cargo build --locked \
   --manifest-path benchmarks/wasm-sketch/component-guest/Cargo.toml \
   --target wasm32-unknown-unknown --release \
-  --target-dir benchmarks/wasm-sketch/component-guest/target -j1
+  --target-dir benchmarks/wasm-sketch/component-guest/target
 ```
 
-The target must be installed using `soldr --no-cache rustup target add
+The target must be installed using `soldr rustup target add
 wasm32-unknown-unknown`. The output is still a core module with component type
 metadata; use the sibling [component-tools](../component-tools/README.md) to
 encode and structurally validate the final component. No WASI adapter is used.

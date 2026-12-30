@@ -68,6 +68,12 @@ That is the build time of the native measurement executable and its dependencies
 not a guest cold-build or edit-loop sample. The optimized-host edit run is
 recorded separately from the debug diagnostic below.
 
+The three `measure_*.py` runners disable Soldr compilation caching only for
+timed guest builds. This keeps a warm compiler cache from masking Cargo's
+cold, no-op and edit behavior. Soldr chooses compile concurrency. Remeasure
+both candidates together before comparing wall time or peak memory with
+older results collected under a single-job limit.
+
 ### Optional build-memory measurement
 
 Pass `--gnu-time /usr/bin/time` (or the installed GNU time path) to retain

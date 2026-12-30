@@ -136,8 +136,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: ${{ matrix.split_debuginfo }}", workflow)
         self.assertEqual(workflow.count("split_debuginfo: packed"), 2)
         self.assertEqual(workflow.count('split_debuginfo: "off"'), 4)
-        # zccache does not uplift the Apple .dSYM (release run 46268758422).
-        self.assertIn("ZCCACHE_DISABLE: ${{ contains(matrix.target, 'apple') && '1' || '0' }}", workflow)
+        self.assertNotIn("ZCCACHE_DISABLE", workflow)
         self.assertIn("python3 ci/release_symbols.py worker", workflow)
         matrix = re.findall(r"(?m)^\s+- target: (\S+)$", workflow)
         self.assertEqual(sorted(matrix), sorted(release_symbols.WORKER_TARGETS))

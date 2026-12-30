@@ -77,10 +77,10 @@ below, using a new output path. Run the actual-artifact regression explicitly:
 
 ```sh
 KERNAL_COMPONENT_PROBE=/absolute/path/to/probe.component.wasm \
-  soldr --no-cache cargo test --locked \
+  soldr cargo test --locked \
   --manifest-path benchmarks/wasm-sketch/component-tools/Cargo.toml \
   --features execution-probe --target-dir benchmarks/wasm-sketch/component-tools/target \
-  -j1 -- --include-ignored
+  -- --include-ignored
 ```
 
 The artifact test is explicitly ignored without this command, because Cargo
@@ -160,14 +160,14 @@ operations they actually contained.
 From the repository root:
 
 ```sh
-soldr --no-cache cargo run --locked \
+soldr cargo run --locked \
   --manifest-path benchmarks/wasm-sketch/component-tools/Cargo.toml \
-  --target-dir benchmarks/wasm-sketch/component-tools/target -j1 -- \
+  --target-dir benchmarks/wasm-sketch/component-tools/target -- \
   benchmarks/wasm-sketch/component-guest/target/wasm32-unknown-unknown/release/kernal_component_probe.wasm \
   /absolute/new/probe.component.wasm
-soldr --no-cache cargo test --locked \
+soldr cargo test --locked \
   --manifest-path benchmarks/wasm-sketch/component-tools/Cargo.toml \
-  --target-dir benchmarks/wasm-sketch/component-tools/target -j1
+  --target-dir benchmarks/wasm-sketch/component-tools/target
 ```
 
 The input read is bounded at 32 MiB; the output path must not exist. Encoding

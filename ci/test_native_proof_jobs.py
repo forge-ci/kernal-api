@@ -246,6 +246,49 @@ class NativeProofJobsTests(unittest.TestCase):
         bosn = (WORKFLOW.parents[2] / "bosn.toml").read_text(encoding="utf-8")
         self.assertNotRegex(bosn, r"(?m)^\s*(CARGO_BUILD_JOBS|SOLDR_JOBS)\s*=")
 
+    def test_soldr_defaults_815(self) -> None:
+        """#815: CI and local proof commands inherit cache, compiler and test scheduling."""
+        root = WORKFLOW.parents[2]
+        paths = [
+            *WORKFLOW.parent.glob("*.y*ml"),
+            *WORKFLOW.parents[1].glob("actions/*/action.y*ml"),
+            *(root / "ci").rglob("*.py"),
+            *(root / "examples").glob("*/*.py"),
+            *(root / "benchmarks").glob("*/*.py"),
+            *root.glob("*/*/.cargo/config.toml"),
+            *root.glob("examples/*/guest/.cargo/config.toml"),
+            *(root / "scripts").glob("*.py"),
+            root / ".config/nextest.toml",
+            root / ".cargo/config.toml",
+            root / "bosn.toml",
+            root / "ci.toml",
+            root / "ci-attestations.yml",
+            root / "Cargo.toml",
+            root / "push",
+        ]
+        policy = re.compile(
+            r"\b(?:SOLDR_(?:NATIVE_CACHE|JOBS|PARALLEL_FRONTEND|ADAPTIVE_ADMISSION)|"
+            r"ZCCACHE_(?:DISABLE|FRONTEND_JOBS|MAX_PARALLEL_COMPILES)|"
+            r"CARGO_BUILD_JOBS|RUST_TEST_THREADS|NEXTEST_TEST_THREADS)\b|"
+            r"--test-threads|--jobs\b|(?<!\w)-j(?:\b|\d)|-Z\s*threads|"
+            r"^\s*(?:test-threads|threads-required)\s*="
+        )
+        for path in paths:
+            if path.name.startswith("test_"):
+                continue
+            with self.subTest(path=path.relative_to(root)):
+                lines = path.read_text(encoding="utf-8").splitlines()
+                code = [line for line in lines if not line.lstrip().startswith("#")]
+                for line in code:
+                    self.assertNotRegex(line, policy)
+                    if path.suffix == ".toml":
+                        self.assertNotRegex(line, r"^\s*jobs\s*=")
+                # Only cold Wasm measurements intentionally bypass compilation reuse.
+                # Match both shell commands and multiline Python argv lists. Lint
+                # wrappers' own --no-cache switches bypass only the fingerprint.
+                if not path.match("benchmarks/wasm-sketch/measure_*.py"):
+                    self.assertNotRegex("\n".join(code), r"soldr[\s'\",]+--no-cache\b")
+
     # -- where things compile ------------------------------------------------
 
     def test_every_target_is_built_on_linux_exactly_once(self):
