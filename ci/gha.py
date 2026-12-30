@@ -7,6 +7,7 @@ helpers. Standard library only.
 
 from __future__ import annotations
 
+import io
 import subprocess
 import sys
 from collections.abc import Callable, MutableMapping
@@ -148,6 +149,10 @@ def endgroup() -> None:
 
 def main_guard(function: Callable[[], int | None]) -> None:
     """Run `function()`, turning a StepError into `::error::` and exit 1."""
+    # Redirected Windows stdout can default to CP1252. Actions expects UTF-8,
+    # including nextest's Unicode progress lines echoed by read().
+    if isinstance(sys.stdout, io.TextIOWrapper) and not sys.stdout.isatty():
+        sys.stdout.reconfigure(encoding="utf-8")
     try:
         code = function()
     except StepError as error:
