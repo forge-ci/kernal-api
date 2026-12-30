@@ -809,7 +809,10 @@ def run_screenshot(root: Path, manifest: ProofManifest, guest_dir: Path, work: P
     soft_fail = quarantined(native_target)
     # #617 needs serial libtest prefixes to attribute --nocapture diagnostics
     # to each failed display test. Parallel completion lines arrive too late.
-    display_threads = ["--test-threads=1"] if soft_fail else []
+    # Both Windows architectures rejected concurrent WebView2 captures
+    # (run 52774055049, exit 97). Only the native batch shares the display.
+    exclusive_capture = soft_fail or native_target.endswith("-pc-windows-msvc")
+    serial_display = ["--test-threads=1"]
     base = _env.child_env(
         {
             EnvKey.KERNAL_API_SCREENSHOT_ARTIFACT_WASM: str(guest_dir / GUESTS["screenshot"]),
@@ -834,7 +837,7 @@ def run_screenshot(root: Path, manifest: ProofManifest, guest_dir: Path, work: P
                     "wasm_tauri_screenshot::",
                     "--ignored",
                     "--nocapture",
-                    *display_threads,
+                    *(serial_display if exclusive_capture else []),
                     "--skip",
                     GUEST_BUILDING_SCREENSHOT_TEST,
                 ],
@@ -862,7 +865,7 @@ def run_screenshot(root: Path, manifest: ProofManifest, guest_dir: Path, work: P
                     "wasm_tauri_screenshot::",
                     "--ignored",
                     "--nocapture",
-                    *display_threads,
+                    *(serial_display if soft_fail else []),
                 ],
                 admission_env,
             ),

@@ -599,7 +599,18 @@ BROKEN = HUNG.replace("test fast ... ok\n", "test fast ... assertion failed\nFAI
 
 
 class Quarantine617Tests(unittest.TestCase):
-    def test_815_only_quarantined_display_proofs_request_serial_output(self):
+    def test_815_windows_exclusivity_is_limited_to_native_capture(self):
+        for target in ("aarch64-pc-windows-msvc", "x86_64-pc-windows-msvc"):
+            with self.subTest(target=target), patch.dict(os.environ, {proof.QUARANTINE_ENV: ""}):
+                host = FakeHost()
+                _run_suite_for_case(self, target, "screenshot", host, system="Windows")
+                serial = [args for args, _ in host.calls if "--test-threads=1" in args]
+                self.assertEqual(len(serial), 1)
+                self.assertIn("wasm_tauri_screenshot::", serial[0])
+                self.assertIn("--ignored", serial[0])
+                self.assertIn("--skip", serial[0])  # native capture, not host-only admission
+
+    def test_815_only_quarantined_linux_display_proofs_request_serial_output(self):
         arm = "aarch64-unknown-linux-gnu"
         for target, flag in ((arm, "1"), (arm, ""), ("x86_64-unknown-linux-gnu", "")):
             with self.subTest(target=target, flag=flag), patch.dict(os.environ, {proof.QUARANTINE_ENV: flag}):
