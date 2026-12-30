@@ -91,9 +91,20 @@ impl<'a> Slot<'a> {
 }
 
 impl<'a> Transfer<'a> {
-    /// Check the preceding upload before reusing the slot. The benchmark's
-    /// final XSync already covers this sequence number. In an unfenced event
-    /// loop the checked cookie waits until X has finished reading.
+    /// The live event loop must advance the server sequence past PutImage
+    /// before dispatching input. An intervening event can otherwise leave
+    /// the later void-cookie check blocked waiting for another packet.
+    /// The benchmark already fences every presentation with its own XSync.
+    pub(super) fn finish_upload(&self) -> Result<(), GfxError> {
+        if let Some(slot) = &self.slot {
+            if slot.pending.is_some() {
+                slot.conn.sync().map_err(backend_error)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Check the preceding upload before reusing the slot.
     pub(super) fn ready(&mut self) -> bool {
         if self
             .slot

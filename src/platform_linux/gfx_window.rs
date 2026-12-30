@@ -542,7 +542,7 @@ impl X11Target<'_> {
             [w, h],
             scale,
         )?;
-        Ok(())
+        self.upload.shared.finish_upload()
     }
 }
 
