@@ -30,6 +30,7 @@ pub(crate) const WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION: c_int = 0;
 pub(crate) const WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION: c_int = 1;
 pub(crate) const WEBKIT_POLICY_DECISION_TYPE_RESPONSE: c_int = 2;
 
+pub(crate) const WEBKIT_AUTOPLAY_ALLOW: c_int = 0;
 pub(crate) const WEBKIT_LOAD_FINISHED: c_int = 3;
 pub(crate) const WEBKIT_USER_CONTENT_INJECT_TOP_FRAME: c_int = 1;
 pub(crate) const WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START: c_int = 0;
@@ -94,6 +95,11 @@ unsafe extern "C" {
     pub(crate) fn g_error_free(error: *mut c_void);
 
     // GObject
+    pub(crate) fn g_object_new(
+        object_type: GType,
+        first_property: *const c_char,
+        ...
+    ) -> *mut c_void;
     pub(crate) fn g_object_ref(object: *mut c_void) -> *mut c_void;
     pub(crate) fn g_object_ref_sink(object: *mut c_void) -> *mut c_void;
     pub(crate) fn g_object_unref(object: *mut c_void);
@@ -158,6 +164,7 @@ unsafe extern "C" {
         root_y: *mut gint,
     );
     pub(crate) fn gtk_window_set_decorated(window: *mut c_void, setting: gboolean);
+    pub(crate) fn gtk_window_get_focus(window: *mut c_void) -> *mut c_void;
     pub(crate) fn gtk_window_get_decorated(window: *mut c_void) -> gboolean;
     pub(crate) fn gtk_window_set_keep_above(window: *mut c_void, setting: gboolean);
     pub(crate) fn gtk_window_set_skip_taskbar_hint(window: *mut c_void, setting: gboolean);
@@ -170,6 +177,7 @@ unsafe extern "C" {
     pub(crate) fn gtk_widget_set_app_paintable(widget: *mut c_void, app_paintable: gboolean);
     pub(crate) fn gtk_widget_get_app_paintable(widget: *mut c_void) -> gboolean;
     pub(crate) fn gtk_widget_show_all(widget: *mut c_void);
+    pub(crate) fn gtk_widget_grab_focus(widget: *mut c_void);
     pub(crate) fn gtk_widget_hide(widget: *mut c_void);
     pub(crate) fn gtk_widget_get_visible(widget: *mut c_void) -> gboolean;
     pub(crate) fn gtk_widget_destroy(widget: *mut c_void);
@@ -207,7 +215,11 @@ unsafe extern "C" {
 
     // WebKit2GTK 4.1
     pub(crate) fn webkit_web_context_new_ephemeral() -> *mut c_void;
-    pub(crate) fn webkit_web_view_new_with_context(context: *mut c_void) -> *mut c_void;
+    pub(crate) fn webkit_web_view_get_type() -> GType;
+    pub(crate) fn webkit_website_policies_new_with_policies(
+        first_policy: *const c_char,
+        ...
+    ) -> *mut c_void;
     pub(crate) fn webkit_web_view_load_uri(web_view: *mut c_void, uri: *const c_char);
     pub(crate) fn webkit_web_view_load_html(
         web_view: *mut c_void,
@@ -215,6 +227,8 @@ unsafe extern "C" {
         base_uri: *const c_char,
     );
     pub(crate) fn webkit_web_view_get_uri(web_view: *mut c_void) -> *const c_char;
+    pub(crate) fn webkit_web_view_get_website_policies(web_view: *mut c_void) -> *mut c_void;
+    pub(crate) fn webkit_website_policies_get_autoplay_policy(policies: *mut c_void) -> c_int;
     pub(crate) fn webkit_web_view_get_settings(web_view: *mut c_void) -> *mut c_void;
     pub(crate) fn webkit_web_view_get_user_content_manager(web_view: *mut c_void) -> *mut c_void;
     pub(crate) fn webkit_web_view_set_background_color(web_view: *mut c_void, rgba: *const GdkRGBA);

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import os
 import re
 import shutil
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -23,6 +25,24 @@ def temporary_directory(case: unittest.TestCase) -> Path:
     path = Path(tempfile.mkdtemp())
     case.addCleanup(shutil.rmtree, path)
     return path
+
+
+class WorkflowOutputTests(unittest.TestCase):
+    def test_nextest_unicode_survives_a_redirected_windows_stdout(self) -> None:
+        raw = io.BytesIO()
+        progress = "────────────"
+        command = [sys.executable, "-X", "utf8", "-c", f"print({ascii(progress)})"]
+
+        def step() -> int:
+            output = gha.read(command, echo=True, merge_stderr=True)
+            self.assertEqual(output.lines, (progress,))
+            return output.returncode
+
+        with io.TextIOWrapper(raw, encoding="cp1252") as stream, redirect_stdout(stream):
+            with self.assertRaises(SystemExit) as exit_status:
+                gha.main_guard(step)
+            self.assertEqual(exit_status.exception.code, 0)
+            self.assertEqual(raw.getvalue().decode("utf-8").splitlines()[-1], progress)
 
 
 class CheckoutTests(unittest.TestCase):

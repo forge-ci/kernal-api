@@ -5,6 +5,11 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 static SYSTEM_THEME: AtomicU8 = AtomicU8::new(0);
 
+// Parallel frame-host tests also publish observations. Keep the public query
+// test's save, observations, assertions and restore together.
+#[cfg(test)]
+static THEME_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Right-click menu for an editable field offering only **Paste** (#773).
 /// A secondary click focuses the field; choosing Paste sends egui's
 /// `ViewportCommand::RequestPaste`, which the frame host answers like the
@@ -26,6 +31,12 @@ pub(super) fn paste_menu(response: &egui::Response) {
 }
 
 pub(super) fn observe_system_theme(ctx: &egui::Context) {
+    #[cfg(test)]
+    let _guard = THEME_TEST_LOCK.lock().unwrap();
+    publish_system_theme(ctx);
+}
+
+fn publish_system_theme(ctx: &egui::Context) {
     let value = match ctx.system_theme() {
         None => 0,
         Some(egui::Theme::Dark) => 1,
@@ -1223,6 +1234,7 @@ mod tests {
     #[test]
     fn system_theme_query_reports_unknown_light_and_dark_observations() {
         let ctx = egui::Context::default();
+        let _guard = THEME_TEST_LOCK.lock().unwrap();
         let saved = SYSTEM_THEME.load(Ordering::Relaxed);
         for (system, expected) in [
             (None, None),
@@ -1233,7 +1245,7 @@ mod tests {
                 system_theme: system,
                 ..Default::default()
             };
-            let mut output = ctx.run_ui(input, |ui| observe_system_theme(ui.ctx()));
+            let mut output = ctx.run_ui(input, |ui| publish_system_theme(ui.ctx()));
             assert_eq!(crate::gfx::system_theme(), expected);
             output.textures_delta.clear();
         }

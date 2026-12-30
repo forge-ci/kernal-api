@@ -498,6 +498,43 @@ impl Drop for NativeWebviewHandle {
     }
 }
 
+/// # Safety
+/// Call on the GTK UI thread after GTK initialization.
+unsafe fn create_ephemeral_view() -> Result<*mut c_void, String> {
+    unsafe {
+        let ctx = ffi::webkit_web_context_new_ephemeral();
+        if ctx.is_null() {
+            return Err("webkit_web_context_new_ephemeral returned null".into());
+        }
+        // Match the previous Wry host. Both properties are construct-only.
+        // The view takes its own references to the ephemeral context and policy.
+        let policies = ffi::webkit_website_policies_new_with_policies(
+            c"autoplay".as_ptr(),
+            ffi::WEBKIT_AUTOPLAY_ALLOW,
+            std::ptr::null::<std::ffi::c_char>(),
+        );
+        if policies.is_null() {
+            ffi::g_object_unref(ctx);
+            return Err("WebKit website policy creation failed".into());
+        }
+        let web_view = ffi::g_object_new(
+            ffi::webkit_web_view_get_type(),
+            c"web-context".as_ptr(),
+            ctx,
+            c"website-policies".as_ptr(),
+            policies,
+            std::ptr::null::<std::ffi::c_char>(),
+        );
+        ffi::g_object_unref(policies);
+        ffi::g_object_unref(ctx);
+        if web_view.is_null() {
+            return Err("WebKit view creation failed".into());
+        }
+        ffi::g_object_ref_sink(web_view);
+        Ok(web_view)
+    }
+}
+
 /// Build an ephemeral, IPC-free WebKit2GTK view attached to `window`.
 pub(crate) fn build_webview(
     window: &NativeWindowDispatcher,
@@ -505,16 +542,7 @@ pub(crate) fn build_webview(
 ) -> Result<NativeWebviewHandle, String> {
     ffi::ensure_font_dpi();
     window.with_ui_window(|native_win| unsafe {
-        let ctx = ffi::webkit_web_context_new_ephemeral();
-        if ctx.is_null() {
-            return Err("webkit_web_context_new_ephemeral returned null".into());
-        }
-        let web_view = ffi::webkit_web_view_new_with_context(ctx);
-        ffi::g_object_unref(ctx);
-        if web_view.is_null() {
-            return Err("webkit_web_view_new_with_context returned null".into());
-        }
-        ffi::g_object_ref_sink(web_view);
+        let web_view = create_ephemeral_view()?;
         let settings = ffi::webkit_web_view_get_settings(web_view);
         if !settings.is_null() {
             ffi::webkit_settings_set_enable_developer_extras(settings, 0);
@@ -593,6 +621,8 @@ pub(crate) fn build_webview(
         }
         ffi::gtk_container_add(native_win.gtk_window, web_view);
         ffi::gtk_widget_show_all(native_win.gtk_window);
+        // Set the focus child without requesting activation from the compositor.
+        ffi::gtk_widget_grab_focus(web_view);
         Ok(NativeWebviewHandle {
             web_view,
             _callbacks_anchor: cbs_ptr,
@@ -630,6 +660,18 @@ pub(crate) fn verify_presentation(
             if program.as_deref() != Some(expected_id) {
                 return Err(format!(
                     "GLib program name {program:?}, expected {expected_id:?}"
+                ));
+            }
+        }
+        if let Some(view) = webview {
+            let focused = ffi::gtk_window_get_focus(gtk_window) == view.raw_webview();
+            let policies = ffi::webkit_web_view_get_website_policies(view.raw_webview());
+            let autoplay = !policies.is_null()
+                && ffi::webkit_website_policies_get_autoplay_policy(policies)
+                    == ffi::WEBKIT_AUTOPLAY_ALLOW;
+            if !focused || !autoplay {
+                return Err(format!(
+                    "WebKit view focused={focused}, autoplay={autoplay}"
                 ));
             }
         }
