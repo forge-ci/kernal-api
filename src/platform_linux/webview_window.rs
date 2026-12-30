@@ -498,13 +498,10 @@ impl Drop for NativeWebviewHandle {
     }
 }
 
-/// Build an ephemeral, IPC-free WebKit2GTK view attached to `window`.
-pub(crate) fn build_webview(
-    window: &NativeWindowDispatcher,
-    config: WebviewConfig,
-) -> Result<NativeWebviewHandle, String> {
-    ffi::ensure_font_dpi();
-    window.with_ui_window(|native_win| unsafe {
+/// # Safety
+/// Call on the GTK UI thread after GTK initialization.
+unsafe fn create_ephemeral_view() -> Result<*mut c_void, String> {
+    unsafe {
         let ctx = ffi::webkit_web_context_new_ephemeral();
         if ctx.is_null() {
             return Err("webkit_web_context_new_ephemeral returned null".into());
@@ -534,6 +531,18 @@ pub(crate) fn build_webview(
             return Err("WebKit view creation failed".into());
         }
         ffi::g_object_ref_sink(web_view);
+        Ok(web_view)
+    }
+}
+
+/// Build an ephemeral, IPC-free WebKit2GTK view attached to `window`.
+pub(crate) fn build_webview(
+    window: &NativeWindowDispatcher,
+    config: WebviewConfig,
+) -> Result<NativeWebviewHandle, String> {
+    ffi::ensure_font_dpi();
+    window.with_ui_window(|native_win| unsafe {
+        let web_view = create_ephemeral_view()?;
         let settings = ffi::webkit_web_view_get_settings(web_view);
         if !settings.is_null() {
             ffi::webkit_settings_set_enable_developer_extras(settings, 0);
