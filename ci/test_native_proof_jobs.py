@@ -262,7 +262,7 @@ class NativeProofJobsTests(unittest.TestCase):
             ["env", "-i", "NEXTEST_TEST_THREADS=1", "RUST_BACKTRACE=1", *command[:index], "env"],
             check=True,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
         )
         self.assertEqual(probe.stdout.splitlines(), ["RUST_BACKTRACE=1"])
 
