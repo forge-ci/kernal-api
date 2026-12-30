@@ -179,7 +179,7 @@ fn forward_ns_event(event: &NSEvent, view: &NSView, host: &mut FrameHost) {
                     key,
                     physical_key: Some(key),
                     pressed,
-                    repeat: false,
+                    repeat: pressed && event.isARepeat(),
                     modifiers,
                 });
             }
@@ -308,6 +308,52 @@ fn create_ns_window(mtm: MainThreadMarker, spec: &NativeWindowSpec) -> Retained<
     window
 }
 
+fn prepare_ns_app(mtm: MainThreadMarker, active: bool) -> Retained<NSApplication> {
+    let app = NSApplication::sharedApplication(mtm);
+    if active && app.activationPolicy() != NSApplicationActivationPolicy::Regular {
+        let _ = app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
+    } else if app.activationPolicy() == NSApplicationActivationPolicy::Prohibited {
+        let _ = app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+    }
+    if !app.isRunning() {
+        app.finishLaunching();
+    }
+    app
+}
+
+fn paint_ns_frame(
+    app: &NSApplication,
+    window: &NSWindow,
+    view: &NSView,
+    host: &mut FrameHost,
+    width: u32,
+    height: u32,
+    scale: f32,
+) -> Result<(), GfxError> {
+    let rgba = host.render(width, height, scale);
+    present_rgba(view, width, height, rgba)?;
+    if host.take_focus_request() {
+        #[allow(
+            deprecated,
+            reason = "cross-version macOS activation for background prompts"
+        )]
+        app.activateIgnoringOtherApps(true);
+        window.makeKeyAndOrderFront(None);
+    }
+    if host.take_attention_request() {
+        let _ = app.requestUserAttention(NSRequestUserAttentionType::CriticalRequest);
+    }
+    if host.take_paste_request() {
+        if let Some(text) = read_pasteboard_text() {
+            host.paste(text);
+        }
+    }
+    if let Some(text) = host.take_copy_request() {
+        write_pasteboard_text(&text);
+    }
+    Ok(())
+}
+
 #[allow(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
@@ -316,11 +362,16 @@ fn create_ns_window(mtm: MainThreadMarker, spec: &NativeWindowSpec) -> Retained<
 pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> {
     let mtm = MainThreadMarker::new()
         .ok_or_else(|| backend_error("gfx-egui window must run on the main thread on macOS"))?;
-    let app = NSApplication::sharedApplication(mtm);
-    if app.activationPolicy() == NSApplicationActivationPolicy::Prohibited {
-        let _ = app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
-    }
+    let app = prepare_ns_app(mtm, spec.active);
     let window = create_ns_window(mtm, &spec);
+    if spec.active {
+        #[allow(
+            deprecated,
+            reason = "cross-version macOS activation for unbundled CLI prompt processes"
+        )]
+        app.activateIgnoringOtherApps(true);
+        window.makeKeyAndOrderFront(None);
+    }
     let view = window
         .contentView()
         .ok_or_else(|| backend_error("NSWindow has no contentView"))?;
@@ -346,6 +397,9 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
 
     let mut last_size = (0_u32, 0_u32);
     let mut last_focused = window.isKeyWindow();
+    if last_focused {
+        host.set_focused(true);
+    }
     let mode = ns_string!("kCFRunLoopDefaultMode");
 
     loop {
@@ -363,27 +417,7 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
             host.set_focused(focused);
         }
         if host.repaint_due() {
-            let rgba = host.render(width, height, scale as f32);
-            present_rgba(&view, width, height, rgba)?;
-            if host.take_focus_request() {
-                #[allow(
-                    deprecated,
-                    reason = "cross-version macOS activation for background prompts"
-                )]
-                app.activateIgnoringOtherApps(true);
-                window.makeKeyAndOrderFront(None);
-            }
-            if host.take_attention_request() {
-                let _ = app.requestUserAttention(NSRequestUserAttentionType::CriticalRequest);
-            }
-            if host.take_paste_request() {
-                if let Some(text) = read_pasteboard_text() {
-                    host.paste(text);
-                }
-            }
-            if let Some(text) = host.take_copy_request() {
-                write_pasteboard_text(&text);
-            }
+            paint_ns_frame(&app, &window, &view, &mut host, width, height, scale as f32)?;
         }
         if host.should_close() || !window.isVisible() {
             break;
@@ -406,8 +440,11 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
             ]
         };
         if let Some(event) = next {
+            let is_key = matches!(event.r#type(), NSEventType::KeyDown | NSEventType::KeyUp);
             forward_ns_event(&event, &view, &mut host);
-            app.sendEvent(&event);
+            if !is_key {
+                app.sendEvent(&event);
+            }
         }
     }
 

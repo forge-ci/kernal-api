@@ -146,7 +146,16 @@ def lanes_to_run() -> list[Lane]:
         selected.append(
             Lane(
                 "workspace-dylint",
-                ("soldr", "cargo", "dylint", "--all", "--workspace", "--", "--all-features", "--all-targets"),
+                (  # ci-lint: allow GEN-039 legacy lane; ci.yml runs soldr lint and sets SKIP_WORKSPACE_DYLINT=true
+                    "soldr",
+                    "cargo",
+                    "dylint",
+                    "--all",
+                    "--workspace",
+                    "--",
+                    "--all-features",
+                    "--all-targets",
+                ),
             )
         )
     return selected

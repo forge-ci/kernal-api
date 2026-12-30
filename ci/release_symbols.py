@@ -34,6 +34,7 @@ import glob
 import hashlib
 import os
 import re
+import shlex
 import shutil
 import struct
 import subprocess
@@ -116,9 +117,9 @@ def manifest_version() -> str:
 
 
 def run_tool(args: list[str]) -> None:
-    print("+ " + " ".join(args), flush=True)
+    print("+ " + shlex.join(args), flush=True)
     if subprocess.run(args, check=False).returncode != 0:
-        raise SymbolError(f"{args[0]} failed: {' '.join(args)}")
+        raise SymbolError(f"{args[0]} failed: {shlex.join(args)}")
 
 
 def llvm_search_dirs() -> list[Path]:

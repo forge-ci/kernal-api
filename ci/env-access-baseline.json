@@ -14,7 +14,6 @@
     "src/platform_linux/dbus.rs": 2,
     "src/platform_linux/fs_scan_tests.rs": 2,
     "src/platform_linux/gfx_dock.rs": 2,
-    "src/platform_linux/gfx_window.rs": 2,
     "src/platform_linux/gtk_ffi.rs": 4,
     "src/platform_linux/host.rs": 5,
     "src/platform_linux/ipc.rs": 2,

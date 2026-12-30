@@ -58,7 +58,7 @@ jobs:
     timeout-minutes: 2
     permissions: {}
     outputs:
-      priority: ${{ steps.select.outputs.pool == 'true' && steps.select.outputs.runs-on || '' }}
+      priority: ${{ steps.priority.outputs.value }}
     steps:
       - id: select
         if: vars.FORGE_POOL_MODE != 'hosted'
@@ -68,7 +68,14 @@ jobs:
           onboarded-labels: ${{ vars.FORGE_POOL_LABELS }}
           source: merge-queue
           fallback: ubuntu-24.04
+      - name: Record priority runner labels
+        id: priority
+        if: steps.select.outputs.pool == 'true'
+        env:
+          RUNS_ON: ${{ steps.select.outputs.runs-on }}
+        run: printf 'value=%s\n' "$RUNS_ON" >> "$GITHUB_OUTPUT"
 
+  # ci-plan: ci/ci_plan.py::CiPlan
   verify:
     needs: priority-pool
     # Runs checkout + setup-uv + ci-lint on Dell FORGE_POOL_LABELS (exceeds
@@ -79,16 +86,8 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      mode: ${{ steps.gate.outputs.mode }}
-      pool-unavailable: ${{ steps.gate.outputs.pool-unavailable }}
-      # A source-bound lint attestation on a PR (GATE-008/010/019) skips lint jobs.
-      skip_fast: ${{ steps.gate.outputs.skip_fast }}
-      skip_lint: ${{ steps.gate.outputs.skip_lint }}
-      pool_eligible: ${{ steps.gate.outputs.pool_eligible }}
-      lease_linux: ${{ steps.gate.outputs.lease_linux }}
-      lease_queue_tier: ${{ steps.gate.outputs.lease_queue_tier }}
-      lease_lint: ${{ steps.gate.outputs.lease_lint }}
-      lease_push: ${{ steps.gate.outputs.lease_push }}
+      plan: ${{ steps.plan.outputs.plan }}
+      cache_key_pr: ${{ steps.plan.outputs.cache_key_pr }}
     steps:
       - name: Checkout candidate source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4 (forge-quick allowlist)
@@ -100,7 +99,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4 (forge-quick allowlist)
         with:
           repository: forge-ci/ci.yml
-          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - name: Set up uv
@@ -115,70 +114,25 @@ jobs:
         env:
           PYTHONPATH: .ci-lint
           GITHUB_TOKEN: ${{ github.token }}
-          CHECK_POOL: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
-          HAS_LEASE_CLASS: ${{ vars.FORGE_POOL_LEASE_CLASS != '' }}
+        run: uv run --no-project --python 3.12 python -m ci_lint local-gate verify --repo . --trust --github-output
+      - name: Compute typed CI plan
+        id: plan
+        env:
+          SKIP_FAST: ${{ steps.gate.outputs.skip_fast }}
+          SKIP_LINT: ${{ steps.gate.outputs.skip_lint }}
+          FORGE_POOL_LABELS: ${{ vars.FORGE_POOL_LABELS }}
+          FORGE_POOL_MODE: ${{ vars.FORGE_POOL_MODE }}
+          FORGE_POOL_LEASE_CLASS: ${{ vars.FORGE_POOL_LEASE_CLASS }}
           FLEET_ORG: ${{ github.repository_owner }}
           FLEET_LABELS: ${{ vars.FORGE_POOL_LABELS }}
-          VERIFY_AND_CHECK_POOL: |
-            import json
-            import os
-            import runpy
-            import subprocess
-            import sys
-            import tempfile
-            from pathlib import Path
-            from urllib.request import urlopen
-
-            from ci.ci_mode import select
-
-            subprocess.run([sys.executable, *sys.argv[1:]], check=True)
-            event_name = os.environ["GITHUB_EVENT_NAME"]
-            event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
-            mode, _ = select(event_name, event, os.environ["GITHUB_SHA"])
-            out_path = Path(os.environ["GITHUB_OUTPUT"])
-            with out_path.open("a", encoding="utf-8") as output:
-                output.write(f"mode={mode}\n")
-            if os.environ["CHECK_POOL"] == "true":
-                try:
-                    with tempfile.TemporaryDirectory() as directory, urlopen(os.environ["FLEET_ROUTE_URL"], timeout=10) as response:
-                        script = Path(directory) / "fleet_route.py"
-                        script.write_bytes(response.read())
-                        runpy.run_path(str(script), run_name="__main__")
-                except OSError:
-                    print("::warning::Signal status unknown; queueing on forge-pool")
-            recorded = {}
-            for line in out_path.read_text(encoding="utf-8").splitlines():
-                if "=" in line:
-                    k, v = line.split("=", 1)
-                    recorded[k] = v
-            pool_eligible = (
-                os.environ["CHECK_POOL"] == "true"
-                and os.environ["HAS_LEASE_CLASS"] == "true"
-                and recorded.get("pool-unavailable") != "true"
-            )
-            pr_labels = {
-                lbl.get("name")
-                for lbl in event.get("pull_request", {}).get("labels", [])
-                if isinstance(lbl, dict)
-            }
-            flags = {
-                "pool_eligible": pool_eligible,
-                "lease_linux": pool_eligible and mode != "full",
-                "lease_queue_tier": pool_eligible and (event_name != "pull_request" or "ci-test" in pr_labels),
-                "lease_lint": pool_eligible and recorded.get("skip_lint") != "true",
-                "lease_push": pool_eligible and event_name == "push",
-            }
-            with out_path.open("a", encoding="utf-8") as output:
-                for key, value in flags.items():
-                    output.write(f"{key}={str(value).lower()}\n")
-        run: uv run --no-project --python 3.12 python -c "$VERIFY_AND_CHECK_POOL" -m ci_lint local-gate verify --repo . --trust --github-output
+        run: uv run --no-project --python 3.12 ci/ci_plan.py
 
   # GEN-004 / GATE-020: Ruff check (with I), Ruff format --check, and pyrighter
   # over tracked Python sources, on one small runner beside `linux`. Compiles nothing.
   fast:
     name: Python lint
     needs: [verify]
-    if: needs.verify.outputs.skip_fast != 'true'
+    if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_fast }}
     # Runs on every event, a main push included: post-merge main is linted too.
     # Offloaded from Dell FORGE_POOL_LABELS to hosted ubuntu-24.04 (public repo, CMP-06).
     runs-on: ubuntu-24.04
@@ -187,14 +141,14 @@ jobs:
       - name: Checkout candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ fromJSON(needs.verify.outputs.plan || '{}').sha }}
           persist-credentials: false
       - name: Set up uv
         uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with:
           # Only a main push saves (ci.toml [cache].write-on); PR keys carry pr-<N>.
-          save-cache: ${{ github.event_name == 'push' }}
-          cache-suffix: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || '' }}
+          save-cache: ${{ fromJSON(needs.verify.outputs.plan || '{}').is_push }}
+          cache-suffix: ${{ needs.verify.outputs.cache_key_pr }}
       - name: Set up soldr
         uses: ./.github/actions/soldr # the one setup-soldr call site
         with:
@@ -207,7 +161,7 @@ jobs:
       - name: Run Python lint via soldr lint
         run: soldr lint python --check
       - name: Run pyrighter
-        run: uv run --no-project --with https://github.com/forge-ci/pyrighter/releases/download/v0.3.0/pyrighter-0.3.0-py3-none-any.whl pyrighter --threads 4 --baselinemode lock  # ci-lint: allow GEN-039 soldr lint python skips pyrighter extra until forge-ci/soldr#5777
+        run: uv run --no-project --with https://github.com/forge-ci/pyrighter/releases/download/v0.4.0/pyrighter-0.4.0-py3-none-any.whl pyrighter --threads 4 --baselinemode lock  # ci-lint: allow GEN-039 soldr lint python skips pyrighter extra until forge-ci/soldr#5777
 
   # Four work jobs set up once and do everything that belongs on each runner.
   # Full mode adds one small coverage sentinel after those jobs finish.
@@ -233,12 +187,10 @@ jobs:
     runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 2
     permissions: {}
-    outputs:
-      pool-unavailable: ${{ needs.verify.outputs.pool-unavailable }}
     steps:
       - name: Select pool or hosted
         env:
-          RUNS_ON: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && (needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || '"ubuntu-24.04"' }}
+          RUNS_ON: ${{ fromJSON(needs.verify.outputs.plan || '{}').use_pool && (needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || '"ubuntu-24.04"' }}
         run: echo "::notice::Eligible Linux jobs use $RUNS_ON"
 
   # RUN-007 "forge-ci first" (forge-ci/ci.yml#633, port of soldr#4651): a
@@ -259,7 +211,7 @@ jobs:
     steps:
       - name: Reserve a leased Dell runner or fall back
         id: select
-        if: needs.verify.outputs.lease_linux == 'true'
+        if: ${{ fromJSON(needs.verify.outputs.plan || '{}').lease_linux }}
         uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
@@ -283,7 +235,7 @@ jobs:
     steps:
       - name: Reserve a leased Dell runner or fall back
         id: select
-        if: needs.verify.outputs.pool_eligible == 'true'
+        if: ${{ fromJSON(needs.verify.outputs.plan || '{}').pool_eligible }}
         uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
@@ -307,7 +259,7 @@ jobs:
     steps:
       - name: Reserve a leased Dell runner or fall back
         id: select
-        if: needs.verify.outputs.lease_queue_tier == 'true'
+        if: ${{ fromJSON(needs.verify.outputs.plan || '{}').lease_queue_tier }}
         uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
@@ -331,7 +283,7 @@ jobs:
     steps:
       - name: Reserve a leased Dell runner or fall back
         id: select
-        if: needs.verify.outputs.lease_queue_tier == 'true'
+        if: ${{ fromJSON(needs.verify.outputs.plan || '{}').lease_queue_tier }}
         uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
@@ -355,7 +307,7 @@ jobs:
     steps:
       - name: Reserve a leased Dell runner or fall back
         id: select
-        if: needs.verify.outputs.lease_queue_tier == 'true'
+        if: ${{ fromJSON(needs.verify.outputs.plan || '{}').lease_queue_tier }}
         uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
@@ -370,6 +322,7 @@ jobs:
   pool-lint:
     name: Select lint runner
     needs: [verify, priority-pool]
+    if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_lint }}
     runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 2
     permissions:
@@ -379,7 +332,7 @@ jobs:
     steps:
       - name: Reserve a leased Dell runner or fall back
         id: select
-        if: needs.verify.outputs.lease_lint == 'true'
+        if: ${{ fromJSON(needs.verify.outputs.plan || '{}').lease_lint }}
         uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
@@ -403,7 +356,7 @@ jobs:
     steps:
       - name: Reserve a leased Dell runner or fall back
         id: select
-        if: needs.verify.outputs.pool_eligible == 'true'
+        if: ${{ fromJSON(needs.verify.outputs.plan || '{}').pool_eligible }}
         uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
@@ -427,7 +380,7 @@ jobs:
     steps:
       - name: Reserve a leased Dell runner or fall back
         id: select
-        if: needs.verify.outputs.lease_push == 'true'
+        if: ${{ fromJSON(needs.verify.outputs.plan || '{}').lease_push }}
         uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
@@ -462,7 +415,6 @@ jobs:
       contents: read
       actions: write
     outputs:
-      pool-unavailable: ${{ needs.pool.outputs.pool-unavailable }}
       mode: ${{ steps.mode.outputs.mode }}
       sha: ${{ steps.mode.outputs.sha }}
       soldr_version: ${{ steps.setup_soldr.outputs.soldr-version }}
@@ -480,15 +432,15 @@ jobs:
       - name: Checkout candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ fromJSON(needs.verify.outputs.plan || '{}').sha }}
           fetch-depth: 0
           filter: blob:none
       - name: Set up uv
         uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with:
           # Before the plan exists: only a main push saves (ci.toml [cache].write-on).
-          save-cache: ${{ github.event_name == 'push' }}
-          cache-suffix: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || '' }}
+          save-cache: ${{ fromJSON(needs.verify.outputs.plan || '{}').is_push }}
+          cache-suffix: ${{ needs.verify.outputs.cache_key_pr }}
       - name: Select CI mode and verify the checked-out commit
         id: mode
         run: uv run --no-project --python 3.12 ci/ci_mode.py
@@ -503,7 +455,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -728,7 +680,7 @@ jobs:
       # anything. Pull requests only: on main a cancelled run would erase the
       # record of which job failed.
       - name: Cancel the run (this job failed)
-        if: failure() && github.event_name == 'pull_request' && steps.mode.outputs.mode != 'full'
+        if: ${{ failure() && fromJSON(needs.verify.outputs.plan || '{}').cancel_on_failure }}
         run: gh run cancel ${{ github.run_id }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -750,15 +702,15 @@ jobs:
       - name: Checkout candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ fromJSON(needs.verify.outputs.plan || '{}').sha }}
           fetch-depth: 0
           filter: blob:none
       - name: Set up uv
         uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with:
           # Before the plan exists: only a main push saves (ci.toml [cache].write-on).
-          save-cache: ${{ github.event_name == 'push' }}
-          cache-suffix: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || '' }}
+          save-cache: ${{ fromJSON(needs.verify.outputs.plan || '{}').is_push }}
+          cache-suffix: ${{ needs.verify.outputs.cache_key_pr }}
       - name: Select CI mode and verify the checked-out commit
         id: mode
         run: uv run --no-project --python 3.12 ci/ci_mode.py
@@ -773,7 +725,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -849,13 +801,10 @@ jobs:
 
   lockfiles:
     name: Lockfiles and release tooling
-    # Attested head only (GATE-002); reads nothing from verify (like `fast`).
+    # Attested head only (GATE-002); consumes typed plan from verify.
     needs: [verify, pool-lockfiles]
-    # merge_group, push, dispatch and `ci-test` PRs, re-derived from the event
-    # (ci/test_ci_modes.py pins it to ci_mode.select). A cheap deterministic
-    # gate the merge queue must see (ci/queue_gates.py). A `ci-full` PR is
-    # left to the queue: naming that label here trips GEN-031.
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')
+    # merge_group, push, dispatch and `ci-test` PRs (ci/ci_plan.py::CiPlan).
+    if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_queue_tier }}
     runs-on: ${{ fromJSON(needs.pool-lockfiles.outputs.runs-on) }}  # ci-lint: allow RUN-006 Rust lockfile build job routed via pool-lockfiles
     timeout-minutes: 30
     permissions:
@@ -867,13 +816,13 @@ jobs:
       - name: Checkout candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ fromJSON(needs.verify.outputs.plan || '{}').sha }}
           persist-credentials: false
       - name: Set up uv
         uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with:
           save-cache: false
-          cache-suffix: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || '' }}
+          cache-suffix: ${{ needs.verify.outputs.cache_key_pr }}
       - name: Select CI mode and verify the checked-out commit
         id: mode
         run: uv run --no-project --python 3.12 ci/ci_mode.py
@@ -883,7 +832,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -907,7 +856,7 @@ jobs:
       - name: Check locked graphs, the external consumers and the release tooling
         run: uv run --no-project ci/queue_gates.py lockfiles --checks-only
       - name: Cancel the run (this job failed)
-        if: failure() && github.event_name == 'pull_request' && steps.mode.outputs.mode != 'full'
+        if: ${{ failure() && fromJSON(needs.verify.outputs.plan || '{}').cancel_on_failure }}
         run: gh run cancel ${{ github.run_id }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -916,13 +865,10 @@ jobs:
   # The wasm32-wasip1-threads / wasm32-unknown-unknown guest build. Run 42301454109. In full mode `linux` builds them again as the artifact the native proofs and `test` consume.
   wasm-guests:
     name: Build Wasm guests
-    # Attested head only (GATE-002); reads nothing from verify (like `fast`).
+    # Attested head only (GATE-002); consumes typed plan from verify.
     needs: [verify, pool-wasm-guests]
-    # merge_group, push, dispatch and `ci-test` PRs, re-derived from the event
-    # (ci/test_ci_modes.py pins it to ci_mode.select). A cheap deterministic
-    # gate the merge queue must see (ci/queue_gates.py). A `ci-full` PR is
-    # left to the queue: naming that label here trips GEN-031.
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')
+    # merge_group, push, dispatch and `ci-test` PRs (ci/ci_plan.py::CiPlan).
+    if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_queue_tier }}
     runs-on: ${{ fromJSON(needs.pool-wasm-guests.outputs.runs-on) }}  # ci-lint: allow RUN-006 Rust/Wasm guest build job routed via pool-wasm-guests
     timeout-minutes: 30
     permissions:
@@ -934,13 +880,13 @@ jobs:
       - name: Checkout candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ fromJSON(needs.verify.outputs.plan || '{}').sha }}
           persist-credentials: false
       - name: Set up uv
         uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with:
           save-cache: false
-          cache-suffix: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || '' }}
+          cache-suffix: ${{ needs.verify.outputs.cache_key_pr }}
       - name: Select CI mode and verify the checked-out commit
         id: mode
         run: uv run --no-project --python 3.12 ci/ci_mode.py
@@ -950,7 +896,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -974,7 +920,7 @@ jobs:
       - name: Build the target-independent Wasm guests
         run: uv run --no-project ci/queue_gates.py wasm-guests --out "${{ runner.temp }}/native-proof-guests" --work "${{ runner.temp }}/native-proof-guest-build"
       - name: Cancel the run (this job failed)
-        if: failure() && github.event_name == 'pull_request' && steps.mode.outputs.mode != 'full'
+        if: ${{ failure() && fromJSON(needs.verify.outputs.plan || '{}').cancel_on_failure }}
         run: gh run cancel ${{ github.run_id }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -983,13 +929,10 @@ jobs:
   # `--all-features` system_tray lib and `--test integration` tests. Run 42005878882.
   desktop-status:
     name: Desktop status (all features)
-    # Attested head only (GATE-002); reads nothing from verify (like `fast`).
+    # Attested head only (GATE-002); consumes typed plan from verify.
     needs: [verify, pool-desktop-status, priority-pool]
-    # merge_group, push, dispatch and `ci-test` PRs, re-derived from the event
-    # (ci/test_ci_modes.py pins it to ci_mode.select). A cheap deterministic
-    # gate the merge queue must see (ci/queue_gates.py). A `ci-full` PR is
-    # left to the queue: naming that label here trips GEN-031.
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci-test')
+    # merge_group, push, dispatch and `ci-test` PRs (ci/ci_plan.py::CiPlan).
+    if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_queue_tier }}
     runs-on: ${{ fromJSON(needs.pool-desktop-status.outputs.runs-on) }}  # ci-lint: allow RUN-006 Rust desktop-status build job routed via pool-desktop-status
     timeout-minutes: 45
     permissions:
@@ -1001,13 +944,13 @@ jobs:
       - name: Checkout candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ fromJSON(needs.verify.outputs.plan || '{}').sha }}
           persist-credentials: false
       - name: Set up uv
         uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with:
           save-cache: false
-          cache-suffix: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || '' }}
+          cache-suffix: ${{ needs.verify.outputs.cache_key_pr }}
       - name: Select CI mode and verify the checked-out commit
         id: mode
         run: uv run --no-project --python 3.12 ci/ci_mode.py
@@ -1017,7 +960,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -1043,7 +986,7 @@ jobs:
       - name: Test the full Linux desktop status facade
         run: uv run --no-project ci/queue_gates.py desktop-status
       - name: Cancel the run (this job failed)
-        if: failure() && github.event_name == 'pull_request' && steps.mode.outputs.mode != 'full'
+        if: ${{ failure() && fromJSON(needs.verify.outputs.plan || '{}').cancel_on_failure }}
         run: gh run cancel ${{ github.run_id }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1054,7 +997,7 @@ jobs:
   cross_checks:
     name: Cross compile and lint (${{ matrix.target }})
     needs: [linux, verify, priority-pool]
-    if: needs.linux.outputs.mode == 'full'
+    if: ${{ fromJSON(needs.verify.outputs.plan || '{}').is_full }}
     strategy:
       fail-fast: false
       matrix:
@@ -1071,7 +1014,7 @@ jobs:
           - builder: ubuntu-24.04
             target: aarch64-pc-windows-msvc
             cross: aarch64-pc-windows-msvc
-    runs-on: ${{ matrix.builder == 'ubuntu-24.04' && vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || matrix.builder }}
+    runs-on: ${{ matrix.builder == 'ubuntu-24.04' && fromJSON(needs.verify.outputs.plan || '{}').use_pool && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || matrix.builder }}
     timeout-minutes: 120
     permissions:
       contents: read
@@ -1122,8 +1065,8 @@ jobs:
 
   build:
     name: Build (${{ matrix.target }})
-    needs: [linux, priority-pool]
-    if: needs.linux.outputs.mode == 'full'
+    needs: [verify, linux, priority-pool]
+    if: ${{ fromJSON(needs.verify.outputs.plan || '{}').is_full }}
     strategy:
       # Every target compiles the same sources; the second failure teaches
       # nothing the first did not.
@@ -1147,7 +1090,7 @@ jobs:
           - builder: ubuntu-24.04
             target: aarch64-pc-windows-msvc
             cross: aarch64-pc-windows-msvc
-    runs-on: ${{ matrix.builder == 'ubuntu-24.04' && vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || matrix.builder }}
+    runs-on: ${{ matrix.builder == 'ubuntu-24.04' && fromJSON(needs.verify.outputs.plan || '{}').use_pool && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || matrix.builder }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -1259,7 +1202,7 @@ jobs:
           overwrite: true
       # Stops the whole run on a failure here; see the step in `linux`.
       - name: Cancel the run (this job failed)
-        if: failure() && github.event_name == 'pull_request' && needs.linux.outputs.mode != 'full'
+        if: ${{ failure() && fromJSON(needs.verify.outputs.plan || '{}').cancel_on_failure }}
         run: gh run cancel ${{ github.run_id }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1268,8 +1211,8 @@ jobs:
   # Run each target's prebuilt binaries on its own host. Nothing here compiles.
   test:
     name: Test (${{ matrix.target }})
-    needs: [linux, build]
-    if: needs.linux.outputs.mode == 'full'
+    needs: [verify, linux, build]
+    if: ${{ fromJSON(needs.verify.outputs.plan || '{}').is_full }}
     strategy:
       # One host's failure stops the others; a host-specific failure is
       # reproduced by re-running this job alone.
@@ -1410,7 +1353,7 @@ jobs:
           overwrite: true
       # Stops the whole run on a failure here; see the step in `linux`.
       - name: Cancel the run (this job failed)
-        if: failure() && github.event_name == 'pull_request' && needs.linux.outputs.mode != 'full'
+        if: ${{ failure() && fromJSON(needs.verify.outputs.plan || '{}').cancel_on_failure }}
         run: gh run cancel ${{ github.run_id }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1420,11 +1363,11 @@ jobs:
     # Unified client-optional lint attestation job (forge-ci/ci.yml#627, RUST-034,
     # GATE-010/019/020): consolidates rustfmt, Clippy, workspace Dylint, and Python
     # lint into one `soldr lint` pass on Dell FORGE_POOL_LABELS. Skipped cleanly
-    # when client-attested (`skip_lint == 'true'`); runs warm on Dell when
+    # when client-attested (`run_lint == false`); runs warm on Dell when
     # unattested and saves the Dylint cache on main pushes (CACHE-016/CACHE-038).
     name: Lint
     needs: [verify, pool-lint]
-    if: needs.verify.outputs.skip_lint != 'true'
+    if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_lint }}
     runs-on: ${{ fromJSON(needs.pool-lint.outputs.runs-on) }}
     timeout-minutes: 60
     permissions:
@@ -1446,12 +1389,12 @@ jobs:
       - name: Checkout candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ fromJSON(needs.verify.outputs.plan || '{}').sha }}
       - name: Set up uv
         uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with:
-          save-cache: ${{ github.event_name == 'push' }}
-          cache-suffix: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || '' }}
+          save-cache: ${{ fromJSON(needs.verify.outputs.plan || '{}').is_push }}
+          cache-suffix: ${{ needs.verify.outputs.cache_key_pr }}
       - name: Select CI mode and verify the checked-out commit
         id: mode
         run: uv run --no-project --python 3.12 ci/ci_mode.py
@@ -1461,7 +1404,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -1492,7 +1435,7 @@ jobs:
       - name: Restore native pkg-config search path
         run: python3 ci/runner_setup.py pkg-config-path --target x86_64-unknown-linux-gnu
       - name: Server-side attestation notice
-        if: github.event_name == 'pull_request' && needs.verify.outputs.skip_lint != 'true'
+        if: ${{ fromJSON(needs.verify.outputs.plan || '{}').warn_unattested_lint }}
         run: 'echo "::warning::UNATTESTED: running server-side soldr lint"'
       - name: Check the Dylint libraries' formatting
         run: python3 ci/linux_steps.py dylint-fmt
@@ -1501,7 +1444,7 @@ jobs:
       - name: Run unified soldr lint
         run: soldr lint rust --host-only --check --locked --all-features
       - name: Cancel the run (this job failed)
-        if: failure() && github.event_name == 'pull_request' && steps.mode.outputs.mode != 'full'
+        if: ${{ failure() && fromJSON(needs.verify.outputs.plan || '{}').cancel_on_failure }}
         run: gh run cancel ${{ github.run_id }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1529,12 +1472,12 @@ jobs:
       - name: Checkout candidate source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.candidate_sha || github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ fromJSON(needs.verify.outputs.plan || '{}').sha }}
       - name: Set up uv
         uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with:
-          save-cache: ${{ github.event_name == 'push' }}
-          cache-suffix: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || '' }}
+          save-cache: ${{ fromJSON(needs.verify.outputs.plan || '{}').is_push }}
+          cache-suffix: ${{ needs.verify.outputs.cache_key_pr }}
       - name: Select CI mode and verify the checked-out commit
         id: mode
         run: uv run --no-project --python 3.12 ci/ci_mode.py
@@ -1543,14 +1486,15 @@ jobs:
       - name: Decide whether the lint libraries need their own tests
         id: lint_libs
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: python3 ci/dylint_steps.py lint-libs-decision --mode "${{ steps.mode.outputs.mode }}"
+          BASE_SHA: ${{ fromJSON(needs.verify.outputs.plan || '{}').pr_base_sha }}
+          CI_MODE: ${{ fromJSON(needs.verify.outputs.plan || '{}').mode }}
+        run: python3 ci/dylint_steps.py lint-libs-decision --mode "${CI_MODE}"
       - name: Checkout pinned ci-lint
         if: steps.lint_libs.outputs.run == 'true'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -1596,7 +1540,7 @@ jobs:
   linux-cache-writer:
     name: Cache writer (linux)
     needs: [verify, pool-linux-cache-writer]
-    if: github.event_name == 'push'
+    if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_linux_cache_writer }}
     runs-on: ${{ fromJSON(needs.pool-linux-cache-writer.outputs.runs-on) }}
     timeout-minutes: 60
     outputs:
@@ -1615,8 +1559,8 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
         with:
-          save-cache: ${{ github.event_name == 'push' }}
-          cache-suffix: ${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || '' }}
+          save-cache: ${{ fromJSON(needs.verify.outputs.plan || '{}').is_push }}
+          cache-suffix: ${{ needs.verify.outputs.cache_key_pr }}
       - name: Select CI mode and verify the checked-out commit
         id: mode
         run: uv run --no-project --python 3.12 ci/ci_mode.py
@@ -1624,7 +1568,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - name: Plan this run with the pinned ci-lint
@@ -1654,9 +1598,9 @@ jobs:
 
   full-coverage:
     name: Full coverage
-    needs: [linux, build, test, lint, host_checks, cross_checks, dylint_library_tests, priority-pool]
-    if: ${{ always() && needs.linux.outputs.mode == 'full' }}
-    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}  # ci-lint: allow RUN-006 legacy full-coverage job routed via priority-pool
+    needs: [linux, build, test, lint, host_checks, cross_checks, dylint_library_tests, priority-pool, verify]
+    if: ${{ always() && needs.verify.result == 'success' && fromJSON(needs.verify.outputs.plan).is_full }}
+    runs-on: ${{ fromJSON(needs.verify.outputs.plan || '{}').use_pool && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}  # ci-lint: allow RUN-006 legacy full-coverage job routed via priority-pool
     timeout-minutes: 5
     permissions:
       contents: read
@@ -1718,30 +1662,26 @@ jobs:
   # outputs and a nonempty current-lock anchor on the same architecture.
   cache-retention:
     name: Retire superseded and disabled cache generations
-    needs: [linux, build, test, lint, full-coverage, linux-cache-writer, priority-pool]
-    if: >-
-      ${{
-        success() &&
-        github.event_name == 'push' &&
-        github.ref == 'refs/heads/main' &&
-        needs['linux-cache-writer'].result == 'success' &&
-        needs.lint.result == 'success'
-      }}
-    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.linux.outputs.pool-unavailable != 'true' && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    needs: [verify, linux, build, test, lint, full-coverage, linux-cache-writer, priority-pool]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && fromJSON(needs.verify.outputs.plan || '{}').run_cache_retention }}
+    runs-on: ${{ fromJSON(needs.verify.outputs.plan || '{}').use_pool && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       contents: read
       actions: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: needs['linux-cache-writer'].result == 'success' && needs.lint.result == 'success'
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
       - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6
+        if: needs['linux-cache-writer'].result == 'success' && needs.lint.result == 'success'
         with:
           save-cache: ${{ needs['linux-cache-writer'].outputs.cache_save }}
           cache-suffix: ${{ needs['linux-cache-writer'].outputs.cache_key_pr }}
       - name: Retire obsolete or disabled cook bases and enforce the live cache budget
+        if: needs['linux-cache-writer'].result == 'success' && needs.lint.result == 'success'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           SOLDR_VERSION: ${{ needs['linux-cache-writer'].outputs.soldr_version }}
@@ -1758,8 +1698,8 @@ jobs:
   cache-janitor:
     name: Cache janitor
     needs: [verify, pool, pool-linux, pool-host-checks, pool-lockfiles, pool-wasm-guests, pool-desktop-status, pool-lint, pool-dylint-library-tests, pool-linux-cache-writer, fast, linux, host_checks, cross_checks, dylint_library_tests, lockfiles, wasm-guests, desktop-status, build, test, lint, linux-cache-writer, full-coverage, cache-retention, ci-summary, priority-pool]
-    if: always() && github.event_name != 'pull_request' && github.event_name != 'workflow_dispatch'
-    runs-on: ${{ vars.FORGE_POOL_LABELS != '' && vars.FORGE_POOL_MODE != 'hosted' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && needs.verify.outputs.pool-unavailable != 'true' && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
+    if: ${{ always() && needs.verify.result == 'success' && fromJSON(needs.verify.outputs.plan).run_cache_janitor }}
+    runs-on: ${{ fromJSON(needs.verify.outputs.plan || '{}').use_pool && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 5
     concurrency:
       group: cache-janitor
@@ -1776,7 +1716,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: forge-ci/ci.yml
-          ref: 9b4a79f6e37f49f4ac8e4df126127e19fcaeb848
+          ref: 80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6
           path: .ci-lint
           persist-credentials: false
       - uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff # v6

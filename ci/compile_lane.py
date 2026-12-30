@@ -50,7 +50,13 @@ def target_env(target: str) -> dict[str, str]:
     steps but not later commands in this one.
     """
     output = subprocess.run(
-        ["soldr", "env", "--target", target, "--json"], cwd=ROOT, check=True, text=True, stdout=subprocess.PIPE
+        ["soldr", "env", "--target", target, "--json"],
+        cwd=ROOT,
+        check=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        stdout=subprocess.PIPE,
     ).stdout
     env = _env.child_env(
         remove=(EnvKey.CARGO_ENCODED_RUSTFLAGS, EnvKey.RUSTUP_TOOLCHAIN),
@@ -130,7 +136,7 @@ def cross(target: str) -> None:
     # This is the cross pass emitted by soldr lint --cross-dylint.
     # Run it directly to avoid repeating the workspace's host lint and extras.
     run(
-        [
+        [  # ci-lint: allow GEN-039 cross-target dylint pass only; host lint and extras run in lint job
             *CARGO,
             "dylint",
             "--all",

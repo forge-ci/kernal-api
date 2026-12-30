@@ -33,6 +33,7 @@ CI_GUARD_MODULES = (
     "ci.test_native_proof_jobs",
     "ci.test_macos_x64_guest",
     "ci.test_ci_modes",
+    "ci.test_ci_plan",
     "ci.test_ci_summary",
     "ci.test_release_ci_gate",
     "ci.test_nextest_config",
@@ -167,7 +168,19 @@ def boundary_scan() -> int:
 
 def dylint_fmt() -> int:
     for manifest in sorted(glob.glob("dylints/*/Cargo.toml")):
-        gha.run(["soldr", "cargo", "fmt", "--manifest-path", manifest, "--all", "--", "--check"])
+        # Formats standalone dylints/* sub-workspaces outside the root Cargo.toml workspace.
+        gha.run(
+            [
+                "soldr",
+                "cargo",
+                "fmt",
+                "--manifest-path",
+                manifest,
+                "--all",
+                "--",
+                "--check",
+            ]  # ci-lint: allow GEN-039 standalone dylints/* sub-workspace manifest
+        )
     return 0
 
 

@@ -10,6 +10,7 @@ to bypass the fingerprint cache and execute `soldr lint` unconditionally.
 from __future__ import annotations
 
 import argparse
+import shlex
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -101,7 +102,7 @@ def run_cached_command(
         else:
             if probe.returncode == 1:
                 print(
-                    f"soldr-lint-cached: zccache fp hit ({resolved_cache.name}); skipping {' '.join(command)}",
+                    f"soldr-lint-cached: zccache fp hit ({resolved_cache.name}); skipping {shlex.join(command)}",
                     flush=True,
                 )
                 return 0
@@ -112,7 +113,7 @@ def run_cached_command(
                 )
                 use_fp = False
 
-    print(f"soldr-lint-cached: {' '.join(command)}", flush=True)
+    print(f"soldr-lint-cached: {shlex.join(command)}", flush=True)
     result = subprocess.run(list(command), cwd=root, check=False)
     if use_fp:
         _mark_fp(resolved_cache, "mark-success" if result.returncode == 0 else "mark-failure", root)

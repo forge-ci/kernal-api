@@ -36,7 +36,9 @@ def expected_for(manifest: Path, arch: str) -> Expected:
 
 
 def archive_entries(archive: Path) -> list[str]:
-    with subprocess.Popen(["tar", "--zstd", "-tf", str(archive)], stdout=subprocess.PIPE, text=True) as process:
+    with subprocess.Popen(
+        ["tar", "--zstd", "-tf", str(archive)], stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace"
+    ) as process:
         assert process.stdout is not None
         entries = [line.rstrip("\n") for line in process.stdout]
     if process.returncode != 0:

@@ -40,6 +40,7 @@ const MOD_CTRL: u32 = 1 << 2;
 const MOD_MOD1: u32 = 1 << 3;
 const MOD_MOD2: u32 = 1 << 4;
 const MOD_MOD4: u32 = 1 << 6;
+const MOD_MOD5: u32 = 1 << 7;
 
 #[repr(C)]
 struct XkbContext {
@@ -245,48 +246,52 @@ impl Drop for XkbKeymapHandle {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct KeyLevels {
-    unshifted: Option<char>,
-    shifted: Option<char>,
+    levels: [Option<char>; 4],
     is_keypad_dual: bool,
 }
 
 impl KeyLevels {
     const fn pair(unshifted: char, shifted: char) -> Self {
         Self {
-            unshifted: Some(unshifted),
-            shifted: Some(shifted),
+            levels: [Some(unshifted), Some(shifted), None, None],
             is_keypad_dual: false,
         }
     }
 
     const fn single(ch: char) -> Self {
         Self {
-            unshifted: Some(ch),
-            shifted: None,
+            levels: [Some(ch), None, None, None],
             is_keypad_dual: false,
         }
     }
 
-    fn resolve(self, shift: bool, caps_lock: bool, num_lock: bool) -> Option<char> {
-        if self.is_keypad_dual {
-            return if num_lock ^ shift {
-                self.shifted
+    fn resolve(self, shift: bool, caps_lock: bool, num_lock: bool, altgr: bool) -> Option<char> {
+        if altgr && (self.levels[2].is_some() || self.levels[3].is_some()) {
+            return if shift {
+                self.levels[3].or(self.levels[2])
             } else {
-                self.unshifted
+                self.levels[2]
             };
         }
-        if let Some(base) = self.unshifted {
+        if self.is_keypad_dual {
+            return if num_lock ^ shift {
+                self.levels[1]
+            } else {
+                self.levels[0]
+            };
+        }
+        if let Some(base) = self.levels[0] {
             if base.is_alphabetic() {
                 if shift ^ caps_lock {
-                    return self.shifted.or_else(|| base.to_uppercase().next());
+                    return self.levels[1].or_else(|| base.to_uppercase().next());
                 }
                 return Some(base);
             }
         }
         if shift {
-            self.shifted.or(self.unshifted)
+            self.levels[1].or(self.levels[0])
         } else {
-            self.unshifted
+            self.levels[0]
         }
     }
 }
@@ -320,6 +325,7 @@ impl FallbackKeymap {
         let shift = (eff & MOD_SHIFT) != 0;
         let caps_lock = (eff & MOD_LOCK) != 0;
         let num_lock = (eff & MOD_MOD2) != 0;
+        let altgr = (eff & MOD_MOD5) != 0;
 
         let group_idx = usize::try_from(raw.group).unwrap_or(0);
         let entry = self
@@ -330,7 +336,7 @@ impl FallbackKeymap {
             .copied()
             .or_else(|| us_qwerty_evdev_levels(code));
 
-        let ch = entry?.resolve(shift, caps_lock, num_lock)?;
+        let ch = entry?.resolve(shift, caps_lock, num_lock, altgr)?;
         let mut buf = [0u8; 4];
         printable(ch.encode_utf8(&mut buf))
     }
@@ -798,15 +804,17 @@ fn parse_symbols_group_lhs(lhs: &str) -> Option<usize> {
 
 fn parse_keysym_list(list: &str) -> KeyLevels {
     let tokens = split_top_level_commas(list);
-    let raw0 = tokens.first().map(|s| s.trim());
-    let raw1 = tokens.get(1).map(|s| s.trim());
-    let unshifted = raw0.and_then(xkb_keysym_name_to_char);
-    let shifted = raw1.and_then(xkb_keysym_name_to_char);
+    let raw = |idx: usize| tokens.get(idx).map(|s| s.trim());
+    let levels = [
+        raw(0).and_then(xkb_keysym_name_to_char),
+        raw(1).and_then(xkb_keysym_name_to_char),
+        raw(2).and_then(xkb_keysym_name_to_char),
+        raw(3).and_then(xkb_keysym_name_to_char),
+    ];
     let is_keypad_dual =
-        unshifted.is_none() && shifted.is_some() && raw1.is_some_and(|s| s.starts_with("KP_"));
+        levels[0].is_none() && levels[1].is_some() && raw(1).is_some_and(|s| s.starts_with("KP_"));
     KeyLevels {
-        unshifted,
-        shifted,
+        levels,
         is_keypad_dual,
     }
 }
@@ -1069,6 +1077,9 @@ pub(crate) fn evdev_to_egui_key(code: u32) -> Option<egui::Key> {
 
 /// Map an X11 KeySym to an `egui::Key` and/or printable character.
 pub(crate) fn x11_keysym_to_egui(sym: u32) -> (Option<egui::Key>, Option<char>) {
+    if let Some(mapped) = x11_keypad_keysym(sym) {
+        return mapped;
+    }
     let key = match sym {
         0xff08 => Some(egui::Key::Backspace),
         0xff09 | 0xfe20 => Some(egui::Key::Tab),
@@ -1094,6 +1105,8 @@ pub(crate) fn x11_keysym_to_egui(sym: u32) -> (Option<egui::Key>, Option<char>) 
     };
     let ch = if (0x0020..=0x007e).contains(&sym) || (0x00a0..=0x00ff).contains(&sym) {
         char::from_u32(sym)
+    } else if sym == 0x20ac {
+        Some('€')
     } else if (0x0100_0000..=0x0110_ffff).contains(&sym) {
         // Direct Unicode X11 keysym (0x01000000 | codepoint).
         char::from_u32(sym - 0x0100_0000).filter(|c| !c.is_control())
@@ -1101,6 +1114,35 @@ pub(crate) fn x11_keysym_to_egui(sym: u32) -> (Option<egui::Key>, Option<char>) 
         None
     };
     (key, ch)
+}
+
+fn x11_keypad_keysym(sym: u32) -> Option<(Option<egui::Key>, Option<char>)> {
+    Some(match sym {
+        0xff80 => (Some(egui::Key::Space), Some(' ')),
+        0xff89 => (Some(egui::Key::Tab), None),
+        0xff95 => (Some(egui::Key::Home), None),
+        0xff96 => (Some(egui::Key::ArrowLeft), None),
+        0xff97 => (Some(egui::Key::ArrowUp), None),
+        0xff98 => (Some(egui::Key::ArrowRight), None),
+        0xff99 => (Some(egui::Key::ArrowDown), None),
+        0xff9a => (Some(egui::Key::PageUp), None),
+        0xff9b => (Some(egui::Key::PageDown), None),
+        0xff9c => (Some(egui::Key::End), None),
+        0xff9e => (Some(egui::Key::Insert), None),
+        0xff9f => (Some(egui::Key::Delete), None),
+        0xffaa => (None, Some('*')),
+        0xffab => (Some(egui::Key::Plus), Some('+')),
+        0xffac => (Some(egui::Key::Comma), Some(',')),
+        0xffad => (Some(egui::Key::Minus), Some('-')),
+        0xffae => (Some(egui::Key::Period), Some('.')),
+        0xffaf => (Some(egui::Key::Slash), Some('/')),
+        0xffbd => (Some(egui::Key::Equals), Some('=')),
+        0xffb0..=0xffb9 => {
+            let digit = char::from(b'0' + (sym - 0xffb0) as u8);
+            (egui::Key::from_name(&digit.to_string()), Some(digit))
+        }
+        _ => return None,
+    })
 }
 
 /// `text` unless it is empty or a control character (Enter, Tab, Backspace
@@ -1501,5 +1543,67 @@ mod tests {
         // Verify punctuation/function keys in evdev_to_egui_key.
         assert_eq!(evdev_to_egui_key(12), Some(egui::Key::Minus));
         assert_eq!(evdev_to_egui_key(59), Some(egui::Key::F1));
+    }
+
+    #[test]
+    fn xkb_level3_altgr_and_level4_shift_altgr_and_x11_keypad_translate() {
+        use super::{x11_keysym_to_egui, MOD_MOD5};
+
+        let de_altgr_xkb = r#"
+            xkb_keymap {
+                xkb_keycodes "evdev" {
+                    <AD01> = 24;
+                    <AD03> = 26;
+                    <AE07> = 16;
+                    <AE08> = 17;
+                    <AE09> = 18;
+                    <AE10> = 19;
+                    <AD12> = 35;
+                };
+                xkb_symbols "pc+de" {
+                    key <AD01> { [ q, Q, at, U03A9 ] };
+                    key <AD03> { [ e, E, EuroSign, cent ] };
+                    key <AE07> { [ 7, slash, braceleft, seveneighths ] };
+                    key <AE08> { [ 8, parenleft, bracketleft, trademark ] };
+                    key <AE09> { [ 9, parenright, bracketright, plusminus ] };
+                    key <AE10> { [ 0, equal, braceright, degree ] };
+                    key <AD12> { [ plus, asterisk, asciitilde, macron ] };
+                };
+            };
+        "#;
+        let mut de = Keymap::from_xkb_text(de_altgr_xkb);
+        // AltGr (Mod5 = 1 << 7) must not be treated as Alt shortcut suppression.
+        de.set_modifiers(MOD_MOD5, 0, 0, 0);
+        assert!(!de.mods().alt);
+        assert_eq!(de.text(16).as_deref(), Some("@"));
+        assert_eq!(de.text(18).as_deref(), Some("€"));
+        assert_eq!(de.text(8).as_deref(), Some("{"));
+        assert_eq!(de.text(9).as_deref(), Some("["));
+        assert_eq!(de.text(10).as_deref(), Some("]"));
+        assert_eq!(de.text(11).as_deref(), Some("}"));
+        assert_eq!(de.text(27).as_deref(), Some("~"));
+
+        // Shift + AltGr selects Level 4.
+        de.set_modifiers(MOD_SHIFT | MOD_MOD5, 0, 0, 0);
+        assert_eq!(de.text(16).as_deref(), Some("Ω"));
+        assert_eq!(de.text(18).as_deref(), Some("¢"));
+        assert_eq!(de.text(11).as_deref(), Some("°"));
+
+        // X11 keypad digits, operators, navigation, and classic EuroSign.
+        assert_eq!(
+            x11_keysym_to_egui(0xffb0),
+            (Some(egui::Key::Num0), Some('0'))
+        );
+        assert_eq!(
+            x11_keysym_to_egui(0xffb9),
+            (Some(egui::Key::Num9), Some('9'))
+        );
+        assert_eq!(
+            x11_keysym_to_egui(0xffae),
+            (Some(egui::Key::Period), Some('.'))
+        );
+        assert_eq!(x11_keysym_to_egui(0xffaa), (None, Some('*')));
+        assert_eq!(x11_keysym_to_egui(0xff95), (Some(egui::Key::Home), None));
+        assert_eq!(x11_keysym_to_egui(0x20ac), (None, Some('€')));
     }
 }

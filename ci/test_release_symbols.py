@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import re
 import struct
-import sys
 import tempfile
 import unittest
 import uuid
@@ -13,10 +12,12 @@ from pathlib import Path
 
 import tomllib
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "ci"))
+try:
+    from ci import release_symbols
+except ImportError:  # run as a script: ci/ is sys.path[0]
+    import release_symbols
 
-import release_symbols  # pylint: disable=wrong-import-position
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def fake_pe(pdb_name: str, guid: uuid.UUID, age: int) -> bytes:

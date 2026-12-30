@@ -134,7 +134,7 @@ class ExecutedChecksTests(unittest.TestCase):
             "steps.mode.outputs.mode == 'full'",
             "steps.mode.outputs.mode != 'minimal'",
             "always() && steps.mode.outputs.mode == 'full'",
-            "failure() && github.event_name == 'pull_request' && steps.mode.outputs.mode != 'full'",
+            "${{ failure() && fromJSON(needs.verify.outputs.plan || '{}').cancel_on_failure }}",
         }
         for job_id, expected in expected_jobs.items():
             required = []
