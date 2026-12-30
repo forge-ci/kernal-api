@@ -27,14 +27,49 @@ def schedule(DurationSeconds, TimerCondition):
     raise TimeoutError("No matching Hermes window state")
 
 
-def set_dpi(env, dpi):
+def set_dpi(env, dpi, binding="."):
     subprocess.run(
         ["timeout", "--kill-after=5", "6", "xrdb", "-nocpp", "-load", "-"],
-        input=f"Xft.dpi: {dpi}\n",
+        input=f"Xft{binding}dpi: {dpi}\n",
         text=True,
         env=env,
         check=True,
     )
+
+
+def check_hover(display, window, state, env, scale):
+    # The same physical point is Messaging at 1.5× and Memory at 1×.
+    # Moving outside before switching must leave both rows unhighlighted.
+    def point(x, y):
+        display.move(window.x + x, window.y + y)
+
+    def image(key, factor):
+        rect = state()["hit"][key]
+        return display.screenshot(window).crop(*(round(v * factor) for v in rect))
+
+    bottom = schedule(4, lambda: state()["hit"].get("nav.settings"))[1]
+
+    def density(factor):
+        # Settings follows the bottom of the logical window.
+        rect = state()["hit"].get("nav.settings")
+        return rect and abs(rect[1] - bottom - window.height * (1 / factor - 1 / scale)) < 2
+
+    point(470, 70)
+    schedule(4, lambda: density(scale))
+    baseline = image("nav.messaging", scale)
+    point(100, 252)
+    schedule(4, lambda: baseline.differing(image("nav.messaging", scale)) > 100)
+    point(window.width + 60, 100)
+    schedule(4, lambda: baseline.differing(image("nav.messaging", scale)) == 0)
+    set_dpi(env, 96)
+    schedule(4, lambda: density(1))
+    outside = image("nav.memory", 1)
+    point(100, 252)
+    schedule(4, lambda: outside.differing(image("nav.memory", 1)) > 100)
+    point(470, 70)
+    schedule(4, lambda: outside.differing(image("nav.memory", 1)) == 0)
+    set_dpi(env, 144)
+    schedule(4, lambda: density(scale))
 
 
 def check_window(display, env, app, home, dpi):
@@ -71,6 +106,8 @@ def check_window(display, env, app, home, dpi):
             )
             schedule(4, lambda: widget in (state().get("press") or {}).get("widgets", []))
 
+        if dpi == 144:
+            check_hover(display, window, state, env, scale)
         click("nav.capabilities", scale)
         set_dpi(env, 96)
         click("nav.chat", 1)
@@ -92,7 +129,7 @@ def main():
         env.pop("WAYLAND_DISPLAY", None)
         for dpi in (120, 144, 192):
             with tempfile.TemporaryDirectory(dir=app / "target") as home:
-                set_dpi(env, dpi)
+                set_dpi(env, dpi, "*" if dpi == 144 else ".")
                 check_window(display, env, app, Path(home), dpi)
 
 

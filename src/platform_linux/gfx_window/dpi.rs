@@ -37,19 +37,20 @@ fn read(conn: &RustConnection, root: u32) -> Option<f32> {
 }
 
 fn scale(resources: &[u8]) -> f32 {
-    // Ignore unrelated, possibly non-UTF8 resources and pathological values.
-    resources
-        .split(|byte| *byte == b'\n')
-        .rev()
-        .find_map(|line| {
-            let (key, value) = std::str::from_utf8(line).ok()?.split_once(':')?;
-            if key.trim() != "Xft.dpi" {
-                return None;
-            }
-            let dpi = value.trim().parse::<f32>().ok()?;
-            (48.0..=768.0).contains(&dpi).then_some(dpi / 96.0)
-        })
-        .unwrap_or(1.0)
+    // X resources have tight and loose bindings, class fallbacks and
+    // specificity rules. Do this lookup only when the database changes.
+    let db = x11rb::resource_manager::Database::new_from_data(resources);
+    db.get_value::<f32>("Xft.dpi", "Xft.Dpi")
+        .ok()
+        .flatten()
+        .filter(|dpi| (48.0..=768.0).contains(dpi))
+        .map_or(1.0, |dpi| dpi / 96.0)
+}
+
+// An implicit grab can still deliver motion and release after LeaveNotify.
+// Only retain positions inside the window for the next DPI notification.
+pub(super) fn inside(x: i16, y: i16, width: u16, height: u16) -> Option<(i16, i16)> {
+    (u16::try_from(x).ok()? < width && u16::try_from(y).ok()? < height).then_some((x, y))
 }
 
 pub(super) fn point(x: i16, y: i16, ppp: f32) -> egui::Pos2 {
@@ -68,6 +69,21 @@ mod tests {
             point(125, 250, scale(b"Xft.dpi: 120")),
             egui::pos2(100.0, 200.0)
         );
+    }
+
+    #[test]
+    fn native_dpi_x11_matches_resource_bindings_by_specificity() {
+        assert_eq!(scale(b"Xft*dpi: 144"), 1.5);
+        assert_eq!(scale(b"Xft.dpi: 120\nXft*dpi: 144"), 1.25);
+        assert_eq!(scale(b"Xft*dpi: 144\nXft.dpi: 120"), 1.25);
+    }
+
+    #[test]
+    fn native_dpi_x11_drag_outside_cannot_restore_hover() {
+        assert_eq!(inside(-1, 0, 320, 200), None);
+        assert_eq!(inside(320, 1, 320, 200), None);
+        assert_eq!(inside(1, 200, 320, 200), None);
+        assert_eq!(inside(319, 199, 320, 200), Some((319, 199)));
     }
 
     #[test]
