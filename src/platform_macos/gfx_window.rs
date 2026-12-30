@@ -435,6 +435,24 @@ fn backing_geometry(width: f64, height: f64, scale: f64) -> (u32, u32, f32) {
     (width, height, scale as f32)
 }
 
+fn install_wake_callback(host: &mut FrameHost) -> Arc<AtomicBool> {
+    let alive = Arc::new(AtomicBool::new(true));
+    let wake_alive = Arc::clone(&alive);
+    host.set_wake_callback(move || {
+        if wake_alive.load(Ordering::Acquire) {
+            // SAFETY: `_dispatch_main_q` is libSystem's static main dispatch queue.
+            unsafe {
+                dispatch_async_f(
+                    std::ptr::addr_of!(_dispatch_main_q),
+                    std::ptr::null_mut(),
+                    wake_appkit_main,
+                );
+            }
+        }
+    });
+    alive
+}
+
 pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> {
     let mtm = MainThreadMarker::new()
         .ok_or_else(|| backend_error("gfx-egui window must run on the main thread on macOS"))?;
@@ -456,20 +474,7 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
     let view_ptr = NonNull::from(&*view).cast::<c_void>();
     host.attach_dock(RawWindowHandle::AppKit(AppKitWindowHandle::new(view_ptr)))?;
 
-    let alive = Arc::new(AtomicBool::new(true));
-    let wake_alive = Arc::clone(&alive);
-    host.set_wake_callback(move || {
-        if wake_alive.load(Ordering::Acquire) {
-            // SAFETY: `_dispatch_main_q` is libSystem's static main dispatch queue.
-            unsafe {
-                dispatch_async_f(
-                    std::ptr::addr_of!(_dispatch_main_q),
-                    std::ptr::null_mut(),
-                    wake_appkit_main,
-                );
-            }
-        }
-    });
+    let alive = install_wake_callback(&mut host);
 
     // AppKit only delivers entry and exit events for a registered area.
     // InVisibleRect keeps it aligned with the content after resizes.
