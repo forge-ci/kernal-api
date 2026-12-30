@@ -658,7 +658,16 @@ jobs:
         # One test per process. `--no-fail-fast` is about tests, not runners:
         # the suite is about thirty seconds of tests, so stopping at the first
         # failure saved no capacity and hid the rest until the next cycle.
-        run: soldr cargo nextest run --profile ci --locked --all-features --no-fail-fast
+        # setup-soldr's ci-tests profile can export a single Nextest thread.
+        # Let Nextest size its pool from the CPUs available to this runner.
+        run: env -u NEXTEST_TEST_THREADS soldr cargo nextest run --profile ci --locked --all-features --no-fail-fast
+      - name: Preserve Linux test timings
+        if: always() && steps.mode.outputs.mode == 'full'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: linux-nextest-junit
+          path: target/nextest/ci/junit-ci.xml
+          retention-days: 3
       - name: Preserve screenshot and process diagnostics
         if: always() && steps.mode.outputs.mode == 'full'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

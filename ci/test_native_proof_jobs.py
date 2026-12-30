@@ -9,6 +9,9 @@ undoes one fails here instead of on a runner bill.
 """
 
 import re
+import shlex
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -246,6 +249,23 @@ class NativeProofJobsTests(unittest.TestCase):
         bosn = (WORKFLOW.parents[2] / "bosn.toml").read_text(encoding="utf-8")
         self.assertNotRegex(bosn, r"(?m)^\s*(CARGO_BUILD_JOBS|SOLDR_JOBS)\s*=")
 
+    @unittest.skipUnless(shutil.which("env"), "Linux workflow requires env")
+    def test_full_linux_nextest_inherited_environment_815(self) -> None:
+        """#815: setup-soldr's ci-tests profile can export a single Nextest thread."""
+        step = self.step("linux", "Run the full test suite")
+        command = shlex.split(step.split("run:", 1)[1])
+        index = command.index("soldr")
+        self.assertEqual(command[index : index + 4], ["soldr", "cargo", "nextest", "run"])
+        # Run the workflow prefix with a probe in place of the build. Keep
+        # the synthetic environment isolated from the caller's credentials.
+        probe = subprocess.run(
+            ["env", "-i", "NEXTEST_TEST_THREADS=1", "RUST_BACKTRACE=1", *command[:index], "env"],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(probe.stdout.splitlines(), ["RUST_BACKTRACE=1"])
+
     def test_soldr_defaults_815(self) -> None:
         """#815: CI and local proof commands inherit cache, compiler and test scheduling."""
         root = WORKFLOW.parents[2]
@@ -269,7 +289,7 @@ class NativeProofJobsTests(unittest.TestCase):
         policy = re.compile(
             r"\b(?:SOLDR_(?:NATIVE_CACHE|JOBS|PARALLEL_FRONTEND|ADAPTIVE_ADMISSION)|"
             r"ZCCACHE_(?:DISABLE|FRONTEND_JOBS|MAX_PARALLEL_COMPILES)|"
-            r"CARGO_BUILD_JOBS|RUST_TEST_THREADS|NEXTEST_TEST_THREADS)\b|"
+            r"CARGO_BUILD_JOBS|RUST_TEST_THREADS|(?<!env -u )NEXTEST_TEST_THREADS)\b|"
             r"--test-threads|--jobs\b|(?<!\w)-j(?:\b|\d)|-Z\s*threads|"
             r"^\s*(?:test-threads|threads-required)\s*="
         )
