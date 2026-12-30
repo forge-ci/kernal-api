@@ -26,6 +26,8 @@ auto impl !RefUnwindSafe for kernal_api::fs::DirectoryWalkIter
 auto impl !RefUnwindSafe for kernal_api::fs::TemporaryFilePersistError
 auto impl !RefUnwindSafe for kernal_api::fs::TemporaryPathPersistError
 auto impl !RefUnwindSafe for kernal_api::fs_scan::ScanError
+auto impl !RefUnwindSafe for kernal_api::gfx::Harness
+auto impl !RefUnwindSafe for kernal_api::gfx::Waker
 auto impl !RefUnwindSafe for kernal_api::hash::Blake3HashError
 auto impl !RefUnwindSafe for kernal_api::http::Client
 auto impl !RefUnwindSafe for kernal_api::http::Response
@@ -117,6 +119,8 @@ auto impl !UnwindSafe for kernal_api::fs::DirectoryWalkIter
 auto impl !UnwindSafe for kernal_api::fs::TemporaryFilePersistError
 auto impl !UnwindSafe for kernal_api::fs::TemporaryPathPersistError
 auto impl !UnwindSafe for kernal_api::fs_scan::ScanError
+auto impl !UnwindSafe for kernal_api::gfx::Harness
+auto impl !UnwindSafe for kernal_api::gfx::Waker
 auto impl !UnwindSafe for kernal_api::hash::Blake3HashError
 auto impl !UnwindSafe for kernal_api::http::Client
 auto impl !UnwindSafe for kernal_api::http::Response
@@ -375,6 +379,7 @@ auto impl RefUnwindSafe for kernal_api::fs_scan::ScanCapability
 auto impl RefUnwindSafe for kernal_api::fs_scan::ScanOptions
 auto impl RefUnwindSafe for kernal_api::fs_scan::Summary
 auto impl RefUnwindSafe for kernal_api::gfx::BackendKind
+auto impl RefUnwindSafe for kernal_api::gfx::ButtonKind
 auto impl RefUnwindSafe for kernal_api::gfx::Capabilities
 auto impl RefUnwindSafe for kernal_api::gfx::Color
 auto impl RefUnwindSafe for kernal_api::gfx::Column
@@ -387,16 +392,21 @@ auto impl RefUnwindSafe for kernal_api::gfx::GfxError
 auto impl RefUnwindSafe for kernal_api::gfx::GfxErrorKind
 auto impl RefUnwindSafe for kernal_api::gfx::Icon
 auto impl RefUnwindSafe for kernal_api::gfx::Key
+auto impl RefUnwindSafe for kernal_api::gfx::MarkdownOptions
+auto impl RefUnwindSafe for kernal_api::gfx::MarkdownOutput
 auto impl RefUnwindSafe for kernal_api::gfx::Modifiers
 auto impl RefUnwindSafe for kernal_api::gfx::Monitor
 auto impl RefUnwindSafe for kernal_api::gfx::MonitorInfo
 auto impl RefUnwindSafe for kernal_api::gfx::PanelOptions
 auto impl RefUnwindSafe for kernal_api::gfx::Placement
 auto impl RefUnwindSafe for kernal_api::gfx::PointerButton
+auto impl RefUnwindSafe for kernal_api::gfx::Rect
+auto impl RefUnwindSafe for kernal_api::gfx::RegionStyle
 auto impl RefUnwindSafe for kernal_api::gfx::SecretInput
 auto impl RefUnwindSafe for kernal_api::gfx::Snapshot
 auto impl RefUnwindSafe for kernal_api::gfx::SnapshotOptions
 auto impl RefUnwindSafe for kernal_api::gfx::Support
+auto impl RefUnwindSafe for kernal_api::gfx::TextAreaOutput
 auto impl RefUnwindSafe for kernal_api::gfx::TextRole
 auto impl RefUnwindSafe for kernal_api::gfx::TextStyle
 auto impl RefUnwindSafe for kernal_api::gfx::Theme
@@ -964,6 +974,7 @@ auto impl Send for kernal_api::fs_scan::ScanError
 auto impl Send for kernal_api::fs_scan::ScanOptions
 auto impl Send for kernal_api::fs_scan::Summary
 auto impl Send for kernal_api::gfx::BackendKind
+auto impl Send for kernal_api::gfx::ButtonKind
 auto impl Send for kernal_api::gfx::Capabilities
 auto impl Send for kernal_api::gfx::Color
 auto impl Send for kernal_api::gfx::Column
@@ -974,22 +985,29 @@ auto impl Send for kernal_api::gfx::Edge
 auto impl Send for kernal_api::gfx::Event
 auto impl Send for kernal_api::gfx::GfxError
 auto impl Send for kernal_api::gfx::GfxErrorKind
+auto impl Send for kernal_api::gfx::Harness
 auto impl Send for kernal_api::gfx::Icon
 auto impl Send for kernal_api::gfx::Key
+auto impl Send for kernal_api::gfx::MarkdownOptions
+auto impl Send for kernal_api::gfx::MarkdownOutput
 auto impl Send for kernal_api::gfx::Modifiers
 auto impl Send for kernal_api::gfx::Monitor
 auto impl Send for kernal_api::gfx::MonitorInfo
 auto impl Send for kernal_api::gfx::PanelOptions
 auto impl Send for kernal_api::gfx::Placement
 auto impl Send for kernal_api::gfx::PointerButton
+auto impl Send for kernal_api::gfx::Rect
+auto impl Send for kernal_api::gfx::RegionStyle
 auto impl Send for kernal_api::gfx::SecretInput
 auto impl Send for kernal_api::gfx::Snapshot
 auto impl Send for kernal_api::gfx::SnapshotOptions
 auto impl Send for kernal_api::gfx::Support
+auto impl Send for kernal_api::gfx::TextAreaOutput
 auto impl Send for kernal_api::gfx::TextRole
 auto impl Send for kernal_api::gfx::TextStyle
 auto impl Send for kernal_api::gfx::Theme
 auto impl Send for kernal_api::gfx::ThemeMode
+auto impl Send for kernal_api::gfx::Waker
 auto impl Send for kernal_api::gfx::WindowOptions
 auto impl Send for kernal_api::global_hotkey::Chord
 auto impl Send for kernal_api::global_hotkey::HotkeyError
@@ -1600,6 +1618,7 @@ auto impl Sync for kernal_api::fs_scan::ScanError
 auto impl Sync for kernal_api::fs_scan::ScanOptions
 auto impl Sync for kernal_api::fs_scan::Summary
 auto impl Sync for kernal_api::gfx::BackendKind
+auto impl Sync for kernal_api::gfx::ButtonKind
 auto impl Sync for kernal_api::gfx::Capabilities
 auto impl Sync for kernal_api::gfx::Color
 auto impl Sync for kernal_api::gfx::Column
@@ -1610,22 +1629,29 @@ auto impl Sync for kernal_api::gfx::Edge
 auto impl Sync for kernal_api::gfx::Event
 auto impl Sync for kernal_api::gfx::GfxError
 auto impl Sync for kernal_api::gfx::GfxErrorKind
+auto impl Sync for kernal_api::gfx::Harness
 auto impl Sync for kernal_api::gfx::Icon
 auto impl Sync for kernal_api::gfx::Key
+auto impl Sync for kernal_api::gfx::MarkdownOptions
+auto impl Sync for kernal_api::gfx::MarkdownOutput
 auto impl Sync for kernal_api::gfx::Modifiers
 auto impl Sync for kernal_api::gfx::Monitor
 auto impl Sync for kernal_api::gfx::MonitorInfo
 auto impl Sync for kernal_api::gfx::PanelOptions
 auto impl Sync for kernal_api::gfx::Placement
 auto impl Sync for kernal_api::gfx::PointerButton
+auto impl Sync for kernal_api::gfx::Rect
+auto impl Sync for kernal_api::gfx::RegionStyle
 auto impl Sync for kernal_api::gfx::SecretInput
 auto impl Sync for kernal_api::gfx::Snapshot
 auto impl Sync for kernal_api::gfx::SnapshotOptions
 auto impl Sync for kernal_api::gfx::Support
+auto impl Sync for kernal_api::gfx::TextAreaOutput
 auto impl Sync for kernal_api::gfx::TextRole
 auto impl Sync for kernal_api::gfx::TextStyle
 auto impl Sync for kernal_api::gfx::Theme
 auto impl Sync for kernal_api::gfx::ThemeMode
+auto impl Sync for kernal_api::gfx::Waker
 auto impl Sync for kernal_api::gfx::WindowOptions
 auto impl Sync for kernal_api::global_hotkey::Chord
 auto impl Sync for kernal_api::global_hotkey::HotkeyError
@@ -2226,6 +2252,7 @@ auto impl Unpin for kernal_api::fs_scan::ScanError
 auto impl Unpin for kernal_api::fs_scan::ScanOptions
 auto impl Unpin for kernal_api::fs_scan::Summary
 auto impl Unpin for kernal_api::gfx::BackendKind
+auto impl Unpin for kernal_api::gfx::ButtonKind
 auto impl Unpin for kernal_api::gfx::Capabilities
 auto impl Unpin for kernal_api::gfx::Color
 auto impl Unpin for kernal_api::gfx::Column
@@ -2236,22 +2263,29 @@ auto impl Unpin for kernal_api::gfx::Edge
 auto impl Unpin for kernal_api::gfx::Event
 auto impl Unpin for kernal_api::gfx::GfxError
 auto impl Unpin for kernal_api::gfx::GfxErrorKind
+auto impl Unpin for kernal_api::gfx::Harness
 auto impl Unpin for kernal_api::gfx::Icon
 auto impl Unpin for kernal_api::gfx::Key
+auto impl Unpin for kernal_api::gfx::MarkdownOptions
+auto impl Unpin for kernal_api::gfx::MarkdownOutput
 auto impl Unpin for kernal_api::gfx::Modifiers
 auto impl Unpin for kernal_api::gfx::Monitor
 auto impl Unpin for kernal_api::gfx::MonitorInfo
 auto impl Unpin for kernal_api::gfx::PanelOptions
 auto impl Unpin for kernal_api::gfx::Placement
 auto impl Unpin for kernal_api::gfx::PointerButton
+auto impl Unpin for kernal_api::gfx::Rect
+auto impl Unpin for kernal_api::gfx::RegionStyle
 auto impl Unpin for kernal_api::gfx::SecretInput
 auto impl Unpin for kernal_api::gfx::Snapshot
 auto impl Unpin for kernal_api::gfx::SnapshotOptions
 auto impl Unpin for kernal_api::gfx::Support
+auto impl Unpin for kernal_api::gfx::TextAreaOutput
 auto impl Unpin for kernal_api::gfx::TextRole
 auto impl Unpin for kernal_api::gfx::TextStyle
 auto impl Unpin for kernal_api::gfx::Theme
 auto impl Unpin for kernal_api::gfx::ThemeMode
+auto impl Unpin for kernal_api::gfx::Waker
 auto impl Unpin for kernal_api::gfx::WindowOptions
 auto impl Unpin for kernal_api::global_hotkey::Chord
 auto impl Unpin for kernal_api::global_hotkey::HotkeyError
@@ -2836,6 +2870,7 @@ auto impl UnwindSafe for kernal_api::fs_scan::ScanCapability
 auto impl UnwindSafe for kernal_api::fs_scan::ScanOptions
 auto impl UnwindSafe for kernal_api::fs_scan::Summary
 auto impl UnwindSafe for kernal_api::gfx::BackendKind
+auto impl UnwindSafe for kernal_api::gfx::ButtonKind
 auto impl UnwindSafe for kernal_api::gfx::Capabilities
 auto impl UnwindSafe for kernal_api::gfx::Color
 auto impl UnwindSafe for kernal_api::gfx::Column
@@ -2848,16 +2883,21 @@ auto impl UnwindSafe for kernal_api::gfx::GfxError
 auto impl UnwindSafe for kernal_api::gfx::GfxErrorKind
 auto impl UnwindSafe for kernal_api::gfx::Icon
 auto impl UnwindSafe for kernal_api::gfx::Key
+auto impl UnwindSafe for kernal_api::gfx::MarkdownOptions
+auto impl UnwindSafe for kernal_api::gfx::MarkdownOutput
 auto impl UnwindSafe for kernal_api::gfx::Modifiers
 auto impl UnwindSafe for kernal_api::gfx::Monitor
 auto impl UnwindSafe for kernal_api::gfx::MonitorInfo
 auto impl UnwindSafe for kernal_api::gfx::PanelOptions
 auto impl UnwindSafe for kernal_api::gfx::Placement
 auto impl UnwindSafe for kernal_api::gfx::PointerButton
+auto impl UnwindSafe for kernal_api::gfx::Rect
+auto impl UnwindSafe for kernal_api::gfx::RegionStyle
 auto impl UnwindSafe for kernal_api::gfx::SecretInput
 auto impl UnwindSafe for kernal_api::gfx::Snapshot
 auto impl UnwindSafe for kernal_api::gfx::SnapshotOptions
 auto impl UnwindSafe for kernal_api::gfx::Support
+auto impl UnwindSafe for kernal_api::gfx::TextAreaOutput
 auto impl UnwindSafe for kernal_api::gfx::TextRole
 auto impl UnwindSafe for kernal_api::gfx::TextStyle
 auto impl UnwindSafe for kernal_api::gfx::Theme
@@ -3220,6 +3260,9 @@ auto impl<'a> RefUnwindSafe for kernal_api::async_engine::CompletionGuard
 auto impl<'a> RefUnwindSafe for kernal_api::crypto::minisign::StreamVerifier
 auto impl<'a> RefUnwindSafe for kernal_api::daemon_registration::CacheRoot
 auto impl<'a> RefUnwindSafe for kernal_api::fs_scan::ScanEntry
+auto impl<'a> RefUnwindSafe for kernal_api::gfx::PaneOptions
+auto impl<'a> RefUnwindSafe for kernal_api::gfx::ScrollOptions
+auto impl<'a> RefUnwindSafe for kernal_api::gfx::TextAreaOptions
 auto impl<'a> RefUnwindSafe for kernal_api::http::Request
 auto impl<'a> RefUnwindSafe for kernal_api::http_server::QueryPairs
 auto impl<'a> RefUnwindSafe for kernal_api::http_server::RouteParams
@@ -3237,6 +3280,9 @@ auto impl<'a> Send for kernal_api::daemon_registration::CacheRoot
 auto impl<'a> Send for kernal_api::fs_scan::ScanEntry
 auto impl<'a> Send for kernal_api::gfx::Frame
 auto impl<'a> Send for kernal_api::gfx::Grid
+auto impl<'a> Send for kernal_api::gfx::PaneOptions
+auto impl<'a> Send for kernal_api::gfx::ScrollOptions
+auto impl<'a> Send for kernal_api::gfx::TextAreaOptions
 auto impl<'a> Send for kernal_api::http::Request
 auto impl<'a> Send for kernal_api::http_server::QueryPairs
 auto impl<'a> Send for kernal_api::http_server::RouteParams
@@ -3255,6 +3301,9 @@ auto impl<'a> Sync for kernal_api::daemon_registration::CacheRoot
 auto impl<'a> Sync for kernal_api::fs_scan::ScanEntry
 auto impl<'a> Sync for kernal_api::gfx::Frame
 auto impl<'a> Sync for kernal_api::gfx::Grid
+auto impl<'a> Sync for kernal_api::gfx::PaneOptions
+auto impl<'a> Sync for kernal_api::gfx::ScrollOptions
+auto impl<'a> Sync for kernal_api::gfx::TextAreaOptions
 auto impl<'a> Sync for kernal_api::http::Request
 auto impl<'a> Sync for kernal_api::http_server::QueryPairs
 auto impl<'a> Sync for kernal_api::http_server::RouteParams
@@ -3273,6 +3322,9 @@ auto impl<'a> Unpin for kernal_api::daemon_registration::CacheRoot
 auto impl<'a> Unpin for kernal_api::fs_scan::ScanEntry
 auto impl<'a> Unpin for kernal_api::gfx::Frame
 auto impl<'a> Unpin for kernal_api::gfx::Grid
+auto impl<'a> Unpin for kernal_api::gfx::PaneOptions
+auto impl<'a> Unpin for kernal_api::gfx::ScrollOptions
+auto impl<'a> Unpin for kernal_api::gfx::TextAreaOptions
 auto impl<'a> Unpin for kernal_api::http::Request
 auto impl<'a> Unpin for kernal_api::http_server::QueryPairs
 auto impl<'a> Unpin for kernal_api::http_server::RouteParams
@@ -3288,6 +3340,9 @@ auto impl<'a> UnwindSafe for kernal_api::async_engine::CompletionGuard
 auto impl<'a> UnwindSafe for kernal_api::crypto::minisign::StreamVerifier
 auto impl<'a> UnwindSafe for kernal_api::daemon_registration::CacheRoot
 auto impl<'a> UnwindSafe for kernal_api::fs_scan::ScanEntry
+auto impl<'a> UnwindSafe for kernal_api::gfx::PaneOptions
+auto impl<'a> UnwindSafe for kernal_api::gfx::ScrollOptions
+auto impl<'a> UnwindSafe for kernal_api::gfx::TextAreaOptions
 auto impl<'a> UnwindSafe for kernal_api::http::Request
 auto impl<'a> UnwindSafe for kernal_api::http_server::QueryPairs
 auto impl<'a> UnwindSafe for kernal_api::http_server::RouteParams
@@ -3378,6 +3433,16 @@ auto impl<F> Send for kernal_api::profile::async_profile::CustomAdapter where F:
 auto impl<F> Sync for kernal_api::profile::async_profile::CustomAdapter where F: core::marker::Sync
 auto impl<F> Unpin for kernal_api::profile::async_profile::CustomAdapter where F: core::marker::Unpin
 auto impl<F> UnwindSafe for kernal_api::profile::async_profile::CustomAdapter where F: core::panic::unwind_safe::UnwindSafe
+auto impl<R> RefUnwindSafe for kernal_api::gfx::Scrolled where R: core::panic::unwind_safe::RefUnwindSafe
+auto impl<R> RefUnwindSafe for kernal_api::gfx::Tracked where R: core::panic::unwind_safe::RefUnwindSafe
+auto impl<R> Send for kernal_api::gfx::Scrolled where R: core::marker::Send
+auto impl<R> Send for kernal_api::gfx::Tracked where R: core::marker::Send
+auto impl<R> Sync for kernal_api::gfx::Scrolled where R: core::marker::Sync
+auto impl<R> Sync for kernal_api::gfx::Tracked where R: core::marker::Sync
+auto impl<R> Unpin for kernal_api::gfx::Scrolled where R: core::marker::Unpin
+auto impl<R> Unpin for kernal_api::gfx::Tracked where R: core::marker::Unpin
+auto impl<R> UnwindSafe for kernal_api::gfx::Scrolled where R: core::panic::unwind_safe::UnwindSafe
+auto impl<R> UnwindSafe for kernal_api::gfx::Tracked where R: core::panic::unwind_safe::UnwindSafe
 auto impl<T, F> !RefUnwindSafe for kernal_api::async_engine::BroadcastStream
 auto impl<T, F> !UnwindSafe for kernal_api::async_engine::BroadcastStream
 auto impl<T, F> RefUnwindSafe for kernal_api::async_engine::TaskLocalScope where &'static kernal_api::async_engine::TaskLocal<T>: core::panic::unwind_safe::RefUnwindSafe, core::option::Option<T>: core::panic::unwind_safe::RefUnwindSafe, core::option::Option<core::pin::Pin<alloc::boxed::Box<F>>>: core::panic::unwind_safe::RefUnwindSafe
@@ -3671,6 +3736,7 @@ impl core::clone::Clone for kernal_api::fs_scan::ScanCapability
 impl core::clone::Clone for kernal_api::fs_scan::ScanOptions
 impl core::clone::Clone for kernal_api::fs_scan::Summary
 impl core::clone::Clone for kernal_api::gfx::BackendKind
+impl core::clone::Clone for kernal_api::gfx::ButtonKind
 impl core::clone::Clone for kernal_api::gfx::Capabilities
 impl core::clone::Clone for kernal_api::gfx::Color
 impl core::clone::Clone for kernal_api::gfx::Column
@@ -3683,20 +3749,26 @@ impl core::clone::Clone for kernal_api::gfx::GfxError
 impl core::clone::Clone for kernal_api::gfx::GfxErrorKind
 impl core::clone::Clone for kernal_api::gfx::Icon
 impl core::clone::Clone for kernal_api::gfx::Key
+impl core::clone::Clone for kernal_api::gfx::MarkdownOptions
+impl core::clone::Clone for kernal_api::gfx::MarkdownOutput
 impl core::clone::Clone for kernal_api::gfx::Modifiers
 impl core::clone::Clone for kernal_api::gfx::Monitor
 impl core::clone::Clone for kernal_api::gfx::MonitorInfo
 impl core::clone::Clone for kernal_api::gfx::PanelOptions
 impl core::clone::Clone for kernal_api::gfx::Placement
 impl core::clone::Clone for kernal_api::gfx::PointerButton
+impl core::clone::Clone for kernal_api::gfx::Rect
+impl core::clone::Clone for kernal_api::gfx::RegionStyle
 impl core::clone::Clone for kernal_api::gfx::SecretInput
 impl core::clone::Clone for kernal_api::gfx::Snapshot
 impl core::clone::Clone for kernal_api::gfx::SnapshotOptions
 impl core::clone::Clone for kernal_api::gfx::Support
+impl core::clone::Clone for kernal_api::gfx::TextAreaOutput
 impl core::clone::Clone for kernal_api::gfx::TextRole
 impl core::clone::Clone for kernal_api::gfx::TextStyle
 impl core::clone::Clone for kernal_api::gfx::Theme
 impl core::clone::Clone for kernal_api::gfx::ThemeMode
+impl core::clone::Clone for kernal_api::gfx::Waker
 impl core::clone::Clone for kernal_api::gfx::WindowOptions
 impl core::clone::Clone for kernal_api::global_hotkey::Chord
 impl core::clone::Clone for kernal_api::global_hotkey::HotkeyError
@@ -4027,6 +4099,7 @@ impl core::cmp::Eq for kernal_api::fs_scan::EntryKind
 impl core::cmp::Eq for kernal_api::fs_scan::FileIdentity
 impl core::cmp::Eq for kernal_api::fs_scan::ScanCapability
 impl core::cmp::Eq for kernal_api::gfx::BackendKind
+impl core::cmp::Eq for kernal_api::gfx::ButtonKind
 impl core::cmp::Eq for kernal_api::gfx::Capabilities
 impl core::cmp::Eq for kernal_api::gfx::Color
 impl core::cmp::Eq for kernal_api::gfx::ColumnAlign
@@ -4035,6 +4108,8 @@ impl core::cmp::Eq for kernal_api::gfx::Edge
 impl core::cmp::Eq for kernal_api::gfx::GfxErrorKind
 impl core::cmp::Eq for kernal_api::gfx::Icon
 impl core::cmp::Eq for kernal_api::gfx::Key
+impl core::cmp::Eq for kernal_api::gfx::MarkdownOptions
+impl core::cmp::Eq for kernal_api::gfx::MarkdownOutput
 impl core::cmp::Eq for kernal_api::gfx::Modifiers
 impl core::cmp::Eq for kernal_api::gfx::Monitor
 impl core::cmp::Eq for kernal_api::gfx::MonitorInfo
@@ -4042,6 +4117,7 @@ impl core::cmp::Eq for kernal_api::gfx::PointerButton
 impl core::cmp::Eq for kernal_api::gfx::SecretInput
 impl core::cmp::Eq for kernal_api::gfx::Snapshot
 impl core::cmp::Eq for kernal_api::gfx::Support
+impl core::cmp::Eq for kernal_api::gfx::TextAreaOutput
 impl core::cmp::Eq for kernal_api::gfx::TextRole
 impl core::cmp::Eq for kernal_api::gfx::TextStyle
 impl core::cmp::Eq for kernal_api::gfx::ThemeMode
@@ -4336,6 +4412,7 @@ impl core::cmp::PartialEq for kernal_api::fs_scan::EntryKind
 impl core::cmp::PartialEq for kernal_api::fs_scan::FileIdentity
 impl core::cmp::PartialEq for kernal_api::fs_scan::ScanCapability
 impl core::cmp::PartialEq for kernal_api::gfx::BackendKind
+impl core::cmp::PartialEq for kernal_api::gfx::ButtonKind
 impl core::cmp::PartialEq for kernal_api::gfx::Capabilities
 impl core::cmp::PartialEq for kernal_api::gfx::Color
 impl core::cmp::PartialEq for kernal_api::gfx::Column
@@ -4347,16 +4424,21 @@ impl core::cmp::PartialEq for kernal_api::gfx::Event
 impl core::cmp::PartialEq for kernal_api::gfx::GfxErrorKind
 impl core::cmp::PartialEq for kernal_api::gfx::Icon
 impl core::cmp::PartialEq for kernal_api::gfx::Key
+impl core::cmp::PartialEq for kernal_api::gfx::MarkdownOptions
+impl core::cmp::PartialEq for kernal_api::gfx::MarkdownOutput
 impl core::cmp::PartialEq for kernal_api::gfx::Modifiers
 impl core::cmp::PartialEq for kernal_api::gfx::Monitor
 impl core::cmp::PartialEq for kernal_api::gfx::MonitorInfo
 impl core::cmp::PartialEq for kernal_api::gfx::PanelOptions
 impl core::cmp::PartialEq for kernal_api::gfx::Placement
 impl core::cmp::PartialEq for kernal_api::gfx::PointerButton
+impl core::cmp::PartialEq for kernal_api::gfx::Rect
+impl core::cmp::PartialEq for kernal_api::gfx::RegionStyle
 impl core::cmp::PartialEq for kernal_api::gfx::SecretInput
 impl core::cmp::PartialEq for kernal_api::gfx::Snapshot
 impl core::cmp::PartialEq for kernal_api::gfx::SnapshotOptions
 impl core::cmp::PartialEq for kernal_api::gfx::Support
+impl core::cmp::PartialEq for kernal_api::gfx::TextAreaOutput
 impl core::cmp::PartialEq for kernal_api::gfx::TextRole
 impl core::cmp::PartialEq for kernal_api::gfx::TextStyle
 impl core::cmp::PartialEq for kernal_api::gfx::Theme
@@ -4602,14 +4684,20 @@ impl core::default::Default for kernal_api::fs_scan::FileIdentity
 impl core::default::Default for kernal_api::fs_scan::ScanCapability
 impl core::default::Default for kernal_api::fs_scan::ScanOptions
 impl core::default::Default for kernal_api::fs_scan::Summary
+impl core::default::Default for kernal_api::gfx::ButtonKind
 impl core::default::Default for kernal_api::gfx::ColumnAlign
 impl core::default::Default for kernal_api::gfx::DockAlign
 impl core::default::Default for kernal_api::gfx::DockLength
+impl core::default::Default for kernal_api::gfx::MarkdownOptions
+impl core::default::Default for kernal_api::gfx::MarkdownOutput
 impl core::default::Default for kernal_api::gfx::Modifiers
 impl core::default::Default for kernal_api::gfx::Monitor
 impl core::default::Default for kernal_api::gfx::Placement
+impl core::default::Default for kernal_api::gfx::RegionStyle
 impl core::default::Default for kernal_api::gfx::SecretInput
 impl core::default::Default for kernal_api::gfx::SnapshotOptions
+impl core::default::Default for kernal_api::gfx::TextAreaOptions<'_>
+impl core::default::Default for kernal_api::gfx::TextAreaOutput
 impl core::default::Default for kernal_api::gfx::TextRole
 impl core::default::Default for kernal_api::gfx::TextStyle
 impl core::default::Default for kernal_api::gfx::Theme
@@ -4967,6 +5055,7 @@ impl core::fmt::Debug for kernal_api::fs_scan::ScanError
 impl core::fmt::Debug for kernal_api::fs_scan::ScanOptions
 impl core::fmt::Debug for kernal_api::fs_scan::Summary
 impl core::fmt::Debug for kernal_api::gfx::BackendKind
+impl core::fmt::Debug for kernal_api::gfx::ButtonKind
 impl core::fmt::Debug for kernal_api::gfx::Capabilities
 impl core::fmt::Debug for kernal_api::gfx::Color
 impl core::fmt::Debug for kernal_api::gfx::Column
@@ -4977,22 +5066,29 @@ impl core::fmt::Debug for kernal_api::gfx::Edge
 impl core::fmt::Debug for kernal_api::gfx::Event
 impl core::fmt::Debug for kernal_api::gfx::GfxError
 impl core::fmt::Debug for kernal_api::gfx::GfxErrorKind
+impl core::fmt::Debug for kernal_api::gfx::Harness
 impl core::fmt::Debug for kernal_api::gfx::Icon
 impl core::fmt::Debug for kernal_api::gfx::Key
+impl core::fmt::Debug for kernal_api::gfx::MarkdownOptions
+impl core::fmt::Debug for kernal_api::gfx::MarkdownOutput
 impl core::fmt::Debug for kernal_api::gfx::Modifiers
 impl core::fmt::Debug for kernal_api::gfx::Monitor
 impl core::fmt::Debug for kernal_api::gfx::MonitorInfo
 impl core::fmt::Debug for kernal_api::gfx::PanelOptions
 impl core::fmt::Debug for kernal_api::gfx::Placement
 impl core::fmt::Debug for kernal_api::gfx::PointerButton
+impl core::fmt::Debug for kernal_api::gfx::Rect
+impl core::fmt::Debug for kernal_api::gfx::RegionStyle
 impl core::fmt::Debug for kernal_api::gfx::SecretInput
 impl core::fmt::Debug for kernal_api::gfx::Snapshot
 impl core::fmt::Debug for kernal_api::gfx::SnapshotOptions
 impl core::fmt::Debug for kernal_api::gfx::Support
+impl core::fmt::Debug for kernal_api::gfx::TextAreaOutput
 impl core::fmt::Debug for kernal_api::gfx::TextRole
 impl core::fmt::Debug for kernal_api::gfx::TextStyle
 impl core::fmt::Debug for kernal_api::gfx::Theme
 impl core::fmt::Debug for kernal_api::gfx::ThemeMode
+impl core::fmt::Debug for kernal_api::gfx::Waker
 impl core::fmt::Debug for kernal_api::gfx::WindowOptions
 impl core::fmt::Debug for kernal_api::global_hotkey::Chord
 impl core::fmt::Debug for kernal_api::global_hotkey::HotkeyError
@@ -5442,6 +5538,7 @@ impl core::marker::Copy for kernal_api::fs_scan::EntryKind
 impl core::marker::Copy for kernal_api::fs_scan::FileIdentity
 impl core::marker::Copy for kernal_api::fs_scan::ScanCapability
 impl core::marker::Copy for kernal_api::gfx::BackendKind
+impl core::marker::Copy for kernal_api::gfx::ButtonKind
 impl core::marker::Copy for kernal_api::gfx::Capabilities
 impl core::marker::Copy for kernal_api::gfx::Color
 impl core::marker::Copy for kernal_api::gfx::Column
@@ -5452,13 +5549,17 @@ impl core::marker::Copy for kernal_api::gfx::Edge
 impl core::marker::Copy for kernal_api::gfx::GfxErrorKind
 impl core::marker::Copy for kernal_api::gfx::Icon
 impl core::marker::Copy for kernal_api::gfx::Key
+impl core::marker::Copy for kernal_api::gfx::MarkdownOptions
 impl core::marker::Copy for kernal_api::gfx::Modifiers
 impl core::marker::Copy for kernal_api::gfx::PanelOptions
 impl core::marker::Copy for kernal_api::gfx::Placement
 impl core::marker::Copy for kernal_api::gfx::PointerButton
+impl core::marker::Copy for kernal_api::gfx::Rect
+impl core::marker::Copy for kernal_api::gfx::RegionStyle
 impl core::marker::Copy for kernal_api::gfx::SecretInput
 impl core::marker::Copy for kernal_api::gfx::SnapshotOptions
 impl core::marker::Copy for kernal_api::gfx::Support
+impl core::marker::Copy for kernal_api::gfx::TextAreaOutput
 impl core::marker::Copy for kernal_api::gfx::TextRole
 impl core::marker::Copy for kernal_api::gfx::TextStyle
 impl core::marker::Copy for kernal_api::gfx::Theme
@@ -5714,6 +5815,7 @@ impl core::marker::StructuralPartialEq for kernal_api::fs_scan::EntryKind
 impl core::marker::StructuralPartialEq for kernal_api::fs_scan::FileIdentity
 impl core::marker::StructuralPartialEq for kernal_api::fs_scan::ScanCapability
 impl core::marker::StructuralPartialEq for kernal_api::gfx::BackendKind
+impl core::marker::StructuralPartialEq for kernal_api::gfx::ButtonKind
 impl core::marker::StructuralPartialEq for kernal_api::gfx::Capabilities
 impl core::marker::StructuralPartialEq for kernal_api::gfx::Color
 impl core::marker::StructuralPartialEq for kernal_api::gfx::Column
@@ -5725,16 +5827,21 @@ impl core::marker::StructuralPartialEq for kernal_api::gfx::Event
 impl core::marker::StructuralPartialEq for kernal_api::gfx::GfxErrorKind
 impl core::marker::StructuralPartialEq for kernal_api::gfx::Icon
 impl core::marker::StructuralPartialEq for kernal_api::gfx::Key
+impl core::marker::StructuralPartialEq for kernal_api::gfx::MarkdownOptions
+impl core::marker::StructuralPartialEq for kernal_api::gfx::MarkdownOutput
 impl core::marker::StructuralPartialEq for kernal_api::gfx::Modifiers
 impl core::marker::StructuralPartialEq for kernal_api::gfx::Monitor
 impl core::marker::StructuralPartialEq for kernal_api::gfx::MonitorInfo
 impl core::marker::StructuralPartialEq for kernal_api::gfx::PanelOptions
 impl core::marker::StructuralPartialEq for kernal_api::gfx::Placement
 impl core::marker::StructuralPartialEq for kernal_api::gfx::PointerButton
+impl core::marker::StructuralPartialEq for kernal_api::gfx::Rect
+impl core::marker::StructuralPartialEq for kernal_api::gfx::RegionStyle
 impl core::marker::StructuralPartialEq for kernal_api::gfx::SecretInput
 impl core::marker::StructuralPartialEq for kernal_api::gfx::Snapshot
 impl core::marker::StructuralPartialEq for kernal_api::gfx::SnapshotOptions
 impl core::marker::StructuralPartialEq for kernal_api::gfx::Support
+impl core::marker::StructuralPartialEq for kernal_api::gfx::TextAreaOutput
 impl core::marker::StructuralPartialEq for kernal_api::gfx::TextRole
 impl core::marker::StructuralPartialEq for kernal_api::gfx::TextStyle
 impl core::marker::StructuralPartialEq for kernal_api::gfx::Theme
@@ -5955,22 +6062,35 @@ impl tokio::io::async_write::AsyncWrite for kernal_api::IpcAsyncStream
 impl tokio::io::async_write::AsyncWrite for kernal_api::p2p::SendStream
 impl<'a> core::clone::Clone for kernal_api::daemon_registration::CacheRoot<'a>
 impl<'a> core::clone::Clone for kernal_api::fs_scan::ScanEntry<'a>
+impl<'a> core::clone::Clone for kernal_api::gfx::PaneOptions<'a>
+impl<'a> core::clone::Clone for kernal_api::gfx::ScrollOptions<'a>
+impl<'a> core::clone::Clone for kernal_api::gfx::TextAreaOptions<'a>
 impl<'a> core::clone::Clone for kernal_api::platform::autostart::AutostartProgram<'a>
 impl<'a> core::clone::Clone for kernal_api::terminal_style::StyledText<'a>
 impl<'a> core::cmp::Eq for kernal_api::daemon_registration::CacheRoot<'a>
 impl<'a> core::cmp::PartialEq for kernal_api::daemon_registration::CacheRoot<'a>
+impl<'a> core::cmp::PartialEq for kernal_api::gfx::PaneOptions<'a>
+impl<'a> core::cmp::PartialEq for kernal_api::gfx::ScrollOptions<'a>
 impl<'a> core::fmt::Debug for kernal_api::async_engine::CompletionGuard<'a>
 impl<'a> core::fmt::Debug for kernal_api::daemon_registration::CacheRoot<'a>
 impl<'a> core::fmt::Debug for kernal_api::fs_scan::ScanEntry<'a>
+impl<'a> core::fmt::Debug for kernal_api::gfx::PaneOptions<'a>
+impl<'a> core::fmt::Debug for kernal_api::gfx::ScrollOptions<'a>
+impl<'a> core::fmt::Debug for kernal_api::gfx::TextAreaOptions<'a>
 impl<'a> core::fmt::Debug for kernal_api::http_server::QueryPairs<'a>
 impl<'a> core::fmt::Debug for kernal_api::http_server::RouteParams<'a>
 impl<'a> core::fmt::Debug for kernal_api::platform::autostart::AutostartProgram<'a>
 impl<'a> core::fmt::Debug for kernal_api::terminal_style::StyledText<'a>
 impl<'a> core::marker::Copy for kernal_api::daemon_registration::CacheRoot<'a>
 impl<'a> core::marker::Copy for kernal_api::fs_scan::ScanEntry<'a>
+impl<'a> core::marker::Copy for kernal_api::gfx::PaneOptions<'a>
+impl<'a> core::marker::Copy for kernal_api::gfx::ScrollOptions<'a>
+impl<'a> core::marker::Copy for kernal_api::gfx::TextAreaOptions<'a>
 impl<'a> core::marker::Copy for kernal_api::platform::autostart::AutostartProgram<'a>
 impl<'a> core::marker::Copy for kernal_api::terminal_style::StyledText<'a>
 impl<'a> core::marker::StructuralPartialEq for kernal_api::daemon_registration::CacheRoot<'a>
+impl<'a> core::marker::StructuralPartialEq for kernal_api::gfx::PaneOptions<'a>
+impl<'a> core::marker::StructuralPartialEq for kernal_api::gfx::ScrollOptions<'a>
 impl<'file> core::fmt::Debug for kernal_api::fs::FileLock<'file>
 impl<'r, 'a> core::iter::traits::iterator::Iterator for kernal_api::archive::TarEntries<'r, 'a>
 impl<A: core::clone::Clone, B: core::clone::Clone, C: core::clone::Clone, D: core::clone::Clone, E: core::clone::Clone> core::clone::Clone for kernal_api::async_engine::FairRace5<A, B, C, D, E>
@@ -6010,6 +6130,16 @@ impl<A: core::fmt::Debug, B: core::fmt::Debug> core::fmt::Debug for kernal_api::
 impl<A: core::fmt::Debug, B: core::fmt::Debug> core::fmt::Debug for kernal_api::async_engine::FairRace2<A, B>
 impl<F> core::fmt::Debug for kernal_api::profile::async_profile::CustomAdapter<F>
 impl<F> kernal_api::profile::async_profile::AsyncAdapter for kernal_api::profile::async_profile::CustomAdapter<F> where F: core::ops::function::FnMut(core::time::Duration) -> alloc::vec::Vec<kernal_api::profile::async_profile::TaskSample>
+impl<R: core::clone::Clone> core::clone::Clone for kernal_api::gfx::Scrolled<R>
+impl<R: core::clone::Clone> core::clone::Clone for kernal_api::gfx::Tracked<R>
+impl<R: core::cmp::PartialEq> core::cmp::PartialEq for kernal_api::gfx::Scrolled<R>
+impl<R: core::cmp::PartialEq> core::cmp::PartialEq for kernal_api::gfx::Tracked<R>
+impl<R: core::cmp::PartialEq> core::marker::StructuralPartialEq for kernal_api::gfx::Scrolled<R>
+impl<R: core::cmp::PartialEq> core::marker::StructuralPartialEq for kernal_api::gfx::Tracked<R>
+impl<R: core::fmt::Debug> core::fmt::Debug for kernal_api::gfx::Scrolled<R>
+impl<R: core::fmt::Debug> core::fmt::Debug for kernal_api::gfx::Tracked<R>
+impl<R: core::marker::Copy> core::marker::Copy for kernal_api::gfx::Scrolled<R>
+impl<R: core::marker::Copy> core::marker::Copy for kernal_api::gfx::Tracked<R>
 impl<S: tokio::io::async_read::AsyncRead + tokio::io::async_write::AsyncWrite + core::marker::Unpin + core::marker::Send + 'static> core::convert::From<S> for kernal_api::http_server::ConnectionStream
 impl<T, U, F> futures_core::stream::Stream for kernal_api::async_engine::BroadcastStream<T, F> where T: core::clone::Clone + core::marker::Send + 'static, F: core::ops::function::FnMut(core::result::Result<T, kernal_api::async_engine::BroadcastLagged>) -> core::option::Option<U> + core::marker::Unpin
 impl<T: 'static, F: core::future::future::Future> core::future::future::Future for kernal_api::async_engine::TaskLocalScope<T, F>
@@ -6333,6 +6463,8 @@ pub const fn kernal_api::gfx::Theme::with_accent(self: Self, accent: kernal_api:
 pub const fn kernal_api::gfx::Theme::with_background(self: Self, background: kernal_api::gfx::Color) -> Self
 pub const fn kernal_api::gfx::Theme::with_foreground(self: Self, foreground: kernal_api::gfx::Color) -> Self
 pub const fn kernal_api::gfx::Theme::with_panel(self: Self, panel: kernal_api::gfx::Color) -> Self
+pub const fn kernal_api::gfx::Theme::with_selection(self: Self, selection: kernal_api::gfx::Color) -> Self
+pub const fn kernal_api::gfx::Theme::with_window_margin(self: Self, margin: f32) -> Self
 pub const fn kernal_api::hash::Blake3Digest::from_bytes(bytes: [u8; 32]) -> Self
 pub const fn kernal_api::hash::Blake3HashError::kind(self: &Self) -> kernal_api::hash::Blake3HashErrorKind
 pub const fn kernal_api::hash::Blake3ReadOptions::maximum_byte_count(self: Self) -> core::option::Option<u64>
@@ -6545,6 +6677,7 @@ pub enum kernal_api::fs::WriterWait
 pub enum kernal_api::fs_scan::EntryKind
 pub enum kernal_api::fs_scan::ScanCapability
 pub enum kernal_api::gfx::BackendKind #[non_exhaustive]
+pub enum kernal_api::gfx::ButtonKind #[non_exhaustive]
 pub enum kernal_api::gfx::ColumnAlign #[non_exhaustive]
 pub enum kernal_api::gfx::DockAlign #[non_exhaustive]
 pub enum kernal_api::gfx::DockLength #[non_exhaustive]
@@ -6824,18 +6957,31 @@ pub field kernal_api::gfx::Color.g: u8
 pub field kernal_api::gfx::Color.r: u8
 pub field kernal_api::gfx::Column.align: kernal_api::gfx::ColumnAlign
 pub field kernal_api::gfx::Column.width: f32
+pub field kernal_api::gfx::MarkdownOutput.link: core::option::Option<alloc::string::String>
 pub field kernal_api::gfx::Modifiers.alt: bool
 pub field kernal_api::gfx::Modifiers.command: bool
 pub field kernal_api::gfx::Modifiers.ctrl: bool
 pub field kernal_api::gfx::Modifiers.shift: bool
 pub field kernal_api::gfx::MonitorInfo.current: bool
 pub field kernal_api::gfx::MonitorInfo.name: alloc::string::String
+pub field kernal_api::gfx::Rect.height: f32
+pub field kernal_api::gfx::Rect.width: f32
+pub field kernal_api::gfx::Rect.x: f32
+pub field kernal_api::gfx::Rect.y: f32
+pub field kernal_api::gfx::Scrolled.at_bottom: bool
+pub field kernal_api::gfx::Scrolled.content_height: f32
+pub field kernal_api::gfx::Scrolled.inner: R
+pub field kernal_api::gfx::Scrolled.offset: f32
 pub field kernal_api::gfx::SecretInput.changed: bool
 pub field kernal_api::gfx::SecretInput.focused: bool
 pub field kernal_api::gfx::SecretInput.submitted: bool
 pub field kernal_api::gfx::SnapshotOptions.scale_factor: f32
 pub field kernal_api::gfx::SnapshotOptions.time_secs: core::option::Option<f64>
+pub field kernal_api::gfx::TextAreaOutput.changed: bool
+pub field kernal_api::gfx::TextAreaOutput.submitted: bool
 pub field kernal_api::gfx::TextStyle.color: core::option::Option<kernal_api::gfx::Color>
+pub field kernal_api::gfx::TextStyle.display: bool
+pub field kernal_api::gfx::TextStyle.monospace: bool
 pub field kernal_api::gfx::TextStyle.role: kernal_api::gfx::TextRole
 pub field kernal_api::gfx::TextStyle.small: bool
 pub field kernal_api::gfx::TextStyle.strong: bool
@@ -6845,8 +6991,12 @@ pub field kernal_api::gfx::Theme.corner_radius: f32
 pub field kernal_api::gfx::Theme.foreground: core::option::Option<kernal_api::gfx::Color>
 pub field kernal_api::gfx::Theme.mode: kernal_api::gfx::ThemeMode
 pub field kernal_api::gfx::Theme.panel: core::option::Option<kernal_api::gfx::Color>
+pub field kernal_api::gfx::Theme.selection: core::option::Option<kernal_api::gfx::Color>
 pub field kernal_api::gfx::Theme.spacing: f32
 pub field kernal_api::gfx::Theme.text_size: f32
+pub field kernal_api::gfx::Theme.window_margin: core::option::Option<f32>
+pub field kernal_api::gfx::Tracked.inner: R
+pub field kernal_api::gfx::Tracked.rect: kernal_api::gfx::Rect
 pub field kernal_api::global_hotkey::Modifiers.alt: bool
 pub field kernal_api::global_hotkey::Modifiers.ctrl: bool
 pub field kernal_api::global_hotkey::Modifiers.meta: bool
@@ -8109,67 +8259,146 @@ pub fn kernal_api::gfx::Frame::available_height(self: &Self) -> f32
 pub fn kernal_api::gfx::Frame::available_width(self: &Self) -> f32
 pub fn kernal_api::gfx::Frame::button(self: &mut Self, text: &str) -> bool
 pub fn kernal_api::gfx::Frame::button_click(self: &mut Self, text: &str) -> core::option::Option<kernal_api::gfx::PointerButton>
+pub fn kernal_api::gfx::Frame::button_with(self: &mut Self, text: &str, kind: kernal_api::gfx::ButtonKind) -> bool
 pub fn kernal_api::gfx::Frame::card<R>(self: &mut Self, contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Frame<'_>) -> R) -> R
+pub fn kernal_api::gfx::Frame::centered_column<R>(self: &mut Self, max_width: f32, min_inset: f32, contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Frame<'_>) -> R) -> R
 pub fn kernal_api::gfx::Frame::clear_keyboard_focus(self: &mut Self)
+pub fn kernal_api::gfx::Frame::clickable_region(self: &mut Self, style: &kernal_api::gfx::RegionStyle, contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Frame<'_>)) -> bool
 pub fn kernal_api::gfx::Frame::close(self: &mut Self)
 pub fn kernal_api::gfx::Frame::code_box(self: &mut Self, text: &str)
+pub fn kernal_api::gfx::Frame::copy_text(self: &mut Self, text: &str)
+pub fn kernal_api::gfx::Frame::divider_line(self: &mut Self, color: kernal_api::gfx::Color)
 pub fn kernal_api::gfx::Frame::enabled<R>(self: &mut Self, enabled: bool, contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Frame<'_>) -> R) -> R
 pub fn kernal_api::gfx::Frame::events(self: &Self) -> &[kernal_api::gfx::Event]
+pub fn kernal_api::gfx::Frame::focus_next_field(self: &mut Self)
+pub fn kernal_api::gfx::Frame::gradient_bar(self: &mut Self, stops: &[kernal_api::gfx::Color], height: f32)
 pub fn kernal_api::gfx::Frame::grid<R>(self: &mut Self, id: &str, columns: &[kernal_api::gfx::Column], contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Grid<'_>) -> R) -> core::result::Result<R, kernal_api::gfx::GfxError>
 pub fn kernal_api::gfx::Frame::heading(self: &mut Self, text: &str)
 pub fn kernal_api::gfx::Frame::horizontal<R>(self: &mut Self, contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Frame<'_>) -> R) -> R
+pub fn kernal_api::gfx::Frame::horizontal_centered<R>(self: &mut Self, min_height: f32, contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Frame<'_>) -> R) -> R
 pub fn kernal_api::gfx::Frame::icon(self: &mut Self, icon: kernal_api::gfx::Icon, size: f32, role: kernal_api::gfx::TextRole)
+pub fn kernal_api::gfx::Frame::icon_color(self: &mut Self, icon: kernal_api::gfx::Icon, size: f32, color: kernal_api::gfx::Color)
+pub fn kernal_api::gfx::Frame::image_region<R>(self: &mut Self, id: &str, size: [usize; 2], rgba: &[u8], style: &kernal_api::gfx::RegionStyle, contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Frame<'_>) -> R) -> R
+pub fn kernal_api::gfx::Frame::image_rgba(self: &mut Self, id: &str, size: [usize; 2], rgba: &[u8], display_width: f32, display_height: f32, corner_radius: f32)
+pub fn kernal_api::gfx::Frame::install_fonts(self: &mut Self, body_ttf: core::option::Option<&'static [u8]>, display_ttf: core::option::Option<&'static [u8]>)
 pub fn kernal_api::gfx::Frame::label(self: &mut Self, text: &str)
 pub fn kernal_api::gfx::Frame::line_height(self: &Self, size: f32) -> f32
 pub fn kernal_api::gfx::Frame::list<R>(self: &mut Self, contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Frame<'_>) -> R) -> R
+pub fn kernal_api::gfx::Frame::markdown(self: &mut Self, text: &str) -> kernal_api::gfx::MarkdownOutput
+pub fn kernal_api::gfx::Frame::markdown_with(self: &mut Self, text: &str, options: &kernal_api::gfx::MarkdownOptions) -> kernal_api::gfx::MarkdownOutput
 pub fn kernal_api::gfx::Frame::monitors(self: &Self) -> &[kernal_api::gfx::MonitorInfo]
+pub fn kernal_api::gfx::Frame::pane<R>(self: &mut Self, options: &kernal_api::gfx::PaneOptions<'_>, contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Frame<'_>) -> R) -> R
+pub fn kernal_api::gfx::Frame::pixels_per_point(self: &Self) -> f32
 pub fn kernal_api::gfx::Frame::primary_button(self: &mut Self, text: &str) -> bool
 pub fn kernal_api::gfx::Frame::progress(self: &mut Self, fraction: f32, text: core::option::Option<&str>)
 pub fn kernal_api::gfx::Frame::radio(self: &mut Self, selected: bool, text: &str) -> bool
+pub fn kernal_api::gfx::Frame::region<R>(self: &mut Self, style: &kernal_api::gfx::RegionStyle, contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Frame<'_>) -> R) -> R
 pub fn kernal_api::gfx::Frame::request_attention(self: &mut Self)
 pub fn kernal_api::gfx::Frame::request_focus(self: &mut Self)
 pub fn kernal_api::gfx::Frame::request_repaint(self: &mut Self)
 pub fn kernal_api::gfx::Frame::request_repaint_after(self: &mut Self, after: core::time::Duration)
 pub fn kernal_api::gfx::Frame::request_screenshot(self: &mut Self)
+pub fn kernal_api::gfx::Frame::retained(self: &mut Self, id: &str, refresh: bool, contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Frame<'_>)) -> bool
 pub fn kernal_api::gfx::Frame::right_aligned<R>(self: &mut Self, contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Frame<'_>) -> R) -> R
 pub fn kernal_api::gfx::Frame::scroll<R>(self: &mut Self, height: f32, contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Frame<'_>) -> R) -> R
+pub fn kernal_api::gfx::Frame::scroll_rows(self: &mut Self, options: &kernal_api::gfx::ScrollOptions<'_>, row_height: f32, rows: usize, row: impl core::ops::function::FnMut(&mut kernal_api::gfx::Frame<'_>, usize)) -> kernal_api::gfx::Scrolled<()>
+pub fn kernal_api::gfx::Frame::scroll_with<R>(self: &mut Self, options: &kernal_api::gfx::ScrollOptions<'_>, contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Frame<'_>) -> R) -> kernal_api::gfx::Scrolled<R>
 pub fn kernal_api::gfx::Frame::secondary_button(self: &mut Self, text: &str) -> bool
 pub fn kernal_api::gfx::Frame::secret_field(self: &mut Self, value: &mut alloc::string::String, multiline: bool) -> bool
 pub fn kernal_api::gfx::Frame::secret_input(self: &mut Self, value: &mut alloc::string::String, multiline: bool) -> kernal_api::gfx::SecretInput
 pub fn kernal_api::gfx::Frame::secret_input_labelled(self: &mut Self, label: &str, value: &mut alloc::string::String, multiline: bool) -> kernal_api::gfx::SecretInput
 pub fn kernal_api::gfx::Frame::selectable_row(self: &mut Self, text: &str, selected: bool) -> bool
 pub fn kernal_api::gfx::Frame::separator(self: &mut Self)
+pub fn kernal_api::gfx::Frame::set_auto_focus(self: &mut Self, auto_focus: bool)
 pub fn kernal_api::gfx::Frame::set_dock_length(self: &mut Self, length: kernal_api::gfx::DockLength) -> core::result::Result<(), kernal_api::gfx::GfxError>
 pub fn kernal_api::gfx::Frame::set_monitor(self: &mut Self, monitor: kernal_api::gfx::Monitor) -> core::result::Result<(), kernal_api::gfx::GfxError>
 pub fn kernal_api::gfx::Frame::set_theme(self: &mut Self, theme: kernal_api::gfx::Theme)
 pub fn kernal_api::gfx::Frame::show_panel(self: &mut Self, panel: &kernal_api::gfx::PanelOptions) -> core::result::Result<(), kernal_api::gfx::GfxError>
+pub fn kernal_api::gfx::Frame::sized_label(self: &mut Self, text: &str, size: f32, style: kernal_api::gfx::TextStyle)
 pub fn kernal_api::gfx::Frame::slider(self: &mut Self, value: &mut f64, range: core::ops::range::RangeInclusive<f64>, text: &str) -> bool
 pub fn kernal_api::gfx::Frame::space(self: &mut Self, amount: f32)
 pub fn kernal_api::gfx::Frame::sparkline(self: &mut Self, samples: &[f32], height: f32, role: kernal_api::gfx::TextRole)
 pub fn kernal_api::gfx::Frame::status(self: &mut Self, text: &str, role: kernal_api::gfx::TextRole)
 pub fn kernal_api::gfx::Frame::styled_label(self: &mut Self, text: &str, style: kernal_api::gfx::TextStyle)
 pub fn kernal_api::gfx::Frame::text_area(self: &mut Self, value: &mut alloc::string::String, rows: usize) -> bool
+pub fn kernal_api::gfx::Frame::text_area_with(self: &mut Self, value: &mut alloc::string::String, options: &kernal_api::gfx::TextAreaOptions<'_>) -> kernal_api::gfx::TextAreaOutput
 pub fn kernal_api::gfx::Frame::text_field(self: &mut Self, value: &mut alloc::string::String) -> bool
 pub fn kernal_api::gfx::Frame::text_width(self: &Self, text: &str, size: f32) -> f32
 pub fn kernal_api::gfx::Frame::toggle(self: &mut Self, value: &mut bool, text: &str) -> bool
+pub fn kernal_api::gfx::Frame::tracked<R>(self: &mut Self, contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Frame<'_>) -> R) -> kernal_api::gfx::Tracked<R>
 pub fn kernal_api::gfx::Frame::vertical<R>(self: &mut Self, contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Frame<'_>) -> R) -> R
+pub fn kernal_api::gfx::Frame::virtual_row(self: &mut Self, height: core::option::Option<f32>, contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Frame<'_>)) -> f32
+pub fn kernal_api::gfx::Frame::waker(self: &Self) -> kernal_api::gfx::Waker
 pub fn kernal_api::gfx::Frame::with_tooltip<R>(self: &mut Self, text: &str, contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Frame<'_>) -> R) -> R
 pub fn kernal_api::gfx::GfxError::kind(self: &Self) -> kernal_api::gfx::GfxErrorKind
 pub fn kernal_api::gfx::Grid::cell<R>(self: &mut Self, contents: impl core::ops::function::FnOnce(&mut kernal_api::gfx::Frame<'_>) -> R) -> R
+pub fn kernal_api::gfx::Harness::advance(self: &mut Self, by: core::time::Duration)
+pub fn kernal_api::gfx::Harness::click(self: &mut Self, app: &mut impl kernal_api::gfx::App, x: f32, y: f32)
+pub fn kernal_api::gfx::Harness::click_text(self: &mut Self, app: &mut impl kernal_api::gfx::App, text: &str) -> bool
+pub fn kernal_api::gfx::Harness::clipboard(self: &Self) -> core::option::Option<&str>
+pub fn kernal_api::gfx::Harness::closed(self: &Self) -> bool
+pub fn kernal_api::gfx::Harness::find_all_text(self: &Self, text: &str) -> alloc::vec::Vec<kernal_api::gfx::Rect>
+pub fn kernal_api::gfx::Harness::find_text(self: &Self, text: &str) -> core::option::Option<kernal_api::gfx::Rect>
+pub fn kernal_api::gfx::Harness::key(self: &mut Self, key: kernal_api::gfx::Key, modifiers: kernal_api::gfx::Modifiers)
+pub fn kernal_api::gfx::Harness::new(options: &kernal_api::gfx::WindowOptions) -> core::result::Result<Self, kernal_api::gfx::GfxError>
+pub fn kernal_api::gfx::Harness::pointer_button(self: &mut Self, button: kernal_api::gfx::PointerButton, pressed: bool, x: f32, y: f32)
+pub fn kernal_api::gfx::Harness::pointer_move(self: &mut Self, x: f32, y: f32)
+pub fn kernal_api::gfx::Harness::push(self: &mut Self, event: kernal_api::gfx::Event)
+pub fn kernal_api::gfx::Harness::run(self: &mut Self, app: &mut impl kernal_api::gfx::App, frames: usize)
+pub fn kernal_api::gfx::Harness::scroll(self: &mut Self, dx: f32, dy: f32)
+pub fn kernal_api::gfx::Harness::set_clipboard(self: &mut Self, text: &str)
+pub fn kernal_api::gfx::Harness::snapshot(self: &mut Self) -> kernal_api::gfx::Snapshot
+pub fn kernal_api::gfx::Harness::step(self: &mut Self, app: &mut impl kernal_api::gfx::App)
+pub fn kernal_api::gfx::Harness::text(self: &mut Self, text: &str)
+pub fn kernal_api::gfx::Harness::with_options(options: &kernal_api::gfx::WindowOptions, snapshot_options: &kernal_api::gfx::SnapshotOptions) -> core::result::Result<Self, kernal_api::gfx::GfxError>
+pub fn kernal_api::gfx::MarkdownOptions::new() -> Self
+pub fn kernal_api::gfx::MarkdownOptions::streaming(self: Self, streaming: bool) -> Self
+pub fn kernal_api::gfx::PaneOptions::divider(self: Self, divider: bool) -> Self [impl<'a>]
+pub fn kernal_api::gfx::PaneOptions::fill(self: Self, fill: kernal_api::gfx::Color) -> Self [impl<'a>]
+pub fn kernal_api::gfx::PaneOptions::fit(id: &'a str, edge: kernal_api::gfx::Edge) -> Self [impl<'a>]
+pub fn kernal_api::gfx::PaneOptions::fixed(id: &'a str, edge: kernal_api::gfx::Edge, size: f32) -> Self [impl<'a>]
+pub fn kernal_api::gfx::PaneOptions::padding(self: Self, padding: f32) -> Self [impl<'a>]
+pub fn kernal_api::gfx::PaneOptions::resizable(id: &'a str, edge: kernal_api::gfx::Edge, initial: f32, min: f32, max: f32) -> Self [impl<'a>]
 pub fn kernal_api::gfx::PanelOptions::edge(self: Self, edge: kernal_api::gfx::Edge) -> Self
 pub fn kernal_api::gfx::PanelOptions::new(width: f32, height: f32) -> Self
 pub fn kernal_api::gfx::PanelOptions::offset(self: Self, offset: f32) -> Self
 pub fn kernal_api::gfx::PanelOptions::size(self: &Self) -> (f32, f32)
+pub fn kernal_api::gfx::Rect::center(self: &Self) -> (f32, f32)
+pub fn kernal_api::gfx::Rect::contains(self: &Self, x: f32, y: f32) -> bool
+pub fn kernal_api::gfx::RegionStyle::border(self: Self, border: kernal_api::gfx::Color) -> Self
+pub fn kernal_api::gfx::RegionStyle::border_width(self: Self, width: f32) -> Self
+pub fn kernal_api::gfx::RegionStyle::corner_radius(self: Self, radius: f32) -> Self
+pub fn kernal_api::gfx::RegionStyle::fill(self: Self, fill: kernal_api::gfx::Color) -> Self
+pub fn kernal_api::gfx::RegionStyle::fill_height(self: Self, fill_height: bool) -> Self
+pub fn kernal_api::gfx::RegionStyle::full_width(self: Self, full_width: bool) -> Self
+pub fn kernal_api::gfx::RegionStyle::min_height(self: Self, height: f32) -> Self
+pub fn kernal_api::gfx::RegionStyle::new() -> Self
+pub fn kernal_api::gfx::RegionStyle::padding(self: Self, padding: f32) -> Self
+pub fn kernal_api::gfx::RegionStyle::padding_xy(self: Self, x: f32, y: f32) -> Self
+pub fn kernal_api::gfx::RegionStyle::shadow(self: Self, shadow: bool) -> Self
+pub fn kernal_api::gfx::RegionStyle::width(self: Self, width: f32) -> Self
+pub fn kernal_api::gfx::ScrollOptions::fill(id: &'a str) -> Self [impl<'a>]
+pub fn kernal_api::gfx::ScrollOptions::new(id: &'a str, height: f32) -> Self [impl<'a>]
+pub fn kernal_api::gfx::ScrollOptions::scroll_to_bottom(self: Self, jump: bool) -> Self [impl<'a>]
+pub fn kernal_api::gfx::ScrollOptions::stick_to_bottom(self: Self, stick: bool) -> Self [impl<'a>]
 pub fn kernal_api::gfx::Snapshot::height(self: &Self) -> u32
 pub fn kernal_api::gfx::Snapshot::rgba(self: &Self) -> &[u8]
 pub fn kernal_api::gfx::Snapshot::width(self: &Self) -> u32
 pub fn kernal_api::gfx::SnapshotOptions::new() -> Self
 pub fn kernal_api::gfx::SnapshotOptions::scale_factor(self: Self, scale_factor: f32) -> Self
 pub fn kernal_api::gfx::SnapshotOptions::time_secs(self: Self, time_secs: f64) -> Self
+pub fn kernal_api::gfx::TextAreaOptions::desired_width(self: Self, width: f32) -> Self [impl<'a>]
+pub fn kernal_api::gfx::TextAreaOptions::frameless(self: Self, frameless: bool) -> Self [impl<'a>]
+pub fn kernal_api::gfx::TextAreaOptions::monospace(self: Self, monospace: bool) -> Self [impl<'a>]
+pub fn kernal_api::gfx::TextAreaOptions::new() -> Self [impl<'a>]
+pub fn kernal_api::gfx::TextAreaOptions::placeholder(self: Self, placeholder: &'a str) -> Self [impl<'a>]
+pub fn kernal_api::gfx::TextAreaOptions::rows(self: Self, min: usize, max: usize) -> Self [impl<'a>]
+pub fn kernal_api::gfx::TextAreaOptions::submit_on_enter(self: Self, submit: bool) -> Self [impl<'a>]
 pub fn kernal_api::gfx::Theme::background_color(self: &Self) -> kernal_api::gfx::Color
 pub fn kernal_api::gfx::Theme::for_panel(self: Self) -> Self
 pub fn kernal_api::gfx::Theme::role_color(self: &Self, role: kernal_api::gfx::TextRole) -> kernal_api::gfx::Color
 pub fn kernal_api::gfx::Theme::with_mode(mode: kernal_api::gfx::ThemeMode) -> Self
+pub fn kernal_api::gfx::Waker::wake(self: &Self)
 pub fn kernal_api::gfx::WindowOptions::always_on_top(self: Self, always_on_top: bool) -> Self
 pub fn kernal_api::gfx::WindowOptions::click_through(self: Self, click_through: bool) -> Self
 pub fn kernal_api::gfx::WindowOptions::decorations(self: Self, decorations: bool) -> Self
@@ -9454,14 +9683,26 @@ pub struct kernal_api::gfx::Column
 pub struct kernal_api::gfx::Frame<'a> /* private fields */
 pub struct kernal_api::gfx::GfxError /* private fields */
 pub struct kernal_api::gfx::Grid<'a> /* private fields */
+pub struct kernal_api::gfx::Harness /* private fields */
+pub struct kernal_api::gfx::MarkdownOptions /* private fields */
+pub struct kernal_api::gfx::MarkdownOutput #[non_exhaustive]
 pub struct kernal_api::gfx::Modifiers
 pub struct kernal_api::gfx::MonitorInfo #[non_exhaustive]
+pub struct kernal_api::gfx::PaneOptions<'a> /* private fields */
 pub struct kernal_api::gfx::PanelOptions /* private fields */
+pub struct kernal_api::gfx::Rect
+pub struct kernal_api::gfx::RegionStyle /* private fields */
+pub struct kernal_api::gfx::ScrollOptions<'a> /* private fields */
+pub struct kernal_api::gfx::Scrolled<R> #[non_exhaustive]
 pub struct kernal_api::gfx::SecretInput #[non_exhaustive]
 pub struct kernal_api::gfx::Snapshot /* private fields */
 pub struct kernal_api::gfx::SnapshotOptions
+pub struct kernal_api::gfx::TextAreaOptions<'a> /* private fields */
+pub struct kernal_api::gfx::TextAreaOutput #[non_exhaustive]
 pub struct kernal_api::gfx::TextStyle
 pub struct kernal_api::gfx::Theme #[non_exhaustive]
+pub struct kernal_api::gfx::Tracked<R> #[non_exhaustive]
+pub struct kernal_api::gfx::Waker /* private fields */
 pub struct kernal_api::gfx::WindowOptions /* private fields */
 pub struct kernal_api::global_hotkey::Chord /* private fields */
 pub struct kernal_api::global_hotkey::HotkeyHandle /* private fields */
@@ -10089,6 +10330,11 @@ pub variant kernal_api::fs_scan::ScanCapability::Automatic
 pub variant kernal_api::fs_scan::ScanCapability::DirectoryWalk
 pub variant kernal_api::gfx::BackendKind::Egui
 pub variant kernal_api::gfx::BackendKind::None
+pub variant kernal_api::gfx::ButtonKind::Ghost
+pub variant kernal_api::gfx::ButtonKind::Primary
+pub variant kernal_api::gfx::ButtonKind::Secondary
+pub variant kernal_api::gfx::ButtonKind::Standard
+pub variant kernal_api::gfx::ButtonKind::Subtle
 pub variant kernal_api::gfx::ColumnAlign::Left
 pub variant kernal_api::gfx::ColumnAlign::Right
 pub variant kernal_api::gfx::DockAlign::Center
@@ -10115,10 +10361,37 @@ pub variant kernal_api::gfx::GfxErrorKind::InvalidOptions
 pub variant kernal_api::gfx::GfxErrorKind::NoBackend
 pub variant kernal_api::gfx::GfxErrorKind::UnknownMonitor
 pub variant kernal_api::gfx::GfxErrorKind::Unsupported
+pub variant kernal_api::gfx::Icon::AgentAvatar
+pub variant kernal_api::gfx::Icon::Archive
+pub variant kernal_api::gfx::Icon::Bell
+pub variant kernal_api::gfx::Icon::Bolt
+pub variant kernal_api::gfx::Icon::Bot
+pub variant kernal_api::gfx::Icon::BrandMark
+pub variant kernal_api::gfx::Icon::Chat
+pub variant kernal_api::gfx::Icon::CheckSquare
+pub variant kernal_api::gfx::Icon::ChevronDown
+pub variant kernal_api::gfx::Icon::ChevronRight
+pub variant kernal_api::gfx::Icon::Clock
+pub variant kernal_api::gfx::Icon::CollapseBar
+pub variant kernal_api::gfx::Icon::Filter
+pub variant kernal_api::gfx::Icon::Folder
+pub variant kernal_api::gfx::Icon::Gear
+pub variant kernal_api::gfx::Icon::Hash
+pub variant kernal_api::gfx::Icon::Heart
+pub variant kernal_api::gfx::Icon::Home
 pub variant kernal_api::gfx::Icon::Key
+pub variant kernal_api::gfx::Icon::Link
 pub variant kernal_api::gfx::Icon::Lock
+pub variant kernal_api::gfx::Icon::Mic
+pub variant kernal_api::gfx::Icon::PanelRight
+pub variant kernal_api::gfx::Icon::Plus
+pub variant kernal_api::gfx::Icon::Search
+pub variant kernal_api::gfx::Icon::Send
 pub variant kernal_api::gfx::Icon::Shield
+pub variant kernal_api::gfx::Icon::Store
+pub variant kernal_api::gfx::Icon::Users
 pub variant kernal_api::gfx::Icon::Warning
+pub variant kernal_api::gfx::Icon::Waveform
 pub variant kernal_api::gfx::Key::ArrowDown
 pub variant kernal_api::gfx::Key::ArrowLeft
 pub variant kernal_api::gfx::Key::ArrowRight
