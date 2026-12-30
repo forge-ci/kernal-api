@@ -608,7 +608,7 @@ impl FrameHost {
         shapes: Vec<egui::epaint::ClippedShape>,
         delta: &egui::TexturesDelta,
         clear: [f32; 4],
-        mut target: Option<&mut [u8]>,
+        target: Option<&mut [u8]>,
     ) {
         let full_rect = [0, 0, w as usize, h as usize];
         if self.size != [w, h] {
@@ -616,16 +616,8 @@ impl FrameHost {
             self.size = [w, h];
             self.history.invalidate();
             let jobs = self.ctx.tessellate(shapes, ppp);
-            self.renderer.paint_region(
-                w,
-                h,
-                ppp,
-                &jobs,
-                clear,
-                full_rect,
-                None,
-                target.as_deref_mut(),
-            );
+            self.renderer
+                .paint_region(w, h, ppp, &jobs, clear, full_rect, None, target);
             return;
         }
         // A partial Managed(0) patch only appends to the font atlas.
@@ -639,19 +631,16 @@ impl FrameHost {
         if self.history.common < self.cached_shapes {
             self.cached_shapes = 0;
         }
+        // Only verification needs to read the destination after painting.
+        #[cfg(feature = "gfx-bench")]
+        let mut verification_target = target;
+        #[cfg(feature = "gfx-bench")]
+        let target = verification_target.as_deref_mut();
         match self.damage {
             None => {
                 let jobs = self.ctx.tessellate(self.history.all(), ppp);
-                self.renderer.paint_region(
-                    w,
-                    h,
-                    ppp,
-                    &jobs,
-                    clear,
-                    full_rect,
-                    None,
-                    target.as_deref_mut(),
-                );
+                self.renderer
+                    .paint_region(w, h, ppp, &jobs, clear, full_rect, None, target);
             }
             Some([0, 0, 0, 0]) => {}
             Some(rect) => {
@@ -678,21 +667,13 @@ impl FrameHost {
                     .ctx
                     .tessellate(self.history.repair(self.cached_shapes, rect, ppp), ppp);
                 let under = (self.cached_shapes != 0).then_some(self.background.as_slice());
-                self.renderer.paint_region(
-                    w,
-                    h,
-                    ppp,
-                    &jobs,
-                    clear,
-                    rect,
-                    under,
-                    target.as_deref_mut(),
-                );
+                self.renderer
+                    .paint_region(w, h, ppp, &jobs, clear, rect, under, target);
             }
         }
         #[cfg(feature = "gfx-bench")]
         if self.damage.is_some() && crate::env::EnvKey::KernalVerifyDamage.flag() {
-            let partial = if let Some(target) = target {
+            let partial = if let Some(target) = verification_target {
                 let mut bytes = target[..w as usize * h as usize * 4].to_vec();
                 for pixel in bytes.as_chunks_mut::<4>().0 {
                     pixel.swap(0, 2);
