@@ -452,7 +452,7 @@ fn paint_icon(painter: &egui::Painter, rect: egui::Rect, icon: Icon, color: egui
     }
 }
 
-#[allow(clippy::too_many_lines, reason = "vector icon stroke dispatch table")]
+#[expect(clippy::too_many_lines, reason = "vector icon stroke dispatch table")]
 fn paint_line_icon(
     painter: &egui::Painter,
     rect: egui::Rect,

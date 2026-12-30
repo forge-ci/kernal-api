@@ -13,7 +13,7 @@ Trace requested logical size, actual framebuffer pixels, pixels per point, mouse
 
 - From kernal-api on Linux run `timeout --kill-after=5 240 soldr cargo test --locked --lib --features gfx-gl,gfx-bench native_dpi`. Exercise one-axis Wayland configure requests, integer buffer scales and damage in physical pixels. Use a real compositor for output transitions.
 - For live X11 use `timeout --kill-after=5 100 uv run --no-project python .agents/skills/native-graphics/scripts/check_x11.py "$DESKTOP_NATIVE"` with the absolute apps/desktop-native directory and its built release binary. Requires Xvfb and xrdb. The script owns a private display. Keep a client connected while setting Xft.dpi or the server can reset the resource database.
-- On Windows and macOS select the existing macOS x86_64 tests workflow's native-dpi job via manual dispatch or run `soldr cargo test --locked --lib --features gfx-egui native_dpi -- --include-ignored --test-threads=1` on the corresponding host. Nightly and release use this filter. Cross-compiling confirms types only. For manual testing move a live window between monitors, test first click and focus, and check client bounds after each transition.
+- On Windows and macOS select the existing macOS x86_64 tests workflow's native-dpi job via manual dispatch or run `soldr cargo test --locked --lib --features gfx-egui native_dpi -- --include-ignored` on the corresponding host. Nightly and release use this filter. Cross-compiling confirms types only. For manual testing move a live window between monitors, test first click and focus, and check client bounds after each transition.
 
 ## Performance
 

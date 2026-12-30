@@ -80,7 +80,7 @@ jobs:
           save-cache: "false"
           cache: false
       - name: Exercise native display scaling
-        run: soldr cargo test --locked --lib --features gfx-egui native_dpi -- --include-ignored --test-threads=1
+        run: soldr cargo test --locked --lib --features gfx-egui native_dpi -- --include-ignored
 
   intel-macos-tests:
     if: ${{ !inputs.dpi_sha }}
