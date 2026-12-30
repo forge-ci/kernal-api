@@ -691,7 +691,7 @@ impl FrameHost {
             }
         }
         #[cfg(feature = "gfx-bench")]
-        if self.damage.is_some() && std::env::var_os("KERNAL_VERIFY_DAMAGE").is_some() {
+        if self.damage.is_some() && crate::env::EnvKey::KernalVerifyDamage.flag() {
             let partial = if let Some(target) = target {
                 let mut bytes = target[..w as usize * h as usize * 4].to_vec();
                 for pixel in bytes.as_chunks_mut::<4>().0 {

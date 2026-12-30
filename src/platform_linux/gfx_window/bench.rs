@@ -30,7 +30,7 @@ pub(super) fn run(
     case: &str,
     #[cfg(feature = "gfx-gl")] mut gpu: Option<gl::Gl>,
 ) -> Result<(), GfxError> {
-    let hd = std::env::var_os("BENCH_HIDPI").is_some();
+    let hd = EnvKey::BenchHidpi.flag();
     let ppp = if hd { 1.5 } else { 1. };
     let mut upload = X11Upload::default();
     let mut samples = Vec::new();

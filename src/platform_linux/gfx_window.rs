@@ -508,7 +508,7 @@ fn create_x11_window(
     conn.create_gc(gc, win, &CreateGCAux::new())
         .map_err(backend_error)?;
     #[cfg(feature = "gfx-bench")]
-    if std::env::var_os("KERNAL_FRAME_BENCH").is_some() {
+    if EnvKey::KernalFrameBench.is_set() {
         conn.change_window_attributes(
             win,
             &x11rb::protocol::xproto::ChangeWindowAttributesAux::new().override_redirect(1u32),
@@ -695,7 +695,7 @@ fn run_x11(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), GfxError> 
     #[cfg(feature = "gfx-gl")]
     let gpu = gl::Gl::x11(&conn, screen_num, win, width, height)?;
     #[cfg(feature = "gfx-bench")]
-    if let Ok(case) = std::env::var("KERNAL_FRAME_BENCH") {
+    if let Some(case) = EnvKey::KernalFrameBench.get_string() {
         return bench::run(
             &conn,
             win,

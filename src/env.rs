@@ -14,6 +14,7 @@ use std::process::Command;
 /// Registered environment variables read or passed by `kernal-api`.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum EnvKey {
+    BenchHidpi,
     DbusSessionBusAddress,
     Display,
     GdkBackend,
@@ -33,6 +34,9 @@ pub(crate) enum EnvKey {
     KernalApiTlsPlatformRoots,
     KernalCompilerGuestWasm,
     KernalComponentCompilerWasm,
+    KernalFrameBench,
+    KernalVerifyDamage,
+    LibglAlwaysSoftware,
     LocalAppData,
     Logname,
     Path,
@@ -54,6 +58,7 @@ impl EnvKey {
     /// Wire name of the environment variable as registered in `docs/env.json`.
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
+            Self::BenchHidpi => "BENCH_HIDPI",
             Self::DbusSessionBusAddress => "DBUS_SESSION_BUS_ADDRESS",
             Self::Display => "DISPLAY",
             Self::GdkBackend => "GDK_BACKEND",
@@ -73,6 +78,9 @@ impl EnvKey {
             Self::KernalApiTlsPlatformRoots => "KERNAL_API_TLS_PLATFORM_ROOTS",
             Self::KernalCompilerGuestWasm => "KERNAL_COMPILER_GUEST_WASM",
             Self::KernalComponentCompilerWasm => "KERNAL_COMPONENT_COMPILER_WASM",
+            Self::KernalFrameBench => "KERNAL_FRAME_BENCH",
+            Self::KernalVerifyDamage => "KERNAL_VERIFY_DAMAGE",
+            Self::LibglAlwaysSoftware => "LIBGL_ALWAYS_SOFTWARE",
             Self::LocalAppData => "LOCALAPPDATA",
             Self::Logname => "LOGNAME",
             Self::Path => "PATH",

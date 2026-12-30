@@ -113,7 +113,7 @@ impl Gl {
         window: RawWindowHandle,
         visual: Option<u32>,
     ) -> Option<Self> {
-        if std::env::var_os("LIBGL_ALWAYS_SOFTWARE").is_some() {
+        if EnvKey::LibglAlwaysSoftware.flag() {
             return None;
         }
         // SAFETY: the host owns the display and window until after Gl drops.
@@ -243,7 +243,7 @@ impl Gl {
                         self.painter
                             .paint_and_update_textures(self.size, ppp, &jobs, delta);
                         #[cfg(feature = "gfx-bench")]
-                        if std::env::var_os("KERNAL_VERIFY_DAMAGE").is_some() {
+                        if EnvKey::KernalVerifyDamage.flag() {
                             let partial = self.read_back();
                             self.painter.clear(self.size, clear);
                             let all = ctx.tessellate(self.history.all(), ppp);
