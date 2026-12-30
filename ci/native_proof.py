@@ -236,16 +236,23 @@ def capture(arguments: Sequence[object], *, env: dict[str, str] | None = None, c
 class ProofDeadlineExceeded(RuntimeError):
     """A proof outlived its bound; the message names the test and the portal."""
 
+    def __init__(self, message: str, output: str = "") -> None:
+        super().__init__(message)
+        self.output = output
 
-# libtest prints `test <name> ... ` and only ends the line when the test does,
-# so the running test is the last such prefix in the output.
+
+# Serial libtest prints a prefix before execution. Parallel libtest normally
+# prints the name at completion, after any uncaptured diagnostics.
 RUNNING_TEST = re.compile(r"^test (\S+) \.\.\. ", re.MULTILINE)
+COMPLETED_TEST = re.compile(r"(?:ok|FAILED|ignored)\b")
 FAILED_PORTAL = re.compile(r"Activated service '(org\.freedesktop\.[\w.]*portal[\w.]*)' failed")
 
 
 def deadline_message(what: str, deadline: float, output: str) -> str:
-    tests = RUNNING_TEST.findall(output)
-    running = f"while `{tests[-1]}` was running" if tests else "before any test started"
+    tests = list(RUNNING_TEST.finditer(output))
+    running = "without an identifiable active test"
+    if tests and not COMPLETED_TEST.match(output, tests[-1].end()):
+        running = f"while `{tests[-1][1]}` was running"
     portals = sorted(set(FAILED_PORTAL.findall(output)))
     portal = (
         f"; the session bus failed to activate {', '.join(portals)}, so the webview was waiting on a"
@@ -326,7 +333,7 @@ def only_hangs(output: str) -> bool:
         if begin < 0:
             return False
         segment = output[begin : min(start for start in starts if start > begin)]
-        if not HANG_MARKERS.search(segment):
+        if segment.startswith(f"test {test} ... FAILED") or not HANG_MARKERS.search(segment):
             return False
     return True
 
@@ -345,7 +352,8 @@ def display_proof(run: Callable[[], str], what: str, soft_fail: bool) -> str | N
     try:
         return run()
     except ProofDeadlineExceeded as error:
-        if not soft_fail:
+        # A later hang must not hide a failure already printed by libtest.
+        if not soft_fail or re.search(r"^(?:test \S+ \.\.\. )?FAILED$", error.output, re.MULTILINE):
             raise
         report_quarantined(what, str(error))
     except subprocess.CalledProcessError as error:
@@ -423,7 +431,7 @@ def stream(
             output = b"".join(received).decode(errors="replace")
             message = deadline_message(what, deadline or 0, output)
             print(f"\n##[error]{message}", flush=True)
-            raise ProofDeadlineExceeded(message) from None
+            raise ProofDeadlineExceeded(message, output) from None
         if not chunk:
             break
         received.append(chunk)
@@ -799,6 +807,9 @@ def run_compiler(root: Path, manifest: ProofManifest, guest_dir: Path, work: Pat
 
 def run_screenshot(root: Path, manifest: ProofManifest, guest_dir: Path, work: Path, native_target: str) -> None:
     soft_fail = quarantined(native_target)
+    # #617 needs serial libtest prefixes to attribute --nocapture diagnostics
+    # to each failed display test. Parallel completion lines arrive too late.
+    display_threads = ["--test-threads=1"] if soft_fail else []
     base = _env.child_env(
         {
             EnvKey.KERNAL_API_SCREENSHOT_ARTIFACT_WASM: str(guest_dir / GUESTS["screenshot"]),
@@ -823,6 +834,7 @@ def run_screenshot(root: Path, manifest: ProofManifest, guest_dir: Path, work: P
                     "wasm_tauri_screenshot::",
                     "--ignored",
                     "--nocapture",
+                    *display_threads,
                     "--skip",
                     GUEST_BUILDING_SCREENSHOT_TEST,
                 ],
@@ -850,6 +862,7 @@ def run_screenshot(root: Path, manifest: ProofManifest, guest_dir: Path, work: P
                     "wasm_tauri_screenshot::",
                     "--ignored",
                     "--nocapture",
+                    *display_threads,
                 ],
                 admission_env,
             ),

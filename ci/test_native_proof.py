@@ -599,6 +599,40 @@ BROKEN = HUNG.replace("test fast ... ok\n", "test fast ... assertion failed\nFAI
 
 
 class Quarantine617Tests(unittest.TestCase):
+    def test_815_only_quarantined_display_proofs_request_serial_output(self):
+        arm = "aarch64-unknown-linux-gnu"
+        for target, flag in ((arm, "1"), (arm, ""), ("x86_64-unknown-linux-gnu", "")):
+            with self.subTest(target=target, flag=flag), patch.dict(os.environ, {proof.QUARANTINE_ENV: flag}):
+                host = FakeHost()
+                _run_suite_for_case(self, target, "screenshot", host, system="Linux")
+                displays = 0
+                for args, _ in host.calls:
+                    display = "wasm_tauri_screenshot::" in args and "--ignored" in args
+                    if display:
+                        displays += 1
+                        self.assertIn("--nocapture", args)
+                    self.assertEqual("--test-threads=1" in args, display and flag == "1", args)
+                self.assertEqual(displays, 2)
+
+    def test_815_parallel_completion_lines_cannot_own_later_diagnostics(self):
+        # Parallel libtest prints the panic before the test's completion.
+        # The second test's deadline must not excuse the first assertion.
+        parallel = (
+            "thread 'broken' panicked at assertion failed\n"
+            "test broken ... FAILED\n"
+            "kernal-screenshot-runner deadline-elapsed\n"
+            "test slow ... ok\n\nfailures:\n    broken\n"
+        )
+        self.assertFalse(proof.only_hangs(parallel))
+        self.assertNotIn("while `broken`", proof.deadline_message("proof", 1, "test broken ... FAILED\n"))
+
+    def test_815_a_later_timeout_cannot_hide_an_assertion(self):
+        def run():
+            raise proof.ProofDeadlineExceeded("hung", "test bad ... assertion failed\nFAILED\ntest slow ... ")
+
+        with self.assertRaises(proof.ProofDeadlineExceeded):
+            proof.display_proof(run, "proof", True)
+
     def test_only_aarch64_linux_may_quarantine(self):
         with patch.dict(os.environ, {proof.QUARANTINE_ENV: "1"}):
             self.assertTrue(proof.quarantined("aarch64-unknown-linux-gnu"))
