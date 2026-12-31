@@ -301,9 +301,7 @@ class NativeProofJobsTests(unittest.TestCase):
                 code = [line for line in lines if not line.lstrip().startswith("#")]
                 for line in code:
                     # Quarantine617Tests checks the actual commands on both sides of this exception.
-                    if path == root / "ci/native_proof.py" and line.strip() == (
-                        'display_threads = ["--test-threads=1"] if soft_fail else []'
-                    ):
+                    if path == root / "ci/native_proof.py" and line.strip() == 'serial_display = ["--test-threads=1"]':
                         continue
                     self.assertNotRegex(line, policy)
                     if path.suffix == ".toml":
