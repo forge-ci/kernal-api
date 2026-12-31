@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use raw_window_handle::RawWindowHandle;
 use zeroize::Zeroizing;
 
-use crate::gfx::{App, Event, GfxError, Theme, WindowOptions};
+use crate::gfx::{App, DockLength, Event, GfxError, Monitor, Theme, WindowOptions};
 
 use super::rasterizer::SoftwareRenderer;
 use super::{
@@ -39,6 +39,9 @@ pub(crate) struct FrameHost {
     pub(crate) bench_layout: Duration,
     app: Box<dyn App>,
     dock: Option<window_dock::WindowDock>,
+    /// The last frame's `set_monitor` / `set_dock_length` requests.
+    dock_monitor: Option<Monitor>,
+    dock_length: Option<DockLength>,
     theme: Theme,
     pending_theme: Option<Theme>,
     transparent: bool,
@@ -177,6 +180,8 @@ impl FrameHost {
         Self {
             app,
             dock,
+            dock_monitor: None,
+            dock_length: None,
             theme: options.theme,
             pending_theme: None,
             transparent: options.transparent,
@@ -229,6 +234,33 @@ impl FrameHost {
         if let Some(dock) = self.dock.as_mut() {
             dock.detach();
         }
+    }
+
+    /// The dock and the move the last frame asked for, if any. The platform
+    /// host applies the update after the frame, with no borrow its message
+    /// handler needs, then calls [`Self::restore_dock`].
+    #[allow(dead_code, reason = "used by Windows and macOS window-dock hosts")]
+    pub(crate) fn take_dock_update(&mut self) -> Option<window_dock::DockUpdate> {
+        let monitor = self.dock_monitor.take();
+        let length = self.dock_length.take();
+        if monitor.is_none() && length.is_none() {
+            return None;
+        }
+        let dock = self.dock.take()?;
+        if monitor.is_some() {
+            // Deliver `Event::Monitor` promptly.
+            self.schedule_repaint(Duration::ZERO);
+        }
+        Some(window_dock::DockUpdate {
+            dock,
+            monitor,
+            length,
+        })
+    }
+
+    #[allow(dead_code, reason = "used by Windows and macOS window-dock hosts")]
+    pub(crate) fn restore_dock(&mut self, dock: window_dock::WindowDock) {
+        self.dock = Some(dock);
     }
 
     pub(crate) fn push_event(&mut self, event: egui::Event) {
@@ -444,7 +476,6 @@ impl FrameHost {
         let mut requested_theme = None;
         let mut requested_focus = false;
         let mut requested_attention = false;
-        let mut request_repaint_now = false;
 
         let mut full = self.ctx.run_ui(raw_input, |ui| {
             let ctx = ui.ctx().clone();
@@ -468,12 +499,9 @@ impl FrameHost {
             draw(ui, self.transparent, &mut shared, &mut |frame| {
                 app.frame(frame)
             });
-            if let Some(dock) = self.dock.as_mut() {
-                let moved = shared.monitor.is_some();
-                dock.update(shared.monitor.take(), shared.dock_length.take());
-                if moved {
-                    request_repaint_now = true;
-                }
+            if self.dock.is_some() {
+                self.dock_monitor = shared.monitor.take().or(self.dock_monitor.take());
+                self.dock_length = shared.dock_length.take().or(self.dock_length.take());
             }
             self.events = shared.events;
             requested_theme = shared.theme;
@@ -487,7 +515,7 @@ impl FrameHost {
         self.pending_attention |= requested_attention;
 
         self.pending_theme = requested_theme;
-        if self.pending_theme.is_some() || request_repaint_now {
+        if self.pending_theme.is_some() {
             self.schedule_repaint(Duration::ZERO);
         }
         if let Some(viewport) = full.viewport_output.get(&egui::ViewportId::ROOT) {

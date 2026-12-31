@@ -182,7 +182,7 @@ impl WindowDock {
 
     /// Apply a frame's `set_monitor` / `set_dock_length` requests. A failed
     /// native move leaves the dock where it was.
-    pub(crate) fn update(&mut self, monitor: Option<Monitor>, length: Option<DockLength>) {
+    fn update(&mut self, monitor: Option<Monitor>, length: Option<DockLength>) {
         let mut shape = self.shape;
         if let Some(length) = length {
             shape.length = length;
@@ -205,6 +205,23 @@ impl WindowDock {
 
     pub(crate) fn detach(&mut self) {
         self.host.detach();
+    }
+}
+
+/// A dock taken out of its frame host together with the move a frame asked
+/// for. Moving the window can send messages synchronously, so the platform
+/// host applies this while nothing that its message handler needs is borrowed.
+pub(crate) struct DockUpdate {
+    pub(crate) dock: WindowDock,
+    pub(crate) monitor: Option<Monitor>,
+    pub(crate) length: Option<DockLength>,
+}
+
+impl DockUpdate {
+    /// Move the dock and hand it back for `FrameHost::restore_dock`.
+    pub(crate) fn apply(mut self) -> WindowDock {
+        self.dock.update(self.monitor, self.length);
+        self.dock
     }
 }
 
