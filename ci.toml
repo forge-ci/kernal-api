@@ -152,7 +152,7 @@ setup-uv    = { require = { save-cache = "plan" } }
 # = the "Cancel the run" step (and cache-retention's deletes); the auto-release
 # `release` call passes both writes down to release.yml, whose release-assets job
 # creates the GitHub release; publish-crates mints crates.io's OIDC token.
-permissions = { "actions: write" = ["linux", "lockfiles", "wasm-guests", "desktop-status", "build", "test", "lint", "cache-retention", "cache-janitor", "release", "release-guard", "validate-and-package", "symbolizer-workers", "publish-pypi", "release-assets", "publish-crates"], "contents: write" = ["release", "release-assets"], "id-token: write" = ["publish-crates", "pool-linux", "pool-host-checks", "pool-lockfiles", "pool-wasm-guests", "pool-desktop-status", "pool-lint", "pool-dylint-library-tests", "pool-linux-cache-writer"], "pull-requests: read" = ["verify"] }
+permissions = { "actions: write" = ["linux", "lockfiles", "wasm-guests", "desktop-status", "build", "test", "lint", "cache-retention", "cache-janitor", "release", "release-guard", "validate-and-package", "symbolizer-workers", "publish-pypi", "release-assets", "publish-crates"], "contents: write" = ["release", "release-assets"], "id-token: write" = ["publish-crates", "pool-jobs"], "pull-requests: read" = ["verify"] }
 platform-selector = "src/lib.rs"
 # The CI host-facts facade owns Python host queries for GATE-011 fidelity;
 # callers consume its typed record. Production Rust selectors remain confined

@@ -199,18 +199,29 @@ jobs:
   # and no repo-cache snapshot is attached. One selector job per heavy job
   # (each fits forge-quick's 120 s budget) reserves a leased Dell runner;
   # forks and hosted mode run on hosted ubuntu-24.04.
-  pool-linux:
-    name: Select linux runner
+  # One selector for all heavy jobs: each step takes its own Signal lease, so the
+  # eight jobs cost one forge-quick runner instead of eight. pool-select shares one
+  # wait for starting runners between the steps of a job; a step left without a
+  # reservation keeps its job on the Dell pool (`fallback`).
+  pool-jobs:
+    name: Select job runners
     needs: [verify, priority-pool]
     runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 2
     permissions:
       id-token: write
     outputs:
-      runs-on: ${{ steps.select.outputs.runs-on || '"ubuntu-24.04"' }}
+      linux: ${{ steps.linux.outputs.runs-on || '"ubuntu-24.04"' }}
+      host-checks: ${{ steps.host-checks.outputs.runs-on || '"ubuntu-24.04"' }}
+      lockfiles: ${{ steps.lockfiles.outputs.runs-on || '"ubuntu-24.04"' }}
+      wasm-guests: ${{ steps.wasm-guests.outputs.runs-on || '"ubuntu-24.04"' }}
+      desktop-status: ${{ steps.desktop-status.outputs.runs-on || '"ubuntu-24.04"' }}
+      lint: ${{ steps.lint.outputs.runs-on || '"ubuntu-24.04"' }}
+      dylint-library-tests: ${{ steps.dylint-library-tests.outputs.runs-on || '"ubuntu-24.04"' }}
+      linux-cache-writer: ${{ steps.linux-cache-writer.outputs.runs-on || '"ubuntu-24.04"' }}
     steps:
-      - name: Reserve a leased Dell runner or fall back
-        id: select
+      - name: Reserve the linux runner or fall back
+        id: linux
         if: ${{ fromJSON(needs.verify.outputs.plan || '{}').lease_linux }}
         uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
@@ -219,22 +230,9 @@ jobs:
           source: lease
           lease-class: ${{ vars.FORGE_POOL_LEASE_CLASS }}
           lease-job: linux
-          # Until the Signal ledger admits this repo, a declined lease keeps
-          # the job on the Dell pool (legacy JIT) rather than hosted.
           fallback: ${{ needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS }}
-
-  pool-host-checks:
-    name: Select host_checks runner
-    needs: [verify, priority-pool]
-    runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
-    timeout-minutes: 2
-    permissions:
-      id-token: write
-    outputs:
-      runs-on: ${{ steps.select.outputs.runs-on || '"ubuntu-24.04"' }}
-    steps:
-      - name: Reserve a leased Dell runner or fall back
-        id: select
+      - name: Reserve the host-checks runner or fall back
+        id: host-checks
         if: ${{ fromJSON(needs.verify.outputs.plan || '{}').pool_eligible }}
         uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
@@ -243,22 +241,9 @@ jobs:
           source: lease
           lease-class: ${{ vars.FORGE_POOL_LEASE_CLASS }}
           lease-job: host-checks
-          # Until the Signal ledger admits this repo, a declined lease keeps
-          # the job on the Dell pool (legacy JIT) rather than hosted.
           fallback: ${{ needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS }}
-
-  pool-lockfiles:
-    name: Select lockfiles runner
-    needs: [verify, priority-pool]
-    runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
-    timeout-minutes: 2
-    permissions:
-      id-token: write
-    outputs:
-      runs-on: ${{ steps.select.outputs.runs-on || '"ubuntu-24.04"' }}
-    steps:
-      - name: Reserve a leased Dell runner or fall back
-        id: select
+      - name: Reserve the lockfiles runner or fall back
+        id: lockfiles
         if: ${{ fromJSON(needs.verify.outputs.plan || '{}').lease_queue_tier }}
         uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
@@ -267,22 +252,9 @@ jobs:
           source: lease
           lease-class: ${{ vars.FORGE_POOL_LEASE_CLASS }}
           lease-job: lockfiles
-          # Until the Signal ledger admits this repo, a declined lease keeps
-          # the job on the Dell pool (legacy JIT) rather than hosted.
           fallback: ${{ needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS }}
-
-  pool-wasm-guests:
-    name: Select wasm-guests runner
-    needs: [verify, priority-pool]
-    runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
-    timeout-minutes: 2
-    permissions:
-      id-token: write
-    outputs:
-      runs-on: ${{ steps.select.outputs.runs-on || '"ubuntu-24.04"' }}
-    steps:
-      - name: Reserve a leased Dell runner or fall back
-        id: select
+      - name: Reserve the wasm-guests runner or fall back
+        id: wasm-guests
         if: ${{ fromJSON(needs.verify.outputs.plan || '{}').lease_queue_tier }}
         uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
@@ -291,22 +263,9 @@ jobs:
           source: lease
           lease-class: ${{ vars.FORGE_POOL_LEASE_CLASS }}
           lease-job: wasm-guests
-          # Until the Signal ledger admits this repo, a declined lease keeps
-          # the job on the Dell pool (legacy JIT) rather than hosted.
           fallback: ${{ needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS }}
-
-  pool-desktop-status:
-    name: Select desktop-status runner
-    needs: [verify, priority-pool]
-    runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
-    timeout-minutes: 2
-    permissions:
-      id-token: write
-    outputs:
-      runs-on: ${{ steps.select.outputs.runs-on || '"ubuntu-24.04"' }}
-    steps:
-      - name: Reserve a leased Dell runner or fall back
-        id: select
+      - name: Reserve the desktop-status runner or fall back
+        id: desktop-status
         if: ${{ fromJSON(needs.verify.outputs.plan || '{}').lease_queue_tier }}
         uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
@@ -315,24 +274,10 @@ jobs:
           source: lease
           lease-class: ${{ vars.FORGE_POOL_LEASE_CLASS }}
           lease-job: desktop-status
-          # Until the Signal ledger admits this repo, a declined lease keeps
-          # the job on the Dell pool (legacy JIT) rather than hosted.
           fallback: ${{ needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS }}
-
-  pool-lint:
-    name: Select lint runner
-    needs: [verify, priority-pool]
-    if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_lint }}
-    runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
-    timeout-minutes: 2
-    permissions:
-      id-token: write
-    outputs:
-      runs-on: ${{ steps.select.outputs.runs-on || '"ubuntu-24.04"' }}
-    steps:
-      - name: Reserve a leased Dell runner or fall back
-        id: select
-        if: ${{ fromJSON(needs.verify.outputs.plan || '{}').lease_lint }}
+      - name: Reserve the lint runner or fall back
+        id: lint
+        if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_lint && fromJSON(needs.verify.outputs.plan || '{}').lease_lint }}
         uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
           labels: ${{ vars.FORGE_POOL_LABELS }}
@@ -340,22 +285,9 @@ jobs:
           source: lease
           lease-class: ${{ vars.FORGE_POOL_LEASE_CLASS }}
           lease-job: lint
-          # Until the Signal ledger admits this repo, a declined lease keeps
-          # the job on the Dell pool (legacy JIT) rather than hosted.
           fallback: ${{ needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS }}
-
-  pool-dylint-library-tests:
-    name: Select dylint_library_tests runner
-    needs: [verify, priority-pool]
-    runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
-    timeout-minutes: 2
-    permissions:
-      id-token: write
-    outputs:
-      runs-on: ${{ steps.select.outputs.runs-on || '"ubuntu-24.04"' }}
-    steps:
-      - name: Reserve a leased Dell runner or fall back
-        id: select
+      - name: Reserve the dylint-library-tests runner or fall back
+        id: dylint-library-tests
         if: ${{ fromJSON(needs.verify.outputs.plan || '{}').pool_eligible }}
         uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
@@ -364,22 +296,9 @@ jobs:
           source: lease
           lease-class: ${{ vars.FORGE_POOL_LEASE_CLASS }}
           lease-job: dylint-library-tests
-          # Until the Signal ledger admits this repo, a declined lease keeps
-          # the job on the Dell pool (legacy JIT) rather than hosted.
           fallback: ${{ needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS }}
-
-  pool-linux-cache-writer:
-    name: Select linux-cache-writer runner
-    needs: [verify, priority-pool]
-    runs-on: ${{ vars.FORGE_QUICK_LABELS != '' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON(vars.FORGE_QUICK_LABELS) || 'ubuntu-24.04' }}
-    timeout-minutes: 2
-    permissions:
-      id-token: write
-    outputs:
-      runs-on: ${{ steps.select.outputs.runs-on || '"ubuntu-24.04"' }}
-    steps:
-      - name: Reserve a leased Dell runner or fall back
-        id: select
+      - name: Reserve the linux-cache-writer runner or fall back
+        id: linux-cache-writer
         if: ${{ fromJSON(needs.verify.outputs.plan || '{}').lease_push }}
         uses: forge-ci/ci.yml/actions/pool-select@dbe7551a381fc67dc0bbbf6c01d13574fc32a9f8
         with:
@@ -388,8 +307,6 @@ jobs:
           source: lease
           lease-class: ${{ vars.FORGE_POOL_LEASE_CLASS }}
           lease-job: linux-cache-writer
-          # Until the Signal ledger admits this repo, a declined lease keeps
-          # the job on the Dell pool (legacy JIT) rather than hosted.
           fallback: ${{ needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS }}
 
   # Linux goes first and gates every other target. It compiles the same
@@ -398,14 +315,14 @@ jobs:
   # removes. On Linux the builder is the host, so everything runs in place,
   # on one runner: the Linux-only checks first, then lint and the full suite.
   linux:
-    needs: [verify, pool, pool-linux]
+    needs: [verify, pool, pool-jobs]
     # The nightly schedule and a dispatch select full mode (ci/ci_mode.py): the
     # full matrix (hosted macOS) and Full coverage. PRs, main pushes and the queue
     # never do.
     # Minimal attestations omit dependency-boundary; the queue must execute it.
     if: ${{ !cancelled() && needs.verify.result == 'success' }}
     # Full mode can occupy a runner for up to two hours. Keep it on hosted Ubuntu.
-    runs-on: ${{ fromJSON(needs.pool-linux.outputs.runs-on || '"ubuntu-24.04"') }}
+    runs-on: ${{ fromJSON(needs.pool-jobs.outputs.linux || '"ubuntu-24.04"') }}
     timeout-minutes: 120
     # A newer main push supersedes this one's validation; other events keep
     # the run-level group above.
@@ -697,8 +614,8 @@ jobs:
   # `--locked` resolution of every manifest (compilation boundary, external facade consumers) and the release tooling (`cargo tree --locked`). Runs 41989719729, 41770081641.
   host_checks:
     name: Host compile and static checks
-    needs: [verify, pool-host-checks]
-    runs-on: ${{ fromJSON(needs.pool-host-checks.outputs.runs-on) }}  # ci-lint: allow RUN-006 heavy Rust host_checks job routed via pool-host-checks
+    needs: [verify, pool-jobs]
+    runs-on: ${{ fromJSON(needs.pool-jobs.outputs.host-checks) }}  # ci-lint: allow RUN-006 heavy Rust host_checks job routed via pool-jobs
     timeout-minutes: 120
     permissions:
       contents: read
@@ -808,10 +725,10 @@ jobs:
   lockfiles:
     name: Lockfiles and release tooling
     # Attested head only (GATE-002); consumes typed plan from verify.
-    needs: [verify, pool-lockfiles]
+    needs: [verify, pool-jobs]
     # merge_group, push, dispatch and `ci-test` PRs (ci/ci_plan.py::CiPlan).
     if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_queue_tier }}
-    runs-on: ${{ fromJSON(needs.pool-lockfiles.outputs.runs-on) }}  # ci-lint: allow RUN-006 Rust lockfile build job routed via pool-lockfiles
+    runs-on: ${{ fromJSON(needs.pool-jobs.outputs.lockfiles) }}  # ci-lint: allow RUN-006 Rust lockfile build job routed via pool-jobs
     timeout-minutes: 30
     permissions:
       contents: read
@@ -872,10 +789,10 @@ jobs:
   wasm-guests:
     name: Build Wasm guests
     # Attested head only (GATE-002); consumes typed plan from verify.
-    needs: [verify, pool-wasm-guests]
+    needs: [verify, pool-jobs]
     # merge_group, push, dispatch and `ci-test` PRs (ci/ci_plan.py::CiPlan).
     if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_queue_tier }}
-    runs-on: ${{ fromJSON(needs.pool-wasm-guests.outputs.runs-on) }}  # ci-lint: allow RUN-006 Rust/Wasm guest build job routed via pool-wasm-guests
+    runs-on: ${{ fromJSON(needs.pool-jobs.outputs.wasm-guests) }}  # ci-lint: allow RUN-006 Rust/Wasm guest build job routed via pool-jobs
     timeout-minutes: 30
     permissions:
       contents: read
@@ -936,10 +853,10 @@ jobs:
   desktop-status:
     name: Desktop status (all features)
     # Attested head only (GATE-002); consumes typed plan from verify.
-    needs: [verify, pool-desktop-status, priority-pool]
+    needs: [verify, pool-jobs, priority-pool]
     # merge_group, push, dispatch and `ci-test` PRs (ci/ci_plan.py::CiPlan).
     if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_queue_tier }}
-    runs-on: ${{ fromJSON(needs.pool-desktop-status.outputs.runs-on) }}  # ci-lint: allow RUN-006 Rust desktop-status build job routed via pool-desktop-status
+    runs-on: ${{ fromJSON(needs.pool-jobs.outputs.desktop-status) }}  # ci-lint: allow RUN-006 Rust desktop-status build job routed via pool-jobs
     timeout-minutes: 45
     permissions:
       contents: read
@@ -1372,9 +1289,9 @@ jobs:
     # when client-attested (`run_lint == false`); runs warm on Dell when
     # unattested and saves the Dylint cache on main pushes (CACHE-016/CACHE-038).
     name: Lint
-    needs: [verify, pool-lint]
+    needs: [verify, pool-jobs]
     if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_lint }}
-    runs-on: ${{ fromJSON(needs.pool-lint.outputs.runs-on) }}
+    runs-on: ${{ fromJSON(needs.pool-jobs.outputs.lint) }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -1459,8 +1376,8 @@ jobs:
   # full/push/merge_group mode). Routed onto Dell FORGE_POOL_LABELS (#627).
   dylint_library_tests:
     name: Dylint library tests
-    needs: [verify, pool-dylint-library-tests]
-    runs-on: ${{ fromJSON(needs.pool-dylint-library-tests.outputs.runs-on) }}  # ci-lint: allow RUN-006 Rust Dylint library test job routed via pool-dylint-library-tests
+    needs: [verify, pool-jobs]
+    runs-on: ${{ fromJSON(needs.pool-jobs.outputs.dylint-library-tests) }}  # ci-lint: allow RUN-006 Rust Dylint library test job routed via pool-jobs
     timeout-minutes: 45
     permissions:
       contents: read
@@ -1543,9 +1460,9 @@ jobs:
   # never cancel (CACHE-016), so a writer's save is not lost to a newer push.
   linux-cache-writer:
     name: Cache writer (linux)
-    needs: [verify, pool-linux-cache-writer]
+    needs: [verify, pool-jobs]
     if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_linux_cache_writer }}
-    runs-on: ${{ fromJSON(needs.pool-linux-cache-writer.outputs.runs-on) }}
+    runs-on: ${{ fromJSON(needs.pool-jobs.outputs.linux-cache-writer) }}
     timeout-minutes: 60
     outputs:
       soldr_version: ${{ steps.setup_soldr.outputs.soldr-version }}
@@ -1701,7 +1618,7 @@ jobs:
   # sweep at a time across runs.
   cache-janitor:
     name: Cache janitor
-    needs: [verify, pool, pool-linux, pool-host-checks, pool-lockfiles, pool-wasm-guests, pool-desktop-status, pool-lint, pool-dylint-library-tests, pool-linux-cache-writer, fast, linux, host_checks, cross_checks, dylint_library_tests, lockfiles, wasm-guests, desktop-status, build, test, lint, linux-cache-writer, full-coverage, cache-retention, ci-summary, priority-pool]
+    needs: [verify, pool, pool-jobs, fast, linux, host_checks, cross_checks, dylint_library_tests, lockfiles, wasm-guests, desktop-status, build, test, lint, linux-cache-writer, full-coverage, cache-retention, ci-summary, priority-pool]
     if: ${{ always() && needs.verify.result == 'success' && fromJSON(needs.verify.outputs.plan).run_cache_janitor }}
     runs-on: ${{ fromJSON(needs.verify.outputs.plan || '{}').use_pool && fromJSON(needs.priority-pool.outputs.priority || vars.FORGE_POOL_LABELS) || 'ubuntu-24.04' }}
     timeout-minutes: 5
