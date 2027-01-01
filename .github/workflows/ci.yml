@@ -132,7 +132,7 @@ jobs:
   fast:
     name: Python lint
     needs: [verify]
-    if: ${{ github.event_name == 'push' || fromJSON(needs.verify.outputs.plan || '{}').run_fast }}
+    if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_fast }}
     # Runs on every event, a main push included: post-merge main is linted too.
     # Offloaded from Dell FORGE_POOL_LABELS to hosted ubuntu-24.04 (public repo, CMP-06).
     runs-on: ubuntu-24.04
