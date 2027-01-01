@@ -79,7 +79,7 @@ fn compiler_exit_observer_drop_preserves_authority_and_revocation_wakes_waiters(
                     Err(HubError::WrongRights)
                 );
                 {
-                    let mut observer = Box::pin(hub.wait_compiler(7, process));
+                    let mut observer = std::pin::pin!(hub.wait_compiler(7, process));
                     let mut context = Context::from_waker(Waker::noop());
                     assert!(observer.as_mut().poll(&mut context).is_pending());
                 }
@@ -335,7 +335,7 @@ fn cancelled_join_keeps_cleanup_handles_for_retry() {
                     }));
                 hub.close_all(Terminal::Closed);
                 {
-                    let mut join = Box::pin(hub.join_process_jobs());
+                    let mut join = std::pin::pin!(hub.join_process_jobs());
                     assert!(join
                         .as_mut()
                         .poll(&mut Context::from_waker(Waker::noop()))

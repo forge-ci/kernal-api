@@ -1,6 +1,7 @@
 """Package, check and publish the kernal-api crate -- the same steps in CI and locally.
 
     uv run --no-project ci/crate_release.py package          # build + check the .crate
+    uv run --no-project ci/crate_release.py msrv             # compile the .crate on rust-version
     uv run --no-project ci/crate_release.py check CRATE      # check an existing .crate
     uv run --no-project ci/crate_release.py publish CRATE --dry-run
 
@@ -8,6 +9,10 @@
 every file either tracked by git or one of the few Cargo and the release
 generate. v0.1.13's crate was 1.28 GB because `cargo package` swept in
 setup-soldr's untracked cache archives; crates.io answered 413.
+
+``msrv`` compiles the packaged crate on ``rust-version`` the way a registry
+consumer does: extracted outside this workspace, whose ``allow_features``
+declaration makes soldr pass a ``-Z`` flag that a stable compiler rejects.
 
 ``publish`` uploads only bytes it has checked: it re-packages, requires the
 result to match the validated artifact exactly, then runs `cargo publish`.
@@ -23,9 +28,11 @@ import json
 import subprocess
 import sys
 import tarfile
+import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import TypedDict, cast
 
 import tomllib
 
@@ -41,6 +48,13 @@ PUBLISH = ["soldr", "cargo", "publish", "--locked", "--no-verify", "--allow-dirt
 USER_AGENT = "kernal-api-release (https://github.com/zackees/kernal-api)"
 
 
+PackageTable = TypedDict("PackageTable", {"rust-version": str})
+
+
+class CargoManifest(TypedDict):
+    package: PackageTable
+
+
 def version() -> str:
     return tomllib.loads((REPO / "Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
 
@@ -49,9 +63,9 @@ def packaged_crate(ver: str) -> Path:
     return REPO / "target" / "package" / f"{CRATE}-{ver}.crate"
 
 
-def run(arguments: list[str]) -> None:
+def run(arguments: list[str], cwd: Path = REPO) -> None:
     print("Running: " + " ".join(arguments), flush=True)
-    subprocess.run(arguments, cwd=REPO, check=True)
+    subprocess.run(arguments, cwd=cwd, check=True)
 
 
 def tracked_files() -> set[str]:
@@ -100,6 +114,25 @@ def package(verify: bool) -> Path:
     return crate
 
 
+def rust_version() -> str:
+    manifest = cast(CargoManifest, tomllib.loads((REPO / "Cargo.toml").read_text(encoding="utf-8")))
+    return manifest["package"]["rust-version"]
+
+
+def check_msrv() -> None:
+    crate = package(verify=False)
+    msrv = rust_version()
+    run(["soldr", "rustup", "toolchain", "install", msrv, "--profile", "minimal"])
+    with tempfile.TemporaryDirectory() as out:
+        with tarfile.open(crate) as archive:
+            archive.extractall(out, filter="data")
+        run(
+            ["soldr", "cargo", f"+{msrv}", "check", "--locked", "--all-features"]
+            + ["--target-dir", str(REPO / "target" / "msrv")],
+            cwd=Path(out) / crate.stem,
+        )
+
+
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -140,6 +173,7 @@ def main(argv: list[str] | None = None) -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     package_command = commands.add_parser("package", help="build the .crate and check it")
     package_command.add_argument("--no-verify", action="store_true", help="skip cargo's build of the package")
+    commands.add_parser("msrv", help="compile the packaged crate on its rust-version")
     check_command = commands.add_parser("check", help="check an existing .crate")
     check_command.add_argument("crate", type=Path)
     publish_command = commands.add_parser("publish", help="publish a validated .crate, or verify it is published")
@@ -148,6 +182,8 @@ def main(argv: list[str] | None = None) -> None:
     arguments = parser.parse_args(argv)
     if arguments.command == "package":
         package(verify=not arguments.no_verify)
+    elif arguments.command == "msrv":
+        check_msrv()
     elif arguments.command == "check":
         check(arguments.crate.resolve(), version())
     else:
