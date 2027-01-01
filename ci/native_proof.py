@@ -42,6 +42,11 @@ except ImportError:  # run as a script: ci/ is sys.path[0]
 REPO = Path(__file__).resolve().parent.parent
 THREADS = "wasm32-wasip1-threads"
 UNKNOWN = "wasm32-unknown-unknown"
+# threaded-rust-v1 is proved against one exact link shape,
+# tests/fixtures/threaded_rust_artifact_manifest_v1.txt. This is the rustc that
+# emits it (the root pin until forge-ci/soldr#5952); 1.95.0 and the root's
+# nightly both emit another, so this guest does not follow the root pin.
+THREADED_GUEST_TOOLCHAIN = "1.98.1"
 # WebKitGTK must link the runner's own ABI, so Linux targets build natively.
 LINUX_TARGETS = ("x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu")
 TARGETS = LINUX_TARGETS + (
@@ -603,9 +608,9 @@ def build(target: str, archive: Path, work: Path) -> None:
     pack(bundle, archive)
 
 
-def ensure_wasm_target(target: str) -> None:
+def ensure_wasm_target(target: str, toolchain: str | None = None) -> None:
     """Materialize a Wasm target through the shared rustup repair helper."""
-    capture([sys.executable, "ci/rust_target.py", target])
+    capture([sys.executable, "ci/rust_target.py", *([toolchain] if toolchain else []), target])
 
 
 def embed_threaded_metadata(built: Path, admitted: Path) -> None:
@@ -632,6 +637,8 @@ def guests(out: Path, work: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     for target in (THREADS, UNKNOWN):
         ensure_wasm_target(target)
+    capture(["soldr", "rustup", "toolchain", "install", THREADED_GUEST_TOOLCHAIN, "--profile", "minimal"])
+    ensure_wasm_target(THREADS, THREADED_GUEST_TOOLCHAIN)
     guest_env = _env.child_env({EnvKey.SOLDR_LINKER: "default"})
     compiler = capture(
         [
@@ -681,6 +688,7 @@ def guests(out: Path, work: Path) -> None:
         [
             "soldr",
             "cargo",
+            f"+{THREADED_GUEST_TOOLCHAIN}",
             "build",
             "--locked",
             "--manifest-path",
