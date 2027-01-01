@@ -5,6 +5,7 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import crate_release as release
 
@@ -58,6 +59,23 @@ class CrateCheckTests(unittest.TestCase):
 
     def test_the_real_cap_is_crates_io_s(self):
         self.assertEqual(release.MAX_UPLOAD_BYTES, 10_485_760)
+
+
+class MsrvCheckTests(unittest.TestCase):
+    def test_the_packaged_crate_is_compiled_outside_the_workspace(self):
+        """Inside it, allow_features makes soldr pass -Z flags that stable rustc rejects."""
+        crate = make_crate(Path(tempfile.mkdtemp()), {f"{PREFIX}Cargo.toml": 1})
+        calls = []
+
+        def record(arguments, cwd=release.REPO):
+            calls.append((arguments, cwd, (cwd / "Cargo.toml").is_file()))
+
+        with mock.patch.object(release, "package", return_value=crate), mock.patch.object(release, "run", record):
+            release.check_msrv()
+        command, cwd, extracted = calls[-1]
+        self.assertEqual(command[:4], ["soldr", "cargo", f"+{release.rust_version()}", "check"])
+        self.assertTrue(extracted)
+        self.assertNotIn(release.REPO, cwd.parents)
 
 
 if __name__ == "__main__":

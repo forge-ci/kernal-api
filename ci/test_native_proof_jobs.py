@@ -580,9 +580,9 @@ class NativeProofJobsTests(unittest.TestCase):
             with self.subTest(job=job):
                 self.assertNotRegex(self.job(job), r"(?m)^          toolchain: ")
         # The published crate still promises its MSRV; only a stable check proves it.
-        msrv = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))["package"]["rust-version"]
         release = Path(".github/workflows/release.yml").read_text(encoding="utf-8")
-        self.assertIn(f"cargo +{msrv} check", release)
+        check = release.index("ci/crate_release.py msrv")
+        self.assertLess(check, release.index("ci/crate_release.py package"))
         # Workspace crates stay off unstable features, so that check can pass.
         manifest = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))
         self.assertEqual(manifest["workspace"]["metadata"]["soldr"].get("allow_features"), [])
