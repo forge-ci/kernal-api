@@ -526,6 +526,9 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
         if host.repaint_due() {
             let (width, height, scale) = geometry;
             paint_ns_frame(&app, &window, &view, &mut host, width, height, scale)?;
+            if let Some(update) = host.take_dock_update() {
+                host.restore_dock(update.apply());
+            }
         }
         if host.should_close() || !window.isVisible() {
             break;

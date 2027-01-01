@@ -57,6 +57,7 @@ use zeroize::Zeroizing;
 
 use crate::gfx::{GfxError, GfxErrorKind};
 use crate::gfx_egui::runner::{FrameHost, NativeWindowSpec, CLIPBOARD_TEXT_LIMIT};
+use crate::gfx_egui::window_dock::DockUpdate;
 
 const WM_WAKE_REPAINT: u32 = WM_APP + 1;
 // WinUser.h. The generated binding requires the unrelated UI Controls feature.
@@ -77,7 +78,18 @@ struct WinHostState {
 }
 
 thread_local! {
+    /// The running window's state. Win32 sends many messages synchronously,
+    /// from inside the call that caused them, and `wnd_proc` borrows this cell
+    /// to handle them. A second borrow panics in a callback that cannot unwind
+    /// and aborts the process, so never call Win32 functions that can send
+    /// messages (window, focus, clipboard and shell calls) while it is borrowed.
     static ACTIVE_STATE: RefCell<Option<WinHostState>> = const { RefCell::new(None) };
+}
+
+/// Run `f` on the live window's state; `None` once the window is torn down.
+/// `f` must not call Win32 functions that can send messages.
+fn with_state<R>(f: impl FnOnce(&mut WinHostState) -> R) -> Option<R> {
+    ACTIVE_STATE.with_borrow_mut(|slot| slot.as_mut().map(f))
 }
 
 fn current_modifiers() -> egui::Modifiers {
@@ -198,6 +210,14 @@ fn write_clipboard_text(text: &str) {
             }
         }
         CloseClipboard();
+    }
+}
+
+/// Answer a paste request. Reading asks the clipboard owner to render its
+/// data, and waiting for that reply dispatches messages sent to this window.
+fn paste_clipboard() {
+    if let Some(text) = read_clipboard_text() {
+        with_state(|state| state.host.paste(text));
     }
 }
 
@@ -343,11 +363,6 @@ fn dispatch_win_message(
                     modifiers: current_modifiers(),
                 });
             }
-            if state.host.take_paste_request() {
-                if let Some(text) = read_clipboard_text() {
-                    state.host.paste(text);
-                }
-            }
         }
         WM_CHAR => {
             if let Some(ch) = decode_wm_char(&mut state.high_surrogate, (wparam.0 & 0xFFFF) as u16)
@@ -420,14 +435,11 @@ fn dispatch_input(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) {
             },
         )
     });
-    let (capture, track) = ACTIVE_STATE.with(|cell| {
-        let mut guard = cell.borrow_mut();
-        let Some(state) = guard.as_mut() else {
-            return (Capture::Keep, false);
-        };
+    let Some((capture, track, paste)) = with_state(|state| {
         if let Some(cursor) = wheel {
             let track = update_pointer(state, cursor) && !state.tracking_leave;
-            return (dispatch_win_message(state, msg, wparam, lparam), track);
+            let capture = dispatch_win_message(state, msg, wparam, lparam);
+            return (capture, track, false);
         }
         let capture = dispatch_win_message(state, msg, wparam, lparam);
         let track = !state.tracking_leave
@@ -437,8 +449,13 @@ fn dispatch_input(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) {
             )
             && (0..state.width as i32).contains(&i32::from(low_i16(lparam.0)))
             && (0..state.height as i32).contains(&i32::from(high_i16(lparam.0)));
-        (capture, track)
-    });
+        (capture, track, state.host.take_paste_request())
+    }) else {
+        return;
+    };
+    if paste {
+        paste_clipboard();
+    }
     // Capture changes can synchronously send WM_CAPTURECHANGED. Apply them
     // only after dropping the borrow and never release another HWND's capture.
     unsafe {
@@ -453,11 +470,7 @@ fn dispatch_input(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) {
         }
     }
     if track && track_leave(hwnd) {
-        ACTIVE_STATE.with(|cell| {
-            if let Some(state) = cell.borrow_mut().as_mut() {
-                state.tracking_leave = true;
-            }
-        });
+        with_state(|state| state.tracking_leave = true);
     }
 }
 
@@ -469,11 +482,7 @@ unsafe extern "system" fn wnd_proc(
 ) -> LRESULT {
     match msg {
         WM_CLOSE => {
-            ACTIVE_STATE.with(|cell| {
-                if let Some(state) = cell.borrow_mut().as_mut() {
-                    state.host.request_close();
-                }
-            });
+            with_state(|state| state.host.request_close());
             unsafe { PostQuitMessage(0) };
             LRESULT(0)
         }
@@ -510,11 +519,7 @@ unsafe extern "system" fn wnd_proc(
                 // The new window origin and client scale may both have changed.
                 // Query outside the borrow, since hit testing can re-enter us.
                 let cursor = client_cursor(hwnd);
-                ACTIVE_STATE.with(|cell| {
-                    if let Some(state) = cell.borrow_mut().as_mut() {
-                        refresh_hover(state, cursor);
-                    }
-                });
+                with_state(|state| refresh_hover(state, cursor));
                 return LRESULT(0);
             }
             if matches!(msg, WM_SYSKEYDOWN | WM_SYSKEYUP) && (wparam.0 & 0xFFFF) as u16 != VK_F4 {
@@ -734,6 +739,20 @@ fn focus_native_window(hwnd: HWND) {
     }
 }
 
+fn flash_native_window(hwnd: HWND) {
+    let info = FLASHWINFO {
+        cbSize: u32::try_from(std::mem::size_of::<FLASHWINFO>()).unwrap_or(0),
+        hwnd,
+        dwFlags: FLASHW_ALL | FLASHW_TIMERNOFG,
+        uCount: 3,
+        dwTimeout: 0,
+    };
+    // SAFETY: `info` points to a valid `FLASHWINFO` for this live window.
+    unsafe {
+        let _ = FlashWindowEx(&info);
+    }
+}
+
 fn show_native_window(hwnd: HWND, active: bool) {
     // SAFETY: `hwnd` was just created on this UI thread and `ACTIVE_STATE` is
     // already populated, so synchronous `WM_SIZE` / `WM_SETFOCUS` callbacks
@@ -786,16 +805,12 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
             }
         }
     });
-    ACTIVE_STATE.with(|cell| {
-        *cell.borrow_mut() = Some(initial_state(hwnd, host));
-    });
+    ACTIVE_STATE.set(Some(initial_state(hwnd, host)));
     show_native_window(hwnd, spec.active);
     let focused_now = unsafe { GetFocus() } == hwnd.0;
-    ACTIVE_STATE.with(|cell| {
-        if let Some(state) = cell.borrow_mut().as_mut() {
-            if focused_now && !state.host.is_focused() {
-                state.host.set_focused(true);
-            }
+    with_state(|state| {
+        if focused_now && !state.host.is_focused() {
+            state.host.set_focused(true);
         }
     });
 
@@ -804,11 +819,7 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
     loop {
         while unsafe { PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE) }.as_bool() {
             if msg.message == windows::Win32::UI::WindowsAndMessaging::WM_QUIT {
-                ACTIVE_STATE.with(|cell| {
-                    if let Some(state) = cell.borrow_mut().as_mut() {
-                        state.host.request_close();
-                    }
-                });
+                with_state(|state| state.host.request_close());
                 break;
             }
             unsafe {
@@ -816,27 +827,19 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
                 DispatchMessageW(&msg);
             }
         }
-        let (closed, delay, focus) = ACTIVE_STATE.with(|cell| {
-            let mut guard = cell.borrow_mut();
-            let Some(state) = guard.as_mut() else {
-                return (true, None, false);
-            };
+        let Some(requests) = with_state(|state| {
             if state.host.repaint_due() {
                 paint_win_frame(hwnd, state, &mut scratch);
             }
-            (
-                state.host.should_close(),
-                state.host.next_repaint_delay(),
-                state.host.take_focus_request(),
-            )
-        });
-        if closed {
+            FrameRequests::take(&mut state.host)
+        }) else {
+            break;
+        };
+        if requests.apply(hwnd) {
             break;
         }
-        if focus {
-            focus_native_window(hwnd);
-            continue;
-        }
+        // Serving the requests can schedule a repaint, so read this last.
+        let delay = with_state(|state| state.host.next_repaint_delay()).flatten();
         let timeout_ms = delay
             .map(|d| u32::try_from(d.as_millis()).unwrap_or(u32::MAX - 1))
             .unwrap_or(500);
@@ -847,11 +850,12 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
     }
 
     alive.store(false, Ordering::Release);
-    ACTIVE_STATE.with(|cell| {
-        if let Some(mut state) = cell.borrow_mut().take() {
-            state.host.detach_dock();
-        }
-    });
+    // Unregistering the AppBar can send messages, and so can whatever the app
+    // drops. Take the state out first; a late message then finds no window.
+    let state = ACTIVE_STATE.take();
+    if let Some(mut state) = state {
+        state.host.detach_dock();
+    }
     // SAFETY: `hwnd` was created in this function and is now closing.
     unsafe {
         let _ = DestroyWindow(hwnd);
@@ -862,26 +866,54 @@ pub(crate) fn run(spec: NativeWindowSpec, mut host: FrameHost) -> Result<(), Gfx
 fn paint_win_frame(hwnd: HWND, state: &mut WinHostState, scratch: &mut Vec<u8>) {
     let rgba = state.host.render(state.width, state.height, state.ppp);
     blit_rgba(hwnd, state.width, state.height, rgba, scratch);
-    if let Some(text) = state.host.take_copy_request() {
-        write_clipboard_text(&text);
-    }
-    if state.host.take_paste_request() {
-        if let Some(text) = read_clipboard_text() {
-            state.host.paste(text);
+}
+
+/// What a frame asked of the native window. Collected while the window state
+/// is borrowed and served by [`Self::apply`] afterwards, because every one of
+/// these Win32 calls can synchronously send messages back into `wnd_proc`.
+struct FrameRequests {
+    closed: bool,
+    copy: Option<String>,
+    paste: bool,
+    dock: Option<DockUpdate>,
+    attention: bool,
+    focus: bool,
+}
+
+impl FrameRequests {
+    fn take(host: &mut FrameHost) -> Self {
+        Self {
+            closed: host.should_close(),
+            copy: host.take_copy_request(),
+            paste: host.take_paste_request(),
+            dock: host.take_dock_update(),
+            attention: host.take_attention_request(),
+            focus: host.take_focus_request(),
         }
     }
-    if state.host.take_attention_request() {
-        let info = FLASHWINFO {
-            cbSize: u32::try_from(std::mem::size_of::<FLASHWINFO>()).unwrap_or(0),
-            hwnd,
-            dwFlags: FLASHW_ALL | FLASHW_TIMERNOFG,
-            uCount: 3,
-            dwTimeout: 0,
-        };
-        // SAFETY: `info` points to a valid `FLASHWINFO` for this live window.
-        unsafe {
-            let _ = FlashWindowEx(&info);
+
+    /// Serve the requests; true when the window should close.
+    fn apply(self, hwnd: HWND) -> bool {
+        if let Some(text) = self.copy {
+            write_clipboard_text(&text);
         }
+        if let Some(update) = self.dock {
+            let dock = update.apply();
+            with_state(|state| state.host.restore_dock(dock));
+        }
+        if self.closed {
+            return true;
+        }
+        if self.paste {
+            paste_clipboard();
+        }
+        if self.attention {
+            flash_native_window(hwnd);
+        }
+        if self.focus {
+            focus_native_window(hwnd);
+        }
+        false
     }
 }
 
@@ -1023,5 +1055,63 @@ mod tests {
                 egui::pos2(100.0, 50.0)
             );
         }
+    }
+
+    #[test]
+    #[ignore = "native desktop nightly, release or explicit DPI run"]
+    fn native_dpi_window_survives_focus_and_attention_requests() {
+        // Both requests make Win32 send messages straight back into
+        // `wnd_proc`. Aborted the process while the state was borrowed (#821).
+        struct Requests(std::rc::Rc<std::cell::Cell<u32>>);
+        impl App for Requests {
+            fn frame(&mut self, frame: &mut Frame<'_>) {
+                self.0.set(self.0.get() + 1);
+                match self.0.get() {
+                    1 => frame.request_focus(),
+                    2 => frame.request_attention(),
+                    3 => {
+                        frame.request_focus();
+                        frame.request_attention();
+                    }
+                    6 => frame.close(),
+                    _ => {}
+                }
+                frame.request_repaint_after(Duration::from_millis(20));
+            }
+        }
+
+        let frames = std::rc::Rc::default();
+        let options = WindowOptions::new("reentrancy").size(320.0, 200.0);
+        crate::gfx::run(options, Requests(std::rc::Rc::clone(&frames))).unwrap();
+        assert!(frames.get() >= 6);
+    }
+
+    #[test]
+    #[ignore = "native desktop nightly, release or explicit DPI run"]
+    fn native_dpi_dock_survives_moves_requested_by_a_frame() {
+        use crate::gfx::{DockLength, Edge, Monitor, Placement};
+
+        // `SetWindowPos` and the AppBar calls re-enter `wnd_proc` too.
+        struct Moves(std::rc::Rc<std::cell::Cell<u32>>);
+        impl App for Moves {
+            fn frame(&mut self, frame: &mut Frame<'_>) {
+                self.0.set(self.0.get() + 1);
+                match self.0.get() {
+                    1 => frame.set_dock_length(DockLength::Fixed(240.0)).unwrap(),
+                    2 => frame.set_monitor(Monitor::Primary).unwrap(),
+                    6 => frame.close(),
+                    _ => {}
+                }
+                frame.request_repaint_after(Duration::from_millis(20));
+            }
+        }
+
+        let frames = std::rc::Rc::default();
+        let options = WindowOptions::new("dock").placement(Placement::Dock {
+            edge: Edge::Top,
+            thickness: 24.0,
+        });
+        crate::gfx::run(options, Moves(std::rc::Rc::clone(&frames))).unwrap();
+        assert!(frames.get() >= 6);
     }
 }
