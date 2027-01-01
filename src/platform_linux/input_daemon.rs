@@ -268,8 +268,9 @@ pub async fn run(socket: &Path, allowed_uids: Vec<u32>) -> io::Result<()> {
     let listener = UnixListener::bind(socket)?;
     std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o660))?;
     let allowed = Arc::new(allowed_uids);
+    let mut supervisor = crate::accept::AcceptSupervisor::new("input daemon");
     loop {
-        let (stream, _) = listener.accept().await?;
+        let (stream, _) = supervisor.accept(|| listener.accept()).await?;
         tokio::spawn(serve(stream, Arc::clone(&device), Arc::clone(&allowed)));
     }
 }

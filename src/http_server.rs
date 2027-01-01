@@ -561,7 +561,8 @@ impl Server {
         self
     }
 
-    /// Serve until cancelled or a listener error occurs. Connection tasks are
+    /// Serve until cancelled or the listener is lost. A failed accept is
+    /// retried with a bounded delay ([`crate::accept`]). Connection tasks are
     /// owned by this future and cancelled on drop, including incomplete requests.
     ///
     /// A connection that upgrades to a WebSocket outlives its HTTP exchange:
@@ -571,7 +572,8 @@ impl Server {
     /// connection's lifetime belongs to the handler that received it.
     ///
     /// # Errors
-    /// Returns native listener errors; individual client failures are isolated.
+    /// Returns once accepting has failed for 60 seconds. The service is then
+    /// unreachable, so the caller should exit. Client failures are isolated.
     pub async fn serve<H, F>(self, handler: H) -> io::Result<()>
     where
         H: Fn(Request) -> F + Clone + Send + Sync + 'static,
@@ -584,7 +586,8 @@ impl Server {
     /// Requests multiplexed on the same HTTP/2 connection share that handler.
     ///
     /// # Errors
-    /// Returns native listener errors; individual client failures are isolated.
+    /// Returns once accepting has failed for 60 seconds. The service is then
+    /// unreachable, so the caller should exit. Client failures are isolated.
     pub async fn serve_with<M, H, F>(self, make_handler: M) -> io::Result<()>
     where
         M: Fn() -> H + Send + Sync,
@@ -592,6 +595,7 @@ impl Server {
         F: Future<Output = Response> + Send + 'static,
     {
         let mut tasks = tokio::task::JoinSet::new();
+        let mut supervisor = crate::accept::AcceptSupervisor::new("http server");
         loop {
             tokio::select! {
                 result = tasks.join_next(), if !tasks.is_empty() => {
@@ -599,7 +603,7 @@ impl Server {
                         increment(&self.diagnostics.0.task_failures);
                     }
                 }
-                accepted = self.listener.accept(), if tasks.len() < self.limits.max_connections => {
+                accepted = supervisor.accept(|| self.listener.accept()), if tasks.len() < self.limits.max_connections => {
                     let (socket, _) = accepted?;
                     increment(&self.diagnostics.0.accepted_connections);
                     let config = ConnectionConfig {
