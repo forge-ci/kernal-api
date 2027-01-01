@@ -25,6 +25,9 @@ fn set_open_file_limit(limit: libc::rlimit) -> io::Result<()> {
     Ok(())
 }
 
+/// `OPEN_MAX` from `<sys/syslimits.h>`, which `libc` does not export.
+const OPEN_MAX: libc::rlim_t = 10_240;
+
 /// Raise the soft open-file limit as far as this host accepts. Never lowers it.
 ///
 /// Darwin refuses a value above `kern.maxfilesperproc` with `EINVAL`, even
@@ -35,7 +38,7 @@ fn set_open_file_limit(limit: libc::rlimit) -> io::Result<()> {
 /// Reports a refused limit call; the inherited limit stays in force.
 pub fn raise_open_file_limit() -> io::Result<Option<OpenFileLimit>> {
     let limit = open_file_limit()?;
-    let open_max = libc::OPEN_MAX as libc::rlim_t;
+    let open_max = OPEN_MAX;
     let per_process = max_files_per_process().unwrap_or(open_max);
     let mut failure = None;
     for target in [per_process, open_max] {
