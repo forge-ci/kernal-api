@@ -507,7 +507,7 @@ class GuestTests(unittest.TestCase):
         )
         # threaded-rust-v1 pins one link shape; only the guest's own rustc emits it.
         (threaded,) = [call for call in calls if "Cargo.toml" in call and "build" in call]
-        self.assertEqual(threaded[:4], ["soldr", "cargo", "+1.95.0", "build"])
+        self.assertEqual(threaded[:4], ["soldr", "cargo", f"+{proof.THREADED_GUEST_TOOLCHAIN}", "build"])
         self.assertEqual(sorted(path.name for path in out.iterdir()), sorted(proof.GUESTS.values()))
         self.assertFalse(any("--no-cache" in call for call in calls))
         self.assertEqual(sum("--embed-threaded-metadata" in call for call in calls), 2)

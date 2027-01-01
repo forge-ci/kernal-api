@@ -17,7 +17,7 @@ expands the `threaded-rust-v1` admission surface. The root instance enters
 environment, filesystem, network, ambient clock, or randomness operations.
 
 Run `scripts/build_threaded_smoke.py` on any host. It uses Soldr's `rustup`
-front end to provision Rust 1.95.0 with `wasm32-wasip1-threads`, build into a temporary or
+front end to provision Rust 1.98.1 with `wasm32-wasip1-threads`, build into a temporary or
 caller-managed target directory, and run the real artifact through the public
 admission profile, then run the same artifact inside the killable worker.
 The worker proof requires normal completion and zero final worker, protocol,
