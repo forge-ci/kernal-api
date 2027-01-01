@@ -120,6 +120,19 @@ std::cfg_select! {
         #[cfg(feature = "sqlite")]
         pub mod sqlite;
 
+        /// Embedded, ordered key-value storage on a log-structured merge tree.
+        ///
+        /// The facade owns the store, keyspace, batch and error types; the
+        /// application owns keyspace names, memory budgets and when to sync.
+        /// Calls block: do not make them on an async executor thread.
+        #[cfg(feature = "lsm-store")]
+        pub mod lsm_store;
+        #[cfg(feature = "lsm-store")]
+        #[path = "vendor/lsm_engine/mod.rs"]
+        mod lsm_engine;
+        #[cfg(feature = "lsm-store")]
+        use platform_imp::lsm_store as native_lsm_store;
+
         /// Bounded source analysis; callers own language integration and product policy.
         #[cfg(feature = "source-cpp")]
         pub mod source;

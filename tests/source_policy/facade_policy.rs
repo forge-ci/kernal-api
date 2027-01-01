@@ -72,7 +72,7 @@ fn build_resources_is_an_opt_in_feature_of_the_one_package() {
         !full.contains("build-resources"),
         "full is the runtime surface; the build-script helper stays out"
     );
-    let lib = std::fs::read_to_string(root.join("src/lib.rs")).expect("read facade root");
+    let lib = facade_root(root);
     assert!(
         lib.contains("#[cfg(feature = \"build-resources\")]\npub mod build_resources;"),
         "default builds must omit the build_resources module"
@@ -206,6 +206,16 @@ fn pub_use_roots(source: &str) -> Vec<(usize, String, String)> {
         idx += 1;
     }
     findings
+}
+
+/// `src/lib.rs` without indentation: its modules sit inside a target selector,
+/// so a formatting change must not decide whether a declaration is found.
+fn facade_root(root: &Path) -> String {
+    let lib = std::fs::read_to_string(root.join("src/lib.rs")).expect("read facade root");
+    lib.lines()
+        .map(str::trim_start)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 #[test]
@@ -381,7 +391,7 @@ fn process_substrate_is_exact_feature_minimal_and_private() {
         "the released process substrate must retain its exact first-party pin rationale"
     );
 
-    let lib = std::fs::read_to_string(root.join("src/lib.rs")).expect("read facade root");
+    let lib = facade_root(root);
     assert!(
         !lib.contains("tokio::process"),
         "the migrated process facade must not retain a Tokio child fallback"
@@ -495,11 +505,41 @@ fn sqlite_is_opt_in_bundled_and_backend_private() {
         !full.contains("sqlite"),
         "full must not enable application storage"
     );
-    let lib = std::fs::read_to_string(root.join("src/lib.rs")).expect("read facade root");
+    let lib = facade_root(root);
     assert!(
         lib.contains("#[cfg(feature = \"sqlite\")]\npub mod sqlite;"),
         "the facade module must be feature-gated"
     );
+}
+
+#[test]
+fn lsm_store_is_opt_in_and_backend_private() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read manifest");
+    let full = manifest
+        .split("full = [")
+        .nth(1)
+        .and_then(|tail| tail.split(']').next())
+        .expect("locate full feature");
+    assert!(
+        !full.contains("lsm-store"),
+        "full must not enable application storage"
+    );
+    let lib = facade_root(root);
+    assert!(
+        lib.contains("#[cfg(feature = \"lsm-store\")]\npub mod lsm_store;"),
+        "the facade module must be feature-gated"
+    );
+    assert!(
+        lib.contains("#[path = \"vendor/lsm_engine/mod.rs\"]\nmod lsm_engine;"),
+        "the vendored engine must stay private"
+    );
+    for shipped in ["LICENSE-MIT", "LICENSE-APACHE", "README.md"] {
+        assert!(
+            root.join("src/vendor/lsm_engine").join(shipped).is_file(),
+            "the vendored engine must ship {shipped}"
+        );
+    }
 }
 
 #[test]
@@ -521,7 +561,7 @@ fn daemon_identity_remains_opt_in_and_out_of_full() {
         "full must retain the established heavyweight feature set without direct-daemon identity"
     );
 
-    let lib = std::fs::read_to_string(root.join("src/lib.rs")).expect("read facade root");
+    let lib = facade_root(root);
     assert!(
         lib.contains("#[cfg(feature = \"daemon-identity\")]\npub mod daemon_identity;"),
         "default builds must omit the daemon identity facade module"
@@ -588,7 +628,7 @@ fn broker_client_remains_opt_in_out_of_full_and_an_adapter() {
         !full.contains("broker-client"),
         "full must not pull the broker client's CLI/config/IPC graph"
     );
-    let lib = std::fs::read_to_string(root.join("src/lib.rs")).expect("read facade root");
+    let lib = facade_root(root);
     assert!(
         lib.contains("#[cfg(feature = \"broker-client\")]\npub mod broker_client;"),
         "default builds must omit the broker client facade module"
@@ -650,7 +690,7 @@ fn daemon_frame_v1_remains_transport_free_and_product_neutral() {
         "full must retain its established heavyweight feature set without daemon-frame-v1"
     );
 
-    let lib = std::fs::read_to_string(root.join("src/lib.rs")).expect("read facade root");
+    let lib = facade_root(root);
     assert!(
         lib.contains("#[cfg(feature = \"daemon-frame-v1\")]\npub mod daemon_frame_v1;"),
         "default builds must omit the daemon frame facade module"
@@ -720,7 +760,7 @@ fn daemon_registration_remains_opt_in_and_client_free() {
         "full must retain its established heavyweight feature set without daemon registration"
     );
 
-    let lib = std::fs::read_to_string(root.join("src/lib.rs")).expect("read facade root");
+    let lib = facade_root(root);
     assert!(
         lib.contains("#[cfg(feature = \"daemon-registration\")]\npub mod daemon_registration;"),
         "default builds must omit the daemon-registration facade module"
@@ -838,7 +878,7 @@ fn daemon_registration_v2_remains_opt_in_and_client_free() {
         "full must retain its established heavyweight feature set without daemon registration v2"
     );
 
-    let lib = std::fs::read_to_string(root.join("src/lib.rs")).expect("read facade root");
+    let lib = facade_root(root);
     assert!(
         lib.contains(
             "#[cfg(feature = \"daemon-registration-v2\")]\npub mod daemon_registration_v2;"
@@ -915,7 +955,7 @@ fn daemon_registration_v2_remains_opt_in_and_client_free() {
 #[test]
 fn process_session_surface_keeps_backend_and_native_status_types_private() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let lib = std::fs::read_to_string(root.join("src/lib.rs")).expect("read facade root");
+    let lib = facade_root(root);
     let session = lib
         .split("/// Explicit bounds and terminal-owner policy for [`ProcessSession`].")
         .nth(1)
@@ -1445,7 +1485,7 @@ fn published_documentation_renders_every_public_module() {
         "docs.rs metadata must still pass the cfg the crate root acts on"
     );
 
-    let lib = std::fs::read_to_string(root.join("src/lib.rs")).expect("read facade root");
+    let lib = facade_root(root);
     assert!(
         lib.contains("#![cfg_attr(docsrs, feature(doc_cfg))]"),
         "`--cfg docsrs` is dead config without the attribute that emits feature badges"

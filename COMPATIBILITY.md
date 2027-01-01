@@ -17,6 +17,7 @@ implementations of these facilities.
 | Native crash interception | exactly `crash-handler` 0.7.0 |
 | Async task protocol | exactly `console-api` 0.9.0 / `console-subscriber` 0.5.0 |
 | CPU/async export | one checked-in `perftools.profiles` schema |
+| LSM store (`lsm-store`) | on-disk format 3, backed by exactly lsm-tree 3.1.10 and the vendored engine in `src/vendor/lsm_engine` |
 
 ## Wasm fuel and epoch characterization (#44)
 

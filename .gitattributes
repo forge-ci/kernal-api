@@ -2,3 +2,6 @@
 
 /vendor/win32/conpty/**/*.dll filter=lfs diff=lfs merge=lfs -text
 /vendor/win32/conpty/**/*.exe filter=lfs diff=lfs merge=lfs -text
+
+/tests/fixtures/lsm-store-v3/** -text
+/tests/fixtures/lsm-store-v3/README.md text

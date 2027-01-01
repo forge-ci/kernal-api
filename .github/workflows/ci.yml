@@ -908,6 +908,11 @@ jobs:
         run: uv run --no-project ci/runner_setup.py pkg-config-path --target x86_64-unknown-linux-gnu
       - name: Test the full Linux desktop status facade
         run: uv run --no-project ci/queue_gates.py desktop-status
+      - name: Test the LSM store and its vendored engine
+        if: steps.mode.outputs.mode != 'full'
+        # The engine is our patched source, so nobody else tests its fixes.
+        # This job has just built these binaries; full mode runs the whole suite.
+        run: soldr cargo test --locked --all-features --lib --test integration lsm_ -- --quiet
       - name: Cancel the run (this job failed)
         if: ${{ failure() && fromJSON(needs.verify.outputs.plan || '{}').cancel_on_failure }}
         run: gh run cancel ${{ github.run_id }}

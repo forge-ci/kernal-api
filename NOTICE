@@ -21,3 +21,8 @@ to re-issue and silently killing the watch. Both are documented at the top
 of that file. Linux and macOS instead depend on the exact upstream `notify`
 7.0.0 release directly, which carries no divergence from upstream on those
 platforms.
+
+The optional `lsm-store` feature contains a modified copy of fjall
+(https://github.com/fjall-rs/fjall, Copyright (c) 2024-present, fjall-rs),
+licensed under the MIT License or the Apache License 2.0. Both licence texts,
+the exact origin and a list of the changes are in src/vendor/lsm_engine/.

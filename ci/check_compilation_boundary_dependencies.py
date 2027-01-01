@@ -40,6 +40,7 @@ CASES = (
     ("http-server", "http-body-util"),
     ("event-stream", "tokio-stream"),
     ("sqlite", "rusqlite"),
+    ("lsm-store", "lsm-tree"),
     ("archive", "zip"),
     ("archive", "tar"),
     ("archive", "zstd"),

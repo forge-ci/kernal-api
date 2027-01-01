@@ -32,7 +32,7 @@ fn rust_and_python_versions_match_and_are_usable() {
 /// Utility crates that are commonly already in a consumer's graph take caret
 /// requirements: an exact pin forces the consumer's lockfile onto this one
 /// release or fails resolution outright (#548). Additions need the same case.
-const CARET_REQUIREMENTS: &[&str] = &["dirs", "globset", "jwalk", "tempfile"];
+const CARET_REQUIREMENTS: &[&str] = &["dashmap", "dirs", "globset", "jwalk", "log", "tempfile"];
 
 #[test]
 fn every_direct_dependency_requirement_is_exact() {

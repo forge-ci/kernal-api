@@ -44,6 +44,10 @@ mod config_toml;
 mod crypto_vectors;
 #[path = "../data/json_documents.rs"]
 mod json_documents;
+#[path = "../data/lsm_store_facade.rs"]
+mod lsm_store_facade;
+#[path = "../data/lsm_store_format.rs"]
+mod lsm_store_format;
 #[path = "../data/secret_bytes.rs"]
 mod secret_bytes;
 #[path = "../data/secure_random.rs"]

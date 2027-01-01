@@ -1,0 +1,182 @@
+diff --git a/src/vendor/lsm_engine/db_config.rs b/src/vendor/lsm_engine/db_config.rs
+index a1e22a61fc0d..08cba484c410 100644
+--- a/src/vendor/lsm_engine/db_config.rs
++++ b/src/vendor/lsm_engine/db_config.rs
+@@ -55,17 +55,6 @@ pub struct Config {
+ 
+ const DEFAULT_CPU_CORES: usize = 4;
+ 
+-fn get_open_file_limit() -> usize {
+-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+-    return 900;
+-
+-    #[cfg(target_os = "windows")]
+-    return 400;
+-
+-    #[cfg(target_os = "macos")]
+-    return 150;
+-}
+-
+ impl Config {
+     /// Creates a new configuration
+     pub fn new(path: &Path) -> Self {
+@@ -75,7 +64,7 @@ impl Config {
+         Self {
+             path: absolute_path(path),
+             clean_path_on_drop: false,
+-            descriptor_table: Some(Arc::new(DescriptorTable::new(get_open_file_limit()))),
++            descriptor_table: Some(Arc::new(DescriptorTable::new(crate::native_lsm_store::CACHED_FILE_LIMIT))),
+             max_write_buffer_size_in_bytes: None,
+             max_journaling_size_in_bytes: /* 512 MiB */ 512 * 1_024 * 1_024,
+             worker_threads,
+diff --git a/src/vendor/lsm_engine/file.rs b/src/vendor/lsm_engine/file.rs
+index 0a6ccbccb175..1f562bbea4c4 100644
+--- a/src/vendor/lsm_engine/file.rs
++++ b/src/vendor/lsm_engine/file.rs
+@@ -13,23 +13,10 @@ pub const VERSION_MARKER: &str = "version";
+ 
+ pub const LSM_CURRENT_VERSION_MARKER: &str = "current";
+ 
+-#[cfg(not(target_os = "windows"))]
++/// Makes a directory's entries durable, where the host supports it.
+ pub fn fsync_directory<P: AsRef<Path>>(path: P) -> std::io::Result<()> {
+     let path = path.as_ref();
+-
+-    let file = std::fs::File::open(path).inspect_err(|e| {
+-        log::error!("Failed to open directory at {}: {e:?}", path.display());
+-    })?;
+-
+-    debug_assert!(file.metadata()?.is_dir());
+-
+-    file.sync_all().inspect_err(|e| {
++    crate::native_lsm_store::sync_directory(path).inspect_err(|e| {
+         log::error!("Failed to fsync directory at {}: {e:?}", path.display());
+     })
+ }
+-
+-#[cfg(target_os = "windows")]
+-pub fn fsync_directory<P: AsRef<Path>>(_path: P) -> std::io::Result<()> {
+-    // Cannot fsync directory on Windows
+-    Ok(())
+-}
+diff --git a/src/vendor/lsm_engine/integration_tests/bounded_journal_recovery.rs b/src/vendor/lsm_engine/integration_tests/bounded_journal_recovery.rs
+index b02ab0f6b3bf..fa99e212fad7 100644
+--- a/src/vendor/lsm_engine/integration_tests/bounded_journal_recovery.rs
++++ b/src/vendor/lsm_engine/integration_tests/bounded_journal_recovery.rs
+@@ -326,7 +326,7 @@ fn interrupted_replay_keeps_the_original_journal() -> crate::lsm_engine::Result<
+     let mut child = std::process::Command::new(std::env::current_exe()?)
+         .args([
+             "--exact",
+-            "interrupted_replay_keeps_the_original_journal",
++            "lsm_engine::integration_tests::bounded_journal_recovery::interrupted_replay_keeps_the_original_journal",
+             "--ignored",
+         ])
+         .env("LSM_ENGINE_RECOVERY_INTERRUPT_CHILD", folder.path())
+diff --git a/src/vendor/lsm_engine/integration_tests/write_buffer_size.rs b/src/vendor/lsm_engine/integration_tests/write_buffer_size.rs
+index 6ec29b3770d6..2e3ce55946f3 100644
+--- a/src/vendor/lsm_engine/integration_tests/write_buffer_size.rs
++++ b/src/vendor/lsm_engine/integration_tests/write_buffer_size.rs
+@@ -1,5 +1,14 @@
+ use crate::lsm_engine::{Database, KeyspaceCreateOptions, KvSeparationOptions};
+ 
++/// The worker updates the counter just after the flushed table becomes visible.
++fn wait_for_empty_write_buffer(db: &Database) {
++    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
++    while db.write_buffer_size() != 0 {
++        assert!(std::time::Instant::now() < deadline, "still not empty");
++        std::thread::sleep(std::time::Duration::from_millis(1));
++    }
++}
++
+ #[test]
+ fn write_buffer_size_after_insert() -> crate::lsm_engine::Result<()> {
+     let folder = tempfile::tempdir()?;
+@@ -22,7 +31,7 @@ fn write_buffer_size_after_insert() -> crate::lsm_engine::Result<()> {
+     assert!(write_buffer_size_after_batch > write_buffer_size_after);
+ 
+     tree.rotate_memtable_and_wait()?;
+-    assert_eq!(0, db.write_buffer_size());
++    wait_for_empty_write_buffer(&db);
+ 
+     Ok(())
+ }
+@@ -51,7 +60,7 @@ fn write_buffer_size_blob() -> crate::lsm_engine::Result<()> {
+     assert!(write_buffer_size_after_batch > write_buffer_size_after);
+ 
+     tree.rotate_memtable_and_wait()?;
+-    assert_eq!(0, db.write_buffer_size());
++    wait_for_empty_write_buffer(&db);
+ 
+     Ok(())
+ }
+diff --git a/src/vendor/lsm_engine/journal/entry.rs b/src/vendor/lsm_engine/journal/entry.rs
+index a66f455f4150..3ac20657c579 100644
+--- a/src/vendor/lsm_engine/journal/entry.rs
++++ b/src/vendor/lsm_engine/journal/entry.rs
+@@ -236,7 +236,7 @@ impl Entry {
+                         let compressed_value =
+                             Slice::from_reader(reader, on_disk_value_len as usize)?;
+ 
+-                        #[warn(unsafe_code)]
++                        #[allow(unsafe_code)]
+                         let mut value = unsafe { Slice::builder_unzeroed(value_len as usize) };
+ 
+                         let size = lz4_flex::decompress_into(&compressed_value, &mut value)
+diff --git a/src/vendor/lsm_engine/mod.rs b/src/vendor/lsm_engine/mod.rs
+index 118514d3b7a3..533af3f09db2 100644
+--- a/src/vendor/lsm_engine/mod.rs
++++ b/src/vendor/lsm_engine/mod.rs
+@@ -69,15 +69,22 @@
+ //! # Ok::<_, crate::lsm_engine::Error>(())
+ //! ```
+ 
++// Third-party source: see `README.md` here for its origin and how to update it.
+ #![deny(unsafe_code)]
+-#![deny(clippy::all, missing_docs, clippy::cargo)]
+-#![deny(clippy::unwrap_used)]
+-#![deny(clippy::indexing_slicing)]
+-#![warn(clippy::pedantic, clippy::nursery)]
+-#![warn(clippy::expect_used)]
+-#![allow(clippy::missing_const_for_fn, clippy::significant_drop_tightening)]
+-#![warn(clippy::multiple_crate_versions)]
+-#![cfg_attr(docsrs, feature(doc_cfg))]
++// The facade uses part of the engine, and its own lint levels are not ours, so
++// some of its `expect` attributes have nothing to suppress.
++#![allow(dead_code, unused_imports, unfulfilled_lint_expectations)]
++// Style findings in the origin's tests, left as they are.
++#![cfg_attr(
++    test,
++    allow(
++        clippy::char_lit_as_u8,
++        clippy::items_after_test_module,
++        clippy::manual_range_contains,
++        clippy::needless_borrows_for_generic_args,
++        clippy::redundant_closure
++    )
++)]
+ 
+ macro_rules! fail_iter {
+     ($e:expr) => {
+@@ -110,6 +117,8 @@ mod file;
+ mod flush;
+ mod guard;
+ mod ingestion;
++#[cfg(test)]
++mod integration_tests;
+ mod iter;
+ mod journal;
+ mod keyspace;
+@@ -177,3 +186,13 @@ pub(crate) use lsm_tree::{
+ pub mod util {
+     pub(crate) use lsm_tree::util::{prefix_to_range, prefixed_range};
+ }
++
++/// A distinct 21-byte string per call.
++#[cfg(test)]
++fn unique_test_value() -> String {
++    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++    format!(
++        "{:021}",
++        NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
++    )
++}

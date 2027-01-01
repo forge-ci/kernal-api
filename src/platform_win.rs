@@ -51,6 +51,9 @@ pub(crate) mod webview_window;
 #[path = "platform_win/autostart.rs"]
 pub(crate) mod autostart;
 
+#[cfg(feature = "lsm-store")]
+#[path = "platform_win/lsm_store.rs"]
+pub(crate) mod lsm_store;
 #[path = "platform_win/resources.rs"]
 pub(crate) mod resources;
 pub use resources::{

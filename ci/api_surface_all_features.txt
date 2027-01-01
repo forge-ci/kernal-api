@@ -41,6 +41,11 @@ auto impl !RefUnwindSafe for kernal_api::http_server::Response
 auto impl !RefUnwindSafe for kernal_api::http_server::WebSocket
 auto impl !RefUnwindSafe for kernal_api::http_server::WebSocketReceiver
 auto impl !RefUnwindSafe for kernal_api::http_server::WebSocketSender
+auto impl !RefUnwindSafe for kernal_api::lsm_store::Entries
+auto impl !RefUnwindSafe for kernal_api::lsm_store::Error
+auto impl !RefUnwindSafe for kernal_api::lsm_store::Keyspace
+auto impl !RefUnwindSafe for kernal_api::lsm_store::LsmStore
+auto impl !RefUnwindSafe for kernal_api::lsm_store::WriteBatch
 auto impl !RefUnwindSafe for kernal_api::p2p::Endpoint
 auto impl !RefUnwindSafe for kernal_api::p2p::Incoming
 auto impl !RefUnwindSafe for kernal_api::platform::autostart::AutostartError
@@ -86,6 +91,7 @@ auto impl !Sync for kernal_api::http_server::ConnectionStream
 auto impl !Sync for kernal_api::http_server::Response
 auto impl !Sync for kernal_api::http_server::WebSocket
 auto impl !Sync for kernal_api::http_server::WebSocketReceiver
+auto impl !Sync for kernal_api::lsm_store::Entries
 auto impl !Sync for kernal_api::platform::fs::DirectoryWalkIter
 auto impl !Sync for kernal_api::platform::terminal::PtyInterruptTarget
 auto impl !Sync for kernal_api::pty::PtySession
@@ -135,6 +141,11 @@ auto impl !UnwindSafe for kernal_api::http_server::Response
 auto impl !UnwindSafe for kernal_api::http_server::WebSocket
 auto impl !UnwindSafe for kernal_api::http_server::WebSocketReceiver
 auto impl !UnwindSafe for kernal_api::http_server::WebSocketSender
+auto impl !UnwindSafe for kernal_api::lsm_store::Entries
+auto impl !UnwindSafe for kernal_api::lsm_store::Error
+auto impl !UnwindSafe for kernal_api::lsm_store::Keyspace
+auto impl !UnwindSafe for kernal_api::lsm_store::LsmStore
+auto impl !UnwindSafe for kernal_api::lsm_store::WriteBatch
 auto impl !UnwindSafe for kernal_api::p2p::Endpoint
 auto impl !UnwindSafe for kernal_api::p2p::Incoming
 auto impl !UnwindSafe for kernal_api::platform::autostart::AutostartError
@@ -457,6 +468,12 @@ auto impl RefUnwindSafe for kernal_api::keys::KeyDecoder
 auto impl RefUnwindSafe for kernal_api::keys::KeyEvent
 auto impl RefUnwindSafe for kernal_api::keys::KeyModifiers
 auto impl RefUnwindSafe for kernal_api::keys::TerminalKeys
+auto impl RefUnwindSafe for kernal_api::lsm_store::BlockPinning
+auto impl RefUnwindSafe for kernal_api::lsm_store::Compression
+auto impl RefUnwindSafe for kernal_api::lsm_store::Entry
+auto impl RefUnwindSafe for kernal_api::lsm_store::KeyspaceOptions
+auto impl RefUnwindSafe for kernal_api::lsm_store::Persist
+auto impl RefUnwindSafe for kernal_api::lsm_store::StoreOptions
 auto impl RefUnwindSafe for kernal_api::p2p::Connection
 auto impl RefUnwindSafe for kernal_api::p2p::Path
 auto impl RefUnwindSafe for kernal_api::p2p::PeerId
@@ -1070,6 +1087,17 @@ auto impl Send for kernal_api::keys::KeyDecoder
 auto impl Send for kernal_api::keys::KeyEvent
 auto impl Send for kernal_api::keys::KeyModifiers
 auto impl Send for kernal_api::keys::TerminalKeys
+auto impl Send for kernal_api::lsm_store::BlockPinning
+auto impl Send for kernal_api::lsm_store::Compression
+auto impl Send for kernal_api::lsm_store::Entries
+auto impl Send for kernal_api::lsm_store::Entry
+auto impl Send for kernal_api::lsm_store::Error
+auto impl Send for kernal_api::lsm_store::Keyspace
+auto impl Send for kernal_api::lsm_store::KeyspaceOptions
+auto impl Send for kernal_api::lsm_store::LsmStore
+auto impl Send for kernal_api::lsm_store::Persist
+auto impl Send for kernal_api::lsm_store::StoreOptions
+auto impl Send for kernal_api::lsm_store::WriteBatch
 auto impl Send for kernal_api::p2p::Connection
 auto impl Send for kernal_api::p2p::Endpoint
 auto impl Send for kernal_api::p2p::Incoming
@@ -1712,6 +1740,16 @@ auto impl Sync for kernal_api::keys::KeyDecoder
 auto impl Sync for kernal_api::keys::KeyEvent
 auto impl Sync for kernal_api::keys::KeyModifiers
 auto impl Sync for kernal_api::keys::TerminalKeys
+auto impl Sync for kernal_api::lsm_store::BlockPinning
+auto impl Sync for kernal_api::lsm_store::Compression
+auto impl Sync for kernal_api::lsm_store::Entry
+auto impl Sync for kernal_api::lsm_store::Error
+auto impl Sync for kernal_api::lsm_store::Keyspace
+auto impl Sync for kernal_api::lsm_store::KeyspaceOptions
+auto impl Sync for kernal_api::lsm_store::LsmStore
+auto impl Sync for kernal_api::lsm_store::Persist
+auto impl Sync for kernal_api::lsm_store::StoreOptions
+auto impl Sync for kernal_api::lsm_store::WriteBatch
 auto impl Sync for kernal_api::p2p::Connection
 auto impl Sync for kernal_api::p2p::Endpoint
 auto impl Sync for kernal_api::p2p::Incoming
@@ -2356,6 +2394,17 @@ auto impl Unpin for kernal_api::keys::KeyDecoder
 auto impl Unpin for kernal_api::keys::KeyEvent
 auto impl Unpin for kernal_api::keys::KeyModifiers
 auto impl Unpin for kernal_api::keys::TerminalKeys
+auto impl Unpin for kernal_api::lsm_store::BlockPinning
+auto impl Unpin for kernal_api::lsm_store::Compression
+auto impl Unpin for kernal_api::lsm_store::Entries
+auto impl Unpin for kernal_api::lsm_store::Entry
+auto impl Unpin for kernal_api::lsm_store::Error
+auto impl Unpin for kernal_api::lsm_store::Keyspace
+auto impl Unpin for kernal_api::lsm_store::KeyspaceOptions
+auto impl Unpin for kernal_api::lsm_store::LsmStore
+auto impl Unpin for kernal_api::lsm_store::Persist
+auto impl Unpin for kernal_api::lsm_store::StoreOptions
+auto impl Unpin for kernal_api::lsm_store::WriteBatch
 auto impl Unpin for kernal_api::p2p::Connection
 auto impl Unpin for kernal_api::p2p::Endpoint
 auto impl Unpin for kernal_api::p2p::Incoming
@@ -2963,6 +3012,12 @@ auto impl UnwindSafe for kernal_api::keys::KeyDecoder
 auto impl UnwindSafe for kernal_api::keys::KeyEvent
 auto impl UnwindSafe for kernal_api::keys::KeyModifiers
 auto impl UnwindSafe for kernal_api::keys::TerminalKeys
+auto impl UnwindSafe for kernal_api::lsm_store::BlockPinning
+auto impl UnwindSafe for kernal_api::lsm_store::Compression
+auto impl UnwindSafe for kernal_api::lsm_store::Entry
+auto impl UnwindSafe for kernal_api::lsm_store::KeyspaceOptions
+auto impl UnwindSafe for kernal_api::lsm_store::Persist
+auto impl UnwindSafe for kernal_api::lsm_store::StoreOptions
 auto impl UnwindSafe for kernal_api::p2p::Connection
 auto impl UnwindSafe for kernal_api::p2p::Path
 auto impl UnwindSafe for kernal_api::p2p::PeerId
@@ -3825,6 +3880,13 @@ impl core::clone::Clone for kernal_api::json::Value
 impl core::clone::Clone for kernal_api::keys::Key
 impl core::clone::Clone for kernal_api::keys::KeyEvent
 impl core::clone::Clone for kernal_api::keys::KeyModifiers
+impl core::clone::Clone for kernal_api::lsm_store::BlockPinning
+impl core::clone::Clone for kernal_api::lsm_store::Compression
+impl core::clone::Clone for kernal_api::lsm_store::Entry
+impl core::clone::Clone for kernal_api::lsm_store::Keyspace
+impl core::clone::Clone for kernal_api::lsm_store::KeyspaceOptions
+impl core::clone::Clone for kernal_api::lsm_store::Persist
+impl core::clone::Clone for kernal_api::lsm_store::StoreOptions
 impl core::clone::Clone for kernal_api::p2p::Connection
 impl core::clone::Clone for kernal_api::p2p::Endpoint
 impl core::clone::Clone for kernal_api::p2p::Path
@@ -4166,6 +4228,12 @@ impl core::cmp::Eq for kernal_api::json::Layout
 impl core::cmp::Eq for kernal_api::keys::Key
 impl core::cmp::Eq for kernal_api::keys::KeyEvent
 impl core::cmp::Eq for kernal_api::keys::KeyModifiers
+impl core::cmp::Eq for kernal_api::lsm_store::BlockPinning
+impl core::cmp::Eq for kernal_api::lsm_store::Compression
+impl core::cmp::Eq for kernal_api::lsm_store::Entry
+impl core::cmp::Eq for kernal_api::lsm_store::KeyspaceOptions
+impl core::cmp::Eq for kernal_api::lsm_store::Persist
+impl core::cmp::Eq for kernal_api::lsm_store::StoreOptions
 impl core::cmp::Eq for kernal_api::p2p::Path
 impl core::cmp::Eq for kernal_api::p2p::PeerId
 impl core::cmp::Eq for kernal_api::p2p::RelayMode
@@ -4492,6 +4560,12 @@ impl core::cmp::PartialEq for kernal_api::json::Value
 impl core::cmp::PartialEq for kernal_api::keys::Key
 impl core::cmp::PartialEq for kernal_api::keys::KeyEvent
 impl core::cmp::PartialEq for kernal_api::keys::KeyModifiers
+impl core::cmp::PartialEq for kernal_api::lsm_store::BlockPinning
+impl core::cmp::PartialEq for kernal_api::lsm_store::Compression
+impl core::cmp::PartialEq for kernal_api::lsm_store::Entry
+impl core::cmp::PartialEq for kernal_api::lsm_store::KeyspaceOptions
+impl core::cmp::PartialEq for kernal_api::lsm_store::Persist
+impl core::cmp::PartialEq for kernal_api::lsm_store::StoreOptions
 impl core::cmp::PartialEq for kernal_api::p2p::Path
 impl core::cmp::PartialEq for kernal_api::p2p::PeerId
 impl core::cmp::PartialEq for kernal_api::p2p::RelayMode
@@ -4658,6 +4732,7 @@ impl core::convert::From<[u8; 32]> for kernal_api::hash::Sha256Digest
 impl core::convert::From<alloc::string::String> for kernal_api::secret::SecretString
 impl core::convert::From<alloc::vec::Vec<u8>> for kernal_api::secret::SecretBytes
 impl core::convert::From<core::io::error::Error> for kernal_api::fs_scan::ScanError
+impl core::convert::From<core::io::error::Error> for kernal_api::lsm_store::Error
 impl core::convert::From<core::io::error::Error> for kernal_api::platform::autostart::AutostartError
 impl core::convert::From<core::io::error::Error> for kernal_api::snapshot::SnapshotError
 impl core::convert::From<core::io::error::Error> for kernal_api::sqlite::Error
@@ -4744,6 +4819,10 @@ impl core::default::Default for kernal_api::http_server::Snapshot
 impl core::default::Default for kernal_api::http_server::WebSocketLimits
 impl core::default::Default for kernal_api::keys::KeyDecoder
 impl core::default::Default for kernal_api::keys::KeyModifiers
+impl core::default::Default for kernal_api::lsm_store::BlockPinning
+impl core::default::Default for kernal_api::lsm_store::Compression
+impl core::default::Default for kernal_api::lsm_store::KeyspaceOptions
+impl core::default::Default for kernal_api::lsm_store::StoreOptions
 impl core::default::Default for kernal_api::p2p::RelayMode
 impl core::default::Default for kernal_api::p2p::TransportConfig
 impl core::default::Default for kernal_api::platform::host_processes::CpuSampler
@@ -4857,6 +4936,7 @@ impl core::error::Error for kernal_api::gfx::GfxError
 impl core::error::Error for kernal_api::hash::Blake3HashError
 impl core::error::Error for kernal_api::hash::Blake3HexDecodeError
 impl core::error::Error for kernal_api::json::Error
+impl core::error::Error for kernal_api::lsm_store::Error
 impl core::error::Error for kernal_api::platform::autostart::AutostartError
 impl core::error::Error for kernal_api::platform::ipc::HandoffTransferError
 impl core::error::Error for kernal_api::platform::process::OwnerDeathCleanupError
@@ -5158,6 +5238,17 @@ impl core::fmt::Debug for kernal_api::json::Value
 impl core::fmt::Debug for kernal_api::keys::Key
 impl core::fmt::Debug for kernal_api::keys::KeyEvent
 impl core::fmt::Debug for kernal_api::keys::KeyModifiers
+impl core::fmt::Debug for kernal_api::lsm_store::BlockPinning
+impl core::fmt::Debug for kernal_api::lsm_store::Compression
+impl core::fmt::Debug for kernal_api::lsm_store::Entries
+impl core::fmt::Debug for kernal_api::lsm_store::Entry
+impl core::fmt::Debug for kernal_api::lsm_store::Error
+impl core::fmt::Debug for kernal_api::lsm_store::Keyspace
+impl core::fmt::Debug for kernal_api::lsm_store::KeyspaceOptions
+impl core::fmt::Debug for kernal_api::lsm_store::LsmStore
+impl core::fmt::Debug for kernal_api::lsm_store::Persist
+impl core::fmt::Debug for kernal_api::lsm_store::StoreOptions
+impl core::fmt::Debug for kernal_api::lsm_store::WriteBatch
 impl core::fmt::Debug for kernal_api::p2p::Connection
 impl core::fmt::Debug for kernal_api::p2p::Endpoint
 impl core::fmt::Debug for kernal_api::p2p::Path
@@ -5403,6 +5494,7 @@ impl core::fmt::Display for kernal_api::hash::Blake3HashError
 impl core::fmt::Display for kernal_api::hash::Blake3HexDecodeError
 impl core::fmt::Display for kernal_api::hash::Sha256Digest
 impl core::fmt::Display for kernal_api::json::Error
+impl core::fmt::Display for kernal_api::lsm_store::Error
 impl core::fmt::Display for kernal_api::p2p::PeerId
 impl core::fmt::Display for kernal_api::platform::autostart::AutostartError
 impl core::fmt::Display for kernal_api::platform::host::TargetArch
@@ -5485,8 +5577,10 @@ impl core::io::write::Write for kernal_api::broker_v2::Connection
 impl core::io::write::Write for kernal_api::fs::TemporaryFile
 impl core::io::write::Write for kernal_api::hash::Blake3Hasher
 impl core::io::write::Write for kernal_api::hash::Sha256Hasher
+impl core::iter::traits::double_ended::DoubleEndedIterator for kernal_api::lsm_store::Entries
 impl core::iter::traits::iterator::Iterator for kernal_api::fs::DirectoryWalkIter
 impl core::iter::traits::iterator::Iterator for kernal_api::http_server::QueryPairs<'_>
+impl core::iter::traits::iterator::Iterator for kernal_api::lsm_store::Entries
 impl core::marker::Copy for kernal_api::BoundedProcessExit
 impl core::marker::Copy for kernal_api::ConPtyBackendKind
 impl core::marker::Copy for kernal_api::FsFileIdentity
@@ -5623,6 +5717,11 @@ impl core::marker::Copy for kernal_api::json::Layout
 impl core::marker::Copy for kernal_api::keys::Key
 impl core::marker::Copy for kernal_api::keys::KeyEvent
 impl core::marker::Copy for kernal_api::keys::KeyModifiers
+impl core::marker::Copy for kernal_api::lsm_store::BlockPinning
+impl core::marker::Copy for kernal_api::lsm_store::Compression
+impl core::marker::Copy for kernal_api::lsm_store::KeyspaceOptions
+impl core::marker::Copy for kernal_api::lsm_store::Persist
+impl core::marker::Copy for kernal_api::lsm_store::StoreOptions
 impl core::marker::Copy for kernal_api::p2p::Path
 impl core::marker::Copy for kernal_api::p2p::PeerId
 impl core::marker::Copy for kernal_api::p2p::RelayMode
@@ -5908,6 +6007,12 @@ impl core::marker::StructuralPartialEq for kernal_api::json::Value
 impl core::marker::StructuralPartialEq for kernal_api::keys::Key
 impl core::marker::StructuralPartialEq for kernal_api::keys::KeyEvent
 impl core::marker::StructuralPartialEq for kernal_api::keys::KeyModifiers
+impl core::marker::StructuralPartialEq for kernal_api::lsm_store::BlockPinning
+impl core::marker::StructuralPartialEq for kernal_api::lsm_store::Compression
+impl core::marker::StructuralPartialEq for kernal_api::lsm_store::Entry
+impl core::marker::StructuralPartialEq for kernal_api::lsm_store::KeyspaceOptions
+impl core::marker::StructuralPartialEq for kernal_api::lsm_store::Persist
+impl core::marker::StructuralPartialEq for kernal_api::lsm_store::StoreOptions
 impl core::marker::StructuralPartialEq for kernal_api::p2p::Path
 impl core::marker::StructuralPartialEq for kernal_api::p2p::PeerId
 impl core::marker::StructuralPartialEq for kernal_api::p2p::RelayMode
@@ -6605,6 +6710,7 @@ pub const kernal_api::json::MAX_DEPTH: usize
 pub const kernal_api::json::MAX_INPUT_BYTES: usize
 pub const kernal_api::json::MAX_NODES: usize
 pub const kernal_api::json::MAX_OUTPUT_BYTES: usize
+pub const kernal_api::lsm_store::MAX_KEY_BYTES: usize
 pub const kernal_api::platform::executable::EXECUTABLE_EXTENSION: core::option::Option<&str>
 pub const kernal_api::platform::fs::MAX_CONTEXT_REGULAR_FILE_BYTES: usize
 pub const kernal_api::platform::fs::MAX_PRIVATE_REGULAR_FILE_BYTES: usize
@@ -6748,6 +6854,10 @@ pub enum kernal_api::json::Error
 pub enum kernal_api::json::Layout
 pub enum kernal_api::json::Value
 pub enum kernal_api::keys::Key
+pub enum kernal_api::lsm_store::BlockPinning
+pub enum kernal_api::lsm_store::Compression
+pub enum kernal_api::lsm_store::Error #[non_exhaustive]
+pub enum kernal_api::lsm_store::Persist
 pub enum kernal_api::p2p::Path
 pub enum kernal_api::p2p::RelayMode
 pub enum kernal_api::platform::autostart::AutostartError
@@ -7097,6 +7207,16 @@ pub field kernal_api::keys::KeyEvent.key: kernal_api::keys::Key
 pub field kernal_api::keys::KeyEvent.modifiers: kernal_api::keys::KeyModifiers
 pub field kernal_api::keys::KeyModifiers.alt: bool
 pub field kernal_api::keys::KeyModifiers.control: bool
+pub field kernal_api::lsm_store::Entry.key: alloc::vec::Vec<u8>
+pub field kernal_api::lsm_store::Entry.value: alloc::vec::Vec<u8>
+pub field kernal_api::lsm_store::KeyspaceOptions.compression: kernal_api::lsm_store::Compression
+pub field kernal_api::lsm_store::KeyspaceOptions.filter_pinning: kernal_api::lsm_store::BlockPinning
+pub field kernal_api::lsm_store::KeyspaceOptions.index_pinning: kernal_api::lsm_store::BlockPinning
+pub field kernal_api::lsm_store::KeyspaceOptions.max_memtable_bytes: u64
+pub field kernal_api::lsm_store::StoreOptions.cache_bytes: u64
+pub field kernal_api::lsm_store::StoreOptions.manual_journal_persist: bool
+pub field kernal_api::lsm_store::StoreOptions.max_journal_value_bytes: core::option::Option<usize>
+pub field kernal_api::lsm_store::StoreOptions.worker_threads: usize
 pub field kernal_api::p2p::TransportConfig.idle_timeout: core::time::Duration
 pub field kernal_api::p2p::TransportConfig.keep_alive_interval: core::time::Duration
 pub field kernal_api::platform::autostart::AutostartProgram.description: &'a str
@@ -8585,6 +8705,32 @@ pub fn kernal_api::keys::KeyDecoder::new() -> Self
 pub fn kernal_api::keys::KeyDecoder::push(self: &mut Self, byte: u8) -> core::io::error::Result<core::option::Option<kernal_api::keys::KeyEvent>>
 pub fn kernal_api::keys::TerminalKeys::new() -> core::io::error::Result<core::option::Option<Self>>
 pub fn kernal_api::keys::TerminalKeys::poll(self: &mut Self, wait: core::time::Duration) -> core::io::error::Result<core::option::Option<kernal_api::keys::KeyEvent>>
+pub fn kernal_api::lsm_store::Keyspace::disk_space_bytes(self: &Self) -> u64
+pub fn kernal_api::lsm_store::Keyspace::get(self: &Self, key: impl core::convert::AsRef<[u8]>) -> core::result::Result<core::option::Option<alloc::vec::Vec<u8>>, kernal_api::lsm_store::Error>
+pub fn kernal_api::lsm_store::Keyspace::insert(self: &Self, key: impl core::convert::AsRef<[u8]>, value: impl core::convert::AsRef<[u8]>) -> core::result::Result<(), kernal_api::lsm_store::Error>
+pub fn kernal_api::lsm_store::Keyspace::iter(self: &Self) -> kernal_api::lsm_store::Entries
+pub fn kernal_api::lsm_store::Keyspace::prefix(self: &Self, prefix: impl core::convert::AsRef<[u8]>) -> kernal_api::lsm_store::Entries
+pub fn kernal_api::lsm_store::Keyspace::range<K: core::convert::AsRef<[u8]>>(self: &Self, range: impl core::ops::range::RangeBounds<K>) -> kernal_api::lsm_store::Entries
+pub fn kernal_api::lsm_store::Keyspace::remove(self: &Self, key: impl core::convert::AsRef<[u8]>) -> core::result::Result<(), kernal_api::lsm_store::Error>
+pub fn kernal_api::lsm_store::Keyspace::rotate_memtable(self: &Self) -> core::result::Result<bool, kernal_api::lsm_store::Error>
+pub fn kernal_api::lsm_store::Keyspace::sealed_memtable_count(self: &Self) -> usize
+pub fn kernal_api::lsm_store::LsmStore::batch(self: &Self, persist: core::option::Option<kernal_api::lsm_store::Persist>) -> kernal_api::lsm_store::WriteBatch
+pub fn kernal_api::lsm_store::LsmStore::cache_capacity_bytes(self: &Self) -> u64
+pub fn kernal_api::lsm_store::LsmStore::cache_usage_bytes(self: &Self) -> u64
+pub fn kernal_api::lsm_store::LsmStore::disk_space_bytes(self: &Self) -> core::result::Result<u64, kernal_api::lsm_store::Error>
+pub fn kernal_api::lsm_store::LsmStore::journal_count(self: &Self) -> usize
+pub fn kernal_api::lsm_store::LsmStore::journal_disk_space_bytes(self: &Self) -> core::result::Result<u64, kernal_api::lsm_store::Error>
+pub fn kernal_api::lsm_store::LsmStore::keyspace(self: &Self, name: &str, options: &kernal_api::lsm_store::KeyspaceOptions) -> core::result::Result<kernal_api::lsm_store::Keyspace, kernal_api::lsm_store::Error>
+pub fn kernal_api::lsm_store::LsmStore::keyspace_exists(self: &Self, name: &str) -> bool
+pub fn kernal_api::lsm_store::LsmStore::open(directory: impl core::convert::AsRef<std::path::Path>) -> core::result::Result<Self, kernal_api::lsm_store::Error>
+pub fn kernal_api::lsm_store::LsmStore::open_with(directory: impl core::convert::AsRef<std::path::Path>, options: &kernal_api::lsm_store::StoreOptions) -> core::result::Result<Self, kernal_api::lsm_store::Error>
+pub fn kernal_api::lsm_store::LsmStore::outstanding_flushes(self: &Self) -> usize
+pub fn kernal_api::lsm_store::LsmStore::persist(self: &Self, persist: kernal_api::lsm_store::Persist) -> core::result::Result<(), kernal_api::lsm_store::Error>
+pub fn kernal_api::lsm_store::WriteBatch::commit(self: Self) -> core::result::Result<(), kernal_api::lsm_store::Error>
+pub fn kernal_api::lsm_store::WriteBatch::insert(self: &mut Self, keyspace: &kernal_api::lsm_store::Keyspace, key: impl core::convert::AsRef<[u8]>, value: impl core::convert::AsRef<[u8]>) -> core::result::Result<(), kernal_api::lsm_store::Error>
+pub fn kernal_api::lsm_store::WriteBatch::is_empty(self: &Self) -> bool
+pub fn kernal_api::lsm_store::WriteBatch::len(self: &Self) -> usize
+pub fn kernal_api::lsm_store::WriteBatch::remove(self: &mut Self, keyspace: &kernal_api::lsm_store::Keyspace, key: impl core::convert::AsRef<[u8]>) -> core::result::Result<(), kernal_api::lsm_store::Error>
 pub fn kernal_api::monitor_console_windows(_duration: core::time::Duration) -> alloc::vec::Vec<kernal_api::platform::process::ConsoleWindowInfo>
 pub fn kernal_api::p2p::Connection::alpn(self: &Self) -> &[u8]
 pub fn kernal_api::p2p::Connection::close(self: &Self, code: u32, reason: &[u8])
@@ -9485,6 +9631,7 @@ pub mod kernal_api::http::websocket
 pub mod kernal_api::http_server
 pub mod kernal_api::json
 pub mod kernal_api::keys
+pub mod kernal_api::lsm_store
 pub mod kernal_api::p2p
 pub mod kernal_api::platform
 pub mod kernal_api::platform::autostart
@@ -9807,6 +9954,13 @@ pub struct kernal_api::keys::KeyDecoder /* private fields */
 pub struct kernal_api::keys::KeyEvent
 pub struct kernal_api::keys::KeyModifiers
 pub struct kernal_api::keys::TerminalKeys /* private fields */
+pub struct kernal_api::lsm_store::Entries /* private fields */
+pub struct kernal_api::lsm_store::Entry
+pub struct kernal_api::lsm_store::Keyspace /* private fields */
+pub struct kernal_api::lsm_store::KeyspaceOptions
+pub struct kernal_api::lsm_store::LsmStore /* private fields */
+pub struct kernal_api::lsm_store::StoreOptions
+pub struct kernal_api::lsm_store::WriteBatch /* private fields */
 pub struct kernal_api::p2p::Connection(_)
 pub struct kernal_api::p2p::Endpoint /* private fields */
 pub struct kernal_api::p2p::Incoming(_)
@@ -10556,6 +10710,24 @@ pub variant kernal_api::keys::Key::Character(char)
 pub variant kernal_api::keys::Key::Enter
 pub variant kernal_api::keys::Key::Escape
 pub variant kernal_api::keys::Key::Other
+pub variant kernal_api::lsm_store::BlockPinning::Always
+pub variant kernal_api::lsm_store::BlockPinning::Never
+pub variant kernal_api::lsm_store::BlockPinning::RecentLevels
+pub variant kernal_api::lsm_store::Compression::Lz4
+pub variant kernal_api::lsm_store::Compression::None
+pub variant kernal_api::lsm_store::Error::Corrupt(alloc::string::String)
+pub variant kernal_api::lsm_store::Error::InvalidKeyLength(usize)
+pub variant kernal_api::lsm_store::Error::InvalidKeyspaceName
+pub variant kernal_api::lsm_store::Error::Io(core::io::error::Error)
+pub variant kernal_api::lsm_store::Error::KeyspaceUnavailable
+pub variant kernal_api::lsm_store::Error::Locked
+pub variant kernal_api::lsm_store::Error::NoWorkerThreads
+pub variant kernal_api::lsm_store::Error::Poisoned
+pub variant kernal_api::lsm_store::Error::UnsupportedFormat
+pub variant kernal_api::lsm_store::Error::ValueTooLarge { size: usize, limit: usize }
+pub variant kernal_api::lsm_store::Persist::Buffer
+pub variant kernal_api::lsm_store::Persist::SyncAll
+pub variant kernal_api::lsm_store::Persist::SyncData
 pub variant kernal_api::p2p::Path::Direct
 pub variant kernal_api::p2p::Path::Relay
 pub variant kernal_api::p2p::RelayMode::Default

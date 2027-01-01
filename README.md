@@ -61,6 +61,9 @@ Optional features keep consumers from linking tooling they do not use:
 - `sqlite` for synchronous, bounded SQLite connection/transaction/query and
   backup mechanics; applications retain schema and SQL. See [SQLite facade](docs/sqlite.md).
 
+- `lsm-store` for an embedded, ordered key-value store with atomic batches and
+  explicit durability. See [LSM store](docs/lsm-store.md).
+
 - `crypto-kdf`, `crypto-x25519`, `crypto-aead` and `secret-bytes` for
   HKDF-SHA256, X25519, ChaCha20-Poly1305 and zeroize-on-drop secrets. These
   add to `crypto` and `encoding`, each with a private backend. See

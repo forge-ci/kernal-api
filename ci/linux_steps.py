@@ -49,6 +49,7 @@ CI_GUARD_MODULES = (
     "ci.test_api_surface",
     "ci.test_env_guards",
     "ci.test_lint_stringly",
+    "ci.test_banned_name",
     "ci.test_push",
     "ci.test_soldr_lint_cached",
 )
@@ -94,6 +95,7 @@ ISOLATED_FEATURES = (
     # Canonical scheduler/broker spawn API is public only through this
     # feature. Keep it isolated from the default process HAL.
     "independent-spawn",
+    "lsm-store",
     "ipc",
     "ipc-async",
     "profile",
