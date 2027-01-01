@@ -513,6 +513,36 @@ fn sqlite_is_opt_in_bundled_and_backend_private() {
 }
 
 #[test]
+fn lsm_store_is_opt_in_and_backend_private() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read manifest");
+    let full = manifest
+        .split("full = [")
+        .nth(1)
+        .and_then(|tail| tail.split(']').next())
+        .expect("locate full feature");
+    assert!(
+        !full.contains("lsm-store"),
+        "full must not enable application storage"
+    );
+    let lib = facade_root(root);
+    assert!(
+        lib.contains("#[cfg(feature = \"lsm-store\")]\npub mod lsm_store;"),
+        "the facade module must be feature-gated"
+    );
+    assert!(
+        lib.contains("#[path = \"vendor/lsm_engine/mod.rs\"]\nmod lsm_engine;"),
+        "the vendored engine must stay private"
+    );
+    for shipped in ["LICENSE-MIT", "LICENSE-APACHE", "README.md"] {
+        assert!(
+            root.join("src/vendor/lsm_engine").join(shipped).is_file(),
+            "the vendored engine must ship {shipped}"
+        );
+    }
+}
+
+#[test]
 fn daemon_identity_remains_opt_in_and_out_of_full() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let manifest = std::fs::read_to_string(root.join("Cargo.toml")).expect("read manifest");

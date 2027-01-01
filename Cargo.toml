@@ -130,6 +130,19 @@ secret-bytes = ["dep:zeroize"]
 # Synchronous, bounded SQLite mechanics.  Applications retain schema, SQL,
 # migrations, and scheduling policy; run this facade on a kernel blocking worker.
 sqlite = ["dep:rusqlite"]
+# Embedded log-structured key-value store. The engine is vendored source under
+# `src/vendor/lsm_engine`; these are the registry crates it builds on.
+lsm-store = [
+  "dep:byteorder",
+  "dep:byteview",
+  "dep:dashmap",
+  "dep:flume",
+  "dep:log",
+  "dep:lsm-tree",
+  "dep:lz4_flex",
+  "dep:tempfile",
+  "dep:xxhash-rust",
+]
 text-similarity = []
 command-arguments = []
 command-schema = ["dep:clap"]
@@ -478,6 +491,18 @@ wasmparser = { version = "=0.254.2", default-features = false, optional = true }
 ruzstd = { version = "=0.8.3", optional = true }
 zstd = { version = "=0.14.2", default-features = false, optional = true }
 
+# Private backend of `lsm-store`. `lsm-tree`, `lz4_flex` and `xxhash-rust`
+# write and verify its on-disk format. `dashmap` and `log` are caret for the
+# reason given at `dirs`.
+lsm-tree = { version = "=3.1.10", default-features = false, features = ["lz4"], optional = true }
+lz4_flex = { version = "=0.13.2", optional = true }
+xxhash-rust = { version = "=0.8.21", features = ["xxh3"], optional = true }
+byteorder = { package = "byteorder-lite", version = "=0.1.0", optional = true }
+byteview = { version = "=0.10.2", optional = true }
+flume = { version = "=0.12.0", default-features = false, optional = true }
+dashmap = { version = "6.1.0", optional = true }
+log = { version = "0.4.27", optional = true }
+
 [target.'cfg(unix)'.dependencies]
 # AsyncFd and Unix pipes need Tokio's network driver. Windows runs APE
 # executables natively and never extracts a compressed Unix loader.
@@ -635,6 +660,7 @@ features = [
   "broker-v2",
   "build-resources",
   "p2p",
+  "lsm-store",
 ]
 rustdoc-args = ["--cfg", "docsrs"]
 targets = [
@@ -697,6 +723,7 @@ extra = [
     ["python3", "ci/env_access_ratchet.py"],
     ["python3", "ci/env_flag_boundary.py"],
     ["python3", "ci/lint_stringly.py"],
+    ["python3", "ci/banned_name.py"],
     [
         "uv",
         "run",

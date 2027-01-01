@@ -51,6 +51,9 @@ pub(crate) mod webview_window;
 #[path = "platform_macos/autostart.rs"]
 pub(crate) mod autostart;
 
+#[cfg(feature = "lsm-store")]
+#[path = "platform_macos/lsm_store.rs"]
+pub(crate) mod lsm_store;
 #[path = "platform_macos/resources.rs"]
 pub(crate) mod resources;
 pub use resources::{
