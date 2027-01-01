@@ -134,19 +134,30 @@ printf '%s\n' '[[profile.default.overrides]]' 'filter = "test(/^wasm_worker_cont
 
 # Recovery's own temporary directory reports negative device numbers, which
 # cap-primitives panics on (see EXCLUDE_CAP_PRIMITIVES). Give the tests a
-# freshly formatted RAM disk (8388608 sectors, 4 GiB) instead. A failure here
-# leaves the default TMPDIR in place and is visible in the collected evidence.
+# freshly formatted RAM disk (8388608 sectors, 4 GiB) instead. It must be
+# APFS with ownership on, as a Mac's own disk is: HFS+ keeps whole-second
+# mtimes and accepts invalid UTF-8 names, and a volume that ignores ownership
+# fails every owner-only check (21 failures, run 53096313839). A disk that does
+# not meet both leaves the default TMPDIR in place, and the evidence says so.
 echo "default TMPDIR: ${TMPDIR:-unset}"
-stat -f 'device %d rdev %r %N' "${TMPDIR:-/tmp}" /tmp || true
-RAMDEV="$(hdiutil attach -nomount ram://8388608 2>"$COLLECT/ramdisk.log" | tr -d '[:space:]')"
-if [ -n "$RAMDEV" ] && diskutil erasevolume HFS+ kernal-tmp "$RAMDEV" >>"$COLLECT/ramdisk.log" 2>&1; then
-  export TMPDIR=/Volumes/kernal-tmp
-  : > "$TMPDIR/probe"
-  stat -f 'device %d rdev %r %N' "$TMPDIR" "$TMPDIR/probe" || true
-else
-  echo "no RAM disk; tests use the default TMPDIR"
-  cat "$COLLECT/ramdisk.log" || true
+RAMLOG="$COLLECT/ramdisk.log"
+RAMDEV="$(hdiutil attach -nomount ram://8388608 2>"$RAMLOG" | tr -d '[:space:]')"
+if [ -n "$RAMDEV" ] && diskutil erasevolume APFS kernal-tmp "$RAMDEV" >>"$RAMLOG" 2>&1; then
+  diskutil enableOwnership /Volumes/kernal-tmp >>"$RAMLOG" 2>&1 || true
 fi
+mount >>"$RAMLOG" 2>&1 || true
+RAMMOUNT="$(mount | grep ' on /Volumes/kernal-tmp (')"
+case "$RAMMOUNT" in
+  *noowners*) echo "RAM disk ignores ownership; not used" >>"$RAMLOG" ;;
+  *'(apfs'*)
+    export TMPDIR=/Volumes/kernal-tmp
+    : > "$TMPDIR/probe"
+    stat -f 'device %d rdev %r owner %u mode %p %N' "$TMPDIR" "$TMPDIR/probe" >>"$RAMLOG" 2>&1 || true
+    ;;
+  *) echo "no APFS RAM disk; not used" >>"$RAMLOG" ;;
+esac
+echo "TMPDIR for tests: ${TMPDIR:-unset} (${RAMMOUNT:-no RAM disk mounted})"
+cat "$RAMLOG" || true
 
 FILTER="$POLICY_FILTER and not ($GUEST_EXCLUDE)"
 EXTRA_FILTER="$(cat "$WORK/filter.txt" 2>/dev/null || true)"

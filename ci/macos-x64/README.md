@@ -106,9 +106,10 @@ each group passes on hosted Intel and Apple Silicon runners with no exclusions
 
 ## Guest TMPDIR and test scheduling
 
-The script mounts an HFS+ RAM disk and points `TMPDIR` at it, because
-Recovery's default temporary directory reports negative device numbers. It
-also gives the `wasm_worker_containment` tests every nextest slot: their
+The script mounts an APFS RAM disk with ownership on and points `TMPDIR` at it,
+because Recovery's default temporary directory reports negative device numbers.
+A disk that is not APFS, or that ignores ownership, is not used:
+`ramdisk.log` in the guest diagnostics shows the mount table. It also gives the `wasm_worker_containment` tests every nextest slot: their
 one second grace period does not survive contention on the two core guest.
 
 ## Coverage assertion
