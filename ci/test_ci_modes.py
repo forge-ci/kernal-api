@@ -267,7 +267,7 @@ class FullCoverageTests(unittest.TestCase):
             set(re.findall(r"^            target: (\S+)$", test, re.MULTILINE)),
             set(full_coverage.TARGETS),
         )
-        self.assertIn("fromJSON(needs.pool-lint.outputs.runs-on)", lint_job)  # RUN-007 leased Dell runner
+        self.assertIn("fromJSON(needs.pool-jobs.outputs.lint)", lint_job)  # RUN-007 leased Dell runner
         self.assertNotIn("matrix:", lint_job)
 
     def test_all_required_legs_and_sha(self):
