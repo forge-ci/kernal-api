@@ -5,6 +5,7 @@ auto impl !RefUnwindSafe for kernal_api::ProcessCaptureError
 auto impl !RefUnwindSafe for kernal_api::ProcessSession
 auto impl !RefUnwindSafe for kernal_api::SpawnAdmission
 auto impl !RefUnwindSafe for kernal_api::SpawnSpec
+auto impl !RefUnwindSafe for kernal_api::accept::AcceptLost
 auto impl !RefUnwindSafe for kernal_api::async_engine::OwnedNotified
 auto impl !RefUnwindSafe for kernal_api::async_engine::PeriodicTimer
 auto impl !RefUnwindSafe for kernal_api::async_engine::RuntimeBuilder
@@ -37,6 +38,7 @@ auto impl !UnwindSafe for kernal_api::ProcessCaptureError
 auto impl !UnwindSafe for kernal_api::ProcessSession
 auto impl !UnwindSafe for kernal_api::SpawnAdmission
 auto impl !UnwindSafe for kernal_api::SpawnSpec
+auto impl !UnwindSafe for kernal_api::accept::AcceptLost
 auto impl !UnwindSafe for kernal_api::async_engine::OwnedNotified
 auto impl !UnwindSafe for kernal_api::async_engine::PeriodicTimer
 auto impl !UnwindSafe for kernal_api::async_engine::RuntimeBuilder
@@ -78,6 +80,8 @@ auto impl RefUnwindSafe for kernal_api::ProcessSessionOptions
 auto impl RefUnwindSafe for kernal_api::StreamMode
 auto impl RefUnwindSafe for kernal_api::TracedChild
 auto impl RefUnwindSafe for kernal_api::WindowsJobHandle
+auto impl RefUnwindSafe for kernal_api::accept::AcceptPolicy
+auto impl RefUnwindSafe for kernal_api::accept::AcceptSupervisor
 auto impl RefUnwindSafe for kernal_api::ape::ApeLaunch
 auto impl RefUnwindSafe for kernal_api::ape::ApeLoaderKind
 auto impl RefUnwindSafe for kernal_api::ape::ApeOptions
@@ -187,6 +191,7 @@ auto impl RefUnwindSafe for kernal_api::platform::process::TracedChild
 auto impl RefUnwindSafe for kernal_api::platform::process::UnixSignalKind
 auto impl RefUnwindSafe for kernal_api::platform::process::WindowsJobHandle
 auto impl RefUnwindSafe for kernal_api::platform::resources::InodeCapacity
+auto impl RefUnwindSafe for kernal_api::platform::resources::OpenFileLimit
 auto impl RefUnwindSafe for kernal_api::platform::terminal::PtyInputChunk
 auto impl RefUnwindSafe for kernal_api::platform::terminal::PtySize
 auto impl RefUnwindSafe for kernal_api::platform::terminal::TerminalGraphicsProbe
@@ -228,6 +233,9 @@ auto impl Send for kernal_api::SpawnSpec
 auto impl Send for kernal_api::StreamMode
 auto impl Send for kernal_api::TracedChild
 auto impl Send for kernal_api::WindowsJobHandle
+auto impl Send for kernal_api::accept::AcceptLost
+auto impl Send for kernal_api::accept::AcceptPolicy
+auto impl Send for kernal_api::accept::AcceptSupervisor
 auto impl Send for kernal_api::ape::ApeLaunch
 auto impl Send for kernal_api::ape::ApeLoaderKind
 auto impl Send for kernal_api::ape::ApeOptions
@@ -354,6 +362,7 @@ auto impl Send for kernal_api::platform::process::TracedChild
 auto impl Send for kernal_api::platform::process::UnixSignalKind
 auto impl Send for kernal_api::platform::process::WindowsJobHandle
 auto impl Send for kernal_api::platform::resources::InodeCapacity
+auto impl Send for kernal_api::platform::resources::OpenFileLimit
 auto impl Send for kernal_api::platform::terminal::PtyInputChunk
 auto impl Send for kernal_api::platform::terminal::PtyInterruptTarget
 auto impl Send for kernal_api::platform::terminal::PtySize
@@ -399,6 +408,9 @@ auto impl Sync for kernal_api::SpawnSpec
 auto impl Sync for kernal_api::StreamMode
 auto impl Sync for kernal_api::TracedChild
 auto impl Sync for kernal_api::WindowsJobHandle
+auto impl Sync for kernal_api::accept::AcceptLost
+auto impl Sync for kernal_api::accept::AcceptPolicy
+auto impl Sync for kernal_api::accept::AcceptSupervisor
 auto impl Sync for kernal_api::ape::ApeLaunch
 auto impl Sync for kernal_api::ape::ApeLoaderKind
 auto impl Sync for kernal_api::ape::ApeOptions
@@ -526,6 +538,7 @@ auto impl Sync for kernal_api::platform::process::TracedChild
 auto impl Sync for kernal_api::platform::process::UnixSignalKind
 auto impl Sync for kernal_api::platform::process::WindowsJobHandle
 auto impl Sync for kernal_api::platform::resources::InodeCapacity
+auto impl Sync for kernal_api::platform::resources::OpenFileLimit
 auto impl Sync for kernal_api::platform::terminal::PtyInputChunk
 auto impl Sync for kernal_api::platform::terminal::PtySize
 auto impl Sync for kernal_api::platform::terminal::TerminalGraphicsProbe
@@ -570,6 +583,9 @@ auto impl Unpin for kernal_api::SpawnSpec
 auto impl Unpin for kernal_api::StreamMode
 auto impl Unpin for kernal_api::TracedChild
 auto impl Unpin for kernal_api::WindowsJobHandle
+auto impl Unpin for kernal_api::accept::AcceptLost
+auto impl Unpin for kernal_api::accept::AcceptPolicy
+auto impl Unpin for kernal_api::accept::AcceptSupervisor
 auto impl Unpin for kernal_api::ape::ApeLaunch
 auto impl Unpin for kernal_api::ape::ApeLoaderKind
 auto impl Unpin for kernal_api::ape::ApeOptions
@@ -696,6 +712,7 @@ auto impl Unpin for kernal_api::platform::process::TracedChild
 auto impl Unpin for kernal_api::platform::process::UnixSignalKind
 auto impl Unpin for kernal_api::platform::process::WindowsJobHandle
 auto impl Unpin for kernal_api::platform::resources::InodeCapacity
+auto impl Unpin for kernal_api::platform::resources::OpenFileLimit
 auto impl Unpin for kernal_api::platform::terminal::PtyInputChunk
 auto impl Unpin for kernal_api::platform::terminal::PtyInterruptTarget
 auto impl Unpin for kernal_api::platform::terminal::PtySize
@@ -734,6 +751,8 @@ auto impl UnwindSafe for kernal_api::ProcessSessionOptions
 auto impl UnwindSafe for kernal_api::StreamMode
 auto impl UnwindSafe for kernal_api::TracedChild
 auto impl UnwindSafe for kernal_api::WindowsJobHandle
+auto impl UnwindSafe for kernal_api::accept::AcceptPolicy
+auto impl UnwindSafe for kernal_api::accept::AcceptSupervisor
 auto impl UnwindSafe for kernal_api::ape::ApeLaunch
 auto impl UnwindSafe for kernal_api::ape::ApeLoaderKind
 auto impl UnwindSafe for kernal_api::ape::ApeOptions
@@ -843,6 +862,7 @@ auto impl UnwindSafe for kernal_api::platform::process::TracedChild
 auto impl UnwindSafe for kernal_api::platform::process::UnixSignalKind
 auto impl UnwindSafe for kernal_api::platform::process::WindowsJobHandle
 auto impl UnwindSafe for kernal_api::platform::resources::InodeCapacity
+auto impl UnwindSafe for kernal_api::platform::resources::OpenFileLimit
 auto impl UnwindSafe for kernal_api::platform::terminal::PtyInputChunk
 auto impl UnwindSafe for kernal_api::platform::terminal::PtySize
 auto impl UnwindSafe for kernal_api::platform::terminal::TerminalGraphicsProbe
@@ -1067,6 +1087,7 @@ impl core::clone::Clone for kernal_api::ProcessSessionOptions
 impl core::clone::Clone for kernal_api::SpawnAdmission
 impl core::clone::Clone for kernal_api::SpawnSpec
 impl core::clone::Clone for kernal_api::StreamMode
+impl core::clone::Clone for kernal_api::accept::AcceptPolicy
 impl core::clone::Clone for kernal_api::ape::ApeLaunch
 impl core::clone::Clone for kernal_api::ape::ApeLoaderKind
 impl core::clone::Clone for kernal_api::ape::ApeOptions
@@ -1147,6 +1168,7 @@ impl core::clone::Clone for kernal_api::platform::process::TraceOriginArtifact
 impl core::clone::Clone for kernal_api::platform::process::TraceRegisterFormat
 impl core::clone::Clone for kernal_api::platform::process::UnixSignalKind
 impl core::clone::Clone for kernal_api::platform::resources::InodeCapacity
+impl core::clone::Clone for kernal_api::platform::resources::OpenFileLimit
 impl core::clone::Clone for kernal_api::platform::terminal::PtyInputChunk
 impl core::clone::Clone for kernal_api::platform::terminal::PtySize
 impl core::clone::Clone for kernal_api::platform::terminal::TerminalGraphicsProbe
@@ -1165,6 +1187,7 @@ impl core::cmp::Eq for kernal_api::ProcessPriority
 impl core::cmp::Eq for kernal_api::ProcessSessionExit
 impl core::cmp::Eq for kernal_api::ProcessSessionOptions
 impl core::cmp::Eq for kernal_api::StreamMode
+impl core::cmp::Eq for kernal_api::accept::AcceptPolicy
 impl core::cmp::Eq for kernal_api::ape::ApeLaunch
 impl core::cmp::Eq for kernal_api::ape::ApeLoaderKind
 impl core::cmp::Eq for kernal_api::ape::ApeOptions
@@ -1230,6 +1253,7 @@ impl core::cmp::Eq for kernal_api::platform::process::TraceOriginArtifact
 impl core::cmp::Eq for kernal_api::platform::process::TraceRegisterFormat
 impl core::cmp::Eq for kernal_api::platform::process::UnixSignalKind
 impl core::cmp::Eq for kernal_api::platform::resources::InodeCapacity
+impl core::cmp::Eq for kernal_api::platform::resources::OpenFileLimit
 impl core::cmp::Eq for kernal_api::platform::terminal::PtyInputChunk
 impl core::cmp::Eq for kernal_api::platform::terminal::PtySize
 impl core::cmp::Eq for kernal_api::platform::terminal::TerminalGraphicsProbe
@@ -1248,6 +1272,7 @@ impl core::cmp::PartialEq for kernal_api::ProcessPriority
 impl core::cmp::PartialEq for kernal_api::ProcessSessionExit
 impl core::cmp::PartialEq for kernal_api::ProcessSessionOptions
 impl core::cmp::PartialEq for kernal_api::StreamMode
+impl core::cmp::PartialEq for kernal_api::accept::AcceptPolicy
 impl core::cmp::PartialEq for kernal_api::ape::ApeLaunch
 impl core::cmp::PartialEq for kernal_api::ape::ApeLoaderKind
 impl core::cmp::PartialEq for kernal_api::ape::ApeOptions
@@ -1314,6 +1339,7 @@ impl core::cmp::PartialEq for kernal_api::platform::process::TraceOriginArtifact
 impl core::cmp::PartialEq for kernal_api::platform::process::TraceRegisterFormat
 impl core::cmp::PartialEq for kernal_api::platform::process::UnixSignalKind
 impl core::cmp::PartialEq for kernal_api::platform::resources::InodeCapacity
+impl core::cmp::PartialEq for kernal_api::platform::resources::OpenFileLimit
 impl core::cmp::PartialEq for kernal_api::platform::terminal::PtyInputChunk
 impl core::cmp::PartialEq for kernal_api::platform::terminal::PtySize
 impl core::cmp::PartialEq for kernal_api::platform::terminal::TerminalGraphicsProbe
@@ -1324,10 +1350,12 @@ impl core::cmp::PartialOrd for kernal_api::platform::process::ProcessId
 impl core::convert::From<core::io::error::Error> for kernal_api::platform::autostart::AutostartError
 impl core::convert::From<core::io::error::Error> for kernal_api::terminal_input::TerminalInputError
 impl core::convert::From<i32> for kernal_api::platform::fs::RawDescriptor
+impl core::convert::From<kernal_api::accept::AcceptLost> for core::io::error::Error
 impl core::convert::TryFrom<u32> for kernal_api::platform::process::ProcessId
 impl core::default::Default for kernal_api::CaptureCancellation
 impl core::default::Default for kernal_api::ProcessPriority
 impl core::default::Default for kernal_api::ProcessSessionOptions
+impl core::default::Default for kernal_api::accept::AcceptPolicy
 impl core::default::Default for kernal_api::ape::ApeOptions
 impl core::default::Default for kernal_api::async_engine::CancellationSource
 impl core::default::Default for kernal_api::async_engine::MissedTickBehavior
@@ -1347,6 +1375,7 @@ impl core::default::Default for kernal_api::terminal_input::TerminalInputCore
 impl core::error::Error for kernal_api::BoundedProcessAsyncError
 impl core::error::Error for kernal_api::BoundedProcessError
 impl core::error::Error for kernal_api::ProcessCaptureError
+impl core::error::Error for kernal_api::accept::AcceptLost
 impl core::error::Error for kernal_api::async_engine::BroadcastRecvError
 impl core::error::Error for kernal_api::async_engine::BroadcastRecvTimeoutError
 impl core::error::Error for kernal_api::async_engine::BroadcastTryRecvError
@@ -1395,6 +1424,9 @@ impl core::fmt::Debug for kernal_api::ProcessSessionOptions
 impl core::fmt::Debug for kernal_api::SpawnAdmission
 impl core::fmt::Debug for kernal_api::SpawnSpec
 impl core::fmt::Debug for kernal_api::StreamMode
+impl core::fmt::Debug for kernal_api::accept::AcceptLost
+impl core::fmt::Debug for kernal_api::accept::AcceptPolicy
+impl core::fmt::Debug for kernal_api::accept::AcceptSupervisor
 impl core::fmt::Debug for kernal_api::ape::ApeLaunch
 impl core::fmt::Debug for kernal_api::ape::ApeLoaderKind
 impl core::fmt::Debug for kernal_api::ape::ApeOptions
@@ -1487,6 +1519,7 @@ impl core::fmt::Debug for kernal_api::platform::process::TraceOriginArtifact
 impl core::fmt::Debug for kernal_api::platform::process::TraceRegisterFormat
 impl core::fmt::Debug for kernal_api::platform::process::UnixSignalKind
 impl core::fmt::Debug for kernal_api::platform::resources::InodeCapacity
+impl core::fmt::Debug for kernal_api::platform::resources::OpenFileLimit
 impl core::fmt::Debug for kernal_api::platform::terminal::PtyInputChunk
 impl core::fmt::Debug for kernal_api::platform::terminal::PtySize
 impl core::fmt::Debug for kernal_api::platform::terminal::TerminalGraphicsProbe
@@ -1497,6 +1530,7 @@ impl core::fmt::Display for kernal_api::BoundedProcessAsyncError
 impl core::fmt::Display for kernal_api::BoundedProcessError
 impl core::fmt::Display for kernal_api::HostPrivilegedIdentity
 impl core::fmt::Display for kernal_api::ProcessCaptureError
+impl core::fmt::Display for kernal_api::accept::AcceptLost
 impl core::fmt::Display for kernal_api::async_engine::BroadcastRecvError
 impl core::fmt::Display for kernal_api::async_engine::BroadcastRecvTimeoutError
 impl core::fmt::Display for kernal_api::async_engine::BroadcastTryRecvError
@@ -1529,6 +1563,7 @@ impl core::fmt::Display for kernal_api::platform::process::ProcessId
 impl core::fmt::Display for kernal_api::platform::process::ProcessIdentityActionError
 impl core::fmt::Display for kernal_api::platform::process::ProcessInspectError
 impl core::fmt::Display for kernal_api::platform::process::TraceRegisterFormat
+impl core::fmt::Display for kernal_api::platform::resources::OpenFileLimit
 impl core::fmt::Display for kernal_api::terminal_input::TerminalInputError
 impl core::future::future::Future for kernal_api::async_engine::Notified<'_>
 impl core::future::future::Future for kernal_api::async_engine::OwnedNotified
@@ -1554,6 +1589,7 @@ impl core::marker::Copy for kernal_api::ProcessPriority
 impl core::marker::Copy for kernal_api::ProcessSessionExit
 impl core::marker::Copy for kernal_api::ProcessSessionOptions
 impl core::marker::Copy for kernal_api::StreamMode
+impl core::marker::Copy for kernal_api::accept::AcceptPolicy
 impl core::marker::Copy for kernal_api::ape::ApeLoaderKind
 impl core::marker::Copy for kernal_api::async_engine::BroadcastRecvError
 impl core::marker::Copy for kernal_api::async_engine::BroadcastRecvTimeoutError
@@ -1614,6 +1650,7 @@ impl core::marker::Copy for kernal_api::platform::process::ProcessInspectErrorKi
 impl core::marker::Copy for kernal_api::platform::process::TraceRegisterFormat
 impl core::marker::Copy for kernal_api::platform::process::UnixSignalKind
 impl core::marker::Copy for kernal_api::platform::resources::InodeCapacity
+impl core::marker::Copy for kernal_api::platform::resources::OpenFileLimit
 impl core::marker::Copy for kernal_api::platform::terminal::PtySize
 impl core::marker::StructuralPartialEq for kernal_api::BoundedProcessExit
 impl core::marker::StructuralPartialEq for kernal_api::BoundedProcessOutput
@@ -1628,6 +1665,7 @@ impl core::marker::StructuralPartialEq for kernal_api::ProcessPriority
 impl core::marker::StructuralPartialEq for kernal_api::ProcessSessionExit
 impl core::marker::StructuralPartialEq for kernal_api::ProcessSessionOptions
 impl core::marker::StructuralPartialEq for kernal_api::StreamMode
+impl core::marker::StructuralPartialEq for kernal_api::accept::AcceptPolicy
 impl core::marker::StructuralPartialEq for kernal_api::ape::ApeLaunch
 impl core::marker::StructuralPartialEq for kernal_api::ape::ApeLoaderKind
 impl core::marker::StructuralPartialEq for kernal_api::ape::ApeOptions
@@ -1693,6 +1731,7 @@ impl core::marker::StructuralPartialEq for kernal_api::platform::process::TraceO
 impl core::marker::StructuralPartialEq for kernal_api::platform::process::TraceRegisterFormat
 impl core::marker::StructuralPartialEq for kernal_api::platform::process::UnixSignalKind
 impl core::marker::StructuralPartialEq for kernal_api::platform::resources::InodeCapacity
+impl core::marker::StructuralPartialEq for kernal_api::platform::resources::OpenFileLimit
 impl core::marker::StructuralPartialEq for kernal_api::platform::terminal::PtyInputChunk
 impl core::marker::StructuralPartialEq for kernal_api::platform::terminal::PtySize
 impl core::marker::StructuralPartialEq for kernal_api::platform::terminal::TerminalGraphicsProbe
@@ -1823,6 +1862,8 @@ pub async fn kernal_api::ProcessSession::wait(self: &Self) -> core::io::error::R
 pub async fn kernal_api::ProcessSession::write_stdin(self: &Self, bytes: &[u8]) -> core::io::error::Result<()>
 pub async fn kernal_api::SpawnSpec::spawn(self: Self) -> core::io::error::Result<kernal_api::PlatformChild>
 pub async fn kernal_api::SpawnSpec::spawn_session(self: Self, options: kernal_api::ProcessSessionOptions) -> core::io::error::Result<kernal_api::ProcessSession>
+pub async fn kernal_api::accept::AcceptSupervisor::accept<T, F, Fut>(self: &mut Self, accept: F) -> core::result::Result<T, kernal_api::accept::AcceptLost> where F: core::ops::function::FnMut() -> Fut, Fut: core::future::future::Future<Output = core::io::error::Result<T>>
+pub async fn kernal_api::accept::AcceptSupervisor::ready(self: &mut Self)
 pub async fn kernal_api::async_engine::BroadcastReceiver::recv(self: &mut Self) -> core::result::Result<T, kernal_api::async_engine::BroadcastRecvError> [impl<T: core::clone::Clone>]
 pub async fn kernal_api::async_engine::BroadcastReceiver::recv_within(self: &mut Self, timeout: core::time::Duration) -> core::result::Result<T, kernal_api::async_engine::BroadcastRecvTimeoutError> [impl<T: core::clone::Clone>]
 pub async fn kernal_api::async_engine::CancellationToken::cancelled(self: &Self)
@@ -1927,6 +1968,7 @@ pub const fn kernal_api::platform::process::ProcessSessionExit::signal(self: Sel
 pub const fn kernal_api::platform::process::can_replace_current_image() -> bool
 pub const fn kernal_api::process_can_replace_current_image() -> bool
 pub const kernal_api::EXECUTABLE_EXTENSION: core::option::Option<&str>
+pub const kernal_api::accept::LISTENER_LOST_EXIT_CODE: i32
 pub const kernal_api::ape::CACHE_DIR_ENV: &str
 pub const kernal_api::ape::LOADER_ENV: &str
 pub const kernal_api::async_engine::BACKEND_NAME: &str
@@ -2029,6 +2071,9 @@ pub field kernal_api::ProcessSessionOptions.kill_on_drop: bool
 pub field kernal_api::ProcessSessionOptions.max_chunk_bytes: usize
 pub field kernal_api::ProcessSessionOptions.max_queued_chunks: usize
 pub field kernal_api::ProcessSessionOptions.post_exit_drain: kernal_api::ProcessPostExitDrain
+pub field kernal_api::accept::AcceptPolicy.first_delay: core::time::Duration
+pub field kernal_api::accept::AcceptPolicy.give_up_after: core::time::Duration
+pub field kernal_api::accept::AcceptPolicy.max_delay: core::time::Duration
 pub field kernal_api::ape::ApeOptions.cache_dirs: alloc::vec::Vec<std::path::PathBuf>
 pub field kernal_api::ape::ApeOptions.loader: core::option::Option<std::ffi::os_str::OsString>
 pub field kernal_api::ape::ApeOptions.path: core::option::Option<std::ffi::os_str::OsString>
@@ -2108,6 +2153,8 @@ pub field kernal_api::platform::process::TraceOriginArtifact.thread_id: u32
 pub field kernal_api::platform::process::TraceOriginArtifact.truncated: bool
 pub field kernal_api::platform::resources::InodeCapacity.free: u64
 pub field kernal_api::platform::resources::InodeCapacity.total: u64
+pub field kernal_api::platform::resources::OpenFileLimit.current: u64
+pub field kernal_api::platform::resources::OpenFileLimit.inherited: u64
 pub field kernal_api::platform::terminal::PtyInputChunk.data: alloc::vec::Vec<u8>
 pub field kernal_api::platform::terminal::PtyInputChunk.submit: bool
 pub field kernal_api::platform::terminal::PtySize.cols: u16
@@ -2199,6 +2246,12 @@ pub fn kernal_api::TracedChild::take_stderr(self: &mut Self) -> core::option::Op
 pub fn kernal_api::TracedChild::take_stdin(self: &mut Self) -> core::option::Option<std::process::ChildStdin>
 pub fn kernal_api::TracedChild::take_stdout(self: &mut Self) -> core::option::Option<std::process::ChildStdout>
 pub fn kernal_api::TracedChild::try_wait_code(self: &Self) -> core::io::error::Result<core::option::Option<i32>>
+pub fn kernal_api::accept::AcceptLost::exit_process(self: Self) -> never
+pub fn kernal_api::accept::AcceptLost::last_error(self: &Self) -> &core::io::error::Error
+pub fn kernal_api::accept::AcceptSupervisor::failed(self: &mut Self, error: core::io::error::Error) -> core::result::Result<(), kernal_api::accept::AcceptLost>
+pub fn kernal_api::accept::AcceptSupervisor::new(endpoint: impl core::convert::Into<alloc::string::String>) -> Self
+pub fn kernal_api::accept::AcceptSupervisor::succeeded(self: &mut Self)
+pub fn kernal_api::accept::AcceptSupervisor::with_policy(endpoint: impl core::convert::Into<alloc::string::String>, policy: kernal_api::accept::AcceptPolicy) -> Self
 pub fn kernal_api::active_graphics_probe(timeout: core::time::Duration) -> kernal_api::platform::terminal::TerminalGraphicsProbe
 pub fn kernal_api::ape::ApeLaunch::ape_path_dir(self: &Self) -> core::option::Option<&std::path::Path>
 pub fn kernal_api::ape::ApeLaunch::args<I, S>(self: &Self, args: I) -> alloc::vec::Vec<std::ffi::os_str::OsString> where I: core::iter::traits::collect::IntoIterator<Item = S>, S: core::convert::AsRef<std::ffi::os_str::OsStr>
@@ -2541,6 +2594,7 @@ pub fn kernal_api::platform::process::unix_signal_raw(signal: kernal_api::platfo
 pub fn kernal_api::platform::resources::available_space(path: &std::path::Path) -> core::io::error::Result<u64>
 pub fn kernal_api::platform::resources::fd_exhaustion_error() -> core::io::error::Error
 pub fn kernal_api::platform::resources::inode_capacity(path: &std::path::Path) -> core::io::error::Result<core::option::Option<kernal_api::platform::resources::InodeCapacity>>
+pub fn kernal_api::platform::resources::raise_open_file_limit() -> core::io::error::Result<core::option::Option<kernal_api::platform::resources::OpenFileLimit>>
 pub fn kernal_api::platform::resources::signals_fd_exhaustion(error: &core::io::error::Error) -> bool
 pub fn kernal_api::platform::resources::signals_storage_exhaustion(error: &core::io::error::Error) -> bool
 pub fn kernal_api::platform::resources::storage_exhaustion_error() -> core::io::error::Error
@@ -2585,6 +2639,7 @@ pub fn kernal_api::process_spawner_lifetime_enforcement() -> kernal_api::platfor
 pub fn kernal_api::resources_available_space(path: &std::path::Path) -> core::io::error::Result<u64>
 pub fn kernal_api::resources_fd_exhaustion_error() -> core::io::error::Error
 pub fn kernal_api::resources_inode_capacity(path: &std::path::Path) -> core::io::error::Result<core::option::Option<kernal_api::platform::resources::InodeCapacity>>
+pub fn kernal_api::resources_raise_open_file_limit() -> core::io::error::Result<core::option::Option<kernal_api::platform::resources::OpenFileLimit>>
 pub fn kernal_api::resources_signals_fd_exhaustion(error: &core::io::error::Error) -> bool
 pub fn kernal_api::resources_signals_storage_exhaustion(error: &core::io::error::Error) -> bool
 pub fn kernal_api::resources_storage_exhaustion_error() -> core::io::error::Error
@@ -2625,6 +2680,7 @@ pub fn kernal_api::unix_signal_raw(signal: kernal_api::platform::process::UnixSi
 pub macro kernal_api::biased_race!
 pub macro kernal_api::fair_race!
 pub macro kernal_api::task_local!
+pub mod kernal_api::accept
 pub mod kernal_api::ape
 pub mod kernal_api::async_engine
 pub mod kernal_api::clock
@@ -2661,6 +2717,9 @@ pub struct kernal_api::SpawnAdmission /* private fields */
 pub struct kernal_api::SpawnSpec /* private fields */
 pub struct kernal_api::TracedChild /* private fields */
 pub struct kernal_api::WindowsJobHandle
+pub struct kernal_api::accept::AcceptLost /* private fields */
+pub struct kernal_api::accept::AcceptPolicy
+pub struct kernal_api::accept::AcceptSupervisor /* private fields */
 pub struct kernal_api::ape::ApeLaunch /* private fields */
 pub struct kernal_api::ape::ApeOptions
 pub struct kernal_api::ape::ForkGuard /* private fields */
@@ -2765,6 +2824,7 @@ pub struct kernal_api::platform::process::TraceOriginArtifact
 pub struct kernal_api::platform::process::TracedChild /* private fields */
 pub struct kernal_api::platform::process::WindowsJobHandle
 pub struct kernal_api::platform::resources::InodeCapacity
+pub struct kernal_api::platform::resources::OpenFileLimit
 pub struct kernal_api::platform::terminal::PtyInputChunk
 pub struct kernal_api::platform::terminal::PtyInterruptTarget(_)
 pub struct kernal_api::platform::terminal::PtySize
