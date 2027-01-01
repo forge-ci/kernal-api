@@ -13,7 +13,14 @@ import tomllib
 
 from ci import _env, build_steps, gha, linux_steps, native_proof
 from ci._env import EnvKey
-from ci.lint_lane import CROSS_TARGETS, DEFAULT_FACADE_LINT, DYLINT_FMT, HOST_LINT, cross_commands, target_features
+from ci.lint_lane import (
+    CROSS_TARGETS,
+    DEFAULT_FACADE_LINT,
+    DYLINT_FMT,
+    HOST_LINT,
+    cross_commands,
+    target_features,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 CARGO = ["soldr", "cargo"]
@@ -28,6 +35,29 @@ def run(arguments: list[str], cwd: Path = ROOT, env: dict[str, str] | None = Non
 def lint() -> None:
     for command in (HOST_LINT, DEFAULT_FACADE_LINT, DYLINT_FMT):
         run(list(command))
+
+
+def lint_native() -> None:
+    """Clippy on a native runner: the host is the target, so no `--target`.
+
+    Naming the triple would make Soldr link through a zig shim the runner does
+    not carry (see the build job in ci.yml).
+    """
+
+    run(
+        [
+            "soldr",
+            "lint",
+            "rust",
+            "--host-only",
+            "--only",
+            "clippy",
+            "--check",
+            "--locked",
+            "--features",
+            target_features(),
+        ]
+    )
 
 
 def host() -> None:
@@ -185,7 +215,14 @@ def lint_libraries() -> None:
 
 
 def main() -> None:
-    lanes = {"lint": lint, "host": host, "static": static, "guests": guests, "lint-libraries": lint_libraries}
+    lanes = {
+        "lint": lint,
+        "lint-native": lint_native,
+        "host": host,
+        "static": static,
+        "guests": guests,
+        "lint-libraries": lint_libraries,
+    }
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("lane", choices=(*lanes, *CROSS_TARGETS))
     lane = parser.parse_args().lane

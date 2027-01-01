@@ -1066,6 +1066,10 @@ jobs:
       - name: Restore native pkg-config search path
         if: matrix.cross == ''
         run: python3 ci/runner_setup.py pkg-config-path --target "${{ matrix.target }}"
+      # The one declared target no other job lints (cross_checks covers the rest).
+      - name: Lint this target natively
+        if: matrix.target == 'aarch64-unknown-linux-gnu'
+        run: uv run --no-project --python 3.12 python -m ci.compile_lane lint-native
       # A native lane (`cross` empty) builds for the host WITHOUT `--target`:
       # naming the triple makes Soldr link through a zig shim the runner does
       # not carry. Per-platform Clippy retired into the unified `lint` job (#627).

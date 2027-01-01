@@ -16,7 +16,7 @@ class ReleaseCIGateTests(unittest.TestCase):
             "status": "completed",
             "conclusion": "success",
         }
-        jobs = [{"name": "Full coverage", "conclusion": "success"}]
+        jobs = [{"name": name, "conclusion": "success"} for name in ("Full coverage", "Lint", "Python lint")]
         self.assertEqual(failures(run, jobs, sha, "123"), [])
         for change in (
             {"head_sha": "b" * 40},
@@ -28,6 +28,13 @@ class ReleaseCIGateTests(unittest.TestCase):
                 self.assertTrue(failures(run | change, jobs, sha, "123"))
         self.assertTrue(failures(run, [], sha, "123"))
         self.assertTrue(failures(run, [{"name": "Full coverage", "conclusion": "skipped"}], sha, "123"))
+
+        # Attested PRs skip lint, so the release needs the real lint of this commit.
+        for lint in ("Lint", "Python lint"):
+            others = [job for job in jobs if job["name"] != lint]
+            for bad in (others, [*others, {"name": lint, "conclusion": "skipped"}]):
+                with self.subTest(lint=lint, bad=bad):
+                    self.assertIn(f"{lint} did not pass in the full CI run", failures(run, bad, sha, "123"))
 
 
 if __name__ == "__main__":

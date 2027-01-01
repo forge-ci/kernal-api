@@ -6,6 +6,7 @@ import json
 import re
 import sys
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 from urllib.request import Request, urlopen
 
@@ -15,6 +16,22 @@ try:
 except ImportError:  # run as a script: ci/ is sys.path[0]
     import _env
     from _env import EnvKey
+
+REQUIRED_JOBS = (
+    ("Full coverage", "Full coverage sentinel did not pass"),
+    ("Lint", "Lint did not pass in the full CI run"),
+    ("Python lint", "Python lint did not pass in the full CI run"),
+)
+
+
+@dataclass(frozen=True)
+class JobResult:
+    name: str
+    conclusion: str
+
+
+def parse_job(job: Mapping[str, Any]) -> JobResult:  # pyrighter: edge
+    return JobResult(str(job.get("name")), str(job.get("conclusion")))
 
 
 def failures(
@@ -36,9 +53,11 @@ def failures(
         errors.append("CI run is not an explicit full candidate dispatch")
     if run.get("status") != "completed" or run.get("conclusion") != "success":
         errors.append("CI run did not complete successfully")
-    coverage = [job for job in jobs if job.get("name") == "Full coverage"]
-    if len(coverage) != 1 or coverage[0].get("conclusion") != "success":
-        errors.append("Full coverage sentinel did not pass")
+    # PR and merge-queue heads may skip lint on a proof; a dispatch never does.
+    for name, missing in REQUIRED_JOBS:
+        found = [job for job in map(parse_job, jobs) if job.name == name]
+        if len(found) != 1 or found[0].conclusion != "success":
+            errors.append(missing)
     return errors
 
 

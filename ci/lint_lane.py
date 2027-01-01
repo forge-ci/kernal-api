@@ -17,10 +17,10 @@ Lint never runs under bosn; ``soldr lint`` on the host only.
   --target <t> -- --deny warnings`` with ``ci/target_features.py``'s graph,
   the same flags as that job's "Lint this target" step.
 
-``aarch64-unknown-linux-gnu`` is linted natively on an ARM runner in CI
-(WebKitGTK needs the distribution's own ABI); a Linux x64 host has no target
-pkg-config sysroot for it, so this lane does not lint or attest it
-(forge-ci/kernal-api#516).
+``aarch64-unknown-linux-gnu`` needs the distribution's own WebKitGTK ABI, and a
+Linux x64 host has no target pkg-config sysroot for it, so this lane does not
+lint or attest it (forge-ci/kernal-api#516). CI runs Clippy for it natively, in
+the ARM row of ci.yml's ``build`` job (full mode only; no Dylint pass there).
 
 Run through ``ci/local_gate.py --job lint``; processes go through
 running-process, never ``subprocess``.
@@ -51,6 +51,8 @@ CROSS_TARGETS = (
     "x86_64-pc-windows-msvc",
     "aarch64-pc-windows-msvc",
 )
+# Linted natively by CI on an ARM runner, never by this lane.
+NATIVE_TARGETS = ("aarch64-unknown-linux-gnu",)
 
 
 def target_features() -> str:
