@@ -16,7 +16,6 @@ fn stdin_mode() -> libc::termios {
 
 #[test]
 #[expect(
-    clippy::cognitive_complexity,
     clippy::too_many_lines,
     reason = "Existing function complexity measured at ratchet adoption"
 )]

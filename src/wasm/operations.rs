@@ -1592,7 +1592,7 @@ impl OperationHub {
         if buffer.is_empty() {
             // An empty live resource must not retain a formerly full buffer
             // while its length-based byte ledger reports zero.
-            *buffer = VecDeque::new();
+            drop(std::mem::take(buffer));
         }
         let progress = resource.progress.clone();
         state.peak_retained_transfer_capacity = state
@@ -1913,7 +1913,7 @@ impl OperationHub {
             let mut bytes = Vec::with_capacity(count);
             bytes.extend(buffer.drain(..count));
             if buffer.is_empty() {
-                *buffer = VecDeque::new();
+                drop(std::mem::take(buffer));
             }
             let progress = progress.clone();
             state.peak_retained_transfer_capacity = state

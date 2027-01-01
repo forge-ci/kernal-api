@@ -24,6 +24,7 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 from ci import _env  # pylint: disable=wrong-import-position
 from ci._env import EnvKey  # pylint: disable=wrong-import-position
+from ci.native_proof import threaded_guest_toolchain  # pylint: disable=wrong-import-position
 
 GUEST = REPO / "guests" / "threaded-smoke"
 TARGET = "wasm32-wasip1-threads"
@@ -67,11 +68,14 @@ def stream(arguments: list[str], *, env: dict[str, str] | None = None) -> Output
 
 
 def build(target_directory: Path) -> Path:
-    run([sys.executable, str(REPO / "ci" / "rust_target.py"), TARGET])
+    toolchain = threaded_guest_toolchain()
+    run(["soldr", "rustup", "toolchain", "install", toolchain, "--profile", "minimal"])
+    run([sys.executable, str(REPO / "ci" / "rust_target.py"), toolchain, TARGET])
     run(
         [
             "soldr",
             "cargo",
+            f"+{toolchain}",
             "build",
             "--locked",
             "--manifest-path",

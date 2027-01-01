@@ -31,6 +31,9 @@ import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypedDict, cast
+
+import tomllib
 
 try:
     from ci import _env
@@ -603,9 +606,27 @@ def build(target: str, archive: Path, work: Path) -> None:
     pack(bundle, archive)
 
 
-def ensure_wasm_target(target: str) -> None:
+def ensure_wasm_target(target: str, toolchain: str | None = None) -> None:
     """Materialize a Wasm target through the shared rustup repair helper."""
-    capture([sys.executable, "ci/rust_target.py", target])
+    capture([sys.executable, "ci/rust_target.py", *([toolchain] if toolchain else []), target])
+
+
+PackageTable = TypedDict("PackageTable", {"rust-version": str})
+
+
+class GuestManifest(TypedDict):
+    package: PackageTable
+
+
+def threaded_guest_toolchain() -> str:
+    """The rustc that builds the threaded guest: its own ``rust-version``.
+
+    ``threaded-rust-v1`` admits one exact link shape, pinned by
+    tests/fixtures/threaded_rust_artifact_manifest_v1.txt. The root's nightly
+    emits a different one, so this guest does not follow the root pin.
+    """
+    text = (REPO / "guests" / "threaded-smoke" / "Cargo.toml").read_text(encoding="utf-8")
+    return cast(GuestManifest, tomllib.loads(text))["package"]["rust-version"]
 
 
 def embed_threaded_metadata(built: Path, admitted: Path) -> None:
@@ -632,6 +653,9 @@ def guests(out: Path, work: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     for target in (THREADS, UNKNOWN):
         ensure_wasm_target(target)
+    threaded_toolchain = threaded_guest_toolchain()
+    capture(["soldr", "rustup", "toolchain", "install", threaded_toolchain, "--profile", "minimal"])
+    ensure_wasm_target(THREADS, threaded_toolchain)
     guest_env = _env.child_env({EnvKey.SOLDR_LINKER: "default"})
     compiler = capture(
         [
@@ -681,6 +705,7 @@ def guests(out: Path, work: Path) -> None:
         [
             "soldr",
             "cargo",
+            f"+{threaded_toolchain}",
             "build",
             "--locked",
             "--manifest-path",

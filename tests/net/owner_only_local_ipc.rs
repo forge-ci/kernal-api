@@ -61,7 +61,7 @@ mod pathname_socket {
         let path = directory.path().join("cancel");
         let listener = LocalSocketListener::bind_owner_only(&path).unwrap();
         {
-            let mut pending = Box::pin(listener.accept());
+            let mut pending = std::pin::pin!(listener.accept());
             let mut cx = Context::from_waker(Waker::noop());
             assert!(pending.as_mut().poll(&mut cx).is_pending());
         }
@@ -156,7 +156,7 @@ mod named_pipe {
         let endpoint = unique_endpoint("cancel");
         let server = OwnerOnlyPipeInstance::create(&endpoint, true).unwrap();
         {
-            let mut pending = Box::pin(server.connect());
+            let mut pending = std::pin::pin!(server.connect());
             let mut cx = Context::from_waker(Waker::noop());
             assert!(pending.as_mut().poll(&mut cx).is_pending());
         }
