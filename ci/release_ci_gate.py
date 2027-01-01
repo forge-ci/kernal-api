@@ -16,6 +16,8 @@ except ImportError:  # run as a script: ci/ is sys.path[0]
     import _env
     from _env import EnvKey
 
+LINT_JOBS = ("Lint", "Python lint")
+
 
 def failures(
     run: Mapping[str, Any],
@@ -39,6 +41,11 @@ def failures(
     coverage = [job for job in jobs if job.get("name") == "Full coverage"]
     if len(coverage) != 1 or coverage[0].get("conclusion") != "success":
         errors.append("Full coverage sentinel did not pass")
+    # PR and merge-queue heads may skip lint on a proof; a dispatch never does.
+    for name in LINT_JOBS:
+        lint = [job for job in jobs if job.get("name") == name]
+        if len(lint) != 1 or lint[0].get("conclusion") != "success":
+            errors.append(f"{name} did not pass in the full CI run")
     return errors
 
 
