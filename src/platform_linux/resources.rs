@@ -146,19 +146,18 @@ fn probe_statvfs(path: &Path) -> io::Result<libc::statvfs> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const CHILD: &str = "KERNAL_API_LIMIT_TEST_CHILD";
+    use crate::env::{CommandEnvExt, EnvKey};
 
     /// The limit is process-wide, so each of these tests reruns itself alone.
     fn in_child(test: &str) -> bool {
-        if std::env::var_os(CHILD).is_some() {
+        if EnvKey::KernalApiLimitTestChild.is_set() {
             return true;
         }
         let name = format!("{}::{test}", module_path!());
         let name = name.split_once("::").expect("crate prefix").1;
         let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
             .args([name, "--exact", "--nocapture", "--test-threads=1"])
-            .env(CHILD, "1")
+            .env_key(EnvKey::KernalApiLimitTestChild, "1")
             .output()
             .expect("run the test in its own process");
         let stdout = String::from_utf8_lossy(&output.stdout);
