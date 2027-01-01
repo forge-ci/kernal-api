@@ -32,6 +32,7 @@ import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import TypedDict, cast
 
 import tomllib
 
@@ -45,6 +46,13 @@ GENERATED = {"Cargo.toml.orig", ".cargo_vcs_info.json", "conpty-sidecar.sha256.t
 PACKAGE = ["soldr", "cargo", "package", "--locked", "--all-features", "--allow-dirty"]
 PUBLISH = ["soldr", "cargo", "publish", "--locked", "--no-verify", "--allow-dirty"]
 USER_AGENT = "kernal-api-release (https://github.com/zackees/kernal-api)"
+
+
+PackageTable = TypedDict("PackageTable", {"rust-version": str})
+
+
+class CargoManifest(TypedDict):
+    package: PackageTable
 
 
 def version() -> str:
@@ -107,7 +115,8 @@ def package(verify: bool) -> Path:
 
 
 def rust_version() -> str:
-    return tomllib.loads((REPO / "Cargo.toml").read_text(encoding="utf-8"))["package"]["rust-version"]
+    manifest = cast(CargoManifest, tomllib.loads((REPO / "Cargo.toml").read_text(encoding="utf-8")))
+    return manifest["package"]["rust-version"]
 
 
 def check_msrv() -> None:
