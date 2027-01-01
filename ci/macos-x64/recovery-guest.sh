@@ -125,6 +125,40 @@ WORKSPACE="$WORK/workspace"
 mkdir -p "$WORKSPACE"
 printf '%s\n' '[workspace]' 'members = []' > "$WORKSPACE/Cargo.toml"
 
+# The worker containment proofs assert an exact terminal within a one second
+# grace period. Four test threads on this two core guest can use all of it
+# (ForcedContainment instead of Stopped(Cancelled), run 52987452089), so each
+# of them gets every slot. The repository's own .config is not in the guest.
+mkdir -p "$WORKSPACE/.config"
+printf '%s\n' '[[profile.default.overrides]]' 'filter = "test(/^wasm_worker_containment::/)"' 'threads-required = "num-test-threads"' > "$WORKSPACE/.config/nextest.toml"
+
+# Recovery's own temporary directory reports negative device numbers, which
+# cap-primitives panics on (see EXCLUDE_CAP_PRIMITIVES). Give the tests a
+# freshly formatted RAM disk (8388608 sectors, 4 GiB) instead. It must be
+# APFS with ownership on, as a Mac's own disk is: HFS+ keeps whole-second
+# mtimes and accepts invalid UTF-8 names, and a volume that ignores ownership
+# fails every owner-only check (21 failures, run 53096313839). A disk that does
+# not meet both leaves the default TMPDIR in place, and the evidence says so.
+echo "default TMPDIR: ${TMPDIR:-unset}"
+RAMLOG="$COLLECT/ramdisk.log"
+RAMDEV="$(hdiutil attach -nomount ram://8388608 2>"$RAMLOG" | tr -d '[:space:]')"
+if [ -n "$RAMDEV" ] && diskutil erasevolume APFS kernal-tmp "$RAMDEV" >>"$RAMLOG" 2>&1; then
+  diskutil enableOwnership /Volumes/kernal-tmp >>"$RAMLOG" 2>&1 || true
+fi
+mount >>"$RAMLOG" 2>&1 || true
+RAMMOUNT="$(mount | grep ' on /Volumes/kernal-tmp (')"
+case "$RAMMOUNT" in
+  *noowners*) echo "RAM disk ignores ownership; not used" >>"$RAMLOG" ;;
+  *'(apfs'*)
+    export TMPDIR=/Volumes/kernal-tmp
+    : > "$TMPDIR/probe"
+    stat -f 'device %d rdev %r owner %u mode %p %N' "$TMPDIR" "$TMPDIR/probe" >>"$RAMLOG" 2>&1 || true
+    ;;
+  *) echo "no APFS RAM disk; not used" >>"$RAMLOG" ;;
+esac
+echo "TMPDIR for tests: ${TMPDIR:-unset} (${RAMMOUNT:-no RAM disk mounted})"
+cat "$RAMLOG" || true
+
 FILTER="$POLICY_FILTER and not ($GUEST_EXCLUDE)"
 EXTRA_FILTER="$(cat "$WORK/filter.txt" 2>/dev/null || true)"
 if [ -n "$EXTRA_FILTER" ]; then
