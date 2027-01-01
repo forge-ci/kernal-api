@@ -57,6 +57,7 @@ pub use resources::{
     available_space as resources_available_space,
     fd_exhaustion_error as resources_fd_exhaustion_error,
     inode_capacity as resources_inode_capacity,
+    raise_open_file_limit as resources_raise_open_file_limit,
     signals_fd_exhaustion as resources_signals_fd_exhaustion,
     signals_storage_exhaustion as resources_signals_storage_exhaustion,
     storage_exhaustion_error as resources_storage_exhaustion_error,

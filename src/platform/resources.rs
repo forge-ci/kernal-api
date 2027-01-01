@@ -13,11 +13,34 @@ pub use crate::{
     resources_available_space as available_space,
     resources_fd_exhaustion_error as fd_exhaustion_error,
     resources_inode_capacity as inode_capacity,
+    resources_raise_open_file_limit as raise_open_file_limit,
     resources_signals_fd_exhaustion as signals_fd_exhaustion,
     resources_signals_storage_exhaustion as signals_storage_exhaustion,
     resources_storage_exhaustion_error as storage_exhaustion_error,
     resources_total_space as total_space,
 };
+
+/// The soft open-file limit before and after [`raise_open_file_limit`].
+///
+/// Log it at startup. Processes spawned afterwards inherit `current`, so a
+/// program must not depend on that: it raises its own limit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OpenFileLimit {
+    /// The limit this process was started with.
+    pub inherited: u64,
+    /// The limit now in force.
+    pub current: u64,
+}
+
+impl std::fmt::Display for OpenFileLimit {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "open-file limit {} (inherited {})",
+            self.current, self.inherited
+        )
+    }
+}
 
 /// How many inodes a filesystem has, and how many are still available.
 ///

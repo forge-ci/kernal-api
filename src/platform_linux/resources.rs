@@ -3,7 +3,45 @@
 use std::io;
 use std::path::Path;
 
-use crate::platform::resources::InodeCapacity;
+use crate::platform::resources::{InodeCapacity, OpenFileLimit};
+
+fn open_file_limit() -> io::Result<libc::rlimit> {
+    let mut limit = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: `limit` is live, writable storage for the duration of the call.
+    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(limit)
+}
+
+fn set_open_file_limit(limit: libc::rlimit) -> io::Result<()> {
+    // SAFETY: `limit` is a live, initialised `rlimit` for the duration of the call.
+    if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &limit) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// Raise the soft open-file limit to the hard limit. Never lowers it.
+///
+/// # Errors
+/// Reports a refused limit call; the inherited limit stays in force.
+pub fn raise_open_file_limit() -> io::Result<Option<OpenFileLimit>> {
+    let limit = open_file_limit()?;
+    if limit.rlim_cur < limit.rlim_max {
+        set_open_file_limit(libc::rlimit {
+            rlim_cur: limit.rlim_max,
+            ..limit
+        })?;
+    }
+    Ok(Some(OpenFileLimit {
+        inherited: limit.rlim_cur,
+        current: limit.rlim_max.max(limit.rlim_cur),
+    }))
+}
 
 /// Whether this error means the process or the system is out of descriptors.
 ///
@@ -103,4 +141,95 @@ fn probe_statvfs(path: &Path) -> io::Result<libc::statvfs> {
         return Err(io::Error::last_os_error());
     }
     Ok(stats)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CHILD: &str = "KERNAL_API_LIMIT_TEST_CHILD";
+
+    /// The limit is process-wide, so each of these tests reruns itself alone.
+    fn in_child(test: &str) -> bool {
+        if std::env::var_os(CHILD).is_some() {
+            return true;
+        }
+        let name = format!("{}::{test}", module_path!());
+        let name = name.split_once("::").expect("crate prefix").1;
+        let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
+            .args([name, "--exact", "--nocapture", "--test-threads=1"])
+            .env(CHILD, "1")
+            .output()
+            .expect("run the test in its own process");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "{stdout}{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        false
+    }
+
+    fn set_soft_limit(soft: libc::rlim_t) {
+        let limit = open_file_limit().expect("limits");
+        set_open_file_limit(libc::rlimit {
+            rlim_cur: soft,
+            ..limit
+        })
+        .expect("set the soft limit");
+    }
+
+    #[test]
+    fn the_soft_limit_is_raised_to_the_hard_limit() {
+        if !in_child("the_soft_limit_is_raised_to_the_hard_limit") {
+            return;
+        }
+        let hard = open_file_limit().expect("limits").rlim_max;
+        set_soft_limit(64);
+        let raised = raise_open_file_limit().expect("raise").expect("a limit");
+        assert_eq!((raised.inherited, raised.current), (64, hard));
+        assert_eq!(open_file_limit().expect("limits").rlim_cur, hard);
+    }
+
+    #[test]
+    fn accept_recovers_once_descriptors_are_free_again() {
+        if !in_child("accept_recovers_once_descriptors_are_free_again") {
+            return;
+        }
+        let runtime = crate::async_engine::RuntimeBuilder::current_thread()
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let outcome = runtime.run_within(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                .await
+                .expect("bind");
+            let address = listener.local_addr().expect("address");
+            let _client = std::net::TcpStream::connect(address).expect("queued client");
+            set_soft_limit(64);
+            let mut held = Vec::new();
+            let full = loop {
+                match std::fs::File::open("/dev/null") {
+                    Ok(file) => held.push(file),
+                    Err(error) => break error,
+                }
+            };
+            assert!(signals_fd_exhaustion(&full), "{full}");
+
+            let mut attempts = 0;
+            let mut supervisor = crate::accept::AcceptSupervisor::new("test");
+            let accepted = supervisor
+                .accept(|| {
+                    attempts += 1;
+                    if attempts == 3 {
+                        held.clear();
+                    }
+                    listener.accept()
+                })
+                .await;
+            assert!(accepted.is_ok(), "{:?}", accepted.err());
+            assert_eq!(attempts, 3, "two attempts met EMFILE");
+        }, std::time::Duration::from_secs(30));
+        outcome.expect("recovers in time");
+    }
 }

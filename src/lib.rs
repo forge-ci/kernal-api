@@ -226,6 +226,9 @@ pub mod build_resources;
 /// Canonical async runtime, task, I/O, network, and synchronization facade.
 pub mod async_engine;
 
+/// Supervised `accept()`: retry with a bounded delay, then report the listener lost.
+pub mod accept;
+
 // The generated Wasm ABI and opt-in native webview capability share one
 // logical operation/resource authority.  The implementation is deliberately
 // runtime-neutral: enabling `tauri-webview` must not pull Wasmtime into the
@@ -404,8 +407,9 @@ pub(crate) use platform_imp::{
 
 pub use platform_imp::{
     resources_available_space, resources_fd_exhaustion_error, resources_inode_capacity,
-    resources_signals_fd_exhaustion, resources_signals_storage_exhaustion,
-    resources_storage_exhaustion_error, resources_total_space,
+    resources_raise_open_file_limit, resources_signals_fd_exhaustion,
+    resources_signals_storage_exhaustion, resources_storage_exhaustion_error,
+    resources_total_space,
 };
 
 pub use platform_imp::{

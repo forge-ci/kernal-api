@@ -3,7 +3,7 @@
 use std::io;
 use std::path::Path;
 
-use crate::platform::resources::InodeCapacity;
+use crate::platform::resources::{InodeCapacity, OpenFileLimit};
 
 /// WSAEMFILE -- a socket call that could not get a descriptor.
 const WSAEMFILE: i32 = 10024;
@@ -16,6 +16,15 @@ const ERROR_NO_SYSTEM_RESOURCES: i32 = 1450;
 const ERROR_HANDLE_DISK_FULL: i32 = 39;
 /// ERROR_DISK_FULL.
 const ERROR_DISK_FULL: i32 = 112;
+
+/// Windows has no per-process open-file limit to raise; handles are bounded
+/// by memory.
+///
+/// # Errors
+/// Never fails on this host.
+pub fn raise_open_file_limit() -> io::Result<Option<OpenFileLimit>> {
+    Ok(None)
+}
 
 /// Whether this error means the process or the system is out of descriptors.
 pub fn signals_fd_exhaustion(error: &io::Error) -> bool {

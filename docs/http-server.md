@@ -21,6 +21,9 @@ initial transport tests alone.
   path `+` stays literal. Duplicate fields and order are preserved. Malformed
   escapes/UTF-8 return errors; path normalization, filesystem authorization,
   duplicate-field rejection and route selection remain product decisions.
+- A failed accept is retried with a bounded, growing delay and logged once per
+  run of failures. If accepting stays broken for 60 seconds the serving future
+  returns an error; the application should then exit (`kernal_api::accept`).
 - Cancelling the serving future drops the listener and aborts its owned task
   set, closing incomplete client connections.
 - Pull-driven file bodies preserve an optional prefix and stream bounded frames
