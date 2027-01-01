@@ -62,12 +62,12 @@ class ModeTests(unittest.TestCase):
         self.assertEqual(ci_mode.select("merge_group", {}, "c" * 40)[0], "test")
 
     def test_queue_tier_if_matches_ci_mode(self):
-        """The job-level expression selects every non-minimal tier except a `ci-full` PR."""
+        """The job-level expression selects every non-minimal tier."""
         sha = "d" * 40
 
         def expression(event_name, labels):
             # Mirrors QUEUE_TIER_IF term by term.
-            return event_name != "pull_request" or "ci-test" in labels
+            return event_name != "pull_request" or "ci-test" in labels or "ci-full" in labels
 
         for event_name in ("merge_group", "push", "workflow_dispatch", "pull_request"):
             for labels in ([], ["ci-test"], ["ci-full"], ["other"]):
@@ -77,7 +77,7 @@ class ModeTests(unittest.TestCase):
                 }
                 mode, _ = ci_mode.select(event_name, event, sha)
                 with self.subTest(event=event_name, labels=labels):
-                    expected = mode != "minimal" and not (event_name == "pull_request" and mode == "full")
+                    expected = mode != "minimal"
                     self.assertEqual(expression(event_name, labels), expected)
 
     def test_event_selection(self):
@@ -87,18 +87,28 @@ class ModeTests(unittest.TestCase):
         pr["pull_request"]["labels"] = [{"name": "ci-test"}]
         self.assertEqual(ci_mode.select("pull_request", pr, "b" * 40), ("test", sha))
         pr["pull_request"]["labels"].append({"name": "ci-full"})
-        self.assertEqual(ci_mode.select("pull_request", pr, "b" * 40), ("full", sha))
+        self.assertEqual(ci_mode.select("pull_request", pr, "b" * 40), ("test", sha))
         pr["pull_request"]["labels"] = []
         self.assertEqual(ci_mode.select("pull_request", pr, "b" * 40), ("minimal", sha))
-        # The expensive tier (hosted macOS, Full coverage) runs only on an
-        # exact-SHA dispatch or a `ci-full` PR; a main push and the queue stay
-        # on the Linux-only standard lane so merges do not drain the hosted pool.
+        # The expensive tier (hosted macOS and Windows, Full coverage) runs only
+        # nightly and on an exact-SHA dispatch; a PR, even `ci-full`, a main push
+        # and the queue never select it (GEN-050).
+        self.assertEqual(ci_mode.select("schedule", {}, sha), ("full", sha))
         self.assertEqual(ci_mode.select("push", {}, sha), ("test", sha))
         self.assertEqual(ci_mode.select("merge_group", {}, sha), ("test", sha))
         self.assertEqual(
             ci_mode.select("workflow_dispatch", {"inputs": {"candidate_sha": sha}}, "b" * 40),
             ("full", sha),
         )
+
+    def test_native_jobs_run_only_in_full_mode(self):
+        """GEN-050: `is_full` is the one gate, and only nightly and dispatch set it."""
+        text = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("\n  schedule:\n", text)
+        for job in ("cross_checks", "build", "test"):
+            with self.subTest(job=job):
+                body = re.split(r"(?m)^  (?=[a-z_-]+:$)", text.split(f"\n  {job}:\n", 1)[1])[0]
+                self.assertIn("if: ${{ fromJSON(needs.verify.outputs.plan || '{}').is_full }}", body)
 
     def test_dispatch_requires_exact_sha(self):
         with self.assertRaisesRegex(ValueError, "40 hexadecimal"):

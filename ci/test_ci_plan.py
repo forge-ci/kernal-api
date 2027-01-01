@@ -129,7 +129,7 @@ class CiPlanBehaviorTests(unittest.TestCase):
         self.assertTrue(plan.lease_linux)
         self.assertTrue(plan.cancel_on_failure)
 
-    def test_ci_full_pr_disables_linux_lease_and_failure_cancel(self) -> None:
+    def test_ci_full_pr_never_selects_full_mode(self) -> None:
         event = GitHubEvent(
             pr_labels=frozenset({"ci-full"}),
             pr_head_sha=SHA_B,
@@ -138,11 +138,11 @@ class CiPlanBehaviorTests(unittest.TestCase):
             pr_number=9,
         )
         plan = build_plan(_make_inputs(event=event))
-        self.assertIs(plan.mode, CiModeKind.FULL)
-        self.assertTrue(plan.is_full)
-        self.assertFalse(plan.run_queue_tier)
-        self.assertFalse(plan.lease_linux)
-        self.assertFalse(plan.cancel_on_failure)
+        self.assertIs(plan.mode, CiModeKind.TEST)
+        self.assertFalse(plan.is_full)
+        self.assertTrue(plan.run_queue_tier)
+        self.assertTrue(plan.lease_linux)
+        self.assertTrue(plan.cancel_on_failure)
 
     def test_push_main_enables_cache_writer_retention_and_janitor(self) -> None:
         plan = build_plan(
@@ -247,7 +247,7 @@ class CiPlanBehaviorTests(unittest.TestCase):
         )
 
     def test_parity_with_ci_mode_select(self) -> None:
-        for event_name in ("pull_request", "push", "merge_group", "workflow_dispatch"):
+        for event_name in ("pull_request", "push", "merge_group", "workflow_dispatch", "schedule"):
             for labels in ((), ("ci-test",), ("ci-full",), ("ci-test", "ci-full"), ("other",)):
                 raw_payload = json.dumps(
                     {
@@ -278,7 +278,7 @@ class CiPlanBehaviorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             parse_ci_mode("bogus")
         self.assertIs(parse_ci_event("merge_group"), CiEventKind.MERGE_GROUP)
-        self.assertIs(parse_ci_event("schedule"), CiEventKind.OTHER)
+        self.assertIs(parse_ci_event("schedule"), CiEventKind.SCHEDULE)
         self.assertIs(parse_forge_pool_mode("hosted"), ForgePoolMode.HOSTED)
         self.assertIs(parse_forge_pool_mode(""), ForgePoolMode.POOL)
         self.assertEqual(pr_cache_key(GitHubEvent(pr_number=123)), "pr-123")

@@ -60,14 +60,21 @@ dylint    = "all-platforms"
 extends = "pr"
 cache   = "write"
 
+# The nightly schedule: every platform, native suites included (GEN-050).
+[flow.nightly]
+extends   = "pr"
+platforms = "all"
+suites    = ["unit", "python", "native"]
+
 [tags]
-ci-full = { add = { platforms = "all", suites = ["native"] } }
+# Windows and macOS are nightly and release only, so no PR tag adds a platform.
+ci-full = { add = { suites = ["native"] } }
 ci-test = { add = { suites = ["native"] } }
 
 # -- Caches: what main writes (zackees/ci.yml#93) --------------------------------
 # A main push runs minimal mode (ci/ci_mode.py): only `linux` and `dylints`, both
 # on ubuntu-24.04 x64, and the ci-lint plan's cache_save is true only there. Full
-# mode (ci-full PRs, dispatched candidate SHAs) restores but never saves remotely; the
+# mode (nightly, dispatched candidate SHAs) restores but never saves remotely; the
 # release and nightly macOS lanes pass global save-cache "false". The shared
 # action owns automatic local saves; remote write permission stays plan-driven.
 # So every family below
@@ -133,7 +140,7 @@ cache  = "machine"
 # attestation and skip policy directly without [local.gate] boilerplate.
 
 [allow]
-workflows = { "ci.yml" = ["pull_request", "push:main", "workflow_dispatch", "merge_group"], "auto-release.yml" = ["workflow_dispatch"], "release.yml" = ["workflow_call"], "macos-x64-tests.yml" = ["schedule", "workflow_dispatch", "workflow_call"] }
+workflows = { "ci.yml" = ["pull_request", "push:main", "schedule", "workflow_dispatch", "merge_group"], "auto-release.yml" = ["workflow_dispatch"], "release.yml" = ["workflow_call"], "macos-x64-tests.yml" = ["schedule", "workflow_dispatch", "workflow_call"] }
 actions   = ["jlumbroso/free-disk-space", "actions/checkout", "actions/upload-artifact", "actions/download-artifact", "astral-sh/setup-uv", "forge-ci/setup-soldr", "zackees/docker-mac-x64", "rust-lang/crates-io-auth-action", "forge-ci/ci.yml"]
 tools     = ["soldr", "uv", "git", "jq", "sudo"]
 secrets   = ["PYPI_API_TOKEN"]                    # a finding against the OIDC-only policy (SEC-005), declared rather than hidden

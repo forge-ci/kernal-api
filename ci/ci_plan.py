@@ -55,6 +55,7 @@ class CiEventKind(Enum):
     PUSH = "push"
     MERGE_GROUP = "merge_group"
     WORKFLOW_DISPATCH = "workflow_dispatch"
+    SCHEDULE = "schedule"
     OTHER = "other"
 
 
@@ -279,12 +280,14 @@ def select_mode_and_sha(event_kind: CiEventKind, event: GitHubEvent, github_sha:
     """Select the CI execution tier and exact candidate commit SHA (mirrors `ci/ci_mode.py`)."""
     if event_kind is CiEventKind.WORKFLOW_DISPATCH:
         return ModeSelection(CiModeKind.FULL, _validate_sha(event.dispatch_candidate_sha))
+    if event_kind is CiEventKind.SCHEDULE:
+        return ModeSelection(CiModeKind.FULL, _validate_sha(github_sha))
     if event_kind in (CiEventKind.PUSH, CiEventKind.MERGE_GROUP):
         return ModeSelection(CiModeKind.TEST, _validate_sha(github_sha))
     if event_kind is CiEventKind.PULL_REQUEST:
-        if FULL_TIER_LABEL in event.pr_labels:
-            mode = CiModeKind.FULL
-        elif QUEUE_TIER_LABEL in event.pr_labels:
+        # `ci-full` cannot select full mode: Windows and macOS are nightly and
+        # release only (GEN-050).
+        if event.pr_labels & {FULL_TIER_LABEL, QUEUE_TIER_LABEL}:
             mode = CiModeKind.TEST
         else:
             mode = CiModeKind.MINIMAL
@@ -332,10 +335,14 @@ def build_plan(inputs: CiPlanInputs) -> CiPlan:
     run_fast = not inputs.skip_fast
     run_lint = not inputs.skip_lint
     warn_unattested_lint = is_pull_request and run_lint
-    run_queue_tier = (not is_pull_request) or (QUEUE_TIER_LABEL in inputs.event.pr_labels)
+    run_queue_tier = (not is_pull_request) or bool(inputs.event.pr_labels & {FULL_TIER_LABEL, QUEUE_TIER_LABEL})
     run_linux_cache_writer = is_push
     run_cache_retention = is_main_push
-    run_cache_janitor = inputs.event_kind not in (CiEventKind.PULL_REQUEST, CiEventKind.WORKFLOW_DISPATCH)
+    run_cache_janitor = inputs.event_kind not in (
+        CiEventKind.PULL_REQUEST,
+        CiEventKind.WORKFLOW_DISPATCH,
+        CiEventKind.SCHEDULE,
+    )
     cancel_on_failure = is_pull_request and (not is_full)
 
     check_pool = compute_check_pool(

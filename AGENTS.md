@@ -1,10 +1,10 @@
 # Agent instructions
 
-- Ordinary PRs run minimal CI; the `ci-test` PR label adds extended tests, and
-  `ci-full` runs the complete platform matrix. Merge-queue runs and pushes to
-  `main` run the Linux-only `test` tier and Dylints; the full matrix (hosted
-  macOS) and Full coverage run only on an exact-SHA dispatch or `ci-full`. Apply
-  `ci-full` to platform-, target-, ABI-, or toolchain-sensitive PRs. A release
+- Ordinary PRs run minimal CI; the `ci-test` and `ci-full` PR labels add
+  extended tests. Merge-queue runs and pushes to `main` run the Linux-only `test`
+  tier and Dylints. Windows and macOS jobs and Full coverage run only nightly and
+  on an exact-SHA dispatch (`GEN-050`); no PR label selects them. Dispatch a
+  platform-, target-, ABI-, or toolchain-sensitive branch by hand. A release
   must pass full CI on its exact candidate SHA before any tag or publication;
   use the explicit release workflow, never a direct tag or version-bump trigger.
   See the [fleet CI contract](https://github.com/zackees/soldr/issues/3345).

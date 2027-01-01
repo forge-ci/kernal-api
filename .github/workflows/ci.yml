@@ -15,6 +15,10 @@ on:
         description: Exact 40-character commit SHA to validate with the complete matrix
         required: true
         type: string
+  # Nightly: the complete matrix on main, with the only scheduled Windows and
+  # macOS arm64 builds and tests (forge-ci/ci.yml GEN-050).
+  schedule:
+    - cron: "0 8 * * *"
   push:
     branches: [main]
   # GEN-022 (forge-ci/ci.yml#405): main merges through a merge queue, which
@@ -395,8 +399,9 @@ jobs:
   # on one runner: the Linux-only checks first, then lint and the full suite.
   linux:
     needs: [verify, pool, pool-linux]
-    # A dispatch or a `ci-full` PR selects full mode (ci/ci_mode.py): the full
-    # matrix (hosted macOS) and Full coverage. A main push and the queue run `test`.
+    # The nightly schedule and a dispatch select full mode (ci/ci_mode.py): the
+    # full matrix (hosted macOS) and Full coverage. PRs, main pushes and the queue
+    # never do.
     # Minimal attestations omit dependency-boundary; the queue must execute it.
     if: ${{ !cancelled() && needs.verify.result == 'success' }}
     # Full mode can occupy a runner for up to two hours. Keep it on hosted Ubuntu.
