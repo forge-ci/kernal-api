@@ -66,12 +66,12 @@ pub(super) mod conpty_api;
 // Gated to match `conpty_acquire`.
 #[cfg(feature = "conpty-sidecar")]
 pub(super) mod conpty_sidecar_hashes;
-#[cfg(feature = "conpty-sidecar")]
-pub(super) mod winhttp_get;
 pub(super) mod pipes;
 pub(super) mod proc_thread_attr;
 pub(super) mod pseudoconsole;
 pub(super) mod win_version;
+#[cfg(feature = "conpty-sidecar")]
+pub(super) mod winhttp_get;
 
 use child::ConPtyChild;
 use pipes::{create_pipe, PipeDirection};

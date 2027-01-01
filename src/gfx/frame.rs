@@ -8,6 +8,44 @@ use super::{
     Theme,
 };
 
+/// Asks for a frame from any thread; see [`Frame::waker`].
+///
+/// A window is drawn only on input or on request, so a worker thread that
+/// changes what the app shows (a streamed reply, a finished download) calls
+/// [`Waker::wake`] after publishing its state. Cloning is cheap and every
+/// clone wakes the same window.
+#[derive(Clone)]
+pub struct Waker {
+    wake: std::sync::Arc<dyn Fn() + Send + Sync>,
+}
+
+impl Waker {
+    #[cfg_attr(
+        not(feature = "gfx-egui"),
+        allow(dead_code, reason = "built by a backend")
+    )]
+    pub(crate) fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
+        Self {
+            wake: std::sync::Arc::new(wake),
+        }
+    }
+
+    /// Schedule a frame as soon as the windowing system lets the window
+    /// draw, exactly like [`Frame::request_repaint`] but callable from any
+    /// thread. Calls coalesce: many wakes before the next frame cost one
+    /// frame. After the window has closed, and under
+    /// [`snapshot`](super::snapshot), it does nothing.
+    pub fn wake(&self) {
+        (self.wake)();
+    }
+}
+
+impl std::fmt::Debug for Waker {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Waker").finish_non_exhaustive()
+    }
+}
+
 /// One frame of UI. Widgets are laid out top to bottom unless nested in
 /// [`Frame::horizontal`]. Each widget returns whether the user acted on it
 /// this frame.
@@ -198,6 +236,26 @@ impl Frame<'_> {
         }
     }
 
+    /// Lay out the widgets added by `contents` left to right, vertically
+    /// centered within a row of at least `min_height` logical pixels.
+    pub fn horizontal_centered<R>(
+        &mut self,
+        min_height: f32,
+        contents: impl FnOnce(&mut Frame<'_>) -> R,
+    ) -> R {
+        let mut contents = Some(contents);
+        let mut result = None;
+        self.imp.horizontal_centered(min_height, &mut |imp| {
+            if let Some(contents) = contents.take() {
+                result = Some(contents(&mut Frame { imp }));
+            }
+        });
+        match result {
+            Some(result) => result,
+            None => unreachable!("the backend runs the horizontal_centered body exactly once"),
+        }
+    }
+
     /// Lay out the widgets added by `contents` top to bottom (useful inside
     /// [`Frame::horizontal`]).
     pub fn vertical<R>(&mut self, contents: impl FnOnce(&mut Frame<'_>) -> R) -> R {
@@ -353,6 +411,11 @@ impl Frame<'_> {
         self.imp.line_height(size)
     }
 
+    /// Pixel density used to shape text in this frame.
+    pub fn pixels_per_point(&self) -> f32 {
+        self.imp.pixels_per_point()
+    }
+
     /// Width in logical pixels left for widgets at the current layout
     /// position: the real surface width minus the theme's panel margin at
     /// the top level, less inside nested layouts. A per-frame value; it
@@ -377,6 +440,25 @@ impl Frame<'_> {
     /// for example once a second for a clock.
     pub fn request_repaint_after(&mut self, after: core::time::Duration) {
         self.imp.request_repaint_after(after);
+    }
+
+    /// Put `text` on the system clipboard after this frame, replacing what
+    /// it held (for a "Copy" button). Text fields, text areas and selected
+    /// label text answer Ctrl+C / Ctrl+X (Cmd on macOS) themselves; the
+    /// secret fields never copy. On X11 and Wayland the text is served from
+    /// this window, so it is gone once the window closes unless a clipboard
+    /// manager kept it. Ignored under [`snapshot`](super::snapshot).
+    pub fn copy_text(&mut self, text: &str) {
+        self.imp.copy_text(text);
+    }
+
+    /// A handle that requests a repaint of this window from any thread.
+    /// Take it once (for example on the first frame), move clones into
+    /// worker threads, and call [`Waker::wake`] whenever they change state
+    /// the UI shows. It stays valid for the lifetime of the window.
+    #[must_use]
+    pub fn waker(&self) -> Waker {
+        self.imp.waker()
     }
 
     /// Schedule another frame even without input (for animation). The frame

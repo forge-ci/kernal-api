@@ -7,11 +7,19 @@ helpers. Standard library only.
 
 from __future__ import annotations
 
-import os
+import io
 import subprocess
 import sys
+from collections.abc import Callable, MutableMapping
 from dataclasses import dataclass
 from pathlib import Path
+
+try:
+    from ci import _env
+    from ci._env import EnvKey
+except ImportError:  # run as a script: ci/ is sys.path[0]
+    import _env
+    from _env import EnvKey
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -32,7 +40,9 @@ class Output:
         return "\n".join(self.lines)
 
 
-def drop_global_target_rustflags(env: dict[str, str] | None = None) -> dict[str, str]:
+def drop_global_target_rustflags(
+    env: MutableMapping[str, str] | None = None,
+) -> MutableMapping[str, str]:
     """Remove soldr's job-wide `CARGO_ENCODED_RUSTFLAGS` (soldr#4597).
 
     `soldr prepare --target` (setup-soldr `cross-targets`) and `soldr env`
@@ -42,9 +52,7 @@ def drop_global_target_rustflags(env: dict[str, str] | None = None) -> dict[str,
     read: `-C linker-flavor=lld-link` then fails every host probe. The
     target-scoped copy alone carries the flags for `--target` builds.
     """
-    target = os.environ if env is None else env
-    target.pop("CARGO_ENCODED_RUSTFLAGS", None)
-    return target
+    return _env.pop_key(EnvKey.CARGO_ENCODED_RUSTFLAGS, env)
 
 
 def show(arguments: list[str]) -> None:
@@ -83,6 +91,7 @@ def read(
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT if merge_stderr else None,
         text=True,
+        encoding="utf-8",
         errors="replace",
     ) as process:
         assert process.stdout is not None
@@ -103,29 +112,31 @@ def stdout_of(arguments: list[str], *, cwd: Path | None = None, env: dict[str, s
     return output.text.strip()
 
 
-def _append(variable: str, line: str) -> None:
-    path = os.environ.get(variable)
+def _append(key: EnvKey, line: str) -> None:
+    path = _env.get(key)
     if not path:
-        raise StepError(f"{variable} is not set; run this inside a GitHub Actions step")
+        raise StepError(f"{key.value} is not set; run this inside a GitHub Actions step")
     with open(path, "a", encoding="utf-8") as handle:
         handle.write(line + "\n")
 
 
 def set_env(name: str, value: str) -> None:
     """Export `name=value` to every later step of this job (GITHUB_ENV)."""
-    _append("GITHUB_ENV", f"{name}={value}")
+    _append(EnvKey.GITHUB_ENV, f"{name}={value}")
 
 
 def set_output(name: str, value: str) -> None:
-    _append("GITHUB_OUTPUT", f"{name}={value}")
+    """Export `name=value` as a step output (GITHUB_OUTPUT)."""
+    _append(EnvKey.GITHUB_OUTPUT, f"{name}={value}")
 
 
 def add_path(directory: str) -> None:
-    _append("GITHUB_PATH", directory)
+    """Prepend `directory` to PATH for subsequent steps (GITHUB_PATH)."""
+    _append(EnvKey.GITHUB_PATH, directory)
 
 
 def runner_temp() -> Path:
-    return Path(os.environ.get("RUNNER_TEMP") or os.environ.get("TMPDIR") or "/tmp")
+    return Path(_env.get(EnvKey.RUNNER_TEMP) or _env.get(EnvKey.TMPDIR) or "/tmp")
 
 
 def group(title: str) -> None:
@@ -136,8 +147,12 @@ def endgroup() -> None:
     print("::endgroup::", flush=True)
 
 
-def main_guard(function) -> None:  # type: ignore[no-untyped-def]
+def main_guard(function: Callable[[], int | None]) -> None:
     """Run `function()`, turning a StepError into `::error::` and exit 1."""
+    # Redirected Windows stdout can default to CP1252. Actions expects UTF-8,
+    # including nextest's Unicode progress lines echoed by read().
+    if isinstance(sys.stdout, io.TextIOWrapper) and not sys.stdout.isatty():
+        sys.stdout.reconfigure(encoding="utf-8")
     try:
         code = function()
     except StepError as error:

@@ -381,51 +381,6 @@ fn process_substrate_is_exact_feature_minimal_and_private() {
         "the released process substrate must retain its exact first-party pin rationale"
     );
 
-    let release_workflow = std::fs::read_to_string(root.join(".github/workflows/release.yml"))
-        .expect("read release workflow");
-    let release_guard = workflow_job(&release_workflow, "release-guard");
-    assert!(
-        release_guard.contains("uv run --no-project --with tomli==2.2.1 python")
-            && release_guard.contains("ci/check_release_process_substrate.py"),
-        "the dedicated release guard must invoke the TOML-aware process-substrate validator"
-    );
-    for cargo_job in ["validate-and-package", "symbolizer-workers"] {
-        assert!(
-            workflow_job(&release_workflow, cargo_job).contains("needs: release-guard"),
-            "{cargo_job} must depend on release-guard before invoking soldr/cargo"
-        );
-    }
-    // publish-crates runs in auto-release.yml, the workflow registered as the
-    // crate's trusted publisher. It needs the whole `release` workflow, which
-    // is release.yml -- release-guard included -- so the guard still runs
-    // before cargo publish.
-    let auto_release = std::fs::read_to_string(root.join(".github/workflows/auto-release.yml"))
-        .expect("read auto-release workflow");
-    assert!(
-        workflow_job(&auto_release, "release").contains("uses: ./.github/workflows/release.yml"),
-        "auto-release's release job must run release.yml, where release-guard lives"
-    );
-    let full_ci_gate = workflow_job(&auto_release, "full-ci-gate");
-    assert!(
-        full_ci_gate.contains("ci/release_ci_gate.py")
-            && full_ci_gate.contains("CANDIDATE_SHA: ${{ inputs.candidate_sha }}")
-            && full_ci_gate.contains("FULL_CI_RUN_ID: ${{ inputs.full_ci_run_id }}"),
-        "full-ci-gate must verify full CI for the exact release candidate SHA"
-    );
-    assert!(
-        workflow_job(&auto_release, "release").contains("needs: [prepare, full-ci-gate]"),
-        "release must wait for exact-SHA full CI before tagging or publishing"
-    );
-    assert!(
-        workflow_job(&auto_release, "publish-crates")
-            .contains("needs: [prepare, full-ci-gate, release]"),
-        "publish-crates must depend on exact-SHA full CI and the whole release workflow"
-    );
-    assert!(
-        !release_workflow.contains("cargo publish"),
-        "cargo publish must stay in auto-release.yml's publish-crates job"
-    );
-
     let lib = std::fs::read_to_string(root.join("src/lib.rs")).expect("read facade root");
     assert!(
         !lib.contains("tokio::process"),
@@ -461,6 +416,62 @@ fn process_substrate_is_exact_feature_minimal_and_private() {
             }
         }
     }
+}
+
+#[test]
+fn release_jobs_require_substrate_and_native_validation() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let release_workflow = std::fs::read_to_string(root.join(".github/workflows/release.yml"))
+        .expect("read release workflow");
+    let release_guard = workflow_job(&release_workflow, "release-guard");
+    assert!(
+        release_guard.contains("uv run --no-project --with tomli==2.2.1 python")
+            && release_guard.contains("ci/check_release_process_substrate.py"),
+        "the dedicated release guard must invoke the TOML-aware process-substrate validator"
+    );
+    for (job, dependencies) in [
+        ("native-dpi", "release-guard"),
+        ("validate-and-package", "[release-guard, native-dpi]"),
+        ("symbolizer-workers", "release-guard"),
+    ] {
+        let needs = format!("    needs: {dependencies}");
+        assert!(
+            workflow_job(&release_workflow, job)
+                .lines()
+                .any(|line| line == needs),
+            "{job} must declare {needs}"
+        );
+    }
+    // publish-crates runs in auto-release.yml, the workflow registered as the
+    // crate's trusted publisher. It needs the whole `release` workflow, which
+    // is release.yml -- release-guard included -- so the guard still runs
+    // before cargo publish.
+    let auto_release = std::fs::read_to_string(root.join(".github/workflows/auto-release.yml"))
+        .expect("read auto-release workflow");
+    assert!(
+        workflow_job(&auto_release, "release").contains("uses: ./.github/workflows/release.yml"),
+        "auto-release's release job must run release.yml, where release-guard lives"
+    );
+    let full_ci_gate = workflow_job(&auto_release, "full-ci-gate");
+    assert!(
+        full_ci_gate.contains("ci/release_ci_gate.py")
+            && full_ci_gate.contains("CANDIDATE_SHA: ${{ inputs.candidate_sha }}")
+            && full_ci_gate.contains("FULL_CI_RUN_ID: ${{ inputs.full_ci_run_id }}"),
+        "full-ci-gate must verify full CI for the exact release candidate SHA"
+    );
+    assert!(
+        workflow_job(&auto_release, "release").contains("needs: [prepare, full-ci-gate]"),
+        "release must wait for exact-SHA full CI before tagging or publishing"
+    );
+    assert!(
+        workflow_job(&auto_release, "publish-crates")
+            .contains("needs: [prepare, full-ci-gate, release]"),
+        "publish-crates must depend on exact-SHA full CI and the whole release workflow"
+    );
+    assert!(
+        !release_workflow.contains("cargo publish"),
+        "cargo publish must stay in auto-release.yml's publish-crates job"
+    );
 }
 
 #[test]

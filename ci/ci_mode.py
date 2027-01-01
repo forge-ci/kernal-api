@@ -1,10 +1,16 @@
 """Select a CI tier and the exact source commit for each event."""
 
 import json
-import os
 import re
 import sys
 from pathlib import Path
+
+try:
+    from ci import _env
+    from ci._env import EnvKey
+except ImportError:  # run as a script: ci/ is sys.path[0]
+    import _env
+    from _env import EnvKey
 
 
 def _sha(value):
@@ -34,9 +40,9 @@ def select(event_name, event, github_sha):
 
 
 def main():
-    event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
-    mode, sha = select(os.environ["GITHUB_EVENT_NAME"], event, os.environ["GITHUB_SHA"])
-    with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+    event = json.loads(Path(_env.require(EnvKey.GITHUB_EVENT_PATH)).read_text(encoding="utf-8"))
+    mode, sha = select(_env.require(EnvKey.GITHUB_EVENT_NAME), event, _env.require(EnvKey.GITHUB_SHA))
+    with Path(_env.require(EnvKey.GITHUB_OUTPUT)).open("a", encoding="utf-8") as output:
         output.write(f"mode={mode}\nsha={sha}\n")
     print(f"CI mode: {mode}; source SHA: {sha}")
 

@@ -229,7 +229,10 @@ fn exit_status_and_shell_spec_preserve_linux_conventions() {
 #[test]
 fn linux_only_stubs_and_shell_builders_are_explicit() {
     let command_text = "printf platform-coverage";
-    for command in [shell_command(command_text), compat_shell_command(command_text)] {
+    for command in [
+        shell_command(command_text),
+        compat_shell_command(command_text),
+    ] {
         assert_eq!(command.get_program(), OsStr::new("/bin/sh"));
         assert_eq!(
             command.get_args().collect::<Vec<_>>(),
@@ -261,12 +264,12 @@ fn capture_readers_deliver_data_and_wake_on_cancellation() {
     capture_reader_done(&cancellation, CaptureStream::Stdout);
 
     let (_writer, reader) = UnixStream::pair().unwrap();
-    let mut blocked =
-        prepare_capture_reader(reader, &cancellation, CaptureStream::Stderr).unwrap();
+    let mut blocked = prepare_capture_reader(reader, &cancellation, CaptureStream::Stderr).unwrap();
     let (tx, rx) = std::sync::mpsc::channel();
     let reader_thread = std::thread::spawn(move || {
         let mut byte = [0_u8; 1];
-        tx.send(blocked.read(&mut byte).unwrap_err().kind()).unwrap();
+        tx.send(blocked.read(&mut byte).unwrap_err().kind())
+            .unwrap();
     });
     cancel_capture_reader(&cancellation);
     assert_eq!(
@@ -309,5 +312,4 @@ fn reviewed_command_configuration_executes_on_short_lived_children() {
     let mut contained = std::process::Command::new("/bin/true");
     configure_sync_contained_command(&mut contained).unwrap();
     assert!(contained.status().unwrap().success());
-
 }

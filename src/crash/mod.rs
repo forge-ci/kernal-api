@@ -473,10 +473,7 @@ pub fn install_with_options(
 }
 
 fn env_opted_out() -> bool {
-    std::env::var_os(NO_CRASH_HANDLER_ENV).is_some_and(|value| {
-        let text = value.to_string_lossy();
-        text == "1" || text.eq_ignore_ascii_case("true") || text.eq_ignore_ascii_case("yes")
-    })
+    crate::env::EnvKey::KernalApiNoCrashHandler.flag()
 }
 
 struct Runtime {

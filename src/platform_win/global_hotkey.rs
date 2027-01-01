@@ -1,18 +1,17 @@
 //! Win32 `RegisterHotKey` on a dedicated message thread. Windows reports presses only.
 use crate::global_hotkey::{Chord, HotkeyError, HotkeyEvent, HotkeyOptions, Key};
 use std::sync::{
-    Arc,
     atomic::{AtomicBool, Ordering},
-    mpsc,
+    mpsc, Arc,
 };
 use tokio::sync::mpsc::Sender;
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, RegisterHotKey, UnregisterHotKey,
+    RegisterHotKey, UnregisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN,
     VK_ESCAPE, VK_F1, VK_RETURN, VK_SPACE, VK_TAB,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetMessageW, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, WM_HOTKEY, WM_QUIT,
+    GetMessageW, PeekMessageW, PostThreadMessageW, MSG, PM_NOREMOVE, WM_HOTKEY, WM_QUIT,
 };
 
 const HOTKEY_ID: i32 = 1;
@@ -114,7 +113,13 @@ mod tests {
     fn maps_chords_to_win32_virtual_keys() {
         let (mods, vk) = virtual_key(&Chord::parse("Meta+Space").unwrap());
         assert_eq!((mods, vk), (MOD_NOREPEAT | MOD_WIN, u32::from(VK_SPACE)));
-        assert_eq!(virtual_key(&Chord::parse("Ctrl+k").unwrap()).1, u32::from(b'K'));
-        assert_eq!(virtual_key(&Chord::parse("F12").unwrap()).1, u32::from(VK_F1) + 11);
+        assert_eq!(
+            virtual_key(&Chord::parse("Ctrl+k").unwrap()).1,
+            u32::from(b'K')
+        );
+        assert_eq!(
+            virtual_key(&Chord::parse("F12").unwrap()).1,
+            u32::from(VK_F1) + 11
+        );
     }
 }

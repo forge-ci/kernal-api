@@ -67,7 +67,10 @@ fn volume_file_system(file: &std::fs::File) -> io::Result<String> {
     if ok == 0 {
         return Err(io::Error::last_os_error());
     }
-    let len = name.iter().position(|&unit| unit == 0).unwrap_or(name.len());
+    let len = name
+        .iter()
+        .position(|&unit| unit == 0)
+        .unwrap_or(name.len());
     Ok(String::from_utf16_lossy(&name[..len]))
 }
 
@@ -115,7 +118,11 @@ fn refcount_sharing(file: &std::fs::File) -> io::Result<ExtentSharing> {
         // header and the call initialized the first `count` of them.
         let extents = unsafe {
             std::slice::from_raw_parts(
-                buffer.as_ptr().cast::<u8>().add(extents_offset).cast::<Extent>(),
+                buffer
+                    .as_ptr()
+                    .cast::<u8>()
+                    .add(extents_offset)
+                    .cast::<Extent>(),
                 count,
             )
         };

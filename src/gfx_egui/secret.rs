@@ -63,9 +63,9 @@ pub(super) fn field(
 
     // The first frame the field is drawn it takes focus outright, even from
     // another widget: a prompt window is opened to be typed into.
-    if ui.is_enabled()
-        && (previous.is_none() || response.clicked() || ui.ctx().memory(|m| m.focused().is_none()))
-    {
+    // An app that directs focus itself turned that off.
+    let first_frame = previous.is_none() && super::layout::auto_focus(ui.ctx());
+    if ui.is_enabled() && (first_frame || response.clicked() || super::layout::wants_focus(ui)) {
         response.request_focus();
     }
     if response.clicked() {

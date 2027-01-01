@@ -235,7 +235,10 @@ system-tray = []
 gfx = []
 # egui immediate-mode backend for `gfx`: native platform windows + egui +
 # pure-Rust software rasterizer, all private (see docs/gfx-backend.md).
-gfx-egui = ["gfx", "dep:zeroize", "dep:egui", "dep:smithay-client-toolkit", "dep:raw-window-handle", "dep:x11rb", "dep:windows", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:objc2-core-foundation", "dep:objc2-core-graphics"]
+gfx-egui = ["x11rb?/shm", "x11rb?/resource_manager", "dep:rayon-core", "gfx", "dep:zeroize", "dep:egui", "dep:smithay-client-toolkit", "dep:raw-window-handle", "dep:x11rb", "dep:windows", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:objc2-core-foundation", "dep:objc2-core-graphics"]
+# Optional Linux EGL presentation and live X11 benchmark driver.
+gfx-gl = ["gfx-egui", "dep:glutin", "dep:egui_glow", "dep:wayland-backend"]
+gfx-bench = ["gfx-egui"]
 # Desktop-wide key chords: direct D-Bus XDG GlobalShortcuts portal, Win32 RegisterHotKey, Carbon RegisterEventHotKey.
 global-hotkey = []
 # Installed applications, launch, and default-handler URI opening.
@@ -376,6 +379,8 @@ full = [
 ]
 
 [dependencies]
+# Already in the native dependency graph via blake3. Keep UI jobs off its global pool.
+rayon-core = { version = "=1.13.0", optional = true }
 base64 = { version = "=0.22.1", optional = true }
 ed25519-dalek = { version = "=3.0.0", optional = true }
 minisign-verify = { version = "=0.2.5", optional = true }
@@ -527,11 +532,14 @@ framehop = { version = "=0.16.0", default-features = false, features = ["std"], 
 # extra backend in the library graph (integration tests take png as a dev-dep).
 png = { version = "=0.18.1", optional = true }
 x11rb = { version = "=0.14.0", optional = true }
+glutin = { version = "=0.32.3", optional = true, default-features = false, features = ["egl", "x11", "wayland"] }
+egui_glow = { version = "=0.34.3", optional = true }
+wayland-backend = { version = "=0.3.17", optional = true, features = ["client_system", "dlopen"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = { version = "=0.6.2", optional = true }
 objc2 = { version = "=0.6.4", optional = true }
-objc2-app-kit = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "NSApplication", "NSColor", "NSEvent", "NSGraphics", "NSImage", "NSImageRep", "NSGraphicsContext", "NSPasteboard", "NSResponder", "NSRunningApplication", "NSScreen", "NSView", "NSWindow", "objc2-core-foundation", "objc2-core-graphics"] }
+objc2-app-kit = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "NSApplication", "NSColor", "NSEvent", "NSGraphics", "NSImage", "NSImageRep", "NSGraphicsContext", "NSPasteboard", "NSResponder", "NSRunningApplication", "NSScreen", "NSTrackingArea", "NSView", "NSWindow", "objc2-core-foundation", "objc2-core-graphics"] }
 objc2-foundation = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "NSArray", "NSEnumerator", "NSError", "NSGeometry", "NSNotification", "NSString", "NSURL", "NSURLRequest", "NSValue"] }
 objc2-core-foundation = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "CFData", "CFString"] }
 objc2-core-graphics = { version = "=0.3.2", optional = true, default-features = false, features = ["std", "CGColorSpace", "CGDataConsumer", "CGDataProvider", "CGImage"] }
@@ -679,29 +687,37 @@ targets = [
 [workspace.metadata.dylint]
 libraries = [{ path = "dylints/*" }]
 
-# `soldr lint` (soldr#3958) is the one lint front door, on the host: lint never
-# runs under bosn. `extra` carries Ruff and basedpyright (GATE-020). The
+# `soldr lint` (soldr#3958, GEN-039, GATE-020) is the sole lint front door for
+# Rust, Python, and shell on the host: lint never runs under bosn. The
 # standalone Dylint crates' formatting re-enters soldr, which an extra may not
 # (SOLDR_REENTRANCY_GUARD), so ci/lint_lane.py runs it.
 [workspace.metadata.soldr.lint]
-steps = ["fmt", "clippy", "dylint"]
+steps = ["fmt", "clippy", "dylint", "python", "shell"]
 extra = [
-    ["uv", "run", "--no-project", "--with", "ruff==0.16.7", "ruff", "check", "."],
-    ["uv", "run", "--no-project", "--with", "ruff==0.16.7", "ruff", "format", "--check", "."],
-    ["uv", "run", "--no-project", "--with", "basedpyright==1.40.2", "basedpyright"],
-    ["uv", "run", "--no-project", "--with", "shellcheck-py==0.11.0.1", "shellcheck", "--shell=bash", "-S", "info", "ci/macos-x64/recovery-guest.sh"],
+    ["python3", "ci/env_access_ratchet.py"],
+    ["python3", "ci/env_flag_boundary.py"],
+    ["python3", "ci/lint_stringly.py"],
+    [
+        "uv",
+        "run",
+        "--no-project",
+        "--with",
+        "https://github.com/forge-ci/pyrighter/releases/download/v0.4.0/pyrighter-0.4.0-py3-none-any.whl",
+        "pyrighter",
+        "--threads",
+        "4",
+        "--baselinemode",
+        "lock",
+    ],
 ]
 
-# This public facade intentionally centralizes code that previously lived in
-# several crates. Keep the local dev/test unit single-codegen so Soldr's
-# exclusive amalgamation admission also bounds rustc's internal parallelism.
-# First-party client workspaces mirror these package overrides at their roots;
-# dependency profile settings are otherwise ignored by Cargo.
-[profile.dev]
-codegen-units = 1
+[workspace.metadata.soldr.lint.python]
+ruff = { check = true, black = true, isort = true, version = "0.16.7" }
+basedpyright = { mode = "off" }
 
-[profile.test]
-codegen-units = 1
+[workspace.metadata.soldr.lint.shell]
+version = "0.11.0.1"
+severity = "info"
 
 # forge-ci/ci.yml#585 (RUST-035) fleet build alignment: third-party dependencies
 # build without debuginfo at opt-level 0 with codegen-units = 256 so their

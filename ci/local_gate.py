@@ -17,12 +17,19 @@ import shlex
 import subprocess
 import sys
 import tempfile
+from collections.abc import Mapping
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
+from typing import TypeVar
 
 if __package__:
+    from . import _env  # pylint: disable=relative-beyond-top-level
+    from ._env import EnvKey  # pylint: disable=relative-beyond-top-level
     from .platform_host import NativeHost, native_host  # pylint: disable=relative-beyond-top-level
 else:
+    import _env
+    from _env import EnvKey
     from platform_host import NativeHost, native_host
 
 JsonValue = str | int | float | bool | None | list["JsonValue"] | dict[str, "JsonValue"]
@@ -31,7 +38,122 @@ WORKFLOW = ".github/workflows/ci.yml"
 # bosn names the repository after the checkout's origin URL. The repository
 # moved to forge-ci; checkouts made before the move still say zackees (#436).
 REPOSITORIES = frozenset({"forge-ci/kernal-api", "zackees/kernal-api"})
-CI_LINT = "ci-lint @ git+https://github.com/forge-ci/ci.yml@8041281e77d5f57083e5051ce1359240732df99b"
+CI_LINT = "ci-lint @ git+https://github.com/forge-ci/ci.yml@80df3bd5d81d5c3ccf9a825f33eeaa7e55e65ba6"
+PR_BASE_REF = "refs/remotes/origin/main"
+
+
+class GateJob(Enum):
+    LINUX = "linux"
+    LINT = "lint"
+    OTHER = "other"
+
+
+class GateMode(Enum):
+    MINIMAL = "minimal"
+    TEST = "test"
+    FULL = "full"
+    OTHER = "other"
+
+
+class RunState(Enum):
+    DONE = "done"
+    RUNNING = "running"
+    OTHER = "other"
+
+
+class RunConclusion(Enum):
+    SUCCESS = "success"
+    FAILURE = "failure"
+    OTHER = "other"
+
+
+class CleanupState(Enum):
+    REMOVED = "removed"
+    PENDING = "pending"
+    FAILED = "failed"
+    OTHER = "other"
+
+
+class RunEngine(Enum):
+    ACT = "act"
+    OTHER = "other"
+
+
+class RunTrigger(Enum):
+    PR = "pr"
+    WORKFLOW_DISPATCH = "workflow_dispatch"
+    OTHER = "other"
+
+
+class RunEvent(Enum):
+    PULL_REQUEST = "pull_request"
+    PUSH = "push"
+    OTHER = "other"
+
+
+_EnumT = TypeVar("_EnumT", bound=Enum)
+
+
+# stringly: edge
+def _parse_enum(enum_cls: type[_EnumT], raw: str, fallback: _EnumT) -> _EnumT:
+    for member in enum_cls:
+        if member is not fallback and raw == member.value:
+            return member
+    return fallback
+
+
+# stringly: edge
+def parse_gate_job(raw: str) -> GateJob:
+    return _parse_enum(GateJob, raw, GateJob.OTHER)
+
+
+# stringly: edge
+def parse_gate_mode(raw: str) -> GateMode:
+    return _parse_enum(GateMode, raw, GateMode.OTHER)
+
+
+# stringly: edge
+def parse_run_state(raw: str) -> RunState:
+    return _parse_enum(RunState, raw, RunState.OTHER)
+
+
+# stringly: edge
+def parse_run_conclusion(raw: str) -> RunConclusion:
+    return _parse_enum(RunConclusion, raw, RunConclusion.OTHER)
+
+
+# stringly: edge
+def parse_cleanup_state(raw: str) -> CleanupState:
+    return _parse_enum(CleanupState, raw, CleanupState.OTHER)
+
+
+# stringly: edge
+def parse_run_engine(raw: str) -> RunEngine:
+    return _parse_enum(RunEngine, raw, RunEngine.OTHER)
+
+
+# stringly: edge
+def parse_run_trigger(raw: str) -> RunTrigger:
+    return _parse_enum(RunTrigger, raw, RunTrigger.OTHER)
+
+
+# stringly: edge
+def parse_run_event(raw: str) -> RunEvent:
+    return _parse_enum(RunEvent, raw, RunEvent.OTHER)
+
+
+def _require_str(mapping: Mapping[str, JsonValue], key: str) -> str:
+    value = mapping.get(key)
+    if not isinstance(value, str):
+        raise ValueError("bosn record is missing identity or completion fields")
+    return value
+
+
+def _require_strict_int(mapping: Mapping[str, JsonValue], key: str) -> int:
+    value = mapping.get(key)
+    if type(value) is not int:
+        raise ValueError("bosn record is missing numeric completion evidence")
+    return value
 
 
 def bosn_command(*arguments: str) -> list[str]:
@@ -41,7 +163,7 @@ def bosn_command(*arguments: str) -> list[str]:
     older client is refused by a newer daemon (bosn#509).
     """
     argv = ["uvx", "bosn@latest", *arguments]
-    state = os.environ.get("BOSN_GATE_STATE_DIR")
+    state = _env.get(EnvKey.BOSN_GATE_STATE_DIR)
     if state:
         argv.extend(["--state-dir", str(Path(state).resolve())])
     return argv
@@ -49,10 +171,11 @@ def bosn_command(*arguments: str) -> list[str]:
 
 def verify_pr_base(ref: str) -> None:
     """A feature branch used as its own base can silently omit diff-gated tests."""
-    if ref != "refs/remotes/origin/main":
+    if ref != PR_BASE_REF:
         raise ValueError("origin/HEAD must name main; run git remote set-head origin -a")
 
 
+# stringly: edge
 def verify_native_host(host: NativeHost) -> None:
     """This lane cannot attest x64 tests through ARM emulation or another OS."""
     if (
@@ -68,111 +191,119 @@ class RunProof:
     workspace: Path
     sha: str
     dirty: JsonValue
-    engine: str
+    engine: RunEngine
     act_version: str
     workflow: str
-    job: str
-    mode: str
-    state: str
-    conclusion: str
+    job: GateJob
+    mode: GateMode
+    state: RunState
+    conclusion: RunConclusion
     exit_code: int
     total: int
     completed: int
     failed: int
     git_tree: str
-    trigger: str
-    event: str
-    cleanup: str
+    trigger: RunTrigger
+    event: RunEvent
+    cleanup: CleanupState
     payload_sha256: str
 
+    # stringly: edge
     @classmethod
-    def from_json(cls, raw: dict[str, JsonValue]) -> RunProof:
+    def from_json(cls, raw: Mapping[str, JsonValue]) -> RunProof:
         """Validate the wire document before treating it as evidence."""
+        schema_version = raw.get("schema_version")
+        act_exit_code = raw.get("act_exit_code")
+        tree_digest = raw.get("tree_digest")
         if (
-            type(raw.get("schema_version")) is not int
-            or raw["schema_version"] != 1
+            type(schema_version) is not int
+            or schema_version != 1
             or raw.get("provider") != "github"
             or raw.get("repository") not in REPOSITORIES
-            or type(raw.get("act_exit_code")) is not int
-            or raw["act_exit_code"] != 0
-            or not isinstance(raw.get("tree_digest"), str)
-            or re.fullmatch(r"[0-9a-f]{64}", str(raw["tree_digest"])) is None
+            or type(act_exit_code) is not int
+            or act_exit_code != 0
+            or not isinstance(tree_digest, str)
+            or re.fullmatch(r"[0-9a-f]{64}", tree_digest) is None
         ):
             raise ValueError("bosn record lacks a successful source snapshot identity")
-        strings = (
-            "workspace",
-            "sha",
-            "engine",
-            "act_version",
-            "workflow",
-            "job",
-            "mode",
-            "state",
-            "conclusion",
-            "git_tree",
-            "trigger",
-            "event",
-            "cleanup",
-            "payload_sha256",
-        )
-        if any(not isinstance(raw.get(key), str) for key in strings):
-            raise ValueError("bosn record is missing identity or completion fields")
+        workspace = _require_str(raw, "workspace")
+        sha = _require_str(raw, "sha")
+        engine = parse_run_engine(_require_str(raw, "engine"))
+        act_version = _require_str(raw, "act_version")
+        workflow = _require_str(raw, "workflow")
+        job = parse_gate_job(_require_str(raw, "job"))
+        mode = parse_gate_mode(_require_str(raw, "mode"))
+        state = parse_run_state(_require_str(raw, "state"))
+        conclusion = parse_run_conclusion(_require_str(raw, "conclusion"))
+        git_tree = _require_str(raw, "git_tree")
+        trigger = parse_run_trigger(_require_str(raw, "trigger"))
+        event = parse_run_event(_require_str(raw, "event"))
+        cleanup = parse_cleanup_state(_require_str(raw, "cleanup"))
+        payload_sha256 = _require_str(raw, "payload_sha256")
         jobs = raw.get("jobs")
         if not isinstance(jobs, dict) or "dirty" not in raw:
             raise ValueError("bosn record is missing snapshot or job evidence")
-        if type(raw.get("exit_code")) is not int or any(
-            type(jobs.get(key)) is not int for key in ("total", "completed", "failed")
-        ):
-            raise ValueError("bosn record is missing numeric completion evidence")
+        exit_code = _require_strict_int(raw, "exit_code")
+        total = _require_strict_int(jobs, "total")
+        completed = _require_strict_int(jobs, "completed")
+        failed = _require_strict_int(jobs, "failed")
         return cls(
-            Path(str(raw["workspace"])).resolve(),
-            str(raw["sha"]),
+            Path(workspace).resolve(),
+            sha,
             raw["dirty"],
-            str(raw["engine"]),
-            str(raw["act_version"]),
-            str(raw["workflow"]),
-            str(raw["job"]),
-            str(raw["mode"]),
-            str(raw["state"]),
-            str(raw["conclusion"]),
-            int(raw["exit_code"]),
-            int(jobs["total"]),
-            int(jobs["completed"]),
-            int(jobs["failed"]),
-            str(raw["git_tree"]),
-            str(raw["trigger"]),
-            str(raw["event"]),
-            str(raw["cleanup"]),
-            str(raw["payload_sha256"]),
+            engine,
+            act_version,
+            workflow,
+            job,
+            mode,
+            state,
+            conclusion,
+            exit_code,
+            total,
+            completed,
+            failed,
+            git_tree,
+            trigger,
+            event,
+            cleanup,
+            payload_sha256,
         )
 
 
-def verify_run(proof: RunProof, workspace: Path, sha: str, git_tree: str, *, job: str = "linux") -> None:
+def verify_run(
+    proof: RunProof,
+    workspace: Path,
+    sha: str,
+    git_tree: str,
+    *,
+    job: GateJob | str = GateJob.LINUX,
+) -> None:
     """Reject unrelated, dirty, partial, failed, or upstream-act runs."""
+    expected_job = job if isinstance(job, GateJob) else parse_gate_job(job)
     if (
         proof.workspace != workspace.resolve()
         or proof.sha != sha
         or proof.dirty is not None
-        or proof.engine != "act"
+        or proof.engine is not RunEngine.ACT
         or "-act2." not in proof.act_version
         or proof.workflow != WORKFLOW
-        or proof.job != job
-        or proof.mode != "minimal"
+        or proof.job is not expected_job
+        or proof.mode is not GateMode.MINIMAL
         or proof.git_tree != git_tree
         or re.fullmatch(r"[0-9a-f]{40}", git_tree) is None
-        or proof.trigger != "pr"
-        or proof.event != "pull_request"
+        or proof.trigger is not RunTrigger.PR
+        or proof.event is not RunEvent.PULL_REQUEST
         or re.fullmatch(r"[0-9a-f]{64}", proof.payload_sha256) is None
     ):
         raise ValueError("bosn run does not prove this clean minimal Linux lane")
     if (
-        proof.state != "done"
-        or proof.conclusion != "success"
+        proof.state is not RunState.DONE
+        or proof.conclusion is not RunConclusion.SUCCESS
         or proof.exit_code != 0
         or proof.total < 1
         or proof.completed != proof.total
         or proof.failed != 0
-        or proof.cleanup != "removed"
+        or proof.cleanup is not CleanupState.REMOVED
     ):
         raise ValueError("bosn run did not complete every selected job successfully")
 
@@ -265,9 +396,10 @@ def run_lint() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--job", choices=("linux", "lint"), default="linux")
+    parser.add_argument("--job", choices=(GateJob.LINUX.value, GateJob.LINT.value), default=GateJob.LINUX.value)
     args = parser.parse_args()
-    if args.job == "lint":
+    selected_job = parse_gate_job(args.job)
+    if selected_job is GateJob.LINT:
         run_lint()
     verify_pr_base(output(["git", "symbolic-ref", "refs/remotes/origin/HEAD"]).strip())
     if output(["git", "status", "--porcelain", "--untracked-files=normal"]).strip():
@@ -312,7 +444,7 @@ def main() -> None:
     if not isinstance(raw, dict):
         raise TypeError("expected the original bosn JSON object")
     proof = RunProof.from_json(raw)
-    verify_run(proof, ROOT, sha, git_tree, job=args.job)
+    verify_run(proof, ROOT, sha, git_tree, job=selected_job)
     if __package__:
         from .replay_evidence import verify_checks  # pylint: disable=relative-beyond-top-level
     else:
@@ -323,7 +455,7 @@ def main() -> None:
         or output(["git", "status", "--porcelain", "--untracked-files=normal"]).strip()
     ):
         raise ValueError("worktree changed while the local gate ran")
-    report_path = os.environ.get("CI_LINT_GATE_REPLAY_REPORT")
+    report_path = _env.get(EnvKey.CI_LINT_GATE_REPLAY_REPORT)
     if report_path:
         Path(report_path).write_text(report, encoding="utf-8")
     print(f"Passed minimal {args.job} on {proof.act_version}: {sha}", flush=True)

@@ -97,7 +97,9 @@ pub fn set_priority_identity(
         ProcessIdentityCapture::Unavailable(reason) => {
             return Err(ProcessIdentityActionError::Unavailable(reason))
         }
-        ProcessIdentityCapture::Error(error) => return Err(ProcessIdentityActionError::Host(error)),
+        ProcessIdentityCapture::Error(error) => {
+            return Err(ProcessIdentityActionError::Host(error))
+        }
     }
     // `Normal` preserves whatever policy the process already has.
     let Some(nice) = nice else {

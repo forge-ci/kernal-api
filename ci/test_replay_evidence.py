@@ -4,8 +4,8 @@ import copy
 import unittest
 from pathlib import Path
 
-from ci_lint.cargo_messages import JsonValue
-from ci_lint.workflow_scan import as_dict, jobs_of, load, steps_of
+from ci_lint.cargo_messages import JsonValue  # pyright: ignore[reportMissingImports]
+from ci_lint.workflow_scan import as_dict, jobs_of, load, steps_of  # pyright: ignore[reportMissingImports]
 
 from ci.replay_evidence import LINUX, VERIFY, verify_checks
 
@@ -134,7 +134,7 @@ class ExecutedChecksTests(unittest.TestCase):
             "steps.mode.outputs.mode == 'full'",
             "steps.mode.outputs.mode != 'minimal'",
             "always() && steps.mode.outputs.mode == 'full'",
-            "failure() && github.event_name == 'pull_request' && steps.mode.outputs.mode != 'full'",
+            "${{ failure() && fromJSON(needs.verify.outputs.plan || '{}').cancel_on_failure }}",
         }
         for job_id, expected in expected_jobs.items():
             required = []

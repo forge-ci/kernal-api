@@ -79,14 +79,9 @@ async fn portal_request(
     signature: &str,
     body: &[u8],
 ) -> Result<HashMap<String, Value>, HotkeyError> {
-    let sender = bus
-        .unique_name()
-        .trim_start_matches(':')
-        .replace('.', "_");
+    let sender = bus.unique_name().trim_start_matches(':').replace('.', "_");
     let req_path = format!("{PATH}/request/{sender}/{handle_token}");
-    let rule = format!(
-        "type='signal',interface='{REQ_IFACE}',member='Response',path='{req_path}'"
-    );
+    let rule = format!("type='signal',interface='{REQ_IFACE}',member='Response',path='{req_path}'");
     let mut signals = bus.subscribe_signals();
     bus.add_match(&rule)
         .await

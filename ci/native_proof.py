@@ -15,19 +15,29 @@ whole cold build. The work is now split three ways:
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import platform
 import queue
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 import tarfile
 import threading
 import time
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+
+try:
+    from ci import _env
+    from ci._env import EnvKey
+except ImportError:  # run as a script: ci/ is sys.path[0]
+    import _env
+    from _env import EnvKey
 
 REPO = Path(__file__).resolve().parent.parent
 THREADS = "wasm32-wasip1-threads"
@@ -51,8 +61,8 @@ THREADED_TEST = "supplied_threaded_artifact_admits_and_executes_the_public_profi
 # Without --module the default CLI builds and admits its own guest through
 # Soldr, which compiles. CI's screenshot-cli-guest-build job runs it on Linux;
 # the native hosts skip it and run every other screenshot proof.
-GUEST_BUILDING_SCREENSHOT_TEST = "default_screenshot_cli_uses_containment_and_commits_output"
-PARENT_DEATH_TEST = "failure_proof::d4_parent_death_kills_exact_worker"
+GUEST_BUILDING_SCREENSHOT_TEST = "wasm_tauri_screenshot::default_screenshot_cli_uses_containment_and_commits_output"
+PARENT_DEATH_TEST = "wasm_worker_containment::failure_proof::d4_parent_death_kills_exact_worker"
 
 
 # Two `cargo test --no-run` feature graphs yield every proof executable.
@@ -67,19 +77,23 @@ PARENT_DEATH_TEST = "failure_proof::d4_parent_death_kills_exact_worker"
 # `wasm-sketch-worker-test-support` hooks or `tauri-webview`, and the
 # admission proof shows a guest cannot reach the webview when the webview is
 # not compiled in at all.
-TARGET_FEATURES = os.environ.get("KERNAL_TARGET_FEATURES", "")
+def build_graphs(target_features: str | None = None) -> dict[str, tuple[str, ...]]:
+    features = _env.get_str(EnvKey.KERNAL_TARGET_FEATURES) if target_features is None else target_features
+    all_features = ("--features", features) if features else ("--all-features",)
+    return {
+        "all": (*all_features, "--lib", "--test", "integration"),
+        "production": (
+            "--features",
+            "wasm-sketch-worker",
+            "--test",
+            "integration",
+        ),
+    }
+
+
+TARGET_FEATURES = _env.get_str(EnvKey.KERNAL_TARGET_FEATURES)
 ALL_FEATURES = ("--features", TARGET_FEATURES) if TARGET_FEATURES else ("--all-features",)
-GRAPHS = {
-    "all": (*ALL_FEATURES, "--lib", "--test", "wasm_tauri_screenshot", "--test", "wasm_worker_containment"),
-    "production": (
-        "--features",
-        "wasm-sketch-worker",
-        "--test",
-        "wasm_tauri_screenshot",
-        "--test",
-        "wasm_worker_containment",
-    ),
-}
+GRAPHS = build_graphs(TARGET_FEATURES)
 
 
 @dataclass(frozen=True)
@@ -92,14 +106,94 @@ class Role:
     bins: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class CargoArtifact:
+    """Typed subset of one Cargo `--message-format=json` compiler-artifact line."""
+
+    target_name: str
+    target_kinds: tuple[str, ...]
+    profile_test: bool
+    executable: str | None
+    filenames: tuple[str, ...]
+
+    # stringly: edge
+    @classmethod
+    def from_json(cls, raw: Mapping[str, object]) -> CargoArtifact | None:
+        if raw.get("reason") != "compiler-artifact":
+            return None
+        target = raw.get("target")
+        profile = raw.get("profile")
+        if not isinstance(target, Mapping) or not isinstance(profile, Mapping):
+            return None
+        kinds_raw = target.get("kind")
+        kinds = tuple(str(k) for k in kinds_raw) if isinstance(kinds_raw, list) else ()
+        filenames_raw = raw.get("filenames")
+        filenames = tuple(str(f) for f in filenames_raw) if isinstance(filenames_raw, list) else ()
+        exe_raw = raw.get("executable")
+        return cls(
+            target_name=str(target.get("name", "")),
+            target_kinds=kinds,
+            profile_test=profile.get("test") is True,
+            executable=exe_raw if isinstance(exe_raw, str) and exe_raw else None,
+            filenames=filenames,
+        )
+
+
+@dataclass(frozen=True)
+class RoleManifest:
+    """Relative paths inside a proof bundle for one role."""
+
+    test: str
+    bins: tuple[tuple[str, str], ...]
+
+    def to_json(self) -> dict[str, object]:
+        return {"test": self.test, "bins": dict(self.bins)}
+
+    @classmethod
+    def from_json(cls, raw: Mapping[str, object]) -> RoleManifest:
+        bins_raw = raw.get("bins")
+        bins = tuple((str(k), str(v)) for k, v in bins_raw.items()) if isinstance(bins_raw, Mapping) else ()
+        return cls(test=str(raw["test"]), bins=bins)
+
+
+@dataclass(frozen=True)
+class ProofManifest:
+    """Typed proof bundle manifest written by `build` and read by `unpack`."""
+
+    target: str
+    roles: dict[str, RoleManifest]
+    component_tools: str
+
+    def to_json(self) -> dict[str, object]:
+        return {
+            "target": self.target,
+            "roles": {name: role.to_json() for name, role in self.roles.items()},
+            "component_tools": self.component_tools,
+        }
+
+    @classmethod
+    def from_json(cls, raw: Mapping[str, object]) -> ProofManifest:
+        raw_roles = raw.get("roles")
+        roles: dict[str, RoleManifest] = {}
+        if isinstance(raw_roles, Mapping):
+            for name, entry in raw_roles.items():
+                if isinstance(entry, Mapping):
+                    roles[str(name)] = RoleManifest.from_json(entry)
+        return cls(
+            target=str(raw.get("target", "")),
+            roles=roles,
+            component_tools=str(raw.get("component_tools", "")),
+        )
+
+
 ROLES = (
     # The library harness also runs the threaded artifact admission test.
     Role("compiler-host", "all", "kernal_api"),
     Role("component-host", "all", "kernal_api"),
-    Role("screenshot", "all", "wasm_tauri_screenshot", ("kernal-wasm-worker", "kernal-api-wasm-tauri")),
-    Role("screenshot-admission", "production", "wasm_tauri_screenshot"),
-    Role("worker-containment", "production", "wasm_worker_containment", ("kernal-wasm-worker",)),
-    Role("worker-containment-support", "all", "wasm_worker_containment", ("kernal-wasm-worker",)),
+    Role("screenshot", "all", "integration", ("kernal-wasm-worker", "kernal-api-wasm-tauri")),
+    Role("screenshot-admission", "production", "integration"),
+    Role("worker-containment", "production", "integration", ("kernal-wasm-worker",)),
+    Role("worker-containment-support", "all", "integration", ("kernal-wasm-worker",)),
 )
 
 GUESTS = {
@@ -119,12 +213,21 @@ PROOF_DEADLINE = 300
 RESULT = re.compile(r"^test result: ok\. (\d+) passed; 0 failed;", re.MULTILINE)
 
 
-def capture(arguments: list, *, env: dict[str, str] | None = None, cwd: Path = REPO) -> str:
+def capture(arguments: Sequence[object], *, env: dict[str, str] | None = None, cwd: Path = REPO) -> str:
     """Run a command and return its stdout; stderr streams to the log."""
-    arguments = [str(argument) for argument in arguments]
-    print("Running: " + " ".join(arguments), flush=True)
+    argv = [str(argument) for argument in arguments]
+    print("Running: " + shlex.join(argv), flush=True)
     try:
-        return subprocess.run(arguments, cwd=cwd, env=env, check=True, text=True, stdout=subprocess.PIPE).stdout
+        return subprocess.run(
+            argv,
+            cwd=cwd,
+            env=env,
+            check=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            stdout=subprocess.PIPE,
+        ).stdout
     except subprocess.CalledProcessError as error:
         print(error.stdout or "", end="", flush=True)
         raise
@@ -133,16 +236,23 @@ def capture(arguments: list, *, env: dict[str, str] | None = None, cwd: Path = R
 class ProofDeadlineExceeded(RuntimeError):
     """A proof outlived its bound; the message names the test and the portal."""
 
+    def __init__(self, message: str, output: str = "") -> None:
+        super().__init__(message)
+        self.output = output
 
-# libtest prints `test <name> ... ` and only ends the line when the test does,
-# so the running test is the last such prefix in the output.
+
+# Serial libtest prints a prefix before execution. Parallel libtest normally
+# prints the name at completion, after any uncaptured diagnostics.
 RUNNING_TEST = re.compile(r"^test (\S+) \.\.\. ", re.MULTILINE)
+COMPLETED_TEST = re.compile(r"(?:ok|FAILED|ignored)\b")
 FAILED_PORTAL = re.compile(r"Activated service '(org\.freedesktop\.[\w.]*portal[\w.]*)' failed")
 
 
 def deadline_message(what: str, deadline: float, output: str) -> str:
-    tests = RUNNING_TEST.findall(output)
-    running = f"while `{tests[-1]}` was running" if tests else "before any test started"
+    tests = list(RUNNING_TEST.finditer(output))
+    running = "without an identifiable active test"
+    if tests and not COMPLETED_TEST.match(output, tests[-1].end()):
+        running = f"while `{tests[-1][1]}` was running"
     portals = sorted(set(FAILED_PORTAL.findall(output)))
     portal = (
         f"; the session bus failed to activate {', '.join(portals)}, so the webview was waiting on a"
@@ -157,7 +267,7 @@ def deadline_message(what: str, deadline: float, output: str) -> str:
 PROCESS_GROUPS = os.name == "posix"
 
 
-HANG_DUMP_ENV = "KERNAL_API_HANG_DUMP"
+HANG_DUMP_ENV = EnvKey.KERNAL_API_HANG_DUMP.value
 HANG_DUMP_BUDGET = 600
 
 
@@ -167,7 +277,7 @@ def dump_hang(pid: int, what: str) -> None:
     Runs the program named by KERNAL_API_HANG_DUMP (CI: ci/hang_dump.py) on the
     proof's session leader. Diagnostic only: a failure is printed, never raised.
     """
-    program = os.environ.get(HANG_DUMP_ENV)
+    program = _env.get(EnvKey.KERNAL_API_HANG_DUMP)
     if not program:
         return
     label = re.sub(r"[^A-Za-z0-9]+", "-", what).strip("-")
@@ -183,7 +293,7 @@ def dump_hang(pid: int, what: str) -> None:
 # proof with a warning instead of failing the step; any other failure still
 # fails. To un-quarantine, delete the env line in ci.yml's screenshot step and
 # this block once #617 is fixed.
-QUARANTINE_ENV = "KERNAL_API_QUARANTINE_617"
+QUARANTINE_ENV = EnvKey.KERNAL_API_QUARANTINE_617.value
 QUARANTINE_TARGETS = ("aarch64-unknown-linux-gnu",)
 # The runner's typed deadline line, its budget error, its deadline exit status
 # (DEADLINE_EXIT in examples/wasm-tauri-screenshot/runner.rs), the contained
@@ -200,7 +310,7 @@ FAILURES_BLOCK = re.compile(r"^failures:\n((?:    \S+\n)+)", re.MULTILINE)
 
 
 def quarantined(native_target: str) -> bool:
-    if os.environ.get(QUARANTINE_ENV) != "1":
+    if _env.get(EnvKey.KERNAL_API_QUARANTINE_617) != "1":
         return False
     if native_target not in QUARANTINE_TARGETS:
         raise ValueError(f"{QUARANTINE_ENV} is only allowed on {', '.join(QUARANTINE_TARGETS)}, not {native_target}")
@@ -223,7 +333,7 @@ def only_hangs(output: str) -> bool:
         if begin < 0:
             return False
         segment = output[begin : min(start for start in starts if start > begin)]
-        if not HANG_MARKERS.search(segment):
+        if segment.startswith(f"test {test} ... FAILED") or not HANG_MARKERS.search(segment):
             return False
     return True
 
@@ -231,18 +341,19 @@ def only_hangs(output: str) -> bool:
 def report_quarantined(what: str, detail: str) -> None:
     message = f"#617 quarantine: {what} hung on aarch64 Linux and is reported as skipped, not failed: {detail}"
     print(f"::warning title=#617 quarantined hang::{message}", flush=True)
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    summary = _env.get(EnvKey.GITHUB_STEP_SUMMARY)
     if summary:
         with open(summary, "a", encoding="utf-8") as handle:
             handle.write(f"- SKIPPED (quarantined, #617): {message}\n")
 
 
-def display_proof(run, what: str, soft_fail: bool) -> str | None:
+def display_proof(run: Callable[[], str], what: str, soft_fail: bool) -> str | None:
     """Run a display proof; under the #617 quarantine a pure hang is a skip."""
     try:
         return run()
     except ProofDeadlineExceeded as error:
-        if not soft_fail:
+        # A later hang must not hide a failure already printed by libtest.
+        if not soft_fail or re.search(r"^(?:test \S+ \.\.\. )?FAILED$", error.output, re.MULTILINE):
             raise
         report_quarantined(what, str(error))
     except subprocess.CalledProcessError as error:
@@ -253,7 +364,7 @@ def display_proof(run, what: str, soft_fail: bool) -> str | None:
     return None
 
 
-def _kill_tree(process: subprocess.Popen) -> None:
+def _kill_tree(process: subprocess.Popen[bytes]) -> None:
     if PROCESS_GROUPS:
         try:
             os.killpg(process.pid, 9)
@@ -265,7 +376,7 @@ def _kill_tree(process: subprocess.Popen) -> None:
 
 
 def stream(
-    arguments: list,
+    arguments: Sequence[object],
     *,
     env: dict[str, str] | None = None,
     cwd: Path = REPO,
@@ -278,10 +389,10 @@ def stream(
     ProofDeadlineExceeded names the running test. A runner writes its trace to
     files, so without this a wedged webview spends the step budget silently.
     """
-    arguments = [str(argument) for argument in arguments]
-    print("Running: " + " ".join(arguments), flush=True)
+    argv = [str(argument) for argument in arguments]
+    print("Running: " + shlex.join(argv), flush=True)
     process = subprocess.Popen(  # pylint: disable=consider-using-with
-        arguments,
+        argv,
         cwd=cwd,
         env=env,
         stdout=subprocess.PIPE,
@@ -292,15 +403,20 @@ def stream(
     chunks: queue.Queue[bytes] = queue.Queue()
 
     def pump() -> None:
-        assert process.stdout is not None
-        while chunk := process.stdout.read1(65536):
-            chunks.put(chunk)
+        pipe = process.stdout
+        assert pipe is not None
+        if isinstance(pipe, io.BufferedReader):
+            while chunk := pipe.read1(65536):
+                chunks.put(chunk)
+        else:
+            while chunk := pipe.read(65536):
+                chunks.put(chunk)
         chunks.put(b"")
 
     reader = threading.Thread(target=pump, daemon=True)
     reader.start()
     end = None if deadline is None else time.monotonic() + deadline
-    received = []
+    received: list[bytes] = []
     while True:
         remaining = None if end is None else end - time.monotonic()
         try:
@@ -315,7 +431,7 @@ def stream(
             output = b"".join(received).decode(errors="replace")
             message = deadline_message(what, deadline or 0, output)
             print(f"\n##[error]{message}", flush=True)
-            raise ProofDeadlineExceeded(message) from None
+            raise ProofDeadlineExceeded(message, output) from None
         if not chunk:
             break
         received.append(chunk)
@@ -325,27 +441,29 @@ def stream(
     process.stdout.close()
     output = b"".join(received).decode(errors="replace")
     if process.wait():
-        raise subprocess.CalledProcessError(process.returncode, arguments, output)
+        raise subprocess.CalledProcessError(process.returncode, argv, output)
     return output
 
 
-def artifacts(messages: str):
+def artifacts(messages: str) -> Iterator[CargoArtifact]:
     # Soldr and build scripts may interleave human-readable lines.
     for line in messages.splitlines():
         if line.startswith("{"):
-            message = json.loads(line)
-            if message.get("reason") == "compiler-artifact":
-                yield message
+            raw = json.loads(line)
+            if isinstance(raw, Mapping):
+                parsed = CargoArtifact.from_json(raw)
+                if parsed is not None:
+                    yield parsed
 
 
 def select_executable(messages: str, name: str, *, test: bool, kind: str | None = None) -> Path:
     found = [
-        Path(message["executable"])
-        for message in artifacts(messages)
-        if message["target"]["name"] == name
-        and message["profile"]["test"] == test
-        and message.get("executable")
-        and (kind is None or kind in message["target"].get("kind", []))
+        Path(artifact.executable)
+        for artifact in artifacts(messages)
+        if artifact.target_name == name
+        and artifact.profile_test == test
+        and artifact.executable is not None
+        and (kind is None or kind in artifact.target_kinds)
     ]
     if len(found) != 1 or not found[0].is_absolute():
         raise ValueError(f"expected exactly one absolute executable for {name}")
@@ -355,9 +473,9 @@ def select_executable(messages: str, name: str, *, test: bool, kind: str | None 
 def artifact_file(messages: str, name: str, suffix: str) -> Path:
     found = [
         Path(filename)
-        for message in artifacts(messages)
-        if message["target"]["name"] == name
-        for filename in message.get("filenames", [])
+        for artifact in artifacts(messages)
+        if artifact.target_name == name
+        for filename in artifact.filenames
         if filename.endswith(suffix)
     ]
     if len(found) != 1 or not found[0].is_absolute():
@@ -372,6 +490,7 @@ def rust_host() -> str:
     raise ValueError("soldr rustc -vV did not report a host")
 
 
+# stringly: edge
 def host_triple(system: str, machine: str, *, processor_identifier: str = "", translated: bool = False) -> str:
     """The Rust triple of the hardware, not of a possibly emulated interpreter."""
     machine = machine.lower()
@@ -386,16 +505,24 @@ def host_triple(system: str, machine: str, *, processor_identifier: str = "", tr
     return f"{arch}-{suffix}"
 
 
+# stringly: edge
 def detect_host_triple() -> str:
     system = platform.system()
     translated = False
     if system == "Darwin":
-        probe = subprocess.run(["sysctl", "-n", "sysctl.proc_translated"], text=True, capture_output=True, check=False)
+        probe = subprocess.run(
+            ["sysctl", "-n", "sysctl.proc_translated"],
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+        )
         translated = probe.stdout.strip() == "1"
     return host_triple(
         system,
         platform.machine(),
-        processor_identifier=os.environ.get("PROCESSOR_IDENTIFIER", ""),
+        processor_identifier=_env.get_str(EnvKey.PROCESSOR_IDENTIFIER),
         translated=translated,
     )
 
@@ -429,7 +556,7 @@ def build(target: str, archive: Path, work: Path) -> None:
     bundle = work / "bundle"
     if bundle.exists():
         raise ValueError("bundle staging directory already exists; refusing stale binaries")
-    manifest: dict = {"target": target, "roles": {}}
+    roles: dict[str, RoleManifest] = {}
     staged: dict[tuple[str, Path], str] = {}
 
     def stage_once(graph: str, executable: Path) -> str:
@@ -444,13 +571,13 @@ def build(target: str, archive: Path, work: Path) -> None:
             ["soldr", "cargo", "test", "--locked", "--no-run", "--message-format=json", *target_arguments, *cargo]
         )
         for role in (role for role in ROLES if role.graph == graph):
-            manifest["roles"][role.name] = {
-                "test": stage_once(graph, select_executable(messages, role.test_target, test=True)),
-                "bins": {
-                    binary: stage_once(graph, select_executable(messages, binary, test=False, kind="bin"))
+            roles[role.name] = RoleManifest(
+                test=stage_once(graph, select_executable(messages, role.test_target, test=True)),
+                bins=tuple(
+                    (binary, stage_once(graph, select_executable(messages, binary, test=False, kind="bin")))
                     for binary in role.bins
-                },
-            }
+                ),
+            )
     tools = capture(
         [
             "soldr",
@@ -465,10 +592,14 @@ def build(target: str, archive: Path, work: Path) -> None:
         ],
         cwd=REPO / "benchmarks/wasm-sketch/component-tools",
     )
-    manifest["component_tools"] = stage(
-        select_executable(tools, "kernal-component-tools", test=False), bundle, "component-tools"
+    manifest = ProofManifest(
+        target=target,
+        roles=roles,
+        component_tools=stage(
+            select_executable(tools, "kernal-component-tools", test=False), bundle, "component-tools"
+        ),
     )
-    (bundle / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    (bundle / MANIFEST).write_text(json.dumps(manifest.to_json(), indent=2) + "\n", encoding="utf-8")
     pack(bundle, archive)
 
 
@@ -501,7 +632,7 @@ def guests(out: Path, work: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
     for target in (THREADS, UNKNOWN):
         ensure_wasm_target(target)
-    guest_env = dict(os.environ, SOLDR_LINKER="default")
+    guest_env = _env.child_env({EnvKey.SOLDR_LINKER: "default"})
     compiler = capture(
         [
             "soldr",
@@ -517,7 +648,6 @@ def guests(out: Path, work: Path) -> None:
             "--target",
             THREADS,
             "--release",
-            "-j1",
             "--target-dir",
             work / "compiler-guest",
             "--message-format=json",
@@ -540,7 +670,6 @@ def guests(out: Path, work: Path) -> None:
             "--target",
             UNKNOWN,
             "--release",
-            "-j1",
             "--target-dir",
             work / "component-guest",
             "--message-format=json",
@@ -569,7 +698,7 @@ def guests(out: Path, work: Path) -> None:
     embed_threaded_metadata(
         select_executable(threaded, "kernal-api-threaded-smoke", test=False), out / GUESTS["threaded"]
     )
-    screenshot_env = dict(os.environ, CARGO_TARGET_DIR=str(work / "screenshot"))
+    screenshot_env = _env.child_env({EnvKey.CARGO_TARGET_DIR: str(work / "screenshot")})
     for key, flags in (
         ("screenshot", []),
         ("screenshot-trap", ["--trap-after-capture"]),
@@ -586,7 +715,7 @@ def guests(out: Path, work: Path) -> None:
         shutil.copyfile(admitted, out / GUESTS[key])
 
 
-def unpack(native_target: str, bundle_archive: Path, guest_dir: Path, work: Path) -> tuple[Path, dict]:
+def unpack(native_target: str, bundle_archive: Path, guest_dir: Path, work: Path) -> tuple[Path, ProofManifest]:
     host = detect_host_triple()
     if host != native_target:
         raise ValueError(f"this runner is {host}, not native {native_target}")
@@ -599,26 +728,27 @@ def unpack(native_target: str, bundle_archive: Path, guest_dir: Path, work: Path
             tar.extractall(root, filter="data")
         else:
             tar.extractall(root)
-    manifest = json.loads((root / MANIFEST).read_text(encoding="utf-8"))
-    if manifest.get("target") != native_target:
-        raise ValueError(f"bundle was built for {manifest.get('target')}, not {native_target}")
+    raw_manifest = json.loads((root / MANIFEST).read_text(encoding="utf-8"))
+    if not isinstance(raw_manifest, Mapping):
+        raise ValueError("proof bundle manifest must be a JSON object")
+    manifest = ProofManifest.from_json(raw_manifest)
+    if manifest.target != native_target:
+        raise ValueError(f"bundle was built for {manifest.target}, not {native_target}")
     for name in GUESTS.values():
         if not (guest_dir / name).is_file():
             raise ValueError(f"missing guest artifact {name}")
     return root, manifest
 
 
-def role_test(root: Path, manifest: dict, role: str) -> Path:
-    return root / manifest["roles"][role]["test"]
+def role_test(root: Path, manifest: ProofManifest, role: str) -> Path:
+    return root / manifest.roles[role].test
 
 
-def role_env(root: Path, manifest: dict, role: str, base: dict[str, str]) -> dict[str, str]:
+def role_env(root: Path, manifest: ProofManifest, role: str, base: dict[str, str]) -> dict[str, str]:
     # The tests read `NEXTEST_BIN_EXE_*` at run time because `CARGO_BIN_EXE_*`
     # is a compile-time path on the Linux builder.
-    env = dict(base)
-    for binary, relative in manifest["roles"][role]["bins"].items():
-        env[f"NEXTEST_BIN_EXE_{binary}"] = str(root / relative)
-    return env
+    extra = {f"NEXTEST_BIN_EXE_{binary}": str(root / relative) for binary, relative in manifest.roles[role].bins}
+    return _env.child_env(extra=extra, base=base)
 
 
 def require_passed(output: str, what: str, *, exactly: int | None = None) -> None:
@@ -636,7 +766,8 @@ def require_listed(harness: Path, test: str, *, ignored: bool, env: dict[str, st
         raise ValueError(f"{test} is missing from the native test harness")
 
 
-def with_display(arguments: list, env: dict[str, str]) -> list:
+# stringly: edge
+def with_display(arguments: Sequence[object], env: dict[str, str]) -> list[object]:
     if platform.system() != "Linux":
         return list(arguments)
     # xvfb-run is a /bin/sh script, and dash drops environment variables whose
@@ -648,20 +779,20 @@ def with_display(arguments: list, env: dict[str, str]) -> list:
     return ["xvfb-run", "-a", "dbus-run-session", "--", "env", *assignments, *arguments]
 
 
-def run_compiler(root: Path, manifest: dict, guest_dir: Path, work: Path, native_target: str) -> None:
+def run_compiler(root: Path, manifest: ProofManifest, guest_dir: Path, work: Path, native_target: str) -> None:
     del native_target  # the suites share one signature; only the screenshot suite quarantines
     harness = role_test(root, manifest, "compiler-host")
     require_listed(harness, COMPILER_TEST, ignored=True)
     output = stream(
         [harness, COMPILER_TEST, "--exact", "--ignored", "--nocapture"],
-        env=dict(os.environ, KERNAL_COMPILER_GUEST_WASM=str(guest_dir / GUESTS["compiler"])),
+        env=_env.child_env({EnvKey.KERNAL_COMPILER_GUEST_WASM: str(guest_dir / GUESTS["compiler"])}),
     )
     require_passed(output, "the compiler cache proof", exactly=1)
 
     component = work / "compiler-policy.component.wasm"
     if component.exists():
         raise ValueError("component proof output already exists; refusing a stale artifact")
-    encoding = capture([root / manifest["component_tools"], guest_dir / GUESTS["component-core"], component])
+    encoding = capture([root / manifest.component_tools, guest_dir / GUESTS["component-core"], component])
     if encoding != COMPONENT_ENCODER_OUTPUT.format(bytes=component.stat().st_size):
         raise ValueError("Component encoder did not structurally validate and engine-compile the artifact")
     component_harness = role_test(root, manifest, "component-host")
@@ -669,27 +800,47 @@ def run_compiler(root: Path, manifest: dict, guest_dir: Path, work: Path, native
         require_listed(component_harness, test, ignored=True)
         output = stream(
             [component_harness, test, "--exact", "--ignored", "--nocapture"],
-            env=dict(os.environ, KERNAL_COMPONENT_COMPILER_WASM=str(component)),
+            env=_env.child_env({EnvKey.KERNAL_COMPONENT_COMPILER_WASM: str(component)}),
         )
         require_passed(output, f"Component compiler proof {test}", exactly=1)
 
 
-def run_screenshot(root: Path, manifest: dict, guest_dir: Path, work: Path, native_target: str) -> None:
+def run_screenshot(root: Path, manifest: ProofManifest, guest_dir: Path, work: Path, native_target: str) -> None:
     soft_fail = quarantined(native_target)
-    base = dict(
-        os.environ,
-        KERNAL_API_SCREENSHOT_ARTIFACT_WASM=str(guest_dir / GUESTS["screenshot"]),
-        KERNAL_API_SCREENSHOT_TRAP_ARTIFACT_WASM=str(guest_dir / GUESTS["screenshot-trap"]),
-        KERNAL_API_SCREENSHOT_BLOCK_ARTIFACT_WASM=str(guest_dir / GUESTS["screenshot-block"]),
-        KERNAL_API_THREADED_ARTIFACT_WASM=str(guest_dir / GUESTS["threaded"]),
+    # #617 needs serial libtest prefixes to attribute --nocapture diagnostics
+    # to each failed display test. Parallel completion lines arrive too late.
+    # Both Windows architectures rejected concurrent WebView2 captures
+    # (run 52774055049, exit 97). Only the native batch shares the display.
+    exclusive_capture = soft_fail or native_target.endswith("-pc-windows-msvc")
+    serial_display = ["--test-threads=1"]
+    base = _env.child_env(
+        {
+            EnvKey.KERNAL_API_SCREENSHOT_ARTIFACT_WASM: str(guest_dir / GUESTS["screenshot"]),
+            EnvKey.KERNAL_API_SCREENSHOT_TRAP_ARTIFACT_WASM: str(guest_dir / GUESTS["screenshot-trap"]),
+            EnvKey.KERNAL_API_SCREENSHOT_BLOCK_ARTIFACT_WASM: str(guest_dir / GUESTS["screenshot-block"]),
+            EnvKey.KERNAL_API_THREADED_ARTIFACT_WASM: str(guest_dir / GUESTS["threaded"]),
+        }
     )
     screenshot = role_test(root, manifest, "screenshot")
     screenshot_env = role_env(root, manifest, "screenshot", base)
-    stream([screenshot], env=screenshot_env, deadline=PROOF_DEADLINE, what="the screenshot unit tests")
+    stream(
+        [screenshot, "wasm_tauri_screenshot::"],
+        env=screenshot_env,
+        deadline=PROOF_DEADLINE,
+        what="the screenshot unit tests",
+    )
     output = display_proof(
         lambda: stream(
             with_display(
-                [screenshot, "--ignored", "--nocapture", "--test-threads=1", "--skip", GUEST_BUILDING_SCREENSHOT_TEST],
+                [
+                    screenshot,
+                    "wasm_tauri_screenshot::",
+                    "--ignored",
+                    "--nocapture",
+                    *(serial_display if exclusive_capture else []),
+                    "--skip",
+                    GUEST_BUILDING_SCREENSHOT_TEST,
+                ],
                 screenshot_env,
             ),
             env=screenshot_env,
@@ -709,7 +860,13 @@ def run_screenshot(root: Path, manifest: dict, guest_dir: Path, work: Path, nati
     display_proof(
         lambda: stream(
             with_display(
-                [role_test(root, manifest, "screenshot-admission"), "--ignored", "--nocapture", "--test-threads=1"],
+                [
+                    role_test(root, manifest, "screenshot-admission"),
+                    "wasm_tauri_screenshot::",
+                    "--ignored",
+                    "--nocapture",
+                    *(serial_display if soft_fail else []),
+                ],
                 admission_env,
             ),
             env=admission_env,
@@ -725,20 +882,22 @@ def run_screenshot(root: Path, manifest: dict, guest_dir: Path, work: Path, nati
     output = stream(
         [
             role_test(root, manifest, "worker-containment"),
-            "cargo_built_threaded_guest_",
+            "wasm_worker_containment::cargo_built_threaded_guest_",
             "--ignored",
-            "--test-threads=1",
         ],
         env=role_env(root, manifest, "worker-containment", base),
     )
     require_passed(output, "threaded worker containment")
     support = role_test(root, manifest, "worker-containment-support")
     support_env = role_env(root, manifest, "worker-containment-support", base)
-    output = stream([support, "cargo_built_threaded_guest_forced_output_cleanup", "--ignored"], env=support_env)
+    output = stream(
+        [support, "wasm_worker_containment::cargo_built_threaded_guest_forced_output_cleanup", "--ignored"],
+        env=support_env,
+    )
     require_passed(output, "forced output cleanup")
     # An external process-lifecycle proof: the worker must die with its parent.
     require_listed(support, PARENT_DEATH_TEST, ignored=False, env=support_env)
-    output = stream([support, PARENT_DEATH_TEST, "--exact", "--test-threads=1"], env=support_env)
+    output = stream([support, PARENT_DEATH_TEST, "--exact"], env=support_env)
     require_passed(output, "parent-death containment", exactly=1)
 
 

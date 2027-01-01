@@ -5,6 +5,11 @@ use std::sync::atomic::{AtomicU8, Ordering};
 
 static SYSTEM_THEME: AtomicU8 = AtomicU8::new(0);
 
+// Parallel frame-host tests also publish observations. Keep the public query
+// test's save, observations, assertions and restore together.
+#[cfg(test)]
+static THEME_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Right-click menu for an editable field offering only **Paste** (#773).
 /// A secondary click focuses the field; choosing Paste sends egui's
 /// `ViewportCommand::RequestPaste`, which the frame host answers like the
@@ -26,6 +31,12 @@ pub(super) fn paste_menu(response: &egui::Response) {
 }
 
 pub(super) fn observe_system_theme(ctx: &egui::Context) {
+    #[cfg(test)]
+    let _guard = THEME_TEST_LOCK.lock().unwrap();
+    publish_system_theme(ctx);
+}
+
+fn publish_system_theme(ctx: &egui::Context) {
     let value = match ctx.system_theme() {
         None => 0,
         Some(egui::Theme::Dark) => 1,
@@ -57,9 +68,13 @@ pub(super) fn refresh_system_theme(ui: &mut egui::Ui) {
 impl FrameImp<'_> {
     fn widget_theme(&self) -> Theme {
         let mut theme = self
-            .ui
-            .ctx()
-            .data(|data| data.get_temp::<Theme>(egui::Id::new("kernal-theme")))
+            .shared
+            .current_theme
+            .or_else(|| {
+                self.ui
+                    .ctx()
+                    .data(|data| data.get_temp::<Theme>(egui::Id::new("kernal-theme")))
+            })
             .unwrap_or_default();
         theme.mode = if self.ui.visuals().dark_mode {
             ThemeMode::Dark
@@ -76,11 +91,38 @@ impl FrameImp<'_> {
     }
 
     pub(crate) fn styled_label(&mut self, text: &str, style: TextStyle) {
+        self.text_label(text, None, style);
+    }
+
+    pub(crate) fn sized_label(&mut self, text: &str, size: f32, style: TextStyle) {
+        self.text_label(text, Some(size.max(1.0)), style);
+    }
+
+    /// A styled label at `size` logical pixels, or at the theme's size.
+    fn text_label(&mut self, text: &str, size: Option<f32>, style: TextStyle) {
         let color = style
             .color
             .unwrap_or_else(|| self.widget_theme().role_color(style.role));
         let mut rich = egui::RichText::new(text).color(color32(color));
-        if style.small {
+        if style.display {
+            let sz = size.unwrap_or_else(|| self.widget_theme().text_size);
+            let display_family = egui::FontFamily::Name("display".into());
+            let has_display = self
+                .ui
+                .ctx()
+                .fonts(|fonts| fonts.families().contains(&display_family));
+            let family = if has_display {
+                display_family
+            } else {
+                egui::FontFamily::Proportional
+            };
+            rich = rich.font(egui::FontId::new(sz, family));
+        } else if style.monospace {
+            let sz = size.unwrap_or_else(|| self.widget_theme().text_size);
+            rich = rich.font(egui::FontId::new(sz, egui::FontFamily::Monospace));
+        } else if let Some(size) = size {
+            rich = rich.size(size);
+        } else if style.small {
             rich = rich.small();
         }
         let (pos, galley, response) = egui::Label::new(rich)
@@ -329,38 +371,599 @@ impl FrameImp<'_> {
     }
 
     pub(crate) fn icon(&mut self, icon: Icon, size: f32, role: TextRole) {
+        let color = self.widget_theme().role_color(role);
+        self.icon_color(icon, size, color);
+    }
+
+    pub(crate) fn icon_color(&mut self, icon: Icon, size: f32, color: crate::gfx::Color) {
         let size = if size.is_finite() && size > 0.0 {
-            size.clamp(12.0, 96.0)
+            size.clamp(10.0, 96.0)
         } else {
-            32.0
+            18.0
         };
-        let color = color32(self.widget_theme().role_color(role));
         let (rect, _) = self
             .ui
             .allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
-        paint_icon(self.ui.painter(), rect, icon, color);
+        if self.ui.is_rect_visible(rect) {
+            paint_icon(self.ui.painter(), rect, icon, color32(color));
+        }
+    }
+
+    pub(crate) fn install_fonts(
+        &mut self,
+        body_ttf: Option<&'static [u8]>,
+        display_ttf: Option<&'static [u8]>,
+    ) {
+        let ctx = self.ui.ctx();
+        let id = egui::Id::new("kernal-custom-fonts-installed");
+        if ctx.data(|d| d.get_temp::<bool>(id)).unwrap_or(false) {
+            return;
+        }
+        let mut fonts = egui::FontDefinitions::default();
+        if let Some(bytes) = body_ttf {
+            fonts.font_data.insert(
+                "kernal_body".to_owned(),
+                std::sync::Arc::new(egui::FontData::from_static(bytes)),
+            );
+            fonts
+                .families
+                .entry(egui::FontFamily::Proportional)
+                .or_default()
+                .insert(0, "kernal_body".to_owned());
+        }
+        if let Some(bytes) = display_ttf {
+            fonts.font_data.insert(
+                "kernal_display".to_owned(),
+                std::sync::Arc::new(egui::FontData::from_static(bytes)),
+            );
+            let mut chain = vec!["kernal_display".to_owned()];
+            if let Some(prop) = fonts.families.get(&egui::FontFamily::Proportional) {
+                chain.extend(prop.iter().cloned());
+            }
+            fonts
+                .families
+                .insert(egui::FontFamily::Name("display".into()), chain);
+        } else if let Some(prop) = fonts.families.get(&egui::FontFamily::Proportional).cloned() {
+            fonts
+                .families
+                .insert(egui::FontFamily::Name("display".into()), prop);
+        }
+        ctx.set_fonts(fonts);
+        ctx.data_mut(|d| d.insert_temp(id, true));
     }
 }
 
 fn accent_is_light(color: egui::Color32) -> bool {
     let luma = 0.2126 * f32::from(color.r())
         + 0.7152 * f32::from(color.g())
-        + 0.0722 * f32::from(color.b());
+        + 0.7220 * f32::from(color.b());
     luma > 165.0
 }
 
 fn paint_icon(painter: &egui::Painter, rect: egui::Rect, icon: Icon, color: egui::Color32) {
     let c = rect.center();
     let r = rect.width().min(rect.height()) * 0.5;
-    let badge_fill = egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 34);
-    let badge_stroke = egui::Stroke::new(1.25_f32, color.gamma_multiply(0.45));
-    painter.circle(c, r - 1.0, badge_fill, badge_stroke);
-    let stroke = egui::Stroke::new((r * 0.14).max(1.5), color);
+    // Legacy badge icons keep their tinted circle; Portal UI icons are crisp monochrome strokes.
     match icon {
-        Icon::Lock => paint_lock_glyph(painter, c, r, color, stroke),
-        Icon::Shield => paint_shield_glyph(painter, c, r, color, stroke),
-        Icon::Key => paint_key_glyph(painter, c, r, stroke),
-        Icon::Warning => paint_warning_glyph(painter, c, r, color, stroke),
+        Icon::Lock | Icon::Shield | Icon::Key | Icon::Warning => {
+            let badge_fill =
+                egui::Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), 34);
+            let badge_stroke = egui::Stroke::new(1.25_f32, color.gamma_multiply(0.45));
+            painter.circle(c, r - 1.0, badge_fill, badge_stroke);
+            let stroke = egui::Stroke::new((r * 0.14).max(1.5), color);
+            match icon {
+                Icon::Lock => paint_lock_glyph(painter, c, r, color, stroke),
+                Icon::Shield => paint_shield_glyph(painter, c, r, color, stroke),
+                Icon::Key => paint_key_glyph(painter, c, r, stroke),
+                Icon::Warning => paint_warning_glyph(painter, c, r, color, stroke),
+                _ => {}
+            }
+        }
+        _ => paint_line_icon(painter, rect, c, r, icon, color),
+    }
+}
+
+#[expect(clippy::too_many_lines, reason = "vector icon stroke dispatch table")]
+fn paint_line_icon(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    c: egui::Pos2,
+    r: f32,
+    icon: Icon,
+    color: egui::Color32,
+) {
+    let sw = (r * 0.16).clamp(1.2, 2.0);
+    let stroke = egui::Stroke::new(sw, color);
+    let s = r * 0.76;
+    match icon {
+        Icon::BrandMark => {
+            let box_r = egui::Rect::from_center_size(c, egui::vec2(r * 1.85, r * 1.95));
+            painter.rect_filled(box_r, egui::CornerRadius::same(4), color);
+            let w_stroke = egui::Stroke::new((r * 0.18).max(1.5), egui::Color32::WHITE);
+            // Stylized Hermes wing/feather bars inside the blue square
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.55, c.y - s * 0.35),
+                    egui::pos2(c.x + s * 0.55, c.y - s * 0.55),
+                ],
+                w_stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.45, c.y),
+                    egui::pos2(c.x + s * 0.45, c.y - s * 0.18),
+                ],
+                w_stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.35, c.y + s * 0.42),
+                    egui::pos2(c.x + s * 0.25, c.y + s * 0.22),
+                ],
+                w_stroke,
+            );
+        }
+        Icon::AgentAvatar => {
+            painter.circle_filled(c, r * 0.95, color);
+            let inner = egui::Color32::from_rgba_unmultiplied(150, 175, 255, 190);
+            painter.circle_filled(egui::pos2(c.x - r * 0.18, c.y - r * 0.14), r * 0.46, inner);
+            let hi = egui::Color32::from_rgba_unmultiplied(240, 244, 255, 220);
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - r * 0.42, c.y + r * 0.25),
+                    egui::pos2(c.x + r * 0.36, c.y - r * 0.32),
+                ],
+                egui::Stroke::new((r * 0.22).max(2.0), hi),
+            );
+        }
+        Icon::Chat => {
+            let b = egui::Rect::from_center_size(
+                egui::pos2(c.x, c.y - s * 0.08),
+                egui::vec2(s * 1.65, s * 1.25),
+            );
+            painter.rect_stroke(
+                b,
+                egui::CornerRadius::same(3),
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(b.left() + s * 0.35, b.bottom()),
+                    egui::pos2(b.left() + s * 0.1, b.bottom() + s * 0.38),
+                ],
+                stroke,
+            );
+        }
+        Icon::Bot => {
+            let head = egui::Rect::from_center_size(
+                egui::pos2(c.x, c.y + s * 0.1),
+                egui::vec2(s * 1.5, s * 1.15),
+            );
+            painter.rect_stroke(
+                head,
+                egui::CornerRadius::same(3),
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x, head.top()),
+                    egui::pos2(c.x, head.top() - s * 0.38),
+                ],
+                stroke,
+            );
+            painter.circle_filled(egui::pos2(c.x - s * 0.3, head.center().y), sw * 0.85, color);
+            painter.circle_filled(egui::pos2(c.x + s * 0.3, head.center().y), sw * 0.85, color);
+        }
+        Icon::Link => {
+            painter.circle_stroke(egui::pos2(c.x - s * 0.35, c.y - s * 0.22), s * 0.42, stroke);
+            painter.circle_stroke(egui::pos2(c.x + s * 0.35, c.y + s * 0.22), s * 0.42, stroke);
+        }
+        Icon::Store => {
+            let plug = egui::Rect::from_center_size(
+                egui::pos2(c.x, c.y + s * 0.1),
+                egui::vec2(s * 1.15, s * 0.85),
+            );
+            painter.rect_stroke(
+                plug,
+                egui::CornerRadius::same(3),
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.3, plug.top()),
+                    egui::pos2(c.x - s * 0.3, plug.top() - s * 0.42),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x + s * 0.3, plug.top()),
+                    egui::pos2(c.x + s * 0.3, plug.top() - s * 0.42),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x, plug.bottom()),
+                    egui::pos2(c.x, plug.bottom() + s * 0.38),
+                ],
+                stroke,
+            );
+        }
+        Icon::Folder => {
+            let doc = egui::Rect::from_center_size(c, egui::vec2(s * 1.3, s * 1.65));
+            painter.rect_stroke(
+                doc,
+                egui::CornerRadius::same(2),
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(doc.left() + s * 0.3, c.y - s * 0.2),
+                    egui::pos2(doc.right() - s * 0.3, c.y - s * 0.2),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(doc.left() + s * 0.3, c.y + s * 0.25),
+                    egui::pos2(doc.right() - s * 0.3, c.y + s * 0.25),
+                ],
+                stroke,
+            );
+        }
+        Icon::Clock => {
+            painter.circle_stroke(c, s * 0.88, stroke);
+            painter.line_segment([c, egui::pos2(c.x, c.y - s * 0.48)], stroke);
+            painter.line_segment([c, egui::pos2(c.x + s * 0.38, c.y + s * 0.18)], stroke);
+        }
+        Icon::Bell => {
+            painter.circle_stroke(egui::pos2(c.x, c.y - s * 0.08), s * 0.62, stroke);
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.78, c.y + s * 0.48),
+                    egui::pos2(c.x + s * 0.78, c.y + s * 0.48),
+                ],
+                stroke,
+            );
+            painter.circle_filled(egui::pos2(c.x, c.y + s * 0.76), sw * 0.85, color);
+        }
+        Icon::Gear => {
+            painter.circle_stroke(c, s * 0.38, stroke);
+            painter.circle_stroke(c, s * 0.78, stroke);
+        }
+        Icon::Search => {
+            let lens = egui::pos2(c.x - s * 0.16, c.y - s * 0.16);
+            painter.circle_stroke(lens, s * 0.56, stroke);
+            painter.line_segment(
+                [
+                    egui::pos2(lens.x + s * 0.42, lens.y + s * 0.42),
+                    egui::pos2(c.x + s * 0.78, c.y + s * 0.78),
+                ],
+                stroke,
+            );
+        }
+        Icon::Filter => {
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.75, c.y - s * 0.55),
+                    egui::pos2(c.x + s * 0.75, c.y - s * 0.55),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.75, c.y - s * 0.55),
+                    egui::pos2(c.x - s * 0.15, c.y + s * 0.1),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x + s * 0.75, c.y - s * 0.55),
+                    egui::pos2(c.x + s * 0.15, c.y + s * 0.1),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x, c.y + s * 0.1),
+                    egui::pos2(c.x, c.y + s * 0.72),
+                ],
+                stroke,
+            );
+        }
+        Icon::Plus => {
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.72, c.y),
+                    egui::pos2(c.x + s * 0.72, c.y),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x, c.y - s * 0.72),
+                    egui::pos2(c.x, c.y + s * 0.72),
+                ],
+                stroke,
+            );
+        }
+        Icon::Mic => {
+            let cap = egui::Rect::from_center_size(
+                egui::pos2(c.x, c.y - s * 0.2),
+                egui::vec2(s * 0.65, s * 1.0),
+            );
+            painter.rect_stroke(
+                cap,
+                egui::CornerRadius::same(4),
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x, c.y + s * 0.45),
+                    egui::pos2(c.x, c.y + s * 0.8),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.4, c.y + s * 0.8),
+                    egui::pos2(c.x + s * 0.4, c.y + s * 0.8),
+                ],
+                stroke,
+            );
+        }
+        Icon::Waveform => {
+            for (dx, hh) in [
+                (-0.52, 0.28),
+                (-0.26, 0.62),
+                (0.0, 0.82),
+                (0.26, 0.52),
+                (0.52, 0.24),
+            ] {
+                painter.line_segment(
+                    [
+                        egui::pos2(c.x + s * dx, c.y - s * hh),
+                        egui::pos2(c.x + s * dx, c.y + s * hh),
+                    ],
+                    stroke,
+                );
+            }
+        }
+        Icon::Send => {
+            painter.line_segment(
+                [
+                    egui::pos2(c.x, c.y + s * 0.65),
+                    egui::pos2(c.x, c.y - s * 0.65),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.52, c.y - s * 0.15),
+                    egui::pos2(c.x, c.y - s * 0.68),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x + s * 0.52, c.y - s * 0.15),
+                    egui::pos2(c.x, c.y - s * 0.68),
+                ],
+                stroke,
+            );
+        }
+        Icon::ChevronRight => {
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.25, c.y - s * 0.52),
+                    egui::pos2(c.x + s * 0.3, c.y),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x + s * 0.3, c.y),
+                    egui::pos2(c.x - s * 0.25, c.y + s * 0.52),
+                ],
+                stroke,
+            );
+        }
+        Icon::ChevronDown => {
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.52, c.y - s * 0.22),
+                    egui::pos2(c.x, c.y + s * 0.3),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x, c.y + s * 0.3),
+                    egui::pos2(c.x + s * 0.52, c.y - s * 0.22),
+                ],
+                stroke,
+            );
+        }
+        Icon::PanelRight => {
+            let b = egui::Rect::from_center_size(c, egui::vec2(s * 1.65, s * 1.35));
+            painter.rect_stroke(
+                b,
+                egui::CornerRadius::same(2),
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(b.right() - s * 0.52, b.top()),
+                    egui::pos2(b.right() - s * 0.52, b.bottom()),
+                ],
+                stroke,
+            );
+        }
+        Icon::Home => {
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.72, c.y - s * 0.05),
+                    egui::pos2(c.x, c.y - s * 0.72),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x, c.y - s * 0.72),
+                    egui::pos2(c.x + s * 0.72, c.y - s * 0.05),
+                ],
+                stroke,
+            );
+            let b = egui::Rect::from_min_max(
+                egui::pos2(c.x - s * 0.52, c.y - s * 0.1),
+                egui::pos2(c.x + s * 0.52, c.y + s * 0.72),
+            );
+            painter.rect_stroke(
+                b,
+                egui::CornerRadius::same(1),
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+        }
+        Icon::Heart => {
+            painter.circle_stroke(c, s * 0.65, stroke);
+        }
+        Icon::CheckSquare => {
+            let b = egui::Rect::from_center_size(c, egui::vec2(s * 1.45, s * 1.45));
+            painter.rect_stroke(
+                b,
+                egui::CornerRadius::same(2),
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.35, c.y),
+                    egui::pos2(c.x - s * 0.05, c.y + s * 0.3),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.05, c.y + s * 0.3),
+                    egui::pos2(c.x + s * 0.42, c.y - s * 0.3),
+                ],
+                stroke,
+            );
+        }
+        Icon::Hash => {
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.25, c.y - s * 0.65),
+                    egui::pos2(c.x - s * 0.35, c.y + s * 0.65),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x + s * 0.35, c.y - s * 0.65),
+                    egui::pos2(c.x + s * 0.25, c.y + s * 0.65),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.65, c.y - s * 0.22),
+                    egui::pos2(c.x + s * 0.65, c.y - s * 0.22),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.65, c.y + s * 0.22),
+                    egui::pos2(c.x + s * 0.65, c.y + s * 0.22),
+                ],
+                stroke,
+            );
+        }
+        Icon::CollapseBar => {
+            let b = egui::Rect::from_center_size(c, egui::vec2(s * 1.55, s * 1.35));
+            painter.rect_stroke(
+                b,
+                egui::CornerRadius::same(2),
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(b.left(), b.bottom() - s * 0.42),
+                    egui::pos2(b.right(), b.bottom() - s * 0.42),
+                ],
+                stroke,
+            );
+        }
+        Icon::Users => {
+            painter.circle_stroke(egui::pos2(c.x - s * 0.22, c.y - s * 0.28), s * 0.35, stroke);
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.68, c.y + s * 0.62),
+                    egui::pos2(c.x + s * 0.25, c.y + s * 0.62),
+                ],
+                stroke,
+            );
+            painter.circle_stroke(egui::pos2(c.x + s * 0.38, c.y - s * 0.18), s * 0.26, stroke);
+        }
+        Icon::Bolt => {
+            painter.line_segment(
+                [
+                    egui::pos2(c.x + s * 0.15, c.y - s * 0.72),
+                    egui::pos2(c.x - s * 0.38, c.y + s * 0.05),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x - s * 0.38, c.y + s * 0.05),
+                    egui::pos2(c.x + s * 0.35, c.y + s * 0.05),
+                ],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(c.x + s * 0.35, c.y + s * 0.05),
+                    egui::pos2(c.x - s * 0.15, c.y + s * 0.72),
+                ],
+                stroke,
+            );
+        }
+        Icon::Archive => {
+            let top = egui::Rect::from_center_size(
+                egui::pos2(c.x, c.y - s * 0.42),
+                egui::vec2(s * 1.6, s * 0.45),
+            );
+            let body = egui::Rect::from_center_size(
+                egui::pos2(c.x, c.y + s * 0.22),
+                egui::vec2(s * 1.38, s * 0.85),
+            );
+            painter.rect_stroke(
+                top,
+                egui::CornerRadius::same(2),
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+            painter.rect_stroke(
+                body,
+                egui::CornerRadius::same(2),
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+        }
+        _ => {
+            let _ = rect;
+        }
     }
 }
 
@@ -631,6 +1234,7 @@ mod tests {
     #[test]
     fn system_theme_query_reports_unknown_light_and_dark_observations() {
         let ctx = egui::Context::default();
+        let _guard = THEME_TEST_LOCK.lock().unwrap();
         let saved = SYSTEM_THEME.load(Ordering::Relaxed);
         for (system, expected) in [
             (None, None),
@@ -641,7 +1245,7 @@ mod tests {
                 system_theme: system,
                 ..Default::default()
             };
-            let mut output = ctx.run_ui(input, |ui| observe_system_theme(ui.ctx()));
+            let mut output = ctx.run_ui(input, |ui| publish_system_theme(ui.ctx()));
             assert_eq!(crate::gfx::system_theme(), expected);
             output.textures_delta.clear();
         }
@@ -697,6 +1301,7 @@ mod tests {
                     strong: true,
                     small: true,
                     color: None,
+                    ..TextStyle::default()
                 },
             );
             f.styled_label(
@@ -811,6 +1416,7 @@ mod tests {
                     strong: true,
                     small: true,
                     color: None,
+                    ..TextStyle::default()
                 },
             );
             f.status("Ready", TextRole::Success);

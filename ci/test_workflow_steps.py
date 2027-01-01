@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import os
 import re
 import shutil
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -23,6 +25,24 @@ def temporary_directory(case: unittest.TestCase) -> Path:
     path = Path(tempfile.mkdtemp())
     case.addCleanup(shutil.rmtree, path)
     return path
+
+
+class WorkflowOutputTests(unittest.TestCase):
+    def test_nextest_unicode_survives_a_redirected_windows_stdout(self) -> None:
+        raw = io.BytesIO()
+        progress = "────────────"
+        command = [sys.executable, "-X", "utf8", "-c", f"print({ascii(progress)})"]
+
+        def step() -> int:
+            output = gha.read(command, echo=True, merge_stderr=True)
+            self.assertEqual(output.lines, (progress,))
+            return output.returncode
+
+        with io.TextIOWrapper(raw, encoding="cp1252") as stream, redirect_stdout(stream):
+            with self.assertRaises(SystemExit) as exit_status:
+                gha.main_guard(step)
+            self.assertEqual(exit_status.exception.code, 0)
+            self.assertEqual(raw.getvalue().decode("utf-8").splitlines()[-1], progress)
 
 
 class CheckoutTests(unittest.TestCase):
@@ -68,6 +88,7 @@ class ShellBudgetTests(unittest.TestCase):
         text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
         step = re.search(r"- name: Precheck the repository with the pinned ci-lint\n(?P<body>(?:\s{8,}.*\n)+)", text)
         self.assertIsNotNone(step)
+        assert step is not None
         body = step.group("body")
         self.assertIn("python -m ci_lint precheck --repo . --live\n", body)
         self.assertNotIn("continue-on-error", body)
@@ -210,10 +231,29 @@ class HostStepTests(unittest.TestCase):
         ):
             host_steps.prove_own_code()
 
+    def test_ci_profile_proves_own_code_from_junit_when_pass_lines_are_suppressed(self):
+        root = temporary_directory(self)
+        cwd = os.getcwd()
+        os.chdir(root)
+        self.addCleanup(os.chdir, cwd)
+        Path("nextest-output.txt").write_text("Summary [1.0s] 10 tests run: 10 passed\n", encoding="utf-8")
+        junit = host_steps.JUNIT_OUTPUT
+        junit.parent.mkdir(parents=True)
+        junit.write_text('<testcase name="platform_win::tests::x" />\n', encoding="utf-8")
+        with patch.dict(os.environ, {"RUNNER_OS": "Windows"}):
+            self.assertEqual(host_steps.prove_own_code(), 0)
+        with (
+            patch.dict(os.environ, {"RUNNER_OS": "macOS"}),
+            self.assertRaisesRegex(gha.StepError, "did not execute its own code"),
+        ):
+            host_steps.prove_own_code()
+
 
 class ReleaseStepTests(unittest.TestCase):
     def test_published_digests(self):
-        release = {"urls": [{"filename": "a.whl", "digests": {"sha256": "ff"}}, {"filename": "b"}]}
+        release: release_steps.JsonValue = {
+            "urls": [{"filename": "a.whl", "digests": {"sha256": "ff"}}, {"filename": "b"}]
+        }
         self.assertEqual(release_steps.published_digests(release), {("a.whl", "ff")})
         self.assertEqual(release_steps.published_digests(None), set())
 

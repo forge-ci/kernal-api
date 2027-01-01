@@ -71,7 +71,10 @@ mod tests {
 
     #[test]
     fn requests_are_a_header_line_plus_a_sized_payload() {
-        assert_eq!(encode("TYPE", &["5"], "héy".as_bytes()), b"TYPE 5\nh\xc3\xa9y");
+        assert_eq!(
+            encode("TYPE", &["5"], "héy".as_bytes()),
+            b"TYPE 5\nh\xc3\xa9y"
+        );
         assert_eq!(encode("MOVE", &["-3", "4"], &[]), b"MOVE -3 4\n");
     }
 }

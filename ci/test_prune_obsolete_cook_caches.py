@@ -189,10 +189,10 @@ class CookCacheRetentionTests(unittest.TestCase):
             "refs/heads/main",
             110,
         )
-        self.assertEqual(
-            lock_generation_shape(cook_old)[:2],
-            lock_generation_shape(cook_new)[:2],
-        )
+        old_shape = lock_generation_shape(cook_old)
+        new_shape = lock_generation_shape(cook_new)
+        assert old_shape is not None and new_shape is not None
+        self.assertEqual(old_shape[:2], new_shape[:2])
 
         build_old = Cache(
             3,
@@ -206,7 +206,10 @@ class CookCacheRetentionTests(unittest.TestCase):
             "refs/heads/main",
             110,
         )
-        self.assertEqual(lock_generation_shape(build_old)[:2], lock_generation_shape(build_new)[:2])
+        build_old_shape = lock_generation_shape(build_old)
+        build_new_shape = lock_generation_shape(build_new)
+        assert build_old_shape is not None and build_new_shape is not None
+        self.assertEqual(build_old_shape[:2], build_new_shape[:2])
 
         registry_old = Cache(
             5,
@@ -220,10 +223,10 @@ class CookCacheRetentionTests(unittest.TestCase):
             "refs/heads/main",
             110,
         )
-        self.assertEqual(
-            lock_generation_shape(registry_old)[:2],
-            lock_generation_shape(registry_new)[:2],
-        )
+        reg_old_shape = lock_generation_shape(registry_old)
+        reg_new_shape = lock_generation_shape(registry_new)
+        assert reg_old_shape is not None and reg_new_shape is not None
+        self.assertEqual(reg_old_shape[:2], reg_new_shape[:2])
 
     def test_only_older_main_generations_with_exact_replacements_are_retired(self):
         main_native_old = Cache(
@@ -466,6 +469,9 @@ class CookCacheRetentionTests(unittest.TestCase):
             def caches(self):
                 return list(self.entries)
 
+            def usage_bytes(self):
+                return sum(entry.size for entry in self.entries)
+
             def delete_cache(self, cache_id):
                 self.deletions.append(cache_id)
                 return True
@@ -517,6 +523,9 @@ class CookCacheRetentionTests(unittest.TestCase):
 
             def caches(self):
                 return list(self.entries)
+
+            def usage_bytes(self):
+                return sum(entry.size for entry in self.entries)
 
             def delete_cache(self, cache_id):
                 self.deletions.append(cache_id)
@@ -570,6 +579,12 @@ class CookCacheRetentionTests(unittest.TestCase):
             def caches(self):
                 return [cache]
 
+            def usage_bytes(self):
+                return cache.size
+
+            def delete_cache(self, cache_id):
+                return False
+
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(prune(Inventory(), "0.9.68+dell.3613dd1360eb", apply=True), (0, 0))
         self.assertIn("main holds only older generations: 0.9.64", out.getvalue())
@@ -622,6 +637,9 @@ class CookCacheRetentionTests(unittest.TestCase):
             def caches(self):
                 return [Cache(1, "cook-base-v2-linux-x64-soldrv0.9.22", "refs/pull/9/merge", 900)]
 
+            def usage_bytes(self):
+                return 900
+
             def delete_cache(self, cache_id):
                 self.deletions.append(cache_id)
 
@@ -644,6 +662,12 @@ class CookCacheRetentionTests(unittest.TestCase):
         class FakeGitHub:
             def caches(self):
                 return [Cache(1, "cook-base-v2-linux-x64-soldrv0.9.24-xlinux", "refs/heads/main", 900)]
+
+            def usage_bytes(self):
+                return 900
+
+            def delete_cache(self, cache_id):
+                return False
 
         with self.assertRaisesRegex(ValueError, "future Soldr cook-base generation"):
             prune(FakeGitHub(), "0.9.23", apply=True, current_lock_hash="0" * 16)
@@ -837,11 +861,12 @@ class CookCacheRetentionTests(unittest.TestCase):
         self.assertEqual(api.deleted, [])
 
     def test_concurrent_delete_404_is_idempotent_and_inventory_is_rechecked(self):
+        from email.message import Message
         from unittest.mock import patch
         from urllib.error import HTTPError
 
         api = GitHub("zackees/kernal-api", "test-token")
-        missing = HTTPError("https://api.github.com/cache/1", 404, "Not Found", None, None)
+        missing = HTTPError("https://api.github.com/cache/1", 404, "Not Found", Message(), None)
         with patch("ci.prune_obsolete_cook_caches.urlopen", side_effect=missing):
             self.assertFalse(api.delete_cache(1))
 
@@ -936,6 +961,9 @@ class CookCacheRetentionTests(unittest.TestCase):
 
                     def usage_bytes(self):
                         return self.current_endpoint
+
+                    def delete_cache(self, cache_id):
+                        return False
 
                 with (
                     patch("ci.prune_obsolete_cook_caches.time.sleep"),
@@ -1067,12 +1095,11 @@ class CookCacheRetentionTests(unittest.TestCase):
         self.assertIn('"ci.test_prune_obsolete_cook_caches"', guards)
         self.assertIn("soldr_version: ${{ steps.setup_soldr.outputs.soldr-version }}", workflow)
         self.assertIn(
-            "needs: [linux, build, test, lint, full-coverage, linux-cache-writer, priority-pool]",
+            "needs: [verify, linux, build, test, lint, full-coverage, linux-cache-writer, priority-pool]",
             workflow,
         )
         self.assertIn("SOLDR_VERSION: ${{ needs['linux-cache-writer'].outputs.soldr_version }}", workflow)
-        self.assertIn("github.event_name == 'push'", workflow)
-        self.assertIn("github.ref == 'refs/heads/main'", workflow)
+        self.assertIn("fromJSON(needs.verify.outputs.plan || '{}').run_cache_retention", workflow)
         self.assertIn('--version "${SOLDR_VERSION}" --apply', workflow)
 
     def test_orphaned_lock_generations_retire_only_over_budget_lru_first(self):

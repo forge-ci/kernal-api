@@ -24,11 +24,14 @@ use prost::Message as _;
 use kernal_api::symbolize::wire::{DiscoveryConfig, DiscoverySource, ModuleRef};
 
 /// Environment variable containing build-id cache roots.
-pub const BUILD_ID_CACHE_ENV: &str = "KERNAL_API_BUILD_ID_CACHE";
+#[allow(dead_code)]
+pub const BUILD_ID_CACHE_ENV: &str = crate::env::EnvKey::KernalApiBuildIdCache.as_str();
 /// Admin-only, comma-separated HTTP(S) symbol-server base URLs.
-pub const SYMBOL_SERVERS_ENV: &str = "KERNAL_API_SYMBOL_SERVERS";
+#[allow(dead_code)]
+pub const SYMBOL_SERVERS_ENV: &str = crate::env::EnvKey::KernalApiSymbolServers.as_str();
 /// Platform path-list of additional local symbol-store roots.
-pub const SYMBOL_PATH_ENV: &str = "KERNAL_API_SYMBOL_PATH";
+#[allow(dead_code)]
+pub const SYMBOL_PATH_ENV: &str = crate::env::EnvKey::KernalApiSymbolPath.as_str();
 const MANIFEST_SCHEMA: &str = "kernal-api-symbol-manifest/v1";
 const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
 const MAX_MANIFEST_MODULES: usize = 1024;
@@ -594,7 +597,7 @@ fn pdb_guid_age_key(debug_id: &str) -> Option<String> {
 }
 
 fn cache_roots() -> Vec<PathBuf> {
-    let mut roots = parse_path_list(std::env::var_os(BUILD_ID_CACHE_ENV));
+    let mut roots = parse_path_list(crate::env::EnvKey::KernalApiBuildIdCache.get_os());
     if roots.is_empty() {
         roots.push(default_cache_root());
     }
@@ -604,17 +607,19 @@ fn cache_roots() -> Vec<PathBuf> {
 fn default_cache_root() -> PathBuf {
     #[cfg(windows)]
     {
-        std::env::var_os("LOCALAPPDATA").map_or_else(
+        crate::env::EnvKey::LocalAppData.get_os().map_or_else(
             || PathBuf::from(r"C:\ProgramData\kernal-api\symbol-cache"),
             |base| PathBuf::from(base).join("kernal-api").join("symbol-cache"),
         )
     }
     #[cfg(unix)]
     {
-        std::env::var_os("XDG_STATE_HOME")
+        crate::env::EnvKey::XdgStateHome
+            .get_os()
             .map(PathBuf::from)
             .or_else(|| {
-                std::env::var_os("HOME")
+                crate::env::EnvKey::Home
+                    .get_os()
                     .map(PathBuf::from)
                     .map(|home| home.join(".local").join("state"))
             })
@@ -809,8 +814,8 @@ pub fn resolve_configured_server<T>(
     symbol_file_name: &Path,
     verify: impl FnMut(&Path) -> Option<T>,
 ) -> ServerResolve<T> {
-    let servers = std::env::var(SYMBOL_SERVERS_ENV)
-        .ok()
+    let servers = crate::env::EnvKey::KernalApiSymbolServers
+        .get_string()
         .map(|value| {
             value
                 .split(',')
@@ -842,7 +847,8 @@ pub fn resolve_configured_server<T>(
 
 /// Release-sidecar origin override (#649). `off` disables the GitHub release
 /// fallback; an `http(s)` base replaces the default release-download origin.
-pub const RELEASE_SYMBOLS_ENV: &str = "KERNAL_API_RELEASE_SYMBOLS";
+#[allow(dead_code)]
+pub const RELEASE_SYMBOLS_ENV: &str = crate::env::EnvKey::KernalApiReleaseSymbols.as_str();
 /// Where `<name>-v<version>-<triple>-symbols.tar.zst` sidecars are published
 /// (REL-009): `<origin>/v<version>/<asset>`.
 const RELEASE_SYMBOLS_ORIGIN: &str = "https://github.com/forge-ci/kernal-api/releases/download";
@@ -1150,11 +1156,8 @@ fn resolve_release_sidecar<T>(
     let Some(name) = release_binary_name(symbol_file_name) else {
         return ServerResolve::NotFound;
     };
-    let configured = std::env::var(RELEASE_SYMBOLS_ENV).ok();
-    if configured
-        .as_deref()
-        .is_some_and(|value| matches!(value.trim(), "off" | "0" | "false"))
-    {
+    let configured = crate::env::EnvKey::KernalApiReleaseSymbols.get_string();
+    if configured.as_deref().is_some_and(crate::env::is_off_value) {
         return ServerResolve::NotFound;
     }
     let Some(origin) = release_symbols_origin(configured.as_deref()) else {

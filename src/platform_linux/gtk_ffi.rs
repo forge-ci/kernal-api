@@ -30,6 +30,7 @@ pub(crate) const WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION: c_int = 0;
 pub(crate) const WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION: c_int = 1;
 pub(crate) const WEBKIT_POLICY_DECISION_TYPE_RESPONSE: c_int = 2;
 
+pub(crate) const WEBKIT_AUTOPLAY_ALLOW: c_int = 0;
 pub(crate) const WEBKIT_LOAD_FINISHED: c_int = 3;
 pub(crate) const WEBKIT_USER_CONTENT_INJECT_TOP_FRAME: c_int = 1;
 pub(crate) const WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START: c_int = 0;
@@ -73,12 +74,9 @@ pub(crate) struct GTypeInstance {
 pub(crate) type GSourceFunc = unsafe extern "C" fn(*mut c_void) -> gboolean;
 pub(crate) type GDestroyNotify = unsafe extern "C" fn(*mut c_void);
 pub(crate) type GCallback = unsafe extern "C" fn();
-pub(crate) type GAsyncReadyCallback =
-    unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void);
-pub(crate) type CairoWriteFunc =
-    unsafe extern "C" fn(*mut c_void, *const c_uchar, c_uint) -> c_int;
-pub(crate) type CairoReadFunc =
-    unsafe extern "C" fn(*mut c_void, *mut c_uchar, c_uint) -> c_int;
+pub(crate) type GAsyncReadyCallback = unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void);
+pub(crate) type CairoWriteFunc = unsafe extern "C" fn(*mut c_void, *const c_uchar, c_uint) -> c_int;
+pub(crate) type CairoReadFunc = unsafe extern "C" fn(*mut c_void, *mut c_uchar, c_uint) -> c_int;
 
 unsafe extern "C" {
     // GLib
@@ -97,6 +95,11 @@ unsafe extern "C" {
     pub(crate) fn g_error_free(error: *mut c_void);
 
     // GObject
+    pub(crate) fn g_object_new(
+        object_type: GType,
+        first_property: *const c_char,
+        ...
+    ) -> *mut c_void;
     pub(crate) fn g_object_ref(object: *mut c_void) -> *mut c_void;
     pub(crate) fn g_object_ref_sink(object: *mut c_void) -> *mut c_void;
     pub(crate) fn g_object_unref(object: *mut c_void);
@@ -145,10 +148,7 @@ unsafe extern "C" {
     pub(crate) fn gtk_events_pending() -> gboolean;
     pub(crate) fn gtk_main_iteration_do(blocking: gboolean) -> gboolean;
     pub(crate) fn gtk_settings_get_default() -> *mut c_void;
-    pub(crate) fn gtk_application_new(
-        application_id: *const c_char,
-        flags: guint,
-    ) -> *mut c_void;
+    pub(crate) fn gtk_application_new(application_id: *const c_char, flags: guint) -> *mut c_void;
     pub(crate) fn gtk_application_window_new(application: *mut c_void) -> *mut c_void;
     pub(crate) fn gtk_window_new(window_type: c_int) -> *mut c_void;
     pub(crate) fn gtk_window_get_application(window: *mut c_void) -> *mut c_void;
@@ -158,8 +158,13 @@ unsafe extern "C" {
     pub(crate) fn gtk_window_resize(window: *mut c_void, width: gint, height: gint);
     pub(crate) fn gtk_window_get_size(window: *mut c_void, width: *mut gint, height: *mut gint);
     pub(crate) fn gtk_window_move(window: *mut c_void, x: gint, y: gint);
-    pub(crate) fn gtk_window_get_position(window: *mut c_void, root_x: *mut gint, root_y: *mut gint);
+    pub(crate) fn gtk_window_get_position(
+        window: *mut c_void,
+        root_x: *mut gint,
+        root_y: *mut gint,
+    );
     pub(crate) fn gtk_window_set_decorated(window: *mut c_void, setting: gboolean);
+    pub(crate) fn gtk_window_get_focus(window: *mut c_void) -> *mut c_void;
     pub(crate) fn gtk_window_get_decorated(window: *mut c_void) -> gboolean;
     pub(crate) fn gtk_window_set_keep_above(window: *mut c_void, setting: gboolean);
     pub(crate) fn gtk_window_set_skip_taskbar_hint(window: *mut c_void, setting: gboolean);
@@ -172,6 +177,7 @@ unsafe extern "C" {
     pub(crate) fn gtk_widget_set_app_paintable(widget: *mut c_void, app_paintable: gboolean);
     pub(crate) fn gtk_widget_get_app_paintable(widget: *mut c_void) -> gboolean;
     pub(crate) fn gtk_widget_show_all(widget: *mut c_void);
+    pub(crate) fn gtk_widget_grab_focus(widget: *mut c_void);
     pub(crate) fn gtk_widget_hide(widget: *mut c_void);
     pub(crate) fn gtk_widget_get_visible(widget: *mut c_void) -> gboolean;
     pub(crate) fn gtk_widget_destroy(widget: *mut c_void);
@@ -209,7 +215,11 @@ unsafe extern "C" {
 
     // WebKit2GTK 4.1
     pub(crate) fn webkit_web_context_new_ephemeral() -> *mut c_void;
-    pub(crate) fn webkit_web_view_new_with_context(context: *mut c_void) -> *mut c_void;
+    pub(crate) fn webkit_web_view_get_type() -> GType;
+    pub(crate) fn webkit_website_policies_new_with_policies(
+        first_policy: *const c_char,
+        ...
+    ) -> *mut c_void;
     pub(crate) fn webkit_web_view_load_uri(web_view: *mut c_void, uri: *const c_char);
     pub(crate) fn webkit_web_view_load_html(
         web_view: *mut c_void,
@@ -217,16 +227,12 @@ unsafe extern "C" {
         base_uri: *const c_char,
     );
     pub(crate) fn webkit_web_view_get_uri(web_view: *mut c_void) -> *const c_char;
+    pub(crate) fn webkit_web_view_get_website_policies(web_view: *mut c_void) -> *mut c_void;
+    pub(crate) fn webkit_website_policies_get_autoplay_policy(policies: *mut c_void) -> c_int;
     pub(crate) fn webkit_web_view_get_settings(web_view: *mut c_void) -> *mut c_void;
     pub(crate) fn webkit_web_view_get_user_content_manager(web_view: *mut c_void) -> *mut c_void;
-    pub(crate) fn webkit_web_view_set_background_color(
-        web_view: *mut c_void,
-        rgba: *const GdkRGBA,
-    );
-    pub(crate) fn webkit_web_view_get_background_color(
-        web_view: *mut c_void,
-        rgba: *mut GdkRGBA,
-    );
+    pub(crate) fn webkit_web_view_set_background_color(web_view: *mut c_void, rgba: *const GdkRGBA);
+    pub(crate) fn webkit_web_view_get_background_color(web_view: *mut c_void, rgba: *mut GdkRGBA);
     pub(crate) fn webkit_web_view_get_snapshot(
         web_view: *mut c_void,
         region: c_int,
@@ -248,10 +254,7 @@ unsafe extern "C" {
         settings: *mut c_void,
         enabled: gboolean,
     );
-    pub(crate) fn webkit_settings_set_enable_media_stream(
-        settings: *mut c_void,
-        enabled: gboolean,
-    );
+    pub(crate) fn webkit_settings_set_enable_media_stream(settings: *mut c_void, enabled: gboolean);
     pub(crate) fn webkit_settings_set_enable_webaudio(settings: *mut c_void, enabled: gboolean);
     pub(crate) fn webkit_user_script_new(
         source: *const c_char,
@@ -261,10 +264,7 @@ unsafe extern "C" {
         block_list: *const *const c_char,
     ) -> *mut c_void;
     pub(crate) fn webkit_user_script_unref(user_script: *mut c_void);
-    pub(crate) fn webkit_user_content_manager_add_script(
-        manager: *mut c_void,
-        script: *mut c_void,
-    );
+    pub(crate) fn webkit_user_content_manager_add_script(manager: *mut c_void, script: *mut c_void);
     pub(crate) fn webkit_user_content_manager_remove_all_scripts(manager: *mut c_void);
     pub(crate) fn webkit_policy_decision_use(decision: *mut c_void);
     pub(crate) fn webkit_policy_decision_ignore(decision: *mut c_void);
@@ -288,7 +288,11 @@ pub(crate) unsafe fn cstr_to_string(ptr: *const c_char) -> Option<String> {
     if ptr.is_null() {
         None
     } else {
-        Some(unsafe { CStr::from_ptr(ptr) }.to_string_lossy().into_owned())
+        Some(
+            unsafe { CStr::from_ptr(ptr) }
+                .to_string_lossy()
+                .into_owned(),
+        )
     }
 }
 
@@ -370,8 +374,7 @@ pub(crate) fn ensure_font_dpi() {
             {
                 *state = None;
             }
-            let (_, correction) =
-                state.get_or_insert_with(|| (settings, DpiCorrection::default()));
+            let (_, correction) = state.get_or_insert_with(|| (settings, DpiCorrection::default()));
             correction.update(desktop_dpi, integer_scale)
         });
         if desktop_dpi != effective_dpi {

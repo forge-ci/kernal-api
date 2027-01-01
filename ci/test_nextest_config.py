@@ -64,6 +64,24 @@ class NextestConfigTests(unittest.TestCase):
                         f"no function named in {path}; the filter matches nothing",
                     )
 
+    def test_ci_profile_is_compact_and_emits_junit(self):
+        """CMP-05: `[profile.ci]` suppresses passing noise and writes JUnit XML."""
+        config = tomllib.loads(CONFIG.read_text(encoding="utf-8"))
+        ci = config["profile"]["ci"]
+        self.assertEqual(ci["status-level"], "fail")
+        self.assertEqual(ci["final-status-level"], "slow")
+        self.assertEqual(ci["junit"]["path"], "junit-ci.xml")
+        self.assertTrue(ci["junit"]["store-failure-output"])
+
+    def test_integration_test_binaries_at_most_two(self):
+        """RUST-037: crate declares at most 2 integration test binaries."""
+        targets = test_targets()
+        self.assertLessEqual(
+            len(targets),
+            2,
+            f"RUST-037 allows <= 2 integration test binaries, found {len(targets)}: {sorted(targets)}",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

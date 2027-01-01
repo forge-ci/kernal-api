@@ -290,8 +290,7 @@ pub fn legacy_send_fd_to(
 ) -> Result<(), crate::LegacyHandoffError> {
     use std::os::fd::AsRawFd as _;
 
-    let stream = std::os::unix::net::UnixStream::connect(socket)
-        .map_err(legacy_connect_error)?;
+    let stream = std::os::unix::net::UnixStream::connect(socket).map_err(legacy_connect_error)?;
     stream.set_nonblocking(true).map_err(legacy_connect_error)?;
     legacy_send_fd_over(stream.as_raw_fd(), sent_fd, payload)
 }
@@ -631,7 +630,12 @@ async fn within<T>(
 ) -> io::Result<T> {
     crate::async_engine::timeout(timeout, operation)
         .await
-        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "IPC operation did not finish within its timeout"))?
+        .map_err(|_| {
+            io::Error::new(
+                io::ErrorKind::TimedOut,
+                "IPC operation did not finish within its timeout",
+            )
+        })?
 }
 
 #[cfg(feature = "ipc-async")]
@@ -648,7 +652,10 @@ impl AsyncStream {
 
     /// [`Self::connect`], failing with [`io::ErrorKind::TimedOut`] if the
     /// connection is not established within `timeout`.
-    pub async fn connect_within(endpoint: &Endpoint, timeout: std::time::Duration) -> io::Result<Self> {
+    pub async fn connect_within(
+        endpoint: &Endpoint,
+        timeout: std::time::Duration,
+    ) -> io::Result<Self> {
         // Bounds the deprecated wait; inline it when that is removed (#433).
         #[allow(deprecated)]
         let wait = Self::connect(endpoint);
@@ -657,7 +664,11 @@ impl AsyncStream {
 
     /// [`Self::read`], failing with [`io::ErrorKind::TimedOut`] if no bytes
     /// arrive within `timeout`.
-    pub async fn read_within(&mut self, buffer: &mut [u8], timeout: std::time::Duration) -> io::Result<usize> {
+    pub async fn read_within(
+        &mut self,
+        buffer: &mut [u8],
+        timeout: std::time::Duration,
+    ) -> io::Result<usize> {
         // Bounds the deprecated wait; inline it when that is removed (#433).
         #[allow(deprecated)]
         let wait = self.read(buffer);
@@ -667,7 +678,11 @@ impl AsyncStream {
     /// [`Self::read_exact`] within `timeout`. On expiry the bytes already read
     /// into `buffer` are consumed from the stream and the error is
     /// [`io::ErrorKind::TimedOut`].
-    pub async fn read_exact_within(&mut self, buffer: &mut [u8], timeout: std::time::Duration) -> io::Result<usize> {
+    pub async fn read_exact_within(
+        &mut self,
+        buffer: &mut [u8],
+        timeout: std::time::Duration,
+    ) -> io::Result<usize> {
         // Bounds the deprecated wait; inline it when that is removed (#433).
         #[allow(deprecated)]
         let wait = self.read_exact(buffer);
@@ -676,7 +691,11 @@ impl AsyncStream {
 
     /// [`Self::write_all`] within `timeout`. On expiry part of `bytes` may
     /// already have been written and the error is [`io::ErrorKind::TimedOut`].
-    pub async fn write_all_within(&mut self, bytes: &[u8], timeout: std::time::Duration) -> io::Result<()> {
+    pub async fn write_all_within(
+        &mut self,
+        bytes: &[u8],
+        timeout: std::time::Duration,
+    ) -> io::Result<()> {
         // Bounds the deprecated wait; inline it when that is removed (#433).
         #[allow(deprecated)]
         let wait = self.write_all(bytes);
@@ -768,7 +787,11 @@ pub struct AsyncReadHalf(tokio::io::ReadHalf<interprocess::local_socket::tokio::
 #[cfg(feature = "ipc-async")]
 impl AsyncReadHalf {
     /// [`Self::read`] within `timeout`; expiry is [`io::ErrorKind::TimedOut`].
-    pub async fn read_within(&mut self, buffer: &mut [u8], timeout: std::time::Duration) -> io::Result<usize> {
+    pub async fn read_within(
+        &mut self,
+        buffer: &mut [u8],
+        timeout: std::time::Duration,
+    ) -> io::Result<usize> {
         // Bounds the deprecated wait; inline it when that is removed (#433).
         #[allow(deprecated)]
         let wait = self.read(buffer);
@@ -777,7 +800,11 @@ impl AsyncReadHalf {
 
     /// [`Self::read_exact`] within `timeout`; expiry is [`io::ErrorKind::TimedOut`].
     /// Bytes already read into `buffer` before expiry are consumed.
-    pub async fn read_exact_within(&mut self, buffer: &mut [u8], timeout: std::time::Duration) -> io::Result<usize> {
+    pub async fn read_exact_within(
+        &mut self,
+        buffer: &mut [u8],
+        timeout: std::time::Duration,
+    ) -> io::Result<usize> {
         // Bounds the deprecated wait; inline it when that is removed (#433).
         #[allow(deprecated)]
         let wait = self.read_exact(buffer);
@@ -809,7 +836,11 @@ pub struct AsyncWriteHalf(tokio::io::WriteHalf<interprocess::local_socket::tokio
 impl AsyncWriteHalf {
     /// [`Self::write_all`] within `timeout`; expiry is [`io::ErrorKind::TimedOut`].
     /// Part of `bytes` may already be written before expiry.
-    pub async fn write_all_within(&mut self, bytes: &[u8], timeout: std::time::Duration) -> io::Result<()> {
+    pub async fn write_all_within(
+        &mut self,
+        bytes: &[u8],
+        timeout: std::time::Duration,
+    ) -> io::Result<()> {
         // Bounds the deprecated wait; inline it when that is removed (#433).
         #[allow(deprecated)]
         let wait = self.write_all(bytes);
@@ -988,8 +1019,8 @@ mod legacy_handoff_tests {
     #[test]
     fn missing_backend_socket_maps_to_fallback_safe_error() {
         let directory = tempfile::tempdir().unwrap();
-        let error = legacy_send_fd_to(&directory.path().join("missing.sock"), -1, &[0x44; 16])
-            .unwrap_err();
+        let error =
+            legacy_send_fd_to(&directory.path().join("missing.sock"), -1, &[0x44; 16]).unwrap_err();
         assert_eq!(error.kind(), HandoffTransferErrorKind::BackendUnavailable);
     }
 

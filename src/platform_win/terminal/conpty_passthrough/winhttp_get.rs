@@ -45,10 +45,9 @@ use windows_sys::Win32::Networking::WinHttp::{
     WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryHeaders,
     WinHttpQueryOption, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
     WinHttpSetOption, WinHttpSetTimeouts, ERROR_WINHTTP_REDIRECT_FAILED, ERROR_WINHTTP_TIMEOUT,
-    WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_FLAG_SECURE,
-    WINHTTP_OPTION_MAX_HTTP_AUTOMATIC_REDIRECTS, WINHTTP_OPTION_REDIRECT_POLICY,
-    WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP, WINHTTP_OPTION_URL,
-    WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
+    WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_FLAG_SECURE, WINHTTP_OPTION_MAX_HTTP_AUTOMATIC_REDIRECTS,
+    WINHTTP_OPTION_REDIRECT_POLICY, WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP,
+    WINHTTP_OPTION_URL, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
 };
 
 /// Hard cap on the downloaded archive: 64 MiB, about ten times the asset.
@@ -264,7 +263,8 @@ impl WinHttpHandle {
         // SAFETY: a null buffer with zero length asks only for the required
         // size in bytes; the call is expected to fail with
         // ERROR_INSUFFICIENT_BUFFER.
-        let probe = unsafe { WinHttpQueryOption(self.raw(), WINHTTP_OPTION_URL, null_mut(), &mut len) };
+        let probe =
+            unsafe { WinHttpQueryOption(self.raw(), WINHTTP_OPTION_URL, null_mut(), &mut len) };
         // SAFETY: reads the calling thread's error slot.
         check_url_size_probe(probe != 0, unsafe { GetLastError() })?;
         let mut buf = vec![0u16; (len as usize).div_ceil(2)];
@@ -321,7 +321,15 @@ pub(super) fn https_get(url: &str, timeout: Duration) -> Result<Vec<u8>, String>
     // SAFETY: `agent` is a live NUL-terminated UTF-16 string; null proxy and
     // bypass lists are what the no-proxy access type requires.
     let session = WinHttpHandle::new(
-        unsafe { WinHttpOpen(agent.as_ptr(), WINHTTP_ACCESS_TYPE_NO_PROXY, null(), null(), 0) },
+        unsafe {
+            WinHttpOpen(
+                agent.as_ptr(),
+                WINHTTP_ACCESS_TYPE_NO_PROXY,
+                null(),
+                null(),
+                0,
+            )
+        },
         "WinHttpOpen",
     )?;
     session.arm(&deadline)?;
@@ -403,7 +411,10 @@ mod tests {
     #[test]
     fn parses_port_and_bare_host() {
         let t = parse_https_url("https://example.com:8443").unwrap();
-        assert_eq!((t.host.as_str(), t.port, t.path.as_str()), ("example.com", 8443, "/"));
+        assert_eq!(
+            (t.host.as_str(), t.port, t.path.as_str()),
+            ("example.com", 8443, "/")
+        );
         let t = parse_https_url("https://example.com?x=1").unwrap();
         assert_eq!(t.path, "/?x=1");
     }
@@ -480,12 +491,14 @@ mod tests {
         let d = Deadline::after(Duration::from_secs(20), start);
         assert_eq!(d.remaining_ms(start).unwrap(), 20_000);
         assert_eq!(
-            d.remaining_ms(start + Duration::from_millis(19_999)).unwrap(),
+            d.remaining_ms(start + Duration::from_millis(19_999))
+                .unwrap(),
             1
         );
         // Sub-millisecond remainder still yields a positive timeout.
         assert_eq!(
-            d.remaining_ms(start + Duration::from_micros(19_999_500)).unwrap(),
+            d.remaining_ms(start + Duration::from_micros(19_999_500))
+                .unwrap(),
             1
         );
         assert!(d.remaining_ms(start + Duration::from_secs(20)).is_err());

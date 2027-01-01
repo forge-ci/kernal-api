@@ -295,10 +295,12 @@ fn run_contained_screenshot(scenario: ContainedScenario) {
                         }
                         let page = if scenario == ContainedScenario::CaptureQuota {
                             include_str!(
-                                "../examples/wasm-tauri-screenshot/fixtures/over-budget.html"
+                                "../../examples/wasm-tauri-screenshot/fixtures/over-budget.html"
                             )
                         } else {
-                            include_str!("../examples/wasm-tauri-screenshot/fixtures/viewport.html")
+                            include_str!(
+                                "../../examples/wasm-tauri-screenshot/fixtures/viewport.html"
+                            )
                         };
                         let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}", page.len());
                     }
@@ -746,7 +748,7 @@ fn run_native_screenshot_proof(scenario: NativeScenario) {
     let stop = Arc::new(AtomicBool::new(false));
     let stopping = Arc::clone(&stop);
     let thread = std::thread::spawn(move || {
-        let page = include_str!("../examples/wasm-tauri-screenshot/fixtures/viewport.html");
+        let page = include_str!("../../examples/wasm-tauri-screenshot/fixtures/viewport.html");
         let mut relocated = false;
         while !stopping.load(Ordering::Acquire) {
             match listener.accept() {
@@ -1339,7 +1341,7 @@ fn actual_screenshot_guest_admits_but_cannot_execute_without_webview_grants() {
 
 /// Regression: the in-process runner deadline fires on a run that never
 /// completes, flushes streamed progress first and names the hung stage.
-#[path = "../examples/wasm-tauri-screenshot/deadline.rs"]
+#[path = "../../examples/wasm-tauri-screenshot/deadline.rs"]
 #[allow(dead_code)]
 mod deadline;
 

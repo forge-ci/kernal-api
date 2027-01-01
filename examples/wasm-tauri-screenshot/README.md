@@ -89,7 +89,7 @@ test must be selected explicitly:
 
 ```sh
 KERNAL_API_SCREENSHOT_ARTIFACT_WASM="$PWD/target/screenshot-proof/kernal-api-wasm-tauri-guest/wasm32-wasip1-threads/release/kernal-api-wasm-tauri-guest.admitted.wasm" \
-  soldr cargo test --locked --features wasm-sketch-host --test wasm_tauri_screenshot -- --ignored
+  soldr cargo test --locked --features wasm-sketch-host --test integration wasm_tauri_screenshot:: -- --ignored
 ```
 
 On Windows (PowerShell) the same entry point takes absolute storage:
@@ -99,7 +99,7 @@ soldr rustup target add wasm32-wasip1-threads
 $env:CARGO_TARGET_DIR = Join-Path (Get-Location).Path 'target/screenshot-proof'
 python examples/wasm-tauri-screenshot/build_guest.py
 $env:KERNAL_API_SCREENSHOT_ARTIFACT_WASM = Join-Path $env:CARGO_TARGET_DIR 'kernal-api-wasm-tauri-guest/wasm32-wasip1-threads/release/kernal-api-wasm-tauri-guest.admitted.wasm'
-soldr cargo test --locked --features wasm-sketch-host --test wasm_tauri_screenshot -- --ignored
+soldr cargo test --locked --features wasm-sketch-host --test integration wasm_tauri_screenshot:: -- --ignored
 ```
 
 The script requires the pinned Wasm target to be installed, preserves the
@@ -127,12 +127,12 @@ example uses `jq` to resolve the test executable after Soldr exits:
 
 ```sh
 set -o pipefail
-test_executable="$(soldr cargo test --locked --features wasm-sketch-worker,tauri-webview-test-support --test wasm_tauri_screenshot --no-run --message-format=json |
-  jq -er -s '[.[] | select(.reason == "compiler-artifact" and .target.name == "wasm_tauri_screenshot" and .profile.test == true and .executable != null)] | if length == 1 then .[0].executable else error("expected exactly one screenshot test executable") end')"
+test_executable="$(soldr cargo test --locked --features wasm-sketch-worker,tauri-webview-test-support --test integration --no-run --message-format=json |
+  jq -er -s '[.[] | select(.reason == "compiler-artifact" and .target.name == "integration" and .profile.test == true and .executable != null)] | if length == 1 then .[0].executable else error("expected exactly one screenshot test executable") end')"
 KERNAL_API_SCREENSHOT_ARTIFACT_WASM="$PWD/target/screenshot-proof/kernal-api-wasm-tauri-guest/wasm32-wasip1-threads/release/kernal-api-wasm-tauri-guest.admitted.wasm" \
 KERNAL_API_SCREENSHOT_TRAP_ARTIFACT_WASM="$PWD/target/screenshot-proof/kernal-api-wasm-tauri-guest-trap/wasm32-wasip1-threads/release/kernal-api-wasm-tauri-guest.admitted.wasm" \
 KERNAL_API_SCREENSHOT_BLOCK_ARTIFACT_WASM="$PWD/target/screenshot-proof/kernal-api-wasm-tauri-guest-block/wasm32-wasip1-threads/release/kernal-api-wasm-tauri-guest.admitted.wasm" \
-  "$test_executable" --ignored --nocapture --test-threads=1
+  "$test_executable" wasm_tauri_screenshot:: --ignored --nocapture
 ```
 
 The native CLI tests launch the executable as a separate process, serve the checked-in
@@ -235,7 +235,7 @@ Focused formatting and lint checks:
 ```sh
 soldr cargo fmt --all -- --check
 soldr cargo clippy --locked --features wasm-sketch-worker,tauri-webview-test-support --lib --tests --bins -- -D warnings
-soldr cargo test --locked --features wasm-sketch-worker,tauri-webview-test-support --test wasm_tauri_screenshot
+soldr cargo test --locked --features wasm-sketch-worker,tauri-webview-test-support --test integration wasm_tauri_screenshot::
 ```
 
 The generated command driver handles only

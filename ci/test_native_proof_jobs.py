@@ -9,6 +9,9 @@ undoes one fails here instead of on a runner bill.
 """
 
 import re
+import shlex
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -43,7 +46,7 @@ EXPECTED_JOBS = {
     "pool-lint",
     "pool-dylint-library-tests",
     "pool-linux-cache-writer",
-    # GEN-004 / GATE-020: Ruff + basedpyright over the Python sources; compiles nothing.
+    # GEN-004 / GATE-020: Ruff + pyrighter over the Python sources; compiles nothing.
     "fast",
     "linux",
     "build",
@@ -90,6 +93,7 @@ class NativeProofJobsTests(unittest.TestCase):
             re.MULTILINE | re.DOTALL,
         )
         self.assertIsNotNone(match, f"missing job {name}")
+        assert match is not None
         return match.group(1)
 
     def step(self, job, name):
@@ -117,20 +121,21 @@ class NativeProofJobsTests(unittest.TestCase):
     def test_cache_retention_is_an_after_producer_maintenance_job(self):
         """Cache deletion must wait for all producer post-steps and run only on main."""
         job = self.job("cache-retention")
-        self.assertIn("needs: [linux, build, test, lint, full-coverage, linux-cache-writer, priority-pool]", job)
+        self.assertIn(
+            "needs: [verify, linux, build, test, lint, full-coverage, linux-cache-writer, priority-pool]", job
+        )
         # The writers own main's saves now; retention waits for both of them.
         self.assertIn("needs['linux-cache-writer'].result == 'success'", job)
         self.assertIn("needs.lint.result == 'success'", job)
         self.assertIn("needs['linux-cache-writer'].outputs.soldr_version", job)
-        self.assertIn("github.event_name == 'push'", job)
-        self.assertIn("github.ref == 'refs/heads/main'", job)
+        self.assertIn("fromJSON(needs.verify.outputs.plan || '{}').run_cache_retention", job)
         self.assertIn("actions: write", job)
 
     def test_cache_writers_are_push_only_and_build_only(self):
         """GEN-022 step 5: main's remote linux save comes from a writer that gates nothing."""
         head = self.job("linux-cache-writer").split("steps:", 1)[0]
         self.assertIn("needs: [verify, pool-linux-cache-writer]", head)
-        self.assertIn("if: github.event_name == 'push'", head)
+        self.assertIn("if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_linux_cache_writer }}", head)
         self.assertRegex(head, r"(?m)^    timeout-minutes: \d+$")
         self.assertNotIn("actions: write", self.job("linux-cache-writer"))
         writer = self.job("linux-cache-writer")
@@ -141,7 +146,11 @@ class NativeProofJobsTests(unittest.TestCase):
         """A main push runs `linux`, unified `lint`, and Python lint; none is push-gated."""
         self.assertIn("if: ${{ !cancelled() && needs.verify.result == 'success' }}\n", self.job("linux"))
         for job in ("fast", "lint"):
-            self.assertIn(f"if: needs.verify.outputs.skip_{job} != 'true'", self.job(job))
+            self.assertIn(f"if: ${{{{ fromJSON(needs.verify.outputs.plan || '{{}}').run_{job} }}}}", self.job(job))
+        self.assertIn(
+            "if: ${{ fromJSON(needs.verify.outputs.plan || '{}').run_lint }}",
+            self.job("pool-lint").split("steps:", 1)[0],
+        )
         self.assertNotIn("skip_lint", self.job("dylint_library_tests"))
         self.assertIn("needs: [linux, build, test, lint", self.job("full-coverage"))
         # No GEN-021 reuse decision is left to consume.
@@ -152,9 +161,14 @@ class NativeProofJobsTests(unittest.TestCase):
         """GEN-022: the janitor follows every job, even failed ones, one sweep at a time."""
         job = self.job("cache-janitor")
         others = EXPECTED_JOBS - {"cache-janitor"}
-        needs = set(re.search(r"needs: \[(.*)\]", job).group(1).split(", "))
+        needs_match = re.search(r"needs: \[(.*)\]", job)
+        assert needs_match is not None
+        needs = set(needs_match.group(1).split(", "))
         self.assertEqual(needs, others)
-        self.assertIn("if: always() && github.event_name != 'pull_request'", job)
+        self.assertIn(
+            "if: ${{ always() && needs.verify.result == 'success' && fromJSON(needs.verify.outputs.plan).run_cache_janitor }}",
+            job,
+        )
         self.assertIn("group: cache-janitor\n      cancel-in-progress: false", job)
         self.assertIn("ci_lint cache janitor", job)
 
@@ -187,10 +201,10 @@ class NativeProofJobsTests(unittest.TestCase):
         """A red Linux run must not cost an Apple or Windows runner."""
         self.assertIn("needs: [verify, pool, pool-linux]", self.job("linux").split("steps:", 1)[0])
         self.assertIn("needs: [verify, priority-pool]", self.job("pool"))
-        self.assertIn("needs: [linux, priority-pool]", self.job("build"))
+        self.assertIn("needs: [verify, linux, priority-pool]", self.job("build"))
         # Unified lint starts beside Linux after the non-compiling verifier.
         self.assertIn("needs: [verify, pool-lint]", self.job("lint").split("steps:", 1)[0])
-        self.assertIn("needs: [linux, build]", self.job("test"))
+        self.assertIn("needs: [verify, linux, build]", self.job("test"))
 
     def test_routine_failure_cancels_but_full_mode_reports_every_leg(self):
         """Full validation completes all legs so its coverage job can report them."""
@@ -200,8 +214,9 @@ class NativeProofJobsTests(unittest.TestCase):
                 steps = re.split(r"\n      - ", job.split("steps:", 1)[1])
                 last = steps[-1]
                 self.assertIn("name: Cancel the run (this job failed)", last)
-                self.assertIn("if: failure() && github.event_name == 'pull_request'", last)
-                self.assertIn("outputs.mode != 'full'", last)
+                self.assertIn(
+                    "if: ${{ failure() && fromJSON(needs.verify.outputs.plan || '{}').cancel_on_failure }}", last
+                )
                 self.assertIn("gh run cancel ${{ github.run_id }}", last)
                 self.assertIn("GH_REPO: ${{ github.repository }}", last)
         self.assertIn("actions: write", self.text().split("\njobs:\n", 1)[0])
@@ -235,6 +250,69 @@ class NativeProofJobsTests(unittest.TestCase):
         # CARGO_BUILD_JOBS=1 stopgap predates soldr's in-daemon admission.
         bosn = (WORKFLOW.parents[2] / "bosn.toml").read_text(encoding="utf-8")
         self.assertNotRegex(bosn, r"(?m)^\s*(CARGO_BUILD_JOBS|SOLDR_JOBS)\s*=")
+
+    @unittest.skipUnless(shutil.which("env"), "Linux workflow requires env")
+    def test_full_linux_nextest_inherited_environment_815(self) -> None:
+        """#815: setup-soldr's ci-tests profile can export a single Nextest thread."""
+        step = self.step("linux", "Run the full test suite")
+        command = shlex.split(step.split("run:", 1)[1])
+        index = command.index("soldr")
+        self.assertEqual(command[index : index + 4], ["soldr", "cargo", "nextest", "run"])
+        # Run the workflow prefix with a probe in place of the build. Keep
+        # the synthetic environment isolated from the caller's credentials.
+        probe = subprocess.run(
+            ["env", "-i", "NEXTEST_TEST_THREADS=1", "RUST_BACKTRACE=1", *command[:index], "env"],
+            check=True,
+            capture_output=True,
+            encoding="utf-8",
+        )
+        self.assertEqual(probe.stdout.splitlines(), ["RUST_BACKTRACE=1"])
+
+    def test_soldr_defaults_815(self) -> None:
+        """#815: CI and local proof commands inherit cache, compiler and test scheduling."""
+        root = WORKFLOW.parents[2]
+        paths = [
+            *WORKFLOW.parent.glob("*.y*ml"),
+            *WORKFLOW.parents[1].glob("actions/*/action.y*ml"),
+            *(root / "ci").rglob("*.py"),
+            *(root / "examples").glob("*/*.py"),
+            *(root / "benchmarks").glob("*/*.py"),
+            *root.glob("*/*/.cargo/config.toml"),
+            *root.glob("examples/*/guest/.cargo/config.toml"),
+            *(root / "scripts").glob("*.py"),
+            root / ".config/nextest.toml",
+            root / ".cargo/config.toml",
+            root / "bosn.toml",
+            root / "ci.toml",
+            root / "ci-attestations.yml",
+            root / "Cargo.toml",
+            root / "push",
+        ]
+        policy = re.compile(
+            r"\b(?:SOLDR_(?:NATIVE_CACHE|JOBS|PARALLEL_FRONTEND|ADAPTIVE_ADMISSION)|"
+            r"ZCCACHE_(?:DISABLE|FRONTEND_JOBS|MAX_PARALLEL_COMPILES)|"
+            r"CARGO_BUILD_JOBS|RUST_TEST_THREADS|(?<!env -u )NEXTEST_TEST_THREADS)\b|"
+            r"--test-threads|--jobs\b|(?<!\w)-j(?:\b|\d)|-Z\s*threads|"
+            r"^\s*(?:test-threads|threads-required)\s*="
+        )
+        for path in paths:
+            if path.name.startswith("test_"):
+                continue
+            with self.subTest(path=path.relative_to(root)):
+                lines = path.read_text(encoding="utf-8").splitlines()
+                code = [line for line in lines if not line.lstrip().startswith("#")]
+                for line in code:
+                    # Quarantine617Tests checks the actual commands on both sides of this exception.
+                    if path == root / "ci/native_proof.py" and line.strip() == 'serial_display = ["--test-threads=1"]':
+                        continue
+                    self.assertNotRegex(line, policy)
+                    if path.suffix == ".toml":
+                        self.assertNotRegex(line, r"^\s*jobs\s*=")
+                # Only cold Wasm measurements intentionally bypass compilation reuse.
+                # Match both shell commands and multiline Python argv lists. Lint
+                # wrappers' own --no-cache switches bypass only the fingerprint.
+                if not path.match("benchmarks/wasm-sketch/measure_*.py"):
+                    self.assertNotRegex("\n".join(code), r"soldr[\s'\",]+--no-cache\b")
 
     # -- where things compile ------------------------------------------------
 
@@ -392,7 +470,7 @@ class NativeProofJobsTests(unittest.TestCase):
         self.assertNotRegex(checks, r"run:\s*soldr rustup target add")
         self.assertIn('ONE_PASSED = "test result: ok. 1 passed; 0 failed;"', steps)
         source = (WORKFLOW.parents[2] / "ci/native_proof.py").read_text(encoding="utf-8")
-        self.assertIn('"--skip", GUEST_BUILDING_SCREENSHOT_TEST', source)
+        self.assertRegex(source, r'"--skip",\s*GUEST_BUILDING_SCREENSHOT_TEST')
 
     def test_linux_compiles_kernal_api_as_one_all_features_graph(self):
         """Every kernal-api build in `linux` shares the suite's graph.
@@ -435,7 +513,7 @@ class NativeProofJobsTests(unittest.TestCase):
         )
         self.assertNotIn("if:", full)
         self.assertIn("ci/queue_gates.py desktop-status", full)
-        for selector in ("--lib system_tray", "--test terminal system_tray"):
+        for selector in ("--lib system_tray", "--test integration system_tray"):
             self.assertIn(f"--features system-tray {selector}", minimal)
         self.assertIn("return linux_steps.desktop_status(full=True)", self.script("queue_gates.py"))
         self.assertIn("--no-default-features", minimal)
@@ -478,7 +556,9 @@ class NativeProofJobsTests(unittest.TestCase):
         )
         self.assertIn("dylint-toolchain: ${{ env.DYLINT_TOOLCHAIN }}", lint)
         # Each lint's rust-toolchain.toml is the pin; the job must agree.
-        pinned = re.search(r"(?m)^      DYLINT_TOOLCHAIN: (\S+)$", lint).group(1)
+        pinned_match = re.search(r"(?m)^      DYLINT_TOOLCHAIN: (\S+)$", lint)
+        assert pinned_match is not None
+        pinned = pinned_match.group(1)
         for toolchain in sorted(Path("dylints").glob("*/rust-toolchain.toml")):
             with self.subTest(toolchain=str(toolchain)):
                 self.assertIn(f'channel = "{pinned}"', toolchain.read_text())

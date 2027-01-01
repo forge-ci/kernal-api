@@ -36,9 +36,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 try:
-    from ci import gha
+    from ci import _env, gha
+    from ci._env import EnvKey
 except ImportError:  # run as a script: ci/ is sys.path[0]
+    import _env
     import gha
+    from _env import EnvKey
 
 APT_RESILIENCE = [
     "-o",
@@ -118,6 +121,8 @@ def packages_installed(packages: list[str]) -> bool:
             ["dpkg-query", "-W", "-f=${Status}\n", *packages],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
     except OSError:
@@ -286,8 +291,7 @@ def download(url: str) -> bytes:
                 return response.read()
         except (urllib.error.URLError, TimeoutError, ConnectionResetError) as error:
             # HTTPError subclasses URLError: reject permanent HTTP failures first.
-            status = getattr(error, "code", None)
-            if isinstance(error, urllib.error.HTTPError) and not 500 <= status < 600:
+            if isinstance(error, urllib.error.HTTPError) and not 500 <= error.code < 600:
                 raise
             remaining = deadline - time.monotonic()
             delay = min(2**attempt + random.uniform(0, 1), max(0, remaining))
@@ -303,7 +307,7 @@ def download(url: str) -> bytes:
 
 
 def nextest_install() -> int:
-    key = f"{os.environ.get('RUNNER_OS', '')}-{os.environ.get('RUNNER_ARCH', '')}"
+    key = f"{_env.get_str(EnvKey.RUNNER_OS)}-{_env.get_str(EnvKey.RUNNER_ARCH)}"
     asset = NEXTEST_ASSETS.get(key)
     if asset is None:
         raise gha.StepError(f"no cargo-nextest build for {key}")
@@ -422,7 +426,7 @@ def _stream_file(path: Path) -> int:
 
 
 def _dylint_lib_paths(toolchain: str) -> list[Path]:
-    roots = [Path(h) / "toolchains" for h in [os.environ.get("RUSTUP_HOME")] if h]
+    roots = [Path(h) / "toolchains" for h in [_env.get(EnvKey.RUSTUP_HOME)] if h]
     soldr_opt = Path("/opt/forge/soldr")
     if soldr_opt.is_dir():
         roots.extend(entry / "rustup" / "toolchains" for entry in soldr_opt.iterdir())

@@ -23,6 +23,13 @@ import tempfile
 import time
 from pathlib import Path
 
+try:
+    from ci import _env
+    from ci._env import EnvKey
+except ImportError:  # run as a script: ci/ is sys.path[0]
+    import _env
+    from _env import EnvKey
+
 STACK_BUDGET = 90
 
 
@@ -88,7 +95,15 @@ def stacks(pid: int) -> str:
     else:
         return "neither gdb nor eu-stack is installed"
     try:
-        done = subprocess.run(command, check=False, text=True, capture_output=True, timeout=STACK_BUDGET)
+        done = subprocess.run(
+            command,
+            check=False,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            timeout=STACK_BUDGET,
+        )
     except subprocess.TimeoutExpired:
         return f"{command[0]} exceeded {STACK_BUDGET}s"
     return "\n".join(line for line in (done.stdout + done.stderr).splitlines() if not line.startswith("[New LWP"))
@@ -102,6 +117,8 @@ def dump(root: int, label: str) -> str:
         ["ps", "-o", "pid,ppid,pgid,sid,stat,etime,wchan:32,args", "-p", ",".join(map(str, pids))],
         check=False,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         capture_output=True,
     )
     parts.append(tree.stdout + tree.stderr)
@@ -121,7 +138,7 @@ def main(argv: list[str]) -> int:
     text = dump(root, label)
     sys.stderr.write(text)
     directory = Path(
-        os.environ.get("KERNAL_API_SCREENSHOT_PROOF_DIR") or os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()
+        _env.get(EnvKey.KERNAL_API_SCREENSHOT_PROOF_DIR) or _env.get(EnvKey.RUNNER_TEMP) or tempfile.gettempdir()
     )
     try:
         directory.mkdir(parents=True, exist_ok=True)

@@ -79,7 +79,11 @@ struct Context {
     events: Sender<HotkeyEvent>,
 }
 
-extern "C" fn on_hotkey(_call: EventHandlerCallRef, event: EventRef, data: *mut c_void) -> OsStatus {
+extern "C" fn on_hotkey(
+    _call: EventHandlerCallRef,
+    event: EventRef,
+    data: *mut c_void,
+) -> OsStatus {
     // SAFETY: `data` is the `Context` boxed in `register`, alive until `Handle` drops after
     // removing this handler; `event` is valid for the duration of the callback.
     unsafe {
@@ -189,8 +193,14 @@ pub(crate) async fn register(
     unsafe {
         let target = GetApplicationEventTarget();
         let mut handler: EventHandlerRef = std::ptr::null_mut();
-        if InstallEventHandler(target, on_hotkey, 2, types.as_ptr(), context.cast(), &mut handler)
-            != 0
+        if InstallEventHandler(
+            target,
+            on_hotkey,
+            2,
+            types.as_ptr(),
+            context.cast(),
+            &mut handler,
+        ) != 0
         {
             drop(Box::from_raw(context));
             return Err(HotkeyError::Unavailable);
@@ -223,7 +233,10 @@ mod tests {
             key_code(&Chord::parse("Meta+Space").unwrap()),
             (CMD_KEY, 49)
         );
-        assert_eq!(key_code(&Chord::parse("Ctrl+k").unwrap()), (CONTROL_KEY, 40));
+        assert_eq!(
+            key_code(&Chord::parse("Ctrl+k").unwrap()),
+            (CONTROL_KEY, 40)
+        );
         assert_eq!(key_code(&Chord::parse("Alt+0").unwrap()).1, 29);
         assert_eq!(key_code(&Chord::parse("F9").unwrap()).1, 101);
     }
@@ -231,9 +244,12 @@ mod tests {
     #[tokio::test]
     async fn registers_and_releases_a_chord() {
         let (tx, _rx) = tokio::sync::mpsc::channel(1);
-        let options =
-            HotkeyOptions::new("kernal-api-test", "test", Chord::parse("Ctrl+Alt+Shift+F12").unwrap())
-                .unwrap();
+        let options = HotkeyOptions::new(
+            "kernal-api-test",
+            "test",
+            Chord::parse("Ctrl+Alt+Shift+F12").unwrap(),
+        )
+        .unwrap();
         let handle = register(options, tx).await.expect("register");
         assert!(handle.is_active());
     }

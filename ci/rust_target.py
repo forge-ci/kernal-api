@@ -49,7 +49,9 @@ class Toolchain:
 
 def stdout_of(arguments: list[str], *, cwd: Path | None = None) -> str:
     """Run a command, streaming stderr, and return its stdout (iterated live)."""
-    with subprocess.Popen(arguments, cwd=cwd, stdout=subprocess.PIPE, text=True) as process:
+    with subprocess.Popen(
+        arguments, cwd=cwd, stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace"
+    ) as process:
         assert process.stdout is not None
         text = "".join(process.stdout)
     if process.returncode != 0:

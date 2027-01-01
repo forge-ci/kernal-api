@@ -147,8 +147,7 @@ impl PlatformHandle {
 pub(crate) fn display_places_windows() -> bool {
     // SAFETY: called on the UI thread after GTK initialization.
     let display = unsafe { ffi::gdk_display_get_default() };
-    unsafe { ffi::g_object_type_name(display) }
-        .is_some_and(|name| compositor_places_windows(&name))
+    unsafe { ffi::g_object_type_name(display) }.is_some_and(|name| compositor_places_windows(&name))
 }
 
 fn compositor_places_windows(display_type: &str) -> bool {
@@ -192,16 +191,24 @@ unsafe fn snapshot_monitor(mon: *mut c_void) -> MonitorSnapshot {
     MonitorSnapshot {
         position: PhysicalPosition::new(geom.x.saturating_mul(scale), geom.y.saturating_mul(scale)),
         size: PhysicalSize::new(
-            u32::try_from(geom.width.max(0)).unwrap_or(0).saturating_mul(scale as u32),
-            u32::try_from(geom.height.max(0)).unwrap_or(0).saturating_mul(scale as u32),
+            u32::try_from(geom.width.max(0))
+                .unwrap_or(0)
+                .saturating_mul(scale as u32),
+            u32::try_from(geom.height.max(0))
+                .unwrap_or(0)
+                .saturating_mul(scale as u32),
         ),
         work_area_position: PhysicalPosition::new(
             work.x.saturating_mul(scale),
             work.y.saturating_mul(scale),
         ),
         work_area_size: PhysicalSize::new(
-            u32::try_from(work.width.max(0)).unwrap_or(0).saturating_mul(scale as u32),
-            u32::try_from(work.height.max(0)).unwrap_or(0).saturating_mul(scale as u32),
+            u32::try_from(work.width.max(0))
+                .unwrap_or(0)
+                .saturating_mul(scale as u32),
+            u32::try_from(work.height.max(0))
+                .unwrap_or(0)
+                .saturating_mul(scale as u32),
         ),
         scale_factor: f64::from(scale),
     }
@@ -225,10 +232,7 @@ pub(crate) struct NativeWindow {
 }
 
 impl NativeWindow {
-    pub(crate) fn create(
-        spec: WindowSpec,
-        on_destroy: Box<dyn FnOnce()>,
-    ) -> Result<Self, String> {
+    pub(crate) fn create(spec: WindowSpec, on_destroy: Box<dyn FnOnce()>) -> Result<Self, String> {
         let title = ffi::to_cstring(&spec.title)?;
         // SAFETY: runs on the GTK UI thread.
         unsafe {
@@ -366,9 +370,14 @@ impl Drop for NativeWindow {
     }
 }
 
-#[allow(clippy::cast_possible_truncation, reason = "bounded window coordinates")]
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "bounded window coordinates"
+)]
 fn clamp_i32(value: f64) -> i32 {
-    value.round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
+    value
+        .round()
+        .clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
 }
 
 struct WebviewCallbacks {
@@ -386,7 +395,8 @@ unsafe extern "C" fn on_decide_policy(
     let cbs = unsafe { &*data.cast::<WebviewCallbacks>() };
     match decision_type {
         ffi::WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION => {
-            let action = unsafe { ffi::webkit_navigation_policy_decision_get_navigation_action(decision) };
+            let action =
+                unsafe { ffi::webkit_navigation_policy_decision_get_navigation_action(decision) };
             let req = if action.is_null() {
                 std::ptr::null_mut()
             } else {
@@ -406,7 +416,8 @@ unsafe extern "C" fn on_decide_policy(
             1
         }
         ffi::WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION => {
-            let action = unsafe { ffi::webkit_navigation_policy_decision_get_navigation_action(decision) };
+            let action =
+                unsafe { ffi::webkit_navigation_policy_decision_get_navigation_action(decision) };
             let req = if action.is_null() {
                 std::ptr::null_mut()
             } else {
@@ -433,11 +444,7 @@ unsafe extern "C" fn on_decide_policy(
     }
 }
 
-unsafe extern "C" fn on_load_changed(
-    web_view: *mut c_void,
-    load_event: c_int,
-    data: *mut c_void,
-) {
+unsafe extern "C" fn on_load_changed(web_view: *mut c_void, load_event: c_int, data: *mut c_void) {
     if load_event == ffi::WEBKIT_LOAD_FINISHED {
         let cbs = unsafe { &*data.cast::<WebviewCallbacks>() };
         if let Some(uri) = unsafe { ffi::cstr_to_string(ffi::webkit_web_view_get_uri(web_view)) } {
@@ -491,6 +498,43 @@ impl Drop for NativeWebviewHandle {
     }
 }
 
+/// # Safety
+/// Call on the GTK UI thread after GTK initialization.
+unsafe fn create_ephemeral_view() -> Result<*mut c_void, String> {
+    unsafe {
+        let ctx = ffi::webkit_web_context_new_ephemeral();
+        if ctx.is_null() {
+            return Err("webkit_web_context_new_ephemeral returned null".into());
+        }
+        // Match the previous Wry host. Both properties are construct-only.
+        // The view takes its own references to the ephemeral context and policy.
+        let policies = ffi::webkit_website_policies_new_with_policies(
+            c"autoplay".as_ptr(),
+            ffi::WEBKIT_AUTOPLAY_ALLOW,
+            std::ptr::null::<std::ffi::c_char>(),
+        );
+        if policies.is_null() {
+            ffi::g_object_unref(ctx);
+            return Err("WebKit website policy creation failed".into());
+        }
+        let web_view = ffi::g_object_new(
+            ffi::webkit_web_view_get_type(),
+            c"web-context".as_ptr(),
+            ctx,
+            c"website-policies".as_ptr(),
+            policies,
+            std::ptr::null::<std::ffi::c_char>(),
+        );
+        ffi::g_object_unref(policies);
+        ffi::g_object_unref(ctx);
+        if web_view.is_null() {
+            return Err("WebKit view creation failed".into());
+        }
+        ffi::g_object_ref_sink(web_view);
+        Ok(web_view)
+    }
+}
+
 /// Build an ephemeral, IPC-free WebKit2GTK view attached to `window`.
 pub(crate) fn build_webview(
     window: &NativeWindowDispatcher,
@@ -498,16 +542,7 @@ pub(crate) fn build_webview(
 ) -> Result<NativeWebviewHandle, String> {
     ffi::ensure_font_dpi();
     window.with_ui_window(|native_win| unsafe {
-        let ctx = ffi::webkit_web_context_new_ephemeral();
-        if ctx.is_null() {
-            return Err("webkit_web_context_new_ephemeral returned null".into());
-        }
-        let web_view = ffi::webkit_web_view_new_with_context(ctx);
-        ffi::g_object_unref(ctx);
-        if web_view.is_null() {
-            return Err("webkit_web_view_new_with_context returned null".into());
-        }
-        ffi::g_object_ref_sink(web_view);
+        let web_view = create_ephemeral_view()?;
         let settings = ffi::webkit_web_view_get_settings(web_view);
         if !settings.is_null() {
             ffi::webkit_settings_set_enable_developer_extras(settings, 0);
@@ -586,6 +621,8 @@ pub(crate) fn build_webview(
         }
         ffi::gtk_container_add(native_win.gtk_window, web_view);
         ffi::gtk_widget_show_all(native_win.gtk_window);
+        // Set the focus child without requesting activation from the compositor.
+        ffi::gtk_widget_grab_focus(web_view);
         Ok(NativeWebviewHandle {
             web_view,
             _callbacks_anchor: cbs_ptr,
@@ -623,6 +660,18 @@ pub(crate) fn verify_presentation(
             if program.as_deref() != Some(expected_id) {
                 return Err(format!(
                     "GLib program name {program:?}, expected {expected_id:?}"
+                ));
+            }
+        }
+        if let Some(view) = webview {
+            let focused = ffi::gtk_window_get_focus(gtk_window) == view.raw_webview();
+            let policies = ffi::webkit_web_view_get_website_policies(view.raw_webview());
+            let autoplay = !policies.is_null()
+                && ffi::webkit_website_policies_get_autoplay_policy(policies)
+                    == ffi::WEBKIT_AUTOPLAY_ALLOW;
+            if !focused || !autoplay {
+                return Err(format!(
+                    "WebKit view focused={focused}, autoplay={autoplay}"
                 ));
             }
         }

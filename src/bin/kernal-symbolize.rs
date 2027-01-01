@@ -16,6 +16,8 @@ use kernal_api::symbolize::RawCapture;
 
 #[path = "../symbolize/discovery.rs"]
 mod discovery;
+#[path = "../env.rs"]
+mod env;
 #[path = "../symbolize/line_numbers.rs"]
 mod line_numbers;
 #[cfg(not(target_os = "windows"))]

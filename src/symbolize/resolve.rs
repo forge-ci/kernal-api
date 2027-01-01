@@ -617,7 +617,7 @@ mod tests {
             // A silent skip here would report "symbolization works" while
             // symbolizing nothing; CI must say so instead.
             assert!(
-                std::env::var_os("GITHUB_ACTIONS").is_none(),
+                !crate::env::EnvKey::GithubActions.is_set(),
                 "no PDB at {} during a CI run; this test would assert nothing",
                 pdb.display()
             );
@@ -680,7 +680,7 @@ mod tests {
             // The cached build drops the linker's PDB (zackees/soldr#2148),
             // so this skips on a local box. CI must not skip silently.
             assert!(
-                std::env::var_os("GITHUB_ACTIONS").is_none(),
+                !crate::env::EnvKey::GithubActions.is_set(),
                 "no PDB at {} during a CI run; this test would assert nothing",
                 pdb.display()
             );
@@ -710,7 +710,7 @@ mod tests {
             // Every sampled symbol lacking line info is possible with a
             // mismatched local PDB, but on CI it means the wiring is dead.
             assert!(
-                std::env::var_os("GITHUB_ACTIONS").is_none(),
+                !crate::env::EnvKey::GithubActions.is_set(),
                 "none of {} sampled symbols resolved to a line during a CI run",
                 addresses.len()
             );

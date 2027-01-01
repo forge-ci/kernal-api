@@ -33,6 +33,7 @@ CI_GUARD_MODULES = (
     "ci.test_native_proof_jobs",
     "ci.test_macos_x64_guest",
     "ci.test_ci_modes",
+    "ci.test_ci_plan",
     "ci.test_ci_summary",
     "ci.test_release_ci_gate",
     "ci.test_nextest_config",
@@ -46,7 +47,10 @@ CI_GUARD_MODULES = (
     "ci.test_workflow_steps",
     "ci.test_host_steps",
     "ci.test_api_surface",
+    "ci.test_env_guards",
+    "ci.test_lint_stringly",
     "ci.test_push",
+    "ci.test_soldr_lint_cached",
 )
 # Every feature checked in isolation.
 ISOLATED_FEATURES = (
@@ -117,7 +121,7 @@ SMOKE_MODES_AFTER_POPUP = (
 UNDER_DISPLAY = ["dbus-run-session", "--", "xvfb-run", "-a"]
 SMOKE = ["soldr", "cargo", "run", "--locked", "--all-features", "--bin", "kernal-tauri-smoke", "--"]
 POPUP_WINDOW = "kernal-api external-content proof"
-SCREENSHOT_CLI_TEST = "default_screenshot_cli_uses_containment_and_commits_output"
+SCREENSHOT_CLI_TEST = "wasm_tauri_screenshot::default_screenshot_cli_uses_containment_and_commits_output"
 ONE_PASSED = "test result: ok. 1 passed; 0 failed;"
 
 
@@ -158,20 +162,45 @@ def boundary_scan() -> int:
     # stable rustc through PATH on stamped-lower runners (soldr#4598).
     test = ["soldr", "cargo", f"+{toolchain}", "test", "--locked", "--lib"]
     test += ["--manifest-path", manifest]  # ci-lint: allow RUST-016 the scan needs no Dylint linker
-    gha.run([*test, "--", "--skip", "ui"])
+    gha.run([*test, "--", "--quiet", "--skip", "ui"])
     return 0
 
 
 def dylint_fmt() -> int:
     for manifest in sorted(glob.glob("dylints/*/Cargo.toml")):
-        gha.run(["soldr", "cargo", "fmt", "--manifest-path", manifest, "--all", "--", "--check"])
+        # Formats standalone dylints/* sub-workspaces outside the root Cargo.toml workspace.
+        gha.run(
+            [
+                "soldr",
+                "cargo",
+                "fmt",
+                "--manifest-path",
+                manifest,
+                "--all",
+                "--",
+                "--check",
+            ]  # ci-lint: allow GEN-039 standalone dylints/* sub-workspace manifest
+        )
     return 0
 
 
 def desktop_status(full: bool) -> int:
     if full:
-        gha.run(["soldr", "cargo", "test", "--locked", "--all-features", "--lib", "system_tray"])
-        gha.run(["soldr", "cargo", "test", "--locked", "--all-features", "--test", "terminal", "system_tray"])
+        gha.run(["soldr", "cargo", "test", "--locked", "--all-features", "--lib", "system_tray", "--", "--quiet"])
+        gha.run(
+            [
+                "soldr",
+                "cargo",
+                "test",
+                "--locked",
+                "--all-features",
+                "--test",
+                "integration",
+                "system_tray",
+                "--",
+                "--quiet",
+            ]
+        )
     else:
         gha.run(
             [
@@ -184,6 +213,8 @@ def desktop_status(full: bool) -> int:
                 "system-tray",
                 "--lib",
                 "system_tray",
+                "--",
+                "--quiet",
             ]
         )
         gha.run(
@@ -196,8 +227,10 @@ def desktop_status(full: bool) -> int:
                 "--features",
                 "system-tray",
                 "--test",
-                "terminal",
+                "integration",
                 "system_tray",
+                "--",
+                "--quiet",
             ]
         )
     return 0
@@ -257,7 +290,18 @@ def python_package_check() -> int:
 
 def abi_generation() -> int:
     gha.run([sys.executable, "ci/check_wasm_abi_generation.py"])
-    gha.run(["soldr", "cargo", "test", "--locked", "--manifest-path", "tools/wasm-abi-generator/Cargo.toml"])
+    gha.run(
+        [
+            "soldr",
+            "cargo",
+            "test",
+            "--locked",
+            "--manifest-path",
+            "tools/wasm-abi-generator/Cargo.toml",
+            "--",
+            "--quiet",
+        ]
+    )
     return 0
 
 
@@ -338,14 +382,13 @@ def webview_proofs() -> int:
             "live_webkit_viewport_png_completes_capture_operation",
             "--",
             "--ignored",
-            "--test-threads=1",
         ]
     )
     return 0
 
 
 def screenshot_test_executable() -> str:
-    """The one wasm_tauri_screenshot test executable an all-features build makes."""
+    """The consolidated integration test executable an all-features build makes."""
     output = gha.read(
         [
             "soldr",
@@ -354,7 +397,7 @@ def screenshot_test_executable() -> str:
             "--locked",
             "--all-features",
             "--test",
-            "wasm_tauri_screenshot",
+            "integration",
             "--no-run",
             "--message-format=json",
         ]
@@ -369,7 +412,7 @@ def screenshot_test_executable() -> str:
             continue
         if (
             message.get("reason") == "compiler-artifact"
-            and message.get("target", {}).get("name") == "wasm_tauri_screenshot"
+            and message.get("target", {}).get("name") == "integration"
             and message.get("profile", {}).get("test") is True
             and message.get("executable")
         ):
@@ -388,7 +431,7 @@ def screenshot_cli() -> int:
     executable = screenshot_test_executable()
     log = gha.runner_temp() / "screenshot-cli.log"
     result = gha.read(
-        [*UNDER_DISPLAY, executable, SCREENSHOT_CLI_TEST, "--exact", "--ignored", "--nocapture", "--test-threads=1"],
+        [*UNDER_DISPLAY, executable, SCREENSHOT_CLI_TEST, "--exact", "--ignored", "--nocapture"],
         echo=True,
         merge_stderr=True,
     )

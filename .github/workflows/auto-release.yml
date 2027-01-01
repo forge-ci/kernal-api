@@ -27,13 +27,13 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # ci-plan: ci/release_plan.py::AutoReleasePlan
   prepare:
     # Explicit dispatch is the only release entry point.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      should_release: ${{ steps.detect.outputs.should_release }}
-      tag: ${{ steps.detect.outputs.tag }}
+      plan: ${{ steps.detect.outputs.plan }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -50,11 +50,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_BEFORE: ${{ github.event.before }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          PUBLISH_CRATES_IO: ${{ vars.PUBLISH_CRATES_IO == 'true' }}
         run: uv run --no-project --python 3.13 ci/auto_release.py
 
   full-ci-gate:
     needs: prepare
-    if: needs.prepare.outputs.should_release == 'true' && !inputs.dry_run
+    if: ${{ fromJSON(needs.prepare.outputs.plan || '{}').run_full_ci_gate }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -77,9 +79,7 @@ jobs:
 
   release:
     needs: [prepare, full-ci-gate]
-    if: >-
-      always() && needs.prepare.outputs.should_release == 'true'
-      && (inputs.dry_run || needs.full-ci-gate.result == 'success')
+    if: ${{ fromJSON(needs.prepare.outputs.plan || '{}').should_release }}
     uses: ./.github/workflows/release.yml
     # A called workflow gets no more than its caller grants: release.yml's
     # `release-assets` creates the GitHub release (contents: write), and every
@@ -89,7 +89,7 @@ jobs:
       actions: write
     with:
       source_sha: ${{ inputs.candidate_sha }}
-      tag: ${{ needs.prepare.outputs.tag }}
+      tag: ${{ fromJSON(needs.prepare.outputs.plan || '{}').tag }}
       dry_run: ${{ inputs.dry_run }}
       full_ci_run_id: ${{ inputs.full_ci_run_id }}
     # Only the one secret release.yml declares, not every caller secret.
@@ -102,11 +102,7 @@ jobs:
     # completing means every release.yml job -- guard, validation,
     # packaging, GitHub assets -- succeeded.
     needs: [prepare, full-ci-gate, release]
-    if: >-
-      needs.prepare.outputs.should_release == 'true'
-      && !inputs.dry_run
-      && needs.full-ci-gate.result == 'success'
-      && vars.PUBLISH_CRATES_IO == 'true'
+    if: ${{ fromJSON(needs.prepare.outputs.plan || '{}').publish_crates }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     environment: release
@@ -159,7 +155,7 @@ jobs:
         shell: bash
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.crates-io-auth.outputs.token }}
-          TAG: ${{ needs.prepare.outputs.tag }}
+          TAG: ${{ fromJSON(needs.prepare.outputs.plan || '{}').tag }}
         # Uploads only the validated artifact's exact bytes; see the script.
         run: >-
           uv run --no-project --python 3.12 ci/crate_release.py publish

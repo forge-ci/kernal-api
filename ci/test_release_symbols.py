@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import re
 import struct
-import sys
 import tempfile
 import unittest
 import uuid
@@ -13,10 +12,12 @@ from pathlib import Path
 
 import tomllib
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "ci"))
+try:
+    from ci import release_symbols
+except ImportError:  # run as a script: ci/ is sys.path[0]
+    import release_symbols
 
-import release_symbols  # pylint: disable=wrong-import-position
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def fake_pe(pdb_name: str, guid: uuid.UUID, age: int) -> bytes:
@@ -135,8 +136,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO: ${{ matrix.split_debuginfo }}", workflow)
         self.assertEqual(workflow.count("split_debuginfo: packed"), 2)
         self.assertEqual(workflow.count('split_debuginfo: "off"'), 4)
-        # zccache does not uplift the Apple .dSYM (release run 46268758422).
-        self.assertIn("ZCCACHE_DISABLE: ${{ contains(matrix.target, 'apple') && '1' || '0' }}", workflow)
+        self.assertNotIn("ZCCACHE_DISABLE", workflow)
         self.assertIn("python3 ci/release_symbols.py worker", workflow)
         matrix = re.findall(r"(?m)^\s+- target: (\S+)$", workflow)
         self.assertEqual(sorted(matrix), sorted(release_symbols.WORKER_TARGETS))

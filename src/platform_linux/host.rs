@@ -134,9 +134,9 @@ fn read_link_lossy(path: &str) -> Option<String> {
 /// [`user_machine_identity`] instead; this exists for the weaker case of
 /// wanting a display name.
 pub fn current_user() -> Option<String> {
-    std::env::var("USER")
-        .ok()
-        .or_else(|| std::env::var("LOGNAME").ok())
+    crate::env::EnvKey::User
+        .get_string()
+        .or_else(|| crate::env::EnvKey::Logname.get_string())
 }
 
 /// Best-effort home directory for the user running this process.
@@ -146,7 +146,9 @@ pub fn current_user() -> Option<String> {
 /// needs a directory even then wants [`crate::fs_user_data_dir`] and its
 /// siblings, which synthesize a fallback path instead of reporting `None`.
 pub fn home_dir() -> Option<std::path::PathBuf> {
-    std::env::var_os("HOME").map(std::path::PathBuf::from)
+    crate::env::EnvKey::Home
+        .get_os()
+        .map(std::path::PathBuf::from)
 }
 
 /// Whether this process holds host administrator privileges.
@@ -174,7 +176,7 @@ pub fn is_elevated() -> io::Result<bool> {
 /// instead. That is a worse answer than a real login environment and a much
 /// better one than nothing.
 pub fn login_environment() -> io::Result<Vec<(OsString, OsString)>> {
-    Ok(passwd_login_environment().unwrap_or_else(|| std::env::vars_os().collect()))
+    Ok(passwd_login_environment().unwrap_or_else(crate::env::vars_os))
 }
 
 /// Unix environment variable names compare byte for byte.
@@ -255,7 +257,8 @@ fn passwd_login_environment() -> Option<Vec<(OsString, OsString)>> {
 /// `$XDG_RUNTIME_DIR/…` -- every request then missed the socket
 /// (zackees/soldr#2442).
 fn carried_session_variables() -> Vec<(OsString, OsString)> {
-    std::env::vars_os()
+    crate::env::vars_os()
+        .into_iter()
         .filter(|(key, _)| describes_the_login_session(key))
         .collect()
 }

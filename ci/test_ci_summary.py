@@ -1,12 +1,24 @@
 """The CI summary gate blocks on every unsuccessful conclusion except its exemptions."""
 
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
 import unittest.mock
+from pathlib import Path
 
 from ci import ci_summary
 
+ROOT = Path(__file__).resolve().parents[1]
 
-def job(name: str, conclusion: str | None) -> dict:
+
+def job(name: str, conclusion: str | None) -> ci_summary.WorkflowJob:
+    return ci_summary.WorkflowJob.from_json({"name": name, "conclusion": conclusion})
+
+
+def raw_job(name: str, conclusion: str | None) -> dict[str, object]:
     return {"name": name, "conclusion": conclusion}
 
 
@@ -37,7 +49,7 @@ class CiSummaryTests(unittest.TestCase):
 class SupersededRunTests(unittest.TestCase):
     def setUp(self) -> None:
         self.calls: list[str] = []
-        self.sibling_jobs = [job("Build (x)", "success"), job("CI summary", "success")]
+        self.sibling_jobs = [raw_job("Build (x)", "success"), raw_job("CI summary", "success")]
         self.event = "pull_request"
         self.sibling: dict = {"id": 2, "head_sha": "abc", "run_attempt": 1}
 
@@ -74,7 +86,7 @@ class SupersededRunTests(unittest.TestCase):
 
     def test_red_or_pending_sibling_does_not(self) -> None:
         for conclusion in ("failure", "cancelled", None):
-            self.sibling_jobs = [job("CI summary", conclusion)]
+            self.sibling_jobs = [raw_job("CI summary", conclusion)]
             self.assertIsNone(ci_summary.superseding_run("o/r", "1", "t"))
 
     def test_own_run_never_counts(self) -> None:
@@ -83,7 +95,7 @@ class SupersededRunTests(unittest.TestCase):
 
     def live(self, status: str) -> None:
         self.sibling = {"id": 2, "head_sha": "abc", "run_attempt": 1, "status": status, "conclusion": None}
-        self.sibling_jobs = [job("Build (x)", None), job("CI summary", None)]
+        self.sibling_jobs = [raw_job("Build (x)", None), raw_job("CI summary", None)]
 
     def test_running_or_queued_sibling_supersedes_a_pull_request_run(self) -> None:
         for status in ("queued", "in_progress"):
@@ -124,7 +136,7 @@ class MainTests(unittest.TestCase):
     def setUp(self) -> None:
         self.consulted = False
 
-    def run_main(self, own_jobs: list[dict], sibling: str | None) -> int:
+    def run_main(self, own_jobs: list[ci_summary.WorkflowJob], sibling: str | None) -> int:
         env = {"GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_TOKEN": "t"}
         with (
             unittest.mock.patch.dict("os.environ", env),
@@ -145,6 +157,36 @@ class MainTests(unittest.TestCase):
     def test_real_failure_mixed_with_cancellations_fails_without_consulting_siblings(self) -> None:
         self.assertEqual(self.run_main([job("linux", "cancelled"), job("verify", "failure")], "green 2"), 1)
         self.assertFalse(self.consulted)
+
+
+class SparseCheckoutTests(unittest.TestCase):
+    def test_ci_summary_imports_cleanly_under_workflow_sparse_checkout(self) -> None:
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        match = re.search(
+            r"(?ms)^  ci-summary:\n.*?sparse-checkout:\s*\|\n(?P<block>(?:[ \t]+\S+\n)+)",
+            workflow,
+        )
+        self.assertIsNotNone(match, "ci-summary job must declare a multi-file sparse-checkout")
+        assert match is not None
+        paths = [line.strip() for line in match.group("block").splitlines() if line.strip()]
+        self.assertIn("ci/ci_summary.py", paths)
+        self.assertIn("ci/_env.py", paths)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            for rel in paths:
+                dst = tmp_root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(ROOT / rel, dst)
+            result = subprocess.run(
+                [sys.executable, "-I", "-c", "import sys; sys.path.insert(0, 'ci'); import ci_summary"],
+                cwd=tmp_root,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, f"stderr:\n{result.stderr}")
 
 
 if __name__ == "__main__":

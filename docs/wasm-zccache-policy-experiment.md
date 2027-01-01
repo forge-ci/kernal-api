@@ -537,20 +537,20 @@ successful exit with `Closed`; the focused wire-wait test reproduced it
 Linux build/execute commands:
 
 ```sh
-SOLDR_LINKER=default soldr --no-cache cargo build --locked \
+SOLDR_LINKER=default soldr cargo build --locked \
   --manifest-path benchmarks/wasm-sketch/compiler-guest/Cargo.toml \
   --features guest-proof --bin kernal-compiler-guest-proof \
-  --target wasm32-wasip1-threads --release --target-dir target/compiler-guest -j1
-soldr --no-cache cargo run --locked \
+  --target wasm32-wasip1-threads --release --target-dir target/compiler-guest
+soldr cargo run --locked \
   --manifest-path tools/wasm-abi-generator/Cargo.toml \
-  --target-dir target/compiler-abi -j1
+  --target-dir target/compiler-abi
 cp target/compiler-guest/wasm32-wasip1-threads/release/kernal-compiler-guest-proof.wasm \
   target/compiler-guest/compiler.admitted.wasm
 target/compiler-abi/debug/kernal-api-wasm-abi-generator \
   --embed-threaded-metadata target/compiler-guest/compiler.admitted.wasm
 KERNAL_COMPILER_GUEST_WASM="$PWD/target/compiler-guest/compiler.admitted.wasm" \
-  soldr --no-cache cargo test --locked --no-default-features \
-  --features wasm-sketch-host --lib -j1 \
+  soldr cargo test --locked --no-default-features \
+  --features wasm-sketch-host --lib \
   wasm::compiler_dispatch::tests::compiler_actual_guest_cache_hit_restores_without_spawning_the_granted_compiler \
   -- --exact --ignored --nocapture
 ```
@@ -632,16 +632,16 @@ a fresh output directory because the encoder intentionally refuses to overwrite
 files:
 
 ```sh
-SOLDR_LINKER=default soldr --no-cache cargo build --locked \
+SOLDR_LINKER=default soldr cargo build --locked \
   --manifest-path benchmarks/wasm-sketch/component-guest/Cargo.toml \
   --features compiler-proof --target wasm32-unknown-unknown --release \
-  --target-dir benchmarks/wasm-sketch/component-guest/target -j1
-SOLDR_LINKER=default soldr --no-cache cargo build --locked \
+  --target-dir benchmarks/wasm-sketch/component-guest/target
+SOLDR_LINKER=default soldr cargo build --locked \
   --manifest-path benchmarks/wasm-sketch/component-guest/Cargo.toml \
   --features lowering-trap-proof --target wasm32-unknown-unknown --release \
-  --target-dir benchmarks/wasm-sketch/component-guest/target-lowering -j1
-soldr --no-cache cargo build --locked \
-  --manifest-path benchmarks/wasm-sketch/component-tools/Cargo.toml -j1
+  --target-dir benchmarks/wasm-sketch/component-guest/target-lowering
+soldr cargo build --locked \
+  --manifest-path benchmarks/wasm-sketch/component-tools/Cargo.toml
 component_proof_dir=$(mktemp -d /tmp/kernal-component-compiler-XXXXXX)
 benchmarks/wasm-sketch/component-tools/target/debug/kernal-component-tools \
   benchmarks/wasm-sketch/component-guest/target/wasm32-unknown-unknown/release/kernal_component_probe.wasm \
@@ -651,8 +651,8 @@ benchmarks/wasm-sketch/component-tools/target/debug/kernal-component-tools \
   "$component_proof_dir/compiler-trap.wasm" --trap-realloc
 KERNAL_COMPONENT_COMPILER_WASM="$component_proof_dir/compiler.wasm" \
 KERNAL_COMPONENT_COMPILER_TRAP_WASM="$component_proof_dir/compiler-trap.wasm" \
-  soldr --no-cache cargo test --locked --no-default-features \
-  --features wasm-sketch-host,wasm-component-compiler-experiment --lib -j1 \
+  soldr cargo test --locked --no-default-features \
+  --features wasm-sketch-host,wasm-component-compiler-experiment --lib \
   wasm::component_compiler::tests -- --include-ignored --nocapture
 ```
 

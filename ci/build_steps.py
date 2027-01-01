@@ -24,22 +24,24 @@ from __future__ import annotations
 
 import argparse
 import glob
-import os
 import re
 import shutil
 import sys
 from pathlib import Path
 
 try:
-    from ci import gha
+    from ci import _env, gha
+    from ci._env import EnvKey
     from ci.runner_setup import NEXTEST_VERSION
 except ImportError:  # run as a script: ci/ is sys.path[0]
+    import _env
     import gha
+    from _env import EnvKey
     from runner_setup import NEXTEST_VERSION
 
 
 def features() -> str:
-    value = os.environ.get("KERNAL_TARGET_FEATURES", "")
+    value = _env.get_str(EnvKey.KERNAL_TARGET_FEATURES)
     if not value:
         raise gha.StepError("KERNAL_TARGET_FEATURES is not set; run `ci/target_features.py --github-env` first")
     return value
@@ -67,8 +69,7 @@ PROBE_DEADLINE_SECONDS = "600"
 
 def archive(target: str, cross: str) -> int:
     # Test runners install this exact release to read the archive format.
-    nextest_env = dict(os.environ)
-    nextest_env["SOLDR_FORCE_MANAGED_CARGO_SUBCOMMANDS"] = "1"
+    nextest_env = _env.child_env({EnvKey.SOLDR_FORCE_MANAGED_CARGO_SUBCOMMANDS: "1"})
     producer = gha.stdout_of(["soldr", "cargo", "nextest", "--version"], env=nextest_env)
     if f"release: {NEXTEST_VERSION}" not in producer.splitlines():
         raise gha.StepError(f"archive producer must be cargo-nextest {NEXTEST_VERSION}; got {producer}")
@@ -81,7 +82,12 @@ def archive(target: str, cross: str) -> int:
         # Linux (soldr#4610). Fetch first, and give the probe the budget a
         # loaded runner needs: it timed out even after the fetch (full CI
         # 47537676726).
-        nextest_env[PROBE_DEADLINE_VAR] = PROBE_DEADLINE_SECONDS
+        nextest_env = _env.child_env(
+            {
+                EnvKey.SOLDR_FORCE_MANAGED_CARGO_SUBCOMMANDS: "1",
+                EnvKey.SOLDR_COMMAND_OUTPUT_TIMEOUT_SECS: PROBE_DEADLINE_SECONDS,
+            }
+        )
         gha.run(["soldr", "cargo", "fetch", "--locked"])
         gha.run(
             ["soldr", "cargo", "test", "--locked", "--features", features(), *target_args, "--no-run"],
@@ -128,7 +134,7 @@ def embed_resources(target: str) -> int:
     if not rc:
         raise gha.StepError(f"no llvm-rc on this host; embed-resource cannot target {target}")
     print(f"resource compiler: {rc}")
-    env = dict(os.environ, **{f"RC_{target.replace('-', '_')}": rc})
+    env = _env.child_env(extra={f"RC_{target.replace('-', '_')}": rc})
     gha.run(
         [
             "soldr",

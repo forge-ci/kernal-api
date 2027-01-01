@@ -10,6 +10,7 @@ without making it part of a default consumer's compilation graph.
 
 from __future__ import annotations
 
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -75,7 +76,12 @@ def lock_sync_failures() -> list[str]:
     """Catch release bumps before resolving any dependency graphs."""
     manifest = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))["package"]
     paths = subprocess.run(
-        ["git", "ls-files", "*Cargo.lock"], check=True, text=True, capture_output=True
+        ["git", "ls-files", "*Cargo.lock"],
+        check=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        capture_output=True,
     ).stdout.splitlines()
     failures = []
     for path in paths:
@@ -123,10 +129,12 @@ def elided_runtime_failures() -> list[str]:
 def cargo_tree(command: list[str]) -> str:
     """Keep Cargo's diagnostic when a locked graph cannot be resolved."""
     try:
-        return subprocess.run(command, check=True, text=True, capture_output=True).stdout
+        return subprocess.run(
+            command, check=True, text=True, encoding="utf-8", errors="replace", capture_output=True
+        ).stdout
     except subprocess.CalledProcessError as error:
         raise SystemExit(
-            f"compilation boundary: {' '.join(command)} failed (exit {error.returncode})\n"
+            f"compilation boundary: {shlex.join(command)} failed (exit {error.returncode})\n"
             f"cargo stderr:\n{error.stderr or '(empty)'}"
         ) from None
 

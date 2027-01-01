@@ -99,8 +99,8 @@ fn worker_loop(state: &(Mutex<PoolState>, Condvar)) {
 fn shared_pool() -> Arc<WorkerPool> {
     static SHARED: OnceLock<Arc<WorkerPool>> = OnceLock::new();
     Arc::clone(SHARED.get_or_init(|| {
-        let threads = std::env::var("RAYON_NUM_THREADS")
-            .ok()
+        let threads = crate::env::EnvKey::RayonNumThreads
+            .get_string()
             .and_then(|v| v.parse::<usize>().ok())
             .filter(|&n| n > 0)
             .unwrap_or(0);

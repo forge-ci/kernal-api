@@ -100,7 +100,10 @@ mod crash_sampler_budget_tests {
                 std::thread::spawn(move || {
                     let (lock, wake) = &*parked;
                     let stopped = lock.lock().expect("park lock");
-                    drop(wake.wait_while(stopped, |stopped| !*stopped).expect("park wait"));
+                    drop(
+                        wake.wait_while(stopped, |stopped| !*stopped)
+                            .expect("park wait"),
+                    );
                 })
             })
             .collect();
@@ -130,8 +133,8 @@ mod crash_sampler_budget_tests {
         let before = sampler_cpu_ns();
         let started = Instant::now();
         std::thread::sleep(WINDOW);
-        let fraction = sampler_cpu_ns().saturating_sub(before) as f64
-            / started.elapsed().as_nanos() as f64;
+        let fraction =
+            sampler_cpu_ns().saturating_sub(before) as f64 / started.elapsed().as_nanos() as f64;
         drop(guard);
         let (lock, wake) = &*parked;
         *lock.lock().expect("park lock") = true;
@@ -209,8 +212,11 @@ mod crash_sampler_budget_tests {
         let fixture = tempfile::tempdir().expect("isolated dlopen fixture");
         let source = fixture.path().join("new-image.c");
         let library = fixture.path().join("libnew-image.so");
-        std::fs::write(&source, "void crash_sampler_new_image(const volatile int *stop) { while (!*stop) {} }\n")
-            .expect("write dlopen fixture");
+        std::fs::write(
+            &source,
+            "void crash_sampler_new_image(const volatile int *stop) { while (!*stop) {} }\n",
+        )
+        .expect("write dlopen fixture");
         let built = std::process::Command::new("cc")
             .args(["-shared", "-fPIC", "-Wl,--build-id=sha1", "-o"])
             .arg(&library)
@@ -219,9 +225,8 @@ mod crash_sampler_budget_tests {
             .expect("build dlopen fixture with a GNU build ID");
         assert!(built.success(), "cannot build dlopen fixture: {built}");
 
-        let mut session = crate::snapshot::SessionResolver::new(
-            &crate::snapshot::SnapshotConfig::default(),
-        );
+        let mut session =
+            crate::snapshot::SessionResolver::new(&crate::snapshot::SnapshotConfig::default());
         session.capture().expect("capture before dlopen");
         let library_c = std::ffi::CString::new(library.to_string_lossy().as_bytes())
             .expect("fixture path has no NUL");
@@ -245,11 +250,12 @@ mod crash_sampler_budget_tests {
             .find(|module| module.path.as_deref() == library.to_str())
             .expect("cached inventory includes the newly loaded library");
         let expected_id = module.debug_id.clone();
-        let attributed = crate::snapshot::attribute::attribute(
-            &snapshot,
-            session.module_inventory(),
-        );
-        let index = attributed.threads.iter().flat_map(|thread| &thread.frames)
+        let attributed =
+            crate::snapshot::attribute::attribute(&snapshot, session.module_inventory());
+        let index = attributed
+            .threads
+            .iter()
+            .flat_map(|thread| &thread.frames)
             .filter_map(|frame| frame.module_index)
             .find(|&index| attributed.modules[index as usize].path.as_deref() == library.to_str())
             .expect("live frame in newly loaded image is attributed") as usize;

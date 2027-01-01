@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2, ICoreWebView2Controller,
-    ICoreWebView2Controller2, ICoreWebView2Environment10, ICoreWebView2Settings4,
-    ICoreWebView2_4, COREWEBVIEW2_COLOR,
+    ICoreWebView2Controller2, ICoreWebView2Environment10, ICoreWebView2Settings4, ICoreWebView2_4,
+    COREWEBVIEW2_COLOR,
 };
 use webview2_com::{
     CreateCoreWebView2ControllerCompletedHandler, CreateCoreWebView2EnvironmentCompletedHandler,
@@ -27,24 +27,22 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::Com::{CoInitializeEx, CoTaskMemFree, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::HiDpi::{
-    GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI,
-};
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
 #[cfg(feature = "tauri-webview-test-support")]
 use windows::Win32::UI::Shell::GetCurrentProcessExplicitAppUserModelID;
 use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
-#[cfg(feature = "tauri-webview-test-support")]
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowRect, GetWindowTextLengthW, GetWindowTextW, IsWindowVisible, WS_CAPTION,
-};
 use windows::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRectEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
     GetClientRect, GetMessageW, GetWindowLongPtrW, PostMessageW, PostQuitMessage, RegisterClassW,
     SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage,
-    GWL_EXSTYLE, GWL_STYLE, HWND_NOTOPMOST, HWND_TOPMOST, MONITORINFOF_PRIMARY, MSG, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOW, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WM_APP, WM_DESTROY, WM_SIZE, WNDCLASSW, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_OVERLAPPEDWINDOW, WS_POPUP, WS_THICKFRAME,
+    GWL_EXSTYLE, GWL_STYLE, HWND_NOTOPMOST, HWND_TOPMOST, MONITORINFOF_PRIMARY, MSG,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOW, WINDOW_EX_STYLE,
+    WINDOW_STYLE, WM_APP, WM_DESTROY, WM_SIZE, WNDCLASSW, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_THICKFRAME,
+};
+#[cfg(feature = "tauri-webview-test-support")]
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetWindowRect, GetWindowTextLengthW, GetWindowTextW, IsWindowVisible, WS_CAPTION,
 };
 
 use crate::tauri::runtime::{
@@ -478,7 +476,11 @@ impl NativeWindow {
 
     #[allow(dead_code)]
     fn set_topmost(&self, topmost: bool) {
-        let insert = if topmost { HWND_TOPMOST } else { HWND_NOTOPMOST };
+        let insert = if topmost {
+            HWND_TOPMOST
+        } else {
+            HWND_NOTOPMOST
+        };
         unsafe {
             let _ = SetWindowPos(self.hwnd, Some(insert), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
         }
@@ -532,44 +534,37 @@ fn pwstr_to_string(ptr: PWSTR) -> String {
 fn create_controller(hwnd: HWND) -> Result<(ICoreWebView2Controller, ICoreWebView2), String> {
     let env_slot = Rc::new(RefCell::new(None));
     let env_slot_cb = Rc::clone(&env_slot);
-    let env_handler = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(
-        move |hr, env| {
+    let env_handler =
+        CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |hr, env| {
             let res = hr
                 .map_err(|e| format!("WebView2 environment error: {e}"))
                 .and_then(|()| env.ok_or_else(|| "null WebView2 environment".to_owned()));
             *env_slot_cb.borrow_mut() = Some(res);
             Ok(())
-        },
-    ));
+        }));
     unsafe {
-        CreateCoreWebView2EnvironmentWithOptions(
-            PCWSTR::null(),
-            PCWSTR::null(),
-            None,
-            &env_handler,
-        )
+        CreateCoreWebView2EnvironmentWithOptions(PCWSTR::null(), PCWSTR::null(), None, &env_handler)
     }
     .map_err(|error| format!("CreateCoreWebView2EnvironmentWithOptions failed: {error}"))?;
     let env = pump_until(&env_slot)??;
 
     let ctrl_slot = Rc::new(RefCell::new(None));
     let ctrl_slot_cb = Rc::clone(&ctrl_slot);
-    let ctrl_handler = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(
-        move |hr, ctrl| {
+    let ctrl_handler =
+        CreateCoreWebView2ControllerCompletedHandler::create(Box::new(move |hr, ctrl| {
             let res = hr
                 .map_err(|e| format!("WebView2 controller error: {e}"))
                 .and_then(|()| ctrl.ok_or_else(|| "null WebView2 controller".to_owned()));
             *ctrl_slot_cb.borrow_mut() = Some(res);
             Ok(())
-        },
-    ));
+        }));
     if let Ok(env10) = env.cast::<ICoreWebView2Environment10>() {
         if let Ok(options) = unsafe { env10.CreateCoreWebView2ControllerOptions() } {
             let _ = unsafe { options.SetIsInPrivateModeEnabled(true) };
-            unsafe {
-                env10.CreateCoreWebView2ControllerWithOptions(hwnd, &options, &ctrl_handler)
-            }
-            .map_err(|error| format!("CreateCoreWebView2ControllerWithOptions failed: {error}"))?;
+            unsafe { env10.CreateCoreWebView2ControllerWithOptions(hwnd, &options, &ctrl_handler) }
+                .map_err(|error| {
+                    format!("CreateCoreWebView2ControllerWithOptions failed: {error}")
+                })?;
         } else {
             unsafe { env.CreateCoreWebView2Controller(hwnd, &ctrl_handler) }
                 .map_err(|error| format!("CreateCoreWebView2Controller failed: {error}"))?;
@@ -586,9 +581,8 @@ fn create_controller(hwnd: HWND) -> Result<(ICoreWebView2Controller, ICoreWebVie
 
 fn wire_handlers(webview: &ICoreWebView2, config: WebviewConfig) {
     if let Some(source) = config.bootstrap_source.as_deref() {
-        let _ = unsafe {
-            webview.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(source), None)
-        };
+        let _ =
+            unsafe { webview.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(source), None) };
     }
     let on_navigate = config.on_navigate;
     let mut token = 0i64;
