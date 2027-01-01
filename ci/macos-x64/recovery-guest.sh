@@ -125,6 +125,29 @@ WORKSPACE="$WORK/workspace"
 mkdir -p "$WORKSPACE"
 printf '%s\n' '[workspace]' 'members = []' > "$WORKSPACE/Cargo.toml"
 
+# The worker containment proofs assert an exact terminal within a one second
+# grace period. Four test threads on this two core guest can use all of it
+# (ForcedContainment instead of Stopped(Cancelled), run 52987452089), so each
+# of them gets every slot. The repository's own .config is not in the guest.
+mkdir -p "$WORKSPACE/.config"
+printf '%s\n' '[[profile.default.overrides]]' 'filter = "test(/^wasm_worker_containment::/)"' 'threads-required = "num-test-threads"' > "$WORKSPACE/.config/nextest.toml"
+
+# Recovery's own temporary directory reports negative device numbers, which
+# cap-primitives panics on (see EXCLUDE_CAP_PRIMITIVES). Give the tests a
+# freshly formatted RAM disk (8388608 sectors, 4 GiB) instead. A failure here
+# leaves the default TMPDIR in place and is visible in the collected evidence.
+echo "default TMPDIR: ${TMPDIR:-unset}"
+stat -f 'device %d rdev %r %N' "${TMPDIR:-/tmp}" /tmp || true
+RAMDEV="$(hdiutil attach -nomount ram://8388608 2>"$COLLECT/ramdisk.log" | tr -d '[:space:]')"
+if [ -n "$RAMDEV" ] && diskutil erasevolume HFS+ kernal-tmp "$RAMDEV" >>"$COLLECT/ramdisk.log" 2>&1; then
+  export TMPDIR=/Volumes/kernal-tmp
+  : > "$TMPDIR/probe"
+  stat -f 'device %d rdev %r %N' "$TMPDIR" "$TMPDIR/probe" || true
+else
+  echo "no RAM disk; tests use the default TMPDIR"
+  cat "$COLLECT/ramdisk.log" || true
+fi
+
 FILTER="$POLICY_FILTER and not ($GUEST_EXCLUDE)"
 EXTRA_FILTER="$(cat "$WORK/filter.txt" 2>/dev/null || true)"
 if [ -n "$EXTRA_FILTER" ]; then

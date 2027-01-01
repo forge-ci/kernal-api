@@ -104,6 +104,13 @@ each group passes on hosted Intel and Apple Silicon runners with no exclusions
 (exact-SHA full CI run
 [36067778414](https://github.com/zackees/kernal-api/actions/runs/36067778414)).
 
+## Guest TMPDIR and test scheduling
+
+The script mounts an HFS+ RAM disk and points `TMPDIR` at it, because
+Recovery's default temporary directory reports negative device numbers. It
+also gives the `wasm_worker_containment` tests every nextest slot: their
+one second grace period does not survive contention on the two core guest.
+
 ## Coverage assertion
 
 `verify-guest-results.py` fails the job unless the collected log proves the
