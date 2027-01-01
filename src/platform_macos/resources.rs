@@ -82,7 +82,9 @@ fn max_files_per_process() -> Option<libc::rlim_t> {
     if status != 0 {
         return None;
     }
-    libc::rlim_t::try_from(value).ok().filter(|limit| *limit > 0)
+    libc::rlim_t::try_from(value)
+        .ok()
+        .filter(|limit| *limit > 0)
 }
 
 /// Whether this error means the process or the system is out of descriptors.

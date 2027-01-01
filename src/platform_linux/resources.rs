@@ -200,36 +200,39 @@ mod tests {
             .enable_all()
             .build()
             .expect("runtime");
-        let outcome = runtime.run_within(async {
-            let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
-                .await
-                .expect("bind");
-            let address = listener.local_addr().expect("address");
-            let _client = std::net::TcpStream::connect(address).expect("queued client");
-            set_soft_limit(64);
-            let mut held = Vec::new();
-            let full = loop {
-                match std::fs::File::open("/dev/null") {
-                    Ok(file) => held.push(file),
-                    Err(error) => break error,
-                }
-            };
-            assert!(signals_fd_exhaustion(&full), "{full}");
-
-            let mut attempts = 0;
-            let mut supervisor = crate::accept::AcceptSupervisor::new("test");
-            let accepted = supervisor
-                .accept(|| {
-                    attempts += 1;
-                    if attempts == 3 {
-                        held.clear();
+        let outcome = runtime.run_within(
+            async {
+                let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+                    .await
+                    .expect("bind");
+                let address = listener.local_addr().expect("address");
+                let _client = std::net::TcpStream::connect(address).expect("queued client");
+                set_soft_limit(64);
+                let mut held = Vec::new();
+                let full = loop {
+                    match std::fs::File::open("/dev/null") {
+                        Ok(file) => held.push(file),
+                        Err(error) => break error,
                     }
-                    listener.accept()
-                })
-                .await;
-            assert!(accepted.is_ok(), "{:?}", accepted.err());
-            assert_eq!(attempts, 3, "two attempts met EMFILE");
-        }, std::time::Duration::from_secs(30));
+                };
+                assert!(signals_fd_exhaustion(&full), "{full}");
+
+                let mut attempts = 0;
+                let mut supervisor = crate::accept::AcceptSupervisor::new("test");
+                let accepted = supervisor
+                    .accept(|| {
+                        attempts += 1;
+                        if attempts == 3 {
+                            held.clear();
+                        }
+                        listener.accept()
+                    })
+                    .await;
+                assert!(accepted.is_ok(), "{:?}", accepted.err());
+                assert_eq!(attempts, 3, "two attempts met EMFILE");
+            },
+            std::time::Duration::from_secs(30),
+        );
         outcome.expect("recovers in time");
     }
 }
