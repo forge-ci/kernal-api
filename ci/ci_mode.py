@@ -22,19 +22,21 @@ def _sha(value):
 def select(event_name, event, github_sha):
     if event_name == "workflow_dispatch":
         return "full", _sha(event.get("inputs", {}).get("candidate_sha"))
+    if event_name == "schedule":
+        return "full", _sha(github_sha)
     if event_name in ("push", "merge_group"):
         # A main push and the queue prove the exact commit on the Linux-only
         # standard lane. Hosted macOS runners are a scarce org-wide pool: a
         # full matrix per merge queued other repos' release smoke jobs behind
         # it, and the queue can outwait the ruleset's check_response_timeout
         # (run 41534759807 waited ~87 min on one). The full matrix and Full
-        # coverage run only on an exact-SHA dispatch (the release gate,
-        # ci/release_ci_gate.py) or a `ci-full` PR.
+        # coverage run only nightly and on an exact-SHA dispatch (the release
+        # gate, ci/release_ci_gate.py).
         return "test", _sha(github_sha)
     if event_name == "pull_request":
         pr = event["pull_request"]
         labels = {label["name"] for label in pr.get("labels", [])}
-        mode = "full" if "ci-full" in labels else "test" if "ci-test" in labels else "minimal"
+        mode = "test" if labels & {"ci-full", "ci-test"} else "minimal"
         return mode, _sha(pr["head"]["sha"])
     raise ValueError(f"unsupported CI event: {event_name}")
 
