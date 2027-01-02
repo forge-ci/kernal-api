@@ -181,6 +181,8 @@ mod process_host_control;
 mod process_identity;
 #[path = "../process/process_owner_death_contract.rs"]
 mod process_owner_death_contract;
+#[path = "../process/process_resources.rs"]
+mod process_resources;
 #[path = "../process/process_session.rs"]
 mod process_session;
 #[path = "../process/process_session_control.rs"]

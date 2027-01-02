@@ -713,4 +713,50 @@ mod tests {
         assert_eq!(&response, b"pong");
         server.await.expect("server task");
     }
+
+    /// A close on either side must reach the other one. Otherwise both wait for
+    /// each other, and every connection whose client left is leaked.
+    #[cfg(feature = "session-relay")]
+    #[tokio::test]
+    async fn session_relay_tells_each_side_that_the_other_one_closed() {
+        use super::{AsyncListener, AsyncStream};
+        use std::time::Duration;
+
+        async fn pair(name: &str) -> (AsyncStream, AsyncStream) {
+            let endpoint = Endpoint::test(name).expect("test endpoint");
+            let listener = AsyncListener::bind(&endpoint).expect("bind");
+            let (near, far) = tokio::join!(AsyncStream::connect(&endpoint), listener.accept());
+            (near.expect("connect"), far.expect("accept"))
+        }
+
+        for client_closes in [true, false] {
+            let (client, client_side) = pair(&format!("relay-client-{client_closes}")).await;
+            let (daemon, daemon_side) = pair(&format!("relay-daemon-{client_closes}")).await;
+            let relay = tokio::spawn(crate::relay_local_socket_session(client_side, daemon_side));
+            let (mut closing, mut waiting) = if client_closes {
+                (client, daemon)
+            } else {
+                (daemon, client)
+            };
+            closing.write_all(b"last words").await.expect("write");
+            closing.flush().await.expect("flush");
+            let mut received = [0_u8; 10];
+            waiting.read_exact(&mut received).await.expect("read");
+            assert_eq!(&received, b"last words");
+            drop(closing);
+
+            let limit = Duration::from_secs(10);
+            let end = tokio::time::timeout(limit, waiting.read(&mut received)).await;
+            // A pipe reports a closed peer as an error on some hosts.
+            assert!(matches!(
+                end.expect("the other side never learned of the close"),
+                Ok(0) | Err(_)
+            ));
+            drop(waiting);
+            let ended = tokio::time::timeout(limit, relay).await;
+            let _ = ended
+                .expect("the relay must end")
+                .expect("the relay must not panic");
+        }
+    }
 }
