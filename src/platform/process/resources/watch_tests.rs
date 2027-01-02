@@ -193,3 +193,16 @@ fn history_is_bounded_and_queries_do_not_push_it_out() {
     assert_eq!(report.trend.baseline_handles, Some(0));
     assert_eq!(report.trend.peak_handles, Some(49));
 }
+
+/// A service that exits at a quarter of its limit must be able to get there.
+#[test]
+fn a_very_large_leak_is_counted_in_full() {
+    let quarter_of_the_limit = 1_048_576 / 4;
+    let closed: Vec<u64> = (0..quarter_of_the_limit).collect();
+    let mut watch = ResourceWatch::new(policy());
+    let start = Instant::now();
+    let snapshot = reading(quarter_of_the_limit, &closed);
+    watch.observe(start, snapshot.clone(), &working(0));
+    let report = watch.observe(start + Duration::from_secs(120), snapshot, &working(0));
+    assert_eq!(report.leaked_sockets, quarter_of_the_limit);
+}

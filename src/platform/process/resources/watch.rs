@@ -9,8 +9,10 @@ use std::time::{Duration, Instant};
 use super::report::{judge, ResourceReport, ResourceTrend};
 use super::{ClosedPeerSocket, PeerState, Reading, ResourceSnapshot};
 
-/// More suspects than this say nothing new, and following them costs memory.
-const MAX_SUSPECTS: usize = 10_000;
+/// Following suspects costs memory, so their number is bounded. A caller may
+/// act when leaks reach a share of the handle limit, so the bound must not be
+/// below any such share: this is a quarter of the usual maximum, 1,048,576.
+const MAX_SUSPECTS: usize = 1 << 18;
 
 /// How to judge a process.
 #[derive(Clone, Debug, PartialEq, Eq)]
