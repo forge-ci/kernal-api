@@ -7,7 +7,6 @@ rust-version = "1.95.0"
 description = "Async OS HAL, profiling, symbolization, and allocator instrumentation"
 license = "BSD-3-Clause"
 repository = "https://github.com/zackees/kernal-api"
-homepage = "https://github.com/zackees/kernal-api"
 readme = "README.md"
 keywords = ["async", "profiling", "process", "hal", "diagnostics"]
 categories = ["asynchronous", "development-tools::profiling", "os"]
