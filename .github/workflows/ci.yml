@@ -1358,8 +1358,6 @@ jobs:
           # The Dylint cache key ignores the root toolchain, and a nightly saved
           # by a stable-root run lacks clippy.
           cache-key-suffix: lint-nightly
-          cargo-dylint-version: 6.6.0
-          dylint-link-version: 6.6.0
       - name: Install native webview development packages
         run: python3 ci/runner_setup.py apt-install libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev
       - name: Restore native pkg-config search path
@@ -1451,8 +1449,6 @@ jobs:
           # The Dylint cache key ignores the root toolchain, and a nightly saved
           # by a stable-root run lacks clippy.
           cache-key-suffix: lint-nightly
-          cargo-dylint-version: 6.6.0
-          dylint-link-version: 6.6.0
       - name: Select the pinned Dylint compiler
         if: steps.lint_libs.outputs.run == 'true'
         run: python3 ci/dylint_steps.py select-compiler

@@ -81,13 +81,13 @@ inputs:
     required: false
     default: ""
   cargo-dylint-version:
-    description: Forwarded to setup-soldr.
+    description: Forwarded to setup-soldr. Empty uses the version the installed soldr ships.
     required: false
-    default: "6.6.0"
+    default: ""
   dylint-link-version:
-    description: Forwarded to setup-soldr.
+    description: Forwarded to setup-soldr. Empty uses the version the installed soldr ships.
     required: false
-    default: "6.6.0"
+    default: ""
 
 outputs:
   soldr-version:
