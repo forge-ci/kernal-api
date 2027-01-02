@@ -275,6 +275,7 @@ class NativeProofJobsTests(unittest.TestCase):
         # Run the workflow prefix with a probe in place of the build. Keep
         # the synthetic environment isolated from the caller's credentials.
         probe = subprocess.run(
+            # soldr-lint-ci: allow managed-build-defaults -- fake inherited environment, runs no tests
             ["env", "-i", "NEXTEST_TEST_THREADS=1", "RUST_BACKTRACE=1", *command[:index], "env"],
             check=True,
             capture_output=True,
